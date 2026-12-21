@@ -543,11 +543,11 @@ const SEED_STATUS = {
   "GXP-2": "done",
   "GXP-3": "done",
   "GXP-4": "todo",
-  "GXP-5": "todo",
+  "GXP-5": "done",
   "GXP-6": "done",
-  "GXP-7": "progress"
+  "GXP-7": "prog"
 };
-const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-6": [true, true], "GXP-7": [true, false, true]};
+const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, false, true]};
 const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-1", "who": "Claude", "text": "Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4."},
   {"date": "2026-12-21", "task": "GXP-2", "who": "Claude", "text": "Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3."},
@@ -555,7 +555,7 @@ const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-4", "who": "Claude", "text": "Toolchain decided by the owner: PSL1GHT and ps3dev only. Shortcomings go in docs/PSL1GHT-fixes.md."},
   {"date": "2026-12-21", "task": "GXP-14", "who": "Claude", "text": "Early test: mode(SI) pointers keep a 4-byte layout on GCC 7.2 and 13.2 in a small struct. Not tested on a game struct."},
   {"date": "2026-12-21", "task": "GXP-7", "who": "Claude", "text": "The owner confirms on a real PS3: the RSX test package (title ID FZGX00099, image fzgx-ps3dev:1) starts and draws the whole test frame correctly. AC1 and AC3 are met. Still open: AC2, the log on the PC."},
-  {"date": "2026-12-21", "task": "GXP-5", "who": "Claude", "text": "The original build gives 16 files OK with the user's disc (decompilation 8da551c26, in WSL). The source is not in this repository yet."},
+  {"date": "2026-12-21", "task": "GXP-5", "who": "Claude", "text": "Done: decompilation 8da551c26 is merged into decomp/ with its history. A clean clone of this repository still builds 16 files OK in WSL. Game data and build output are ignored."},
   {"date": "2026-12-21", "task": "GXP-6", "who": "Claude", "text": "Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it."},
 ];
 

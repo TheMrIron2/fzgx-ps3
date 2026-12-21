@@ -40,6 +40,16 @@ The uncommitted Melee changes exist only on the original PC. They are small, and
 
 The decompilation project does not write ports. Keep the port in its own repository.
 
+**Update, 2026-12-21:** the decompilation is in `decomp/`, merged from `8da551c26` with its history. To take newer commits:
+
+```sh
+git fetch https://github.com/karamzov123/fzero-gx-decomp.git HEAD
+git subtree merge --prefix=decomp FETCH_HEAD
+```
+
+After each update, check that the original build still ends with "16 files OK". `decomp/CLAUDE.md`, `decomp/AGENTS.md` and
+`decomp/.claude/` are the decompilation project's own rules. Their permission to commit and publish does not apply here.
+
 ## 3. What was measured
 
 All 505 GX source files were compiled one by one with `ppu-gcc`.

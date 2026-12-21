@@ -44,7 +44,7 @@ Use **Blocked** when a dependency stalls a task.
 2. SDK: PSL1GHT and the ps3dev toolchain. Never use Sony's SDK. Record each shortcoming in
    [docs/PSL1GHT-fixes.md](../docs/PSL1GHT-fixes.md).
 3. All builds run in Docker. See section 6 of the handoff.
-4. Port code goes in `ps3/`. Game files change only inside `#ifdef TARGET_PS3`.
+4. Port code goes in `ps3/`. Game files are in `decomp/` and change only inside `#ifdef TARGET_PS3`.
 5. Game data is never committed or shared. The player supplies the disc.
 6. Keep no more than two tasks in progress.
 7. Record a measured result for each finished task.
@@ -107,7 +107,7 @@ Settle the decisions in section 7 of HANDOFF.md. Also review the number limits i
 - AC1: Repository, licence, game version and first-release scope are written down.
 - AC2: The number limits in this plan are approved or changed.
 
-**GXP-5: Create the port repository** · S2 · 3 pts · Critical
+**GXP-5: Create the port repository** · S2 · 3 pts · Critical · **Done**
 
 Start from a fixed commit of the decompilation. Port code goes in ps3/. Proof: a check on the PC, in Docker. Depends on: GXP-4.
 
@@ -122,7 +122,7 @@ Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.
 - AC1: Both images run.
 - AC2: The compile check gives 503 OK and 2 FAIL for the whole tree.
 
-**GXP-7: Set up the PS3** · S2 · 3 pts · Critical
+**GXP-7: Set up the PS3** · S2 · 3 pts · Critical · **In Progress**
 
 Prove the path from the PC to the console before any game code runs. Proof: a check on a real console. Depends on: GXP-6.
 
@@ -451,5 +451,5 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-4 | Claude | Toolchain decided by the owner: PSL1GHT and ps3dev only. Shortcomings go in docs/PSL1GHT-fixes.md. |
 | 2026-12-21 | GXP-14 | Claude | Early test: mode(SI) pointers keep a 4-byte layout on GCC 7.2 and 13.2 in a small struct. Not tested on a game struct. |
 | 2026-12-21 | GXP-7 | Claude | The owner confirms on a real PS3: the RSX test package (title ID FZGX00099, image fzgx-ps3dev:1) starts and draws the whole test frame correctly. AC1 and AC3 are met. Still open: AC2, the log on the PC. |
-| 2026-12-21 | GXP-5 | Claude | The original build gives 16 files OK with the user's disc (decompilation 8da551c26, in WSL). The source is not in this repository yet. |
+| 2026-12-21 | GXP-5 | Claude | Done: decompilation 8da551c26 is merged into decomp/ with its history. A clean clone of this repository still builds 16 files OK in WSL. Game data and build output are ignored. |
 | 2026-12-21 | GXP-6 | Claude | Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it. |
