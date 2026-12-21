@@ -14,7 +14,11 @@ typedef struct ADXMThreadParams {
 
 typedef struct ADXMThread {
     u8 data[0x318];
+#ifdef TARGET_PS3
+} __attribute__((aligned(8))) ADXMThread; /* it holds 8-byte pointers */
+#else
 } ADXMThread;
+#endif
 
 typedef void (*SVMCallbackFunction)(void *object);
 typedef void (*AdxmIdleCallback)(u32);
@@ -45,6 +49,16 @@ typedef struct AdxmState {
     s32 field_CAC;               /* 0xCAC */
 } AdxmState;
 
+#ifdef TARGET_PS3
+/* AdxmState lays one struct over variables that the GameCube link places side by side; here each has its own name. */
+#include <ps3_thread.h>
+#define ADXM_STATE(field, variable) (variable)
+#define ADXM_THREAD_SPIN() ps3_thread_spin()
+#else
+#define ADXM_STATE(field, variable) (state->field)
+#define ADXM_THREAD_SPIN()
+#endif
+
 typedef struct AdxmCallbackPair {
     AdxmIdleCallback callback_0;
     u32 unk_4;
@@ -56,7 +70,14 @@ extern void SVM_SetCbLock(SVMCallbackFunction function, void *object);
 extern void SVM_SetCbUnlock(SVMCallbackFunction function, void *object);
 extern void SVM_SetCbBdr(int server_id, SVMCallbackFunction function, void *object);
 extern ADXMThread *fn_800102AC(void);
+#ifdef TARGET_PS3
+extern s32 OSGetThreadPriority(OSThread *thread);
+#define ADXM_GET_PRIORITY(thread) OSGetThreadPriority(thread)
+#else
 extern u32 OSGetThreadPriority(void);
+/* The thread is still in r3. */
+#define ADXM_GET_PRIORITY(thread) OSGetThreadPriority()
+#endif
 extern void OSSetThreadPriority(void *thread, s32 priority);
 extern s32 OSResumeThread(void *thread);
 extern s32 OSSuspendThread(void *thread);
@@ -165,7 +186,7 @@ void adxm_lock(void) {
         OSDisableScheduler();
         adxm_set_prio = 1;
         value = (OSThread *)fn_800102AC();
-        result = OSGetThreadPriority();
+        result = ADXM_GET_PRIORITY(value);
         OSSetThreadPriority(value, adxm_save_tprm.lock_priority);
         lbl_8017F608 = result;
         adxm_set_prio = 0;
@@ -214,10 +235,11 @@ void adxm_goto_mwidle_border(void) {
 void adxm_safe_proc(void) {
     AdxmState *state = (AdxmState *)&lbl_8017E980;
 
-    while (state->field_CAC == 1) {
-        state->count_10 += 1;
+    while (ADXM_STATE(field_CAC, adxm_safe_act) == 1) {
+        ADXM_STATE(count_10, lbl_8017E990) += 1;
+        ADXM_THREAD_SPIN();
     }
-    state->field_CA8 = 1;
+    ADXM_STATE(field_CA8, adxm_safe_end) = 1;
 }
 
 void adxm_vsync_proc(void) {
@@ -239,12 +261,12 @@ void adxm_vsync_proc(void) {
 void adxm_fs_proc(void) {
     AdxmState *state = (AdxmState *)&lbl_8017E980;
 
-    while (state->field_C94 == 1) {
+    while (ADXM_STATE(field_C94, adxm_fs_act) == 1) {
         VIWaitForRetrace();
-        state->count_18 += 1;
+        ADXM_STATE(count_18, lbl_8017E998) += 1;
         SVM_ExecSvrFs();
     }
-    state->field_C90 = 1;
+    ADXM_STATE(field_C90, adxm_fs_end) = 1;
 }
 
 void adxm_mwidle_proc(void) {
@@ -330,18 +352,18 @@ u32 ADXM_IsSetupThrd(void) {
 void ADXM_ShutdownThrd(void) {
     AdxmState *state = (AdxmState *)&lbl_8017E980;
 
-    if (--state->init_level == 0) {
-        state->field_CA4 = 0;
-        OSSetThreadPriority(&state->thread_28, 1);
-        while (state->field_CA0 == 0) {
-            OSResumeThread(&state->thread_28);
+    if (--ADXM_STATE(init_level, adxm_init_level) == 0) {
+        ADXM_STATE(field_CA4, adxm_mwidle_act) = 0;
+        OSSetThreadPriority(&ADXM_STATE(thread_28, adxm_mwidle_thread), 1);
+        while (ADXM_STATE(field_CA0, adxm_mwidle_end) == 0) {
+            OSResumeThread(&ADXM_STATE(thread_28, adxm_mwidle_thread));
         }
-        OSCancelThread(&state->thread_340);
-        OSCancelThread(&state->thread_658);
-        state->field_CAC = 0;
-        OSResumeThread(&state->thread_970);
-        while (state->field_CA8 == 0) {
-            OSResumeThread(&state->thread_970);
+        OSCancelThread(&ADXM_STATE(thread_340, adxm_vsync_thread));
+        OSCancelThread(&ADXM_STATE(thread_658, adxm_fs_thread));
+        ADXM_STATE(field_CAC, adxm_safe_act) = 0;
+        OSResumeThread(&ADXM_STATE(thread_970, adxm_safe_thread));
+        while (ADXM_STATE(field_CA8, adxm_safe_end) == 0) {
+            OSResumeThread(&ADXM_STATE(thread_970, adxm_safe_thread));
         }
         SVM_Finish();
     }

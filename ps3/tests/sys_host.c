@@ -28,7 +28,7 @@ static double now(void)
     return (double) t.tv_sec + (double) t.tv_nsec * 1e-9;
 }
 
-// A fault logs where it happened and the back chain's return addresses, as OSPanic does, for nm on melee_host.
+// A fault logs where it happened and the back chain's return addresses, as OSPanic does, for nm on the host program.
 // SIGUSR1 logs the main thread's place at the quit, and returns.
 static void on_fault(int sig, siginfo_t* info, void* context)
 {
@@ -36,7 +36,7 @@ static void on_fault(int sig, siginfo_t* info, void* context)
     const uint64_t* frame = (const uint64_t*) uc->uc_mcontext.gp_regs[1];
     int i;
 
-    ps3_log("melee: %s %d at %#llx, address %p, LR %#llx; stack:",
+    ps3_log("fzgx: %s %d at %#llx, address %p, LR %#llx; stack:",
             sig == SIGUSR1 ? "main thread at quit, signal" : "signal", sig,
             (unsigned long long) uc->uc_mcontext.gp_regs[32], info->si_addr,
             (unsigned long long) uc->uc_mcontext.gp_regs[36]);
@@ -56,14 +56,14 @@ static void on_fault(int sig, siginfo_t* info, void* context)
     }
 }
 
-// MELEE_HOST_SECONDS: quit after that long. MELEE_HOST_DRAW=1: draw in software, 2: only dumped frames.
-// MELEE_HOST_DUMP=prefix: every MELEE_HOST_DUMP_EVERY-th present (default 60), from MELEE_HOST_DUMP_FROM, to PPM.
+// FZGX_HOST_SECONDS: quit after that long. FZGX_HOST_DRAW=1: draw in software, 2: only dumped frames.
+// FZGX_HOST_DUMP=prefix: every FZGX_HOST_DUMP_EVERY-th present (default 60), from FZGX_HOST_DUMP_FROM, to PPM.
 void ps3_sys_init(void)
 {
-    const char* seconds = getenv("MELEE_HOST_SECONDS");
-    const char* draw = getenv("MELEE_HOST_DRAW");
-    const char* dump = getenv("MELEE_HOST_DUMP");
-    const char* every = getenv("MELEE_HOST_DUMP_EVERY");
+    const char* seconds = getenv("FZGX_HOST_SECONDS");
+    const char* draw = getenv("FZGX_HOST_DRAW");
+    const char* dump = getenv("FZGX_HOST_DUMP");
+    const char* every = getenv("FZGX_HOST_DUMP_EVERY");
 
     struct sigaction sa;
 
@@ -79,7 +79,7 @@ void ps3_sys_init(void)
     sigaction(SIGABRT, &sa, NULL);
     sigaction(SIGUSR1, &sa, NULL);
     main_thread = pthread_self();
-    ps3_log("melee: host boot, %u MB free\n", ps3_sys_free_mb());
+    ps3_log("fzgx: host boot, %u MB free\n", ps3_sys_free_mb());
     if (seconds != NULL) {
         quit_at = now() + atof(seconds);
     }
@@ -88,7 +88,7 @@ void ps3_sys_init(void)
     if (dump != NULL) {
         soft_set_dump(dump);
         soft_set_dump_every(every != NULL ? (uint32_t) atoi(every) : 60);
-        soft_dump_from = getenv("MELEE_HOST_DUMP_FROM") != NULL ? (uint32_t) atoi(getenv("MELEE_HOST_DUMP_FROM")) : 0;
+        soft_dump_from = getenv("FZGX_HOST_DUMP_FROM") != NULL ? (uint32_t) atoi(getenv("FZGX_HOST_DUMP_FROM")) : 0;
     }
 }
 
@@ -137,14 +137,14 @@ bool ps3_sys_overlay(void)
     return false;
 }
 
-// Exit status 0 only for the MELEE_HOST_SECONDS quit; a panic or a reset gives 1.
+// Exit status 0 only for the FZGX_HOST_SECONDS quit; a panic or a reset gives 1.
 void ps3_sys_exit(void)
 {
     if (exit_code == 0 && !pthread_equal(pthread_self(), main_thread)) {
         pthread_kill(main_thread, SIGUSR1);
         usleep(300000);
     }
-    ps3_log("melee: exit (%d)\n", exit_code);
+    ps3_log("fzgx: exit (%d)\n", exit_code);
     fflush(stdout);
     exit(exit_code);
 }

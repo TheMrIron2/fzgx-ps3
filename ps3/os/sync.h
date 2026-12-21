@@ -28,6 +28,8 @@ void ps_cond_signal(PsCond* c);
 void ps_cond_broadcast(PsCond* c);
 // A detached thread running fn(arg). Returns 0, or an error code.
 int ps_thread_start(void (*fn)(void* arg), void* arg, const char* name);
+// Ends the calling thread, from any depth.
+void ps_thread_exit(void) __attribute__((noreturn));
 // The name ps_thread_start gave the calling thread; NULL for other threads.
 const char* ps_thread_name(void);
 // The calling thread's lv2 priority (lower runs first; ps_thread_start gives 1001, the main thread has 1100).

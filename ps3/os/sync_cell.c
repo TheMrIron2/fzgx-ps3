@@ -43,7 +43,7 @@ static sys_lwmutex_t* lwmutex(PsMutex* m)
         memset(&attr, 0, sizeof(attr));
         attr.attr_protocol = SYS_LWMUTEX_PROTOCOL_PRIO;
         attr.attr_recursive = SYS_LWMUTEX_ATTR_NOT_RECURSIVE;
-        strncpy(attr.name, "melee", sizeof(attr.name));
+        strncpy(attr.name, "fzgx", sizeof(attr.name));
         if (sysLwMutexCreate(lw, &attr) != 0) {
             abort();
         }
@@ -71,7 +71,7 @@ static void cond_wait(PsCond* c, PsMutex* m, u64 timeout)
         sys_lwcond_attr_t attr;
 
         memset(&attr, 0, sizeof(attr));
-        strncpy(attr.name, "melee", sizeof(attr.name));
+        strncpy(attr.name, "fzgx", sizeof(attr.name));
         if (sysLwCondCreate(lw, lwmutex(m), &attr) != 0) {
             abort();
         }
@@ -126,6 +126,13 @@ static void entry(void* arg)
     thread_name = s.name;
     s.fn(s.arg);
     sysThreadExit(0);
+}
+
+void ps_thread_exit(void)
+{
+    sysThreadExit(0);
+    for (;;) {
+    }
 }
 
 int ps_thread_set_priority(int priority)

@@ -92,6 +92,10 @@ console ports it also changes the size of every structure that holds a pointer. 
 pointers, function pointers and static initialisers all work, and loads are one `lwz`. The address of such a field is not
 a normal `T **`; the compiler warns about it.
 
+ps3dev's GCC patch is what allows this (`TARGET_VALID_POINTER_MODE` and `POINTERS_EXTEND_UNSIGNED` for cell64lv2). GCC 13.3
+for PPC64 Linux says "invalid pointer mode 'SI'", so the host tests compile the game's files with `ppu-gcc` and link them
+into the Linux program. Both compilers use the ELFv1 ABI.
+
 **Upstream idea:** a 4-byte-pointer mode in the PPU GCC patch. PS3DK has one that can be read as a reference. It would be
 a large change: newlib, libgcc and every library would need a second build.
 

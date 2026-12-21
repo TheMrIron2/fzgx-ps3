@@ -2,7 +2,7 @@
 // the calls that change alarms disable interrupts too, so a cancelled alarm never fires afterwards.
 #include <stdbool.h>
 
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
 #include "alarm.h"
 #include "diag.h"
@@ -108,7 +108,6 @@ static void alarm_main(void* arg)
             ps3_diag.alarms++;
             handler(alarm, NULL);
         }
-        ps3_intr_alarms_ran();
         OSRestoreInterrupts(enabled);
     }
 }

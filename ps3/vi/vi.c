@@ -4,17 +4,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include <dolphin/os.h>
-#include <dolphin/vi.h>
-#include <ps3_netplay.h>
-#include <ps3_rollback.h>
+#include <ps3_dolphin.h>
 
 #include "../gx/backend.h"
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
 #include "../os/diag.h"
 #include "../os/intr.h"
-#include "../os/mainprof.h"
 #include "../os/prof.h"
 #include "../os/sync.h"
 #include "../os/sys.h"
@@ -179,74 +175,21 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     last_bytes = ps3_prof.upload_bytes;
 }
 
-// sdk_audio.c and synth.c.
+// sdk_audio.c
 void ps3_audio_stats(u32* frames, u32* ticks, u32* silent_ticks, u32* bad_commands);
-void ps3_synth_stream_state(u32 out[10]);
 
-// The audio program's command lists and AI periods a second, and the game's music stream: where it stops.
+// The audio program's command lists and AI periods a second.
 static void log_audio(u32 n)
 {
     static u32 last_frames, last_ticks, last_silent;
-    u32 frames, ticks, silent, bad, st[10];
+    u32 frames, ticks, silent, bad;
 
     ps3_audio_stats(&frames, &ticks, &silent, &bad);
-    ps3_synth_stream_state(st);
-    OSReport("heartbeat %u: audio: %u command lists, %u AI periods, %u silent a second, %u bad lists; stream: "
-             "load busy %u, blocks %u %u %u %u, voice flags %#x state %u at %08x, end %08x, loop %08x\n",
-             n, frames - last_frames, ticks - last_ticks, silent - last_silent, bad, st[0], st[1], st[2], st[3], st[4],
-             st[5], st[6], st[7], st[8], st[9]);
+    OSReport("heartbeat %u: audio: %u command lists, %u AI periods, %u silent a second, %u bad lists\n", n,
+             frames - last_frames, ticks - last_ticks, silent - last_silent, bad);
     last_frames = frames;
     last_ticks = ticks;
     last_silent = silent;
-}
-
-// The main thread's frame phases a second (mainprof.c): logic and render time per frame in µs, and every 10 s the
-// sampler's busiest callbacks.
-static void log_main(u32 n)
-{
-    static uint64_t last_now, last_logic, last_render, last_xfb, last_pad, last_gp_wait;
-    static u32 last_frames, last_passes, last_parses, last_hits, last_misses, last_uncached;
-    uint64_t now = ps3_prof_now(), span = now - last_now;
-    uint64_t logic = ps3_prof.ticks[PROF_MAIN_LOGIC] - last_logic;
-    uint64_t render = ps3_prof.ticks[PROF_MAIN_RENDER] - last_render;
-    uint64_t xfb = ps3_prof.ticks[PROF_MAIN_XFB] - last_xfb, pad = ps3_prof.ticks[PROF_MAIN_PAD] - last_pad;
-    uint64_t gp_wait_now = ps3_prof.ticks[PROF_GP_IDLE] + ps3_prof.ticks[PROF_GP_RSX] + ps3_prof.ticks[PROF_GP_FLIP];
-    uint64_t gp_wait = gp_wait_now - last_gp_wait;
-    uint64_t logic_max = __atomic_exchange_n(&ps3_prof.logic_max, 0, __ATOMIC_RELAXED);
-    uint64_t render_max = __atomic_exchange_n(&ps3_prof.render_max, 0, __ATOMIC_RELAXED);
-    u32 frames = ps3_prof.logic_frames - last_frames, passes = ps3_prof.render_passes - last_passes;
-    // The host's mftb under qemu runs at another rate: its µs are not real, its shares are.
-    u32 tb_mhz = (u32) (ps3_sys_timebase_freq() / 1000000);
-
-    if (last_now != 0 && span != 0 && tb_mhz != 0) {
-        OSReport("heartbeat %u: main per mille: logic %u, render %u, XFB %u, pad wait %u; %u logic frames, %u render "
-                 "passes; per frame: logic %u us (longest %u), render %u us (longest %u); GP busy %u per mille\n",
-                 n, (u32) (logic * 1000 / span), (u32) (render * 1000 / span), (u32) (xfb * 1000 / span),
-                 (u32) (pad * 1000 / span), frames, passes, frames != 0 ? (u32) (logic / tb_mhz / frames) : 0,
-                 (u32) (logic_max / tb_mhz), passes != 0 ? (u32) (render / tb_mhz / passes) : 0,
-                 (u32) (render_max / tb_mhz),
-                 gp_wait < span ? (u32) (1000 - gp_wait * 1000 / span) : 0);
-        OSReport("heartbeat %u: dat: %u parses a second; motions: %u from the cache, %u added, %u parsed in place; "
-                 "cache %u entries, %u KB\n",
-                 n, ps3_prof.dat_parses - last_parses, ps3_prof.motion_hits - last_hits,
-                 ps3_prof.motion_misses - last_misses, ps3_prof.motion_uncached - last_uncached,
-                 ps3_prof.motion_entries, ps3_prof.motion_bytes >> 10);
-    }
-    if (n % 10 == 0) {
-        ps3_mainprof_log(n);
-    }
-    last_now = now;
-    last_logic = ps3_prof.ticks[PROF_MAIN_LOGIC];
-    last_render = ps3_prof.ticks[PROF_MAIN_RENDER];
-    last_xfb = ps3_prof.ticks[PROF_MAIN_XFB];
-    last_pad = ps3_prof.ticks[PROF_MAIN_PAD];
-    last_gp_wait = gp_wait_now;
-    last_frames = ps3_prof.logic_frames;
-    last_passes = ps3_prof.render_passes;
-    last_parses = ps3_prof.dat_parses;
-    last_hits = ps3_prof.motion_hits;
-    last_misses = ps3_prof.motion_misses;
-    last_uncached = ps3_prof.motion_uncached;
 }
 
 // A main thread with no interrupt disable or retrace wait for five heartbeats, on no queue, has stopped (a long parse
@@ -318,10 +261,10 @@ static void heartbeat_main(void* arg)
                      q == NULL ? "nothing" : q == &retrace_queue ? "the retrace queue" : "the queue at", q);
         }
         log_audio(n);
-        log_main(n);
+        // The scheduler switches threads only where the running one calls the OS (os/thread.c).
+        OSReport("heartbeat %u: the longest wait for a thread switch so far: %u us\n", n,
+                 (u32) (ps3_diag.switch_late_max * 1000000 / ps3_sys_timebase_freq()));
         log_main_stop(n);
-        ps3_rb_log(n);
-        ps3_net_log(n);
         if (ps3_diag.main_calls != 0) {
             log_calltrace(n);
         }
@@ -345,7 +288,6 @@ void VIInit(void)
     ps3_intr_set_handler(PS3_INTR_VI, retrace);
     dev_set_vblank(raise_retrace);
     ps_thread_start(heartbeat_main, NULL, "heartbeat");
-    ps3_mainprof_start();
 }
 
 VIRetraceCallback VISetPreRetraceCallback(VIRetraceCallback cb)
@@ -375,7 +317,7 @@ void VIWaitForRetrace(void)
 }
 
 // The RSX output mode is the XMB's; the backend scales the frame buffer to it.
-void VIConfigure(GXRenderModeObj* rm) {}
+void VIConfigure(const GXRenderModeObj* rm) {}
 
 void VIFlush(void)
 {

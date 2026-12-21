@@ -4,13 +4,13 @@
 #include "diag.h"
 #include "prof.h"
 #include "sync.h"
+#include "thread.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#include <dolphin/os.h>
-#include <ps3_intr.h>
+#include <ps3_dolphin.h>
 
 Ps3Diag ps3_diag;
 Ps3Prof ps3_prof;
@@ -21,6 +21,8 @@ static __thread int thread_marker;
 static int* main_marker;
 // Per thread, as MSR[EE] was saved and restored per thread on the GameCube.
 static __thread bool disabled;
+// Handlers run on this thread now: no other game thread may take the CPU from them.
+static __thread int handler_depth;
 
 static PsMutex wake_lock = PS_MUTEX_INIT;
 static PsCond wake_cond = PS_COND_INIT;
@@ -53,7 +55,9 @@ static void run_raised(void)
                 if (ps3_diag.trace) {
                     OSReport("intr: %s\n", source_names[i]);
                 }
+                handler_depth++;
                 handlers[i]();
+                handler_depth--;
                 ps3_diag.intr_site = NULL;
                 // A handler may enable interrupts; the rest still run disabled.
                 OSDisableInterrupts();
@@ -102,6 +106,9 @@ BOOL OSEnableInterrupts(void)
     // A pending interrupt is taken as interrupts come on, as on the GameCube.
     if (__atomic_load_n(&raised, __ATOMIC_ACQUIRE) != 0) {
         run_raised();
+    }
+    if (ps3_thread_hint) {
+        ps3_thread_reschedule();
     }
     disabled = false;
     ps3_diag.intr_owner = NULL;
@@ -202,106 +209,23 @@ void OSClearContext(OSContext* context) {}
 
 void OSSetCurrentContext(OSContext* context) {}
 
-// Thread queues until the OS layer has threads: a sleeper waits, with intr_lock released, until its queue
-// is woken. Interrupts therefore run while it sleeps, as on the GameCube.
-#define MAX_QUEUES 64
-
-static PsCond sleep_cond = PS_COND_INIT;
-static struct {
-    OSThreadQueue* queue;
-    u32 wakeups;
-} queues[MAX_QUEUES];
-
-// The caller holds intr_lock.
-static u32* queue_wakeups(OSThreadQueue* queue)
+bool ps3_intr_in_handler(void)
 {
-    int i;
-
-    for (i = 0; i < MAX_QUEUES; i++) {
-        if (queues[i].queue == queue) {
-            return &queues[i].wakeups;
-        }
-    }
-    for (i = 0; i < MAX_QUEUES; i++) {
-        if (queues[i].queue == NULL) {
-            queues[i].queue = queue;
-            return &queues[i].wakeups;
-        }
-    }
-    OSReport("OSSleepThread: more than %d thread queues\n", MAX_QUEUES);
-    return &queues[0].wakeups;
+    return handler_depth != 0;
 }
 
-void OSInitThreadQueue(OSThreadQueue* queue)
+void ps3_intr_wait(PsCond* cond, unsigned long long usec)
 {
-    queue->head = NULL;
-    queue->tail = NULL;
-}
-
-void OSSleepThread(OSThreadQueue* queue)
-{
-    BOOL level = OSDisableInterrupts();
-    u32* wakeups = queue_wakeups(queue);
-    u32 seen = *wakeups;
-    uint64_t t = ps3_prof_now();
-
-    if (&thread_marker == main_marker) {
-        ps3_diag.main_sleep = queue;
-    }
-    while (*wakeups == seen) {
-        const char* owner = ps3_diag.intr_owner;
-
-        // The wait gives the lock up.
-        ps3_diag.intr_owner = NULL;
-        ps_cond_wait(&sleep_cond, &intr_lock);
-        ps3_diag.intr_owner = owner;
-    }
-    if (&thread_marker == main_marker) {
-        ps3_prof_lap(PROF_MAIN_SLEEP, &t);
-        ps3_diag.main_sleep = NULL;
-    }
-    OSRestoreInterrupts(level);
-}
-
-void OSWakeupThread(OSThreadQueue* queue)
-{
-    BOOL level = OSDisableInterrupts();
-
-    (*queue_wakeups(queue))++;
-    ps_cond_broadcast(&sleep_cond);
-    OSRestoreInterrupts(level);
-}
-
-// Alarm handlers run under intr_lock, so one cannot run between the caller's check and the wait.
-static PsCond alarm_cond = PS_COND_INIT;
-static int alarm_waiters;
-
-void ps3_intr_wait_alarms(unsigned long long usec)
-{
-    BOOL level = OSDisableInterrupts();
+    // The wait gives the lock up, and the main thread's name with it.
     const char* owner = ps3_diag.intr_owner;
-    uint64_t t = ps3_prof_now();
 
-    if (&thread_marker == main_marker) {
-        ps3_diag.main_sleep = &alarm_cond;
-    }
-    alarm_waiters++;
     ps3_diag.intr_owner = NULL;
-    ps_cond_timedwait(&alarm_cond, &intr_lock, usec);
+    if (usec != 0) {
+        ps_cond_timedwait(cond, &intr_lock, usec);
+    } else {
+        ps_cond_wait(cond, &intr_lock);
+    }
     ps3_diag.intr_owner = owner;
-    alarm_waiters--;
-    if (&thread_marker == main_marker) {
-        ps3_prof_lap(PROF_MAIN_PAD, &t);
-        ps3_diag.main_sleep = NULL;
-    }
-    OSRestoreInterrupts(level);
-}
-
-void ps3_intr_alarms_ran(void)
-{
-    if (alarm_waiters != 0) {
-        ps_cond_broadcast(&alarm_cond);
-    }
 }
 
 void ps3_intr_init(void)
@@ -311,6 +235,7 @@ void ps3_intr_init(void)
     if (!started) {
         started = true;
         main_marker = &thread_marker;
+        ps3_thread_init();
         if (ps3_calltrace_main != NULL) {
             ps3_calltrace_main();
         }

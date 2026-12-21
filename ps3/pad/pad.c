@@ -2,21 +2,14 @@
 // R1 Z, L2/R2 analog L/R, right stick C. Adapter port N is channel N; DS3 pads take the free channels in order.
 #include <string.h>
 
-#include <dolphin/os.h>
-#include <dolphin/pad.h>
-#include <dolphin/vi.h>
-#include <ps3_netplay.h>
-#include <ps3_options.h>
+#include <ps3_dolphin.h>
 
 #include "../os/diag.h"
 #include "gcadapter.h"
-#include "menu.h"
 #include "pad_cell.h"
 
 // L and R also click at the end of their travel.
 #define TRIGGER_CLICK 230
-// With the D-pad swap, the left stick presses a D-pad direction past half its travel.
-#define SWAP_DPAD 64
 
 static const struct {
     unsigned ps3;
@@ -46,9 +39,6 @@ static struct {
 
 // The DS3 pad index each channel got from the last read, -1 for none or an adapter pad.
 static int chan_ds3[PAD_MAX_CONTROLLERS] = { -1, -1, -1, -1 };
-// For the netplay: the first channel with a pad and the buttons held, at the last read.
-static volatile int first_chan = -1;
-static volatile unsigned held_buttons;
 
 static s8 axis(unsigned char v, bool flip)
 {
@@ -69,7 +59,7 @@ static u8 gc_trigger(unsigned char v, unsigned char rest)
     return v > rest ? (u8) (v - rest) : 0;
 }
 
-static void read_ds3(PADStatus* s, const Ps3Pad* p, bool swap)
+static void read_ds3(PADStatus* s, const Ps3Pad* p)
 {
     size_t i;
 
@@ -89,15 +79,6 @@ static void read_ds3(PADStatus* s, const Ps3Pad* p, bool swap)
     s->stickY = axis(p->ly, true);
     s->substickX = axis(p->rx, false);
     s->substickY = axis(p->ry, true);
-    if (swap) {
-        s8 x = s->stickX, y = s->stickY;
-
-        s->button &= ~(PAD_BUTTON_LEFT | PAD_BUTTON_RIGHT | PAD_BUTTON_UP | PAD_BUTTON_DOWN);
-        s->button |= (x < -SWAP_DPAD ? PAD_BUTTON_LEFT : 0) | (x > SWAP_DPAD ? PAD_BUTTON_RIGHT : 0) |
-                     (y > SWAP_DPAD ? PAD_BUTTON_UP : 0) | (y < -SWAP_DPAD ? PAD_BUTTON_DOWN : 0);
-        s->stickX = (s8) ((p->buttons & PS3_PAD_RIGHT) ? 127 : (p->buttons & PS3_PAD_LEFT) ? -127 : 0);
-        s->stickY = (s8) ((p->buttons & PS3_PAD_UP) ? 127 : (p->buttons & PS3_PAD_DOWN) ? -127 : 0);
-    }
     s->triggerLeft = p->l2;
     s->triggerRight = p->r2;
     s->analogA = p->cross;
@@ -138,7 +119,6 @@ BOOL PADInit(void)
         done = true;
         ps3_pad_init();
         ps3_gcadapter_init();
-        ps3_menu_init();
     }
     return TRUE;
 }
@@ -182,37 +162,13 @@ u32 PADRead(PADStatus* status)
         if (gc[chan].connected) {
             read_gc(s, &gc[chan], chan);
         } else if (chan_ds3[chan] >= 0) {
-            read_ds3(s, &pads[chan_ds3[chan]], ps3_options.dpad_swap[chan]);
+            read_ds3(s, &pads[chan_ds3[chan]]);
         } else {
             s->err = PAD_ERR_NO_CONTROLLER;
             continue;
         }
         s->err = PAD_ERR_NONE;
         connected |= PAD_CHAN0_BIT >> chan;
-    }
-    {
-        unsigned b = 0;
-        int first = -1;
-
-        for (chan = PAD_MAX_CONTROLLERS - 1; chan >= 0; chan--) {
-            if (status[chan].err == PAD_ERR_NONE) {
-                first = chan;
-                b |= status[chan].button;
-            }
-        }
-        first_chan = first;
-        held_buttons = b;
-    }
-    {
-        static bool held;
-        bool select = false;
-
-        // Select is no GameCube button: it opens the PS3 menu.
-        for (k = 0; k < PAD_MAX_CONTROLLERS; k++) {
-            select |= pads[k].connected && (pads[k].buttons & PS3_PAD_SELECT);
-        }
-        ps3_menu_pad(status, select && !held);
-        held = select;
     }
     {
         static unsigned held;
@@ -237,7 +193,7 @@ u32 PADRead(PADStatus* status)
     return connected;
 }
 
-int PADReset(unsigned long mask)
+BOOL PADReset(u32 mask)
 {
     return TRUE;
 }
@@ -250,22 +206,10 @@ BOOL PADRecalibrate(u32 mask)
 void PADSetSpec(u32 spec) {}
 
 // Reads happen when the game asks, so there is no sampling rate to set.
-void PADSetSamplingRate(unsigned long msec) {}
-
-int ps3_pad_first_channel(void)
-{
-    return first_chan;
-}
-
-unsigned ps3_pad_buttons(void)
-{
-    return held_buttons;
-}
+void PADSetSamplingRate(u32 msec) {}
 
 void PADControlMotor(s32 chan, u32 command)
 {
-    // In a netplay match the other console's port does not rumble, and ours rumbles our pad.
-    chan = ps3_net_motor_channel(chan);
     if (chan < 0 || chan >= PAD_MAX_CONTROLLERS) {
         return;
     }

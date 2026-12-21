@@ -3,9 +3,10 @@
 #include "backend.h"
 
 #include <malloc.h>
+#include <stdio.h>
 #include <string.h>
 
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
 #include "../os/diag.h"
 #include "../os/mem.h"

@@ -7,16 +7,15 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#include <dolphin/card.h>
-#include <dolphin/dvd.h>
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
+#include <dolphin/card/CARDPriv.h>
 
 #include "../os/diag.h"
 #include "../os/intr.h"
 #include "../os/udplog.h"
 
 #ifndef PS3_CARD_DIR
-#define PS3_CARD_DIR "/dev_hdd0/game/MELE00001/USRDIR/card"
+#define PS3_CARD_DIR "/dev_hdd0/game/FZGX00001/USRDIR/card"
 #endif
 
 #define SECTOR 8192
@@ -41,7 +40,7 @@ typedef struct File {
 static File files[CARD_MAX_FILE];
 static bool mounted;
 static s32 last_result;
-static long xferred;
+static s32 xferred;
 
 static struct {
     CARDCallback callback;
@@ -264,7 +263,7 @@ s32 CARDGetResultCode(s32 chan)
     return chan == 0 ? last_result : CARD_RESULT_NOCARD;
 }
 
-BOOL CARDProbe(long chan)
+BOOL CARDProbe(s32 chan)
 {
     ps3_diag.card_calls++;
     return chan == 0;
@@ -413,7 +412,7 @@ s32 CARDCreateAsync(s32 chan, const char* fileName, u32 size, CARDFileInfo* file
     return finish(chan, save(f, 0, 0, true) ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
 }
 
-s32 CARDDeleteAsync(s32 chan, char* fileName, CARDCallback callback)
+s32 CARDDeleteAsync(s32 chan, const char* fileName, CARDCallback callback)
 {
     s32 i;
 
@@ -522,7 +521,7 @@ s32 CARDReadAsync(CARDFileInfo* fileInfo, void* buf, s32 length, s32 offset, CAR
     return finish(fileInfo->chan, CARD_RESULT_READY, callback);
 }
 
-s32 CARDWriteAsync(CARDFileInfo* fileInfo, void* buf, s32 length, s32 offset, CARDCallback callback)
+s32 CARDWriteAsync(CARDFileInfo* fileInfo, const void* buf, s32 length, s32 offset, CARDCallback callback)
 {
     File* f;
     s32 result;
@@ -640,7 +639,7 @@ s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat* stat, CARDCallback callba
     return finish(chan, save(&files[fileNo], 0, 0, false) ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
 }
 
-long CARDGetXferredBytes(long chan)
+s32 CARDGetXferredBytes(s32 chan)
 {
     ps3_diag.card_calls++;
     return chan == 0 ? xferred : 0;

@@ -27,6 +27,8 @@ typedef struct Ps3Diag {
     const void* volatile main_sleep;
     // 1 while the GX producer waits for ring space.
     volatile unsigned ring_space_wait;
+    // The longest a ready game thread waited for a less urgent one to call the OS (thread.c), in time base ticks.
+    volatile unsigned long long switch_late_max;
     volatile unsigned vblanks;
     // Connected pads, and the first one's PS3_PAD_* buttons (ps3/pad/pad_cell.h).
     volatile unsigned pads, pad0_buttons;

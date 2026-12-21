@@ -9,10 +9,19 @@
 #define InRange(cell, arenaStart, arenaEnd) ((u32)arenaStart <= (u32)cell) && ((u32)cell < (u32)arenaEnd)
 #define OFFSET(n, a) (((u32)(n)) & ((a) - 1))
 
+#ifdef TARGET_PS3
+/* The 12-byte links of the GameCube: game code (fn_80009CD4, bg_lig.c) walks them as words. PS3 user addresses fit. */
+typedef struct Cell *CellPtr __attribute__((mode(SI)));
+typedef s32 HeapSize;
+#else
+typedef struct Cell *CellPtr;
+typedef long HeapSize;
+#endif
+
 typedef struct Cell {
-    struct Cell *prev;
-    struct Cell *next;
-    long size;
+    CellPtr prev;
+    CellPtr next;
+    HeapSize size;
     u8 pad_C[0x14];
 } Cell;
 
@@ -20,9 +29,9 @@ typedef struct Cell {
 #define MINOBJSIZE (HEADERSIZE + ALIGNMENT)
 
 typedef struct HeapDesc {
-    long size;
-    Cell *free;
-    Cell *allocated;
+    HeapSize size;
+    CellPtr free;
+    CellPtr allocated;
 } HeapDesc;
 
 typedef struct HeapContext {
@@ -60,6 +69,10 @@ int fn_80008FB0(void *start, void *end);
 void *OSAllocFromHeap(int heap, u32 size) {
     return fn_80009830(heap, size, "", 0);
 }
+
+#ifdef TARGET_PS3
+_Static_assert(sizeof(Cell) == 32 && sizeof(HeapDesc) == 12, "the heap keeps the GameCube layout");
+#endif
 
 void OSFreeToHeap(int heap, void *ptr) {
     fn_80009AA8(heap, ptr, "", 0);

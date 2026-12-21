@@ -10,8 +10,7 @@
 #include <sys/systime.h>
 #include <sysutil/sysutil.h>
 
-// The game's main thread, below the port's threads (1001): its loop spins between frames for the pad alarm.
-// 1 MB of stack, as HSD walks object trees recursively.
+// The game's main thread, below the port's threads (1001).
 SYS_PROCESS_PARAM(1100, 0x100000);
 
 static volatile bool quit;
@@ -33,7 +32,7 @@ static void on_sysutil(u64 status, u64 param, void* user)
 void ps3_sys_init(void)
 {
     ps3_log_init();
-    ps3_log("melee: boot, %u MB free\n", ps3_sys_free_mb());
+    ps3_log("fzgx: boot, %u MB free\n", ps3_sys_free_mb());
     sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, on_sysutil, NULL);
 }
 
@@ -92,9 +91,9 @@ bool ps3_sys_overlay(void)
 
 void ps3_sys_exit(void)
 {
-    ps3_log("melee: exit\n");
+    ps3_log("fzgx: exit\n");
     sysUtilUnregisterCallback(SYSUTIL_EVENT_SLOT0);
     // Where the exit path stops, if the console freezes on quit (step 3 diagnostics).
-    ps3_log("melee: exit: XMB callback removed, calling exit()\n");
+    ps3_log("fzgx: exit: XMB callback removed, calling exit()\n");
     exit(0);
 }

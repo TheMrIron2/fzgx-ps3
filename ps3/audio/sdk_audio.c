@@ -1,14 +1,11 @@
 // The GameCube DSP, AI and ARAM under the SDK's AX library and ARQ. The SPU audio program does the DSP's
 // and the AI's work; here their SDK calls keep state, and their callbacks run as interrupts.
 #include <malloc.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <dolphin/ai.h>
-#include <dolphin/ar.h>
-#include <dolphin/ax.h>
-#include <dolphin/dsp.h>
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
 #include "../os/diag.h"
 #include "../os/intr.h"
@@ -37,7 +34,7 @@ static u8 stream_vol_left, stream_vol_right;
 
 // AXOut points its DSP task at the AX microcode. The SPU program replaces it, so these stay empty.
 u16 axDspSlaveLength;
-u16 axDspSlave[AX_DSP_SLAVE_LENGTH];
+u16 axDspSlave[1];
 
 static u32* ar_block_length;
 static u32 ar_free_blocks;
@@ -107,7 +104,7 @@ static void aram_interrupt(void)
         if (request->callback != NULL) {
             ps3_diag.arq_callbacks++;
             ps3_diag.intr_site = "ARQ callback";
-            request->callback(request);
+            request->callback((u32) (uintptr_t) request);
         }
     }
 }
@@ -313,7 +310,7 @@ u32 AIGetDSPSampleRate(void)
     return dsp_rate;
 }
 
-// Melee mixes its music with AX, so the disc stream (DTK) stays silent.
+// F-Zero streams its music through ADX and AX, not from the drive: the disc stream (DTK) stays silent.
 void AISetStreamVolLeft(u8 vol)
 {
     stream_vol_left = vol;
@@ -448,7 +445,7 @@ void ARQInit(void)
 void ARQReset(void) {}
 
 // The copy happens in the call; the callback waits for the ARAM interrupt, as devcom expects.
-void ARQPostRequest(ARQRequest* request, uintptr_t owner, u32 type, u32 priority, u32 source,
+void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority, u32 source,
                     u32 dest, u32 length, ARQCallback callback)
 {
     BOOL enabled;
@@ -482,7 +479,7 @@ void ARQPostRequest(ARQRequest* request, uintptr_t owner, u32 type, u32 priority
 }
 
 // Requests finish as they are posted, so only callbacks still waiting can be removed.
-void ARQRemoveOwnerRequest(uintptr_t owner)
+void ARQRemoveOwnerRequest(u32 owner)
 {
     BOOL enabled = OSDisableInterrupts();
     u32 i;

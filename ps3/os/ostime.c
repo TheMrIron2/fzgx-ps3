@@ -3,7 +3,7 @@
 
 #include <time.h>
 
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
 #include "sys.h"
 

@@ -12,6 +12,7 @@
 #include "../os/diag.h"
 #include "../os/prof.h"
 #include "../os/sync.h"
+#include "../os/thread.h"
 
 // The producer publishes at least this often, so the GP works while the game still writes.
 #define PUBLISH_CHUNK 0x4000
@@ -100,10 +101,13 @@ static u64 load(u64* p)
 static void wait_consumed(u64 pos)
 {
     uint64_t t;
+    bool released;
 
     if (load(&consumed) >= pos) {
         return;
     }
+    // The GameCube suspended the writer of a full FIFO, and the other threads ran.
+    released = ps3_thread_release();
     t = ps3_prof_now();
     ps_mutex_lock(&lock);
     __atomic_store_n(&prod_waiting, 1, __ATOMIC_SEQ_CST);
@@ -114,6 +118,9 @@ static void wait_consumed(u64 pos)
     ps3_diag.ring_space_wait = 0;
     __atomic_store_n(&prod_waiting, 0, __ATOMIC_SEQ_CST);
     ps_mutex_unlock(&lock);
+    if (released) {
+        ps3_thread_acquire();
+    }
     ps3_prof_lap(PROF_MAIN_RING, &t);
 }
 

@@ -10,17 +10,17 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#include <dolphin/dvd.h>
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
 #include "../os/diag.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
 #include "../os/sync.h"
+#include "../os/thread.h"
 
 #ifndef PS3_APP_DIR
-// Placeholder until the package sets the title ID.
-#define PS3_APP_DIR "/dev_hdd0/game/MELE00001/USRDIR"
+// The title ID of the game's package.
+#define PS3_APP_DIR "/dev_hdd0/game/FZGX00001/USRDIR"
 #endif
 
 #define DISC_MAGIC 0xC2339F3D
@@ -33,6 +33,12 @@
 #define MAX_SCAN_DEPTH 3
 #define MAX_FST_DEPTH 32
 #define PATH_SIZE 512
+// Reads go in parts, so a cancel need not wait for a whole file and DVDGetTransferredSize moves.
+#define READ_PART 0x40000
+// The disc of the decompilation: F-Zero GX, USA.
+#define GAME_ID "GFZE"
+#define GAME_COMPANY "01"
+#define GAME_VERSION 0
 
 _Static_assert(sizeof(DVDDiskID) == 0x20, "DVDDiskID is the first 32 bytes of the disc header");
 
@@ -53,7 +59,7 @@ static struct {
     u32 fst_size;
     u32 entries;
     u32* parent;
-    // Folder mode keeps the last file open: devcom reads a file in 512 KB parts.
+    // Folder mode keeps the last file open: the reads come in parts.
     FILE* open_file;
     u32 open_entry;
     DVDDiskID id;
@@ -62,24 +68,34 @@ static struct {
 // Serializes the file position of image and open_file between threads.
 static PsMutex io_lock = PS_MUTEX_INIT;
 
-static struct {
+// One read, from the call to its callback. Only DVDCancelAsync sets the last two, with interrupts disabled.
+typedef struct Request {
     DVDFileInfo* file;
+    void* addr;
+    s32 length, offset;
     DVDCallback callback;
+    volatile bool cancelled;
+    DVDCBCallback cancel_callback;
+} Request;
+
+// Finished reads whose callbacks wait for the dispatch.
+static struct {
+    Request request;
     s32 result;
 } pending[MAX_PENDING];
 static u32 pending_head, pending_tail;
 static void (*notify)(void);
 
 // Async reads for the read thread. Read in the call, a callback chain kept the interrupt lock for a whole file.
-static struct {
-    DVDFileInfo* file;
-    void* addr;
-    s32 length, offset;
-    DVDCallback callback;
-} requests[MAX_PENDING];
+static Request requests[MAX_PENDING];
 static u32 req_head, req_tail;
 static PsMutex req_lock = PS_MUTEX_INIT;
 static PsCond req_cond = PS_COND_INIT;
+
+// Threads that wait for a DVDReadPrio or DVDCancel.
+static OSThreadQueue wait_queue;
+// The directory that relative paths start from.
+static u32 current_dir;
 
 static u32 be32(const u8* p)
 {
@@ -90,6 +106,8 @@ static u32 le32(const u8* p)
 {
     return (u32) p[3] << 24 | (u32) p[2] << 16 | (u32) p[1] << 8 | p[0];
 }
+
+static bool is_wanted(const DVDDiskID* id, const char* want);
 
 static const u8* entry_at(u32 i)
 {
@@ -376,10 +394,9 @@ bool ps3_dvd_mount(const char* path)
 
     OSReport("dvd: %s: %.4s%.2s revision %d, %u entries\n", path, disc.id.gameName,
              disc.id.company, disc.id.gameVersion, disc.entries);
-    if (memcmp(disc.id.gameName, "GALE", 4) != 0 || memcmp(disc.id.company, "01", 2) != 0 ||
-        disc.id.gameVersion != 2)
-    {
-        OSReport("dvd: the decomp is Melee 1.02, GALE01 revision 2\n");
+    current_dir = 0;
+    if (!is_wanted(&disc.id, "")) {
+        OSReport("dvd: the game is built from " GAME_ID GAME_COMPANY " revision %d\n", GAME_VERSION);
     }
     return true;
 }
@@ -432,15 +449,15 @@ static bool has_disc_extension(const char* name)
     return false;
 }
 
-// want: a game ID from disc.txt, or empty for GALE01 revision 2.
+// want: a game ID from disc.txt, or empty for the disc the game is built from.
 static bool is_wanted(const DVDDiskID* id, const char* want)
 {
     if (want[0] != '\0') {
         return strncasecmp(id->gameName, want, 4) == 0 &&
                strncasecmp(id->company, want + 4, 2) == 0;
     }
-    return memcmp(id->gameName, "GALE", 4) == 0 && memcmp(id->company, "01", 2) == 0 &&
-           id->gameVersion == 2;
+    return memcmp(id->gameName, GAME_ID, 4) == 0 && memcmp(id->company, GAME_COMPANY, 2) == 0 &&
+           id->gameVersion == GAME_VERSION;
 }
 
 static bool scan(const char* dir, int depth, const char* want, char* out)
@@ -511,7 +528,7 @@ bool ps3_dvd_mount_default(void)
         }
     }
     OSReport("dvd: no %s disc in %s/games or /dev_usbNNN/games\n",
-             want[0] != '\0' ? want : "GALE01 revision 2", PS3_APP_DIR);
+             want[0] != '\0' ? want : GAME_ID GAME_COMPANY, PS3_APP_DIR);
     return false;
 }
 
@@ -525,43 +542,55 @@ void ps3_dvd_dispatch(void)
     for (;;) {
         BOOL enabled = OSDisableInterrupts();
         DVDFileInfo* file;
-        DVDCallback callback;
+        Request r;
         s32 result;
 
         if (pending_head == pending_tail) {
             OSRestoreInterrupts(enabled);
             return;
         }
-        file = pending[pending_head % MAX_PENDING].file;
-        callback = pending[pending_head % MAX_PENDING].callback;
+        r = pending[pending_head % MAX_PENDING].request;
         result = pending[pending_head % MAX_PENDING].result;
         pending_head++;
-        file->cb.state = DVD_STATE_END;
+        file = r.file;
+        file->cb.state = result == DVD_RESULT_CANCELED ? DVD_STATE_CANCELED
+                         : result < 0                  ? DVD_STATE_FATAL_ERROR
+                                                       : DVD_STATE_END;
         OSRestoreInterrupts(enabled);
         ps3_diag.dvd_callbacks++;
         ps3_diag.intr_site = "DVD callback";
-        callback(result, file);
+        if (r.callback != NULL) {
+            r.callback(result, file);
+        }
+        if (r.cancel_callback != NULL) {
+            r.cancel_callback(0, &file->cb);
+        }
     }
 }
 
-static BOOL post(DVDFileInfo* file, DVDCallback callback, s32 result)
+// The read thread: hands over its request, the first one. Copied with interrupts disabled, so that a cancel finds it
+// either here or in pending. False while no callback can be taken.
+static bool post(s32 result)
 {
     BOOL enabled = OSDisableInterrupts();
+    Request* r = &requests[req_head % MAX_PENDING];
 
     if (pending_tail - pending_head == MAX_PENDING) {
         OSRestoreInterrupts(enabled);
-        return FALSE;
+        return false;
     }
-    pending[pending_tail % MAX_PENDING].file = file;
-    pending[pending_tail % MAX_PENDING].callback = callback;
+    pending[pending_tail % MAX_PENDING].request = *r;
     pending[pending_tail % MAX_PENDING].result = result;
     pending_tail++;
-    file->cb.state = DVD_STATE_BUSY;
+    ps_mutex_lock(&req_lock);
+    req_head++;
+    ps_cond_broadcast(&req_cond);
+    ps_mutex_unlock(&req_lock);
     OSRestoreInterrupts(enabled);
     if (notify != NULL) {
         notify();
     }
-    return TRUE;
+    return true;
 }
 
 static void raise_dvd(void)
@@ -569,54 +598,61 @@ static void raise_dvd(void)
     ps3_intr_raise(PS3_INTR_DVD);
 }
 
-static bool read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset)
+// Reads the parts of a request. Returns the bytes read, or a DVD_RESULT_* error.
+static s32 read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset, const volatile bool* cancelled)
 {
     bool ok = disc.source != SRC_NONE && length >= 0 && offset >= 0 && (u32) offset <= file->length;
+    s32 done = 0;
 
-    if (ok) {
+    file->cb.transferredSize = 0;
+    while (ok && done < length) {
+        u32 n = (u32) (length - done) < READ_PART ? (u32) (length - done) : READ_PART;
+        u8* dst = (u8*) addr + done;
+
+        if (cancelled != NULL && *cancelled) {
+            return DVD_RESULT_CANCELED;
+        }
         ps_mutex_lock(&io_lock);
-        ok = disc.source == SRC_FOLDER ? folder_read(file->startAddr, (u32) offset, addr, (u32) length)
-                                       : image_read((u64) file->startAddr + (u32) offset, addr, (u32) length);
+        ok = disc.source == SRC_FOLDER ? folder_read(file->startAddr, (u32) (offset + done), dst, n)
+                                       : image_read((u64) file->startAddr + (u32) (offset + done), dst, n);
         ps_mutex_unlock(&io_lock);
+        if (ok) {
+            ps3_mem_written(dst, n);
+            done += (s32) n;
+            file->cb.transferredSize = (u32) done;
+        }
     }
     if (!ok) {
         OSReport("dvd: reading %d bytes at %d failed\n", length, offset);
-    } else {
-        ps3_mem_written(addr, (u32) length);
+        return DVD_RESULT_FATAL_ERROR;
     }
-    return ok;
+    return length;
 }
 
 // Reads in request order, so the callbacks keep that order too.
 static void reader_main(void* arg)
 {
     for (;;) {
-        DVDFileInfo* file;
-        void* addr;
-        s32 length, offset, result;
-        DVDCallback callback;
+        Request* r;
+        s32 result;
 
         ps_mutex_lock(&req_lock);
         while (req_head == req_tail) {
             ps_cond_wait(&req_cond, &req_lock);
         }
-        file = requests[req_head % MAX_PENDING].file;
-        addr = requests[req_head % MAX_PENDING].addr;
-        length = requests[req_head % MAX_PENDING].length;
-        offset = requests[req_head % MAX_PENDING].offset;
-        callback = requests[req_head % MAX_PENDING].callback;
+        // Its place in the ring is free only after post.
+        r = &requests[req_head % MAX_PENDING];
         ps_mutex_unlock(&req_lock);
-        result = read_file(file, addr, length, offset) ? length : DVD_RESULT_FATAL_ERROR;
+        if (!r->cancelled) {
+            r->file->cb.state = DVD_STATE_BUSY;
+        }
+        result = read_file(r->file, r->addr, r->length, r->offset, &r->cancelled);
         // Full only while interrupts stay off: wait for the dispatch to make room.
-        while (!post(file, callback, result)) {
+        while (!post(result)) {
             ps_mutex_lock(&req_lock);
             ps_cond_timedwait(&req_cond, &req_lock, 1000);
             ps_mutex_unlock(&req_lock);
         }
-        ps_mutex_lock(&req_lock);
-        req_head++;
-        ps_cond_broadcast(&req_cond);
-        ps_mutex_unlock(&req_lock);
     }
 }
 
@@ -637,12 +673,11 @@ void DVDInit(void)
 
 static s32 path_to_entry(const char* path)
 {
-    u32 cur = 0;
+    u32 cur = *path == '/' ? 0 : current_dir;
 
     if (disc.source == SRC_NONE) {
         return -1;
     }
-    // Melee never calls DVDChangeDir, so every path starts at the root.
     while (*path != '\0') {
         const char* end;
         size_t len;
@@ -704,33 +739,161 @@ BOOL DVDFastOpen(s32 entrynum, DVDFileInfo* fileInfo)
     return TRUE;
 }
 
+BOOL DVDOpen(const char* fileName, DVDFileInfo* fileInfo)
+{
+    s32 entry = DVDConvertPathToEntrynum(fileName);
+
+    if (entry < 0) {
+        OSReport("Warning: DVDOpen(): file '%s' was not found\n", fileName);
+        return FALSE;
+    }
+    return DVDFastOpen(entry, fileInfo);
+}
+
 BOOL DVDClose(DVDFileInfo* fileInfo)
 {
+    DVDCancel(&fileInfo->cb);
     return TRUE;
 }
 
+BOOL DVDChangeDir(const char* dirName)
+{
+    s32 entry = path_to_entry(dirName);
+
+    if (entry < 0 || !entry_is_dir((u32) entry)) {
+        return FALSE;
+    }
+    current_dir = (u32) entry;
+    return TRUE;
+}
+
+// All reads have the same priority: the game gives each of them 2.
 BOOL DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
                       DVDCallback callback, s32 prio)
 {
+    Request* r;
+
     ps3_diag.dvd_reads++;
     fileInfo->callback = callback;
-    if (callback == NULL) {
-        return read_file(fileInfo, addr, length, offset);
-    }
     ps_mutex_lock(&req_lock);
     while (req_tail - req_head == MAX_PENDING) {
         ps_cond_wait(&req_cond, &req_lock);
     }
-    requests[req_tail % MAX_PENDING].file = fileInfo;
-    requests[req_tail % MAX_PENDING].addr = addr;
-    requests[req_tail % MAX_PENDING].length = length;
-    requests[req_tail % MAX_PENDING].offset = offset;
-    requests[req_tail % MAX_PENDING].callback = callback;
+    r = &requests[req_tail % MAX_PENDING];
+    r->file = fileInfo;
+    r->addr = addr;
+    r->length = length;
+    r->offset = offset;
+    r->callback = callback;
+    r->cancelled = false;
+    r->cancel_callback = NULL;
+    fileInfo->cb.length = (u32) length;
+    fileInfo->cb.addr = addr;
+    fileInfo->cb.transferredSize = 0;
+    fileInfo->cb.state = DVD_STATE_WAITING;
     req_tail++;
-    fileInfo->cb.state = DVD_STATE_BUSY;
     ps_cond_broadcast(&req_cond);
     ps_mutex_unlock(&req_lock);
     return TRUE;
+}
+
+static bool finished(const DVDCommandBlock* block)
+{
+    s32 state = *(const volatile s32*) &block->state;
+
+    return state == DVD_STATE_END || state == DVD_STATE_FATAL_ERROR || state == DVD_STATE_CANCELED;
+}
+
+static void wake_waiters(s32 result, DVDFileInfo* fileInfo)
+{
+    OSWakeupThread(&wait_queue);
+}
+
+// The caller sleeps, as on the GameCube, so the other game threads run during a load.
+s32 DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32 prio)
+{
+    BOOL enabled;
+    s32 result;
+
+    if (!ps3_thread_can_sleep()) {
+        ps3_diag.dvd_reads++;
+        result = read_file(fileInfo, addr, length, offset, NULL);
+        fileInfo->cb.state = result < 0 ? DVD_STATE_FATAL_ERROR : DVD_STATE_END;
+        return result;
+    }
+    DVDReadAsyncPrio(fileInfo, addr, length, offset, wake_waiters, prio);
+    enabled = OSDisableInterrupts();
+    while (!finished(&fileInfo->cb)) {
+        OSSleepThread(&wait_queue);
+    }
+    result = fileInfo->cb.state == DVD_STATE_END        ? (s32) fileInfo->cb.transferredSize
+             : fileInfo->cb.state == DVD_STATE_CANCELED ? DVD_RESULT_CANCELED
+                                                        : DVD_RESULT_FATAL_ERROR;
+    OSRestoreInterrupts(enabled);
+    return result;
+}
+
+u32 DVDGetTransferredSize(DVDFileInfo* fileInfo)
+{
+    return fileInfo->cb.transferredSize;
+}
+
+s32 DVDGetCommandBlockStatus(const DVDCommandBlock* block)
+{
+    // An OS call, so a thread that polls it lets the others run.
+    BOOL enabled = OSDisableInterrupts();
+    s32 state = block->state;
+
+    OSRestoreInterrupts(enabled);
+    return state;
+}
+
+// The read's own callback gets DVD_RESULT_CANCELED, then callback gets 0; a read that is over keeps its result.
+BOOL DVDCancelAsync(DVDCommandBlock* block, DVDCBCallback callback)
+{
+    BOOL enabled = OSDisableInterrupts();
+    Request* found = NULL;
+    u32 i;
+
+    for (i = pending_head; i != pending_tail; i++) {
+        if (&pending[i % MAX_PENDING].request.file->cb == block) {
+            found = &pending[i % MAX_PENDING].request;
+        }
+    }
+    if (found == NULL) {
+        ps_mutex_lock(&req_lock);
+        for (i = req_head; i != req_tail; i++) {
+            if (&requests[i % MAX_PENDING].file->cb == block) {
+                found = &requests[i % MAX_PENDING];
+                found->cancelled = true;
+            }
+        }
+        ps_mutex_unlock(&req_lock);
+    }
+    if (found != NULL) {
+        found->cancel_callback = callback;
+    } else if (callback != NULL) {
+        callback(0, block);
+    }
+    OSRestoreInterrupts(enabled);
+    return TRUE;
+}
+
+static void wake_cancelled(s32 result, DVDCommandBlock* block)
+{
+    OSWakeupThread(&wait_queue);
+}
+
+s32 DVDCancel(DVDCommandBlock* block)
+{
+    BOOL enabled = OSDisableInterrupts();
+
+    DVDCancelAsync(block, wake_cancelled);
+    while (!finished(block)) {
+        OSSleepThread(&wait_queue);
+    }
+    OSRestoreInterrupts(enabled);
+    return 0;
 }
 
 DVDDiskID* DVDGetCurrentDiskID(void)
@@ -739,7 +902,7 @@ DVDDiskID* DVDGetCurrentDiskID(void)
 }
 
 // Reads never wait for a drive, and no cover opens.
-long DVDGetDriveStatus(void)
+s32 DVDGetDriveStatus(void)
 {
     return DVD_STATE_END;
 }

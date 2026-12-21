@@ -6,12 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <dolphin/db.h>
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
-#include "../dat/pool.h"
 #include "../gx/gp.h"
-#include "heap.h"
 #include "intr.h"
 #include "mem.h"
 #include "ostime.h"
@@ -25,7 +22,7 @@
 
 extern char _end[];
 
-// The linker symbols of the GameCube main thread's stack, for db_PrintThreadInfo; that stack is not ours.
+// The linker symbols of the GameCube main thread's stack, which game code may name; that stack is not ours.
 unsigned char _stack_addr[8];
 unsigned char _stack_end[8];
 
@@ -57,14 +54,11 @@ void OSInit(void)
     }
     OSSetArenaLo(arena);
     OSSetArenaHi(arena + ARENA_SIZE);
-    if (!ps3_dat_pool_init()) {
-        OSPanic(__FILE__, __LINE__, "no memory for the .dat pool\n");
-    }
     ps3_intr_init();
     OSReport("OSInit: arena %p, %u MB; %u MB free\n", arena, ARENA_SIZE >> 20, ps3_sys_free_mb());
 }
 
-void OSReport(char* fmt, ...)
+void OSReport(const char* fmt, ...)
 {
     char buf[512];
     va_list ap;
@@ -79,7 +73,7 @@ void OSReport(char* fmt, ...)
 }
 
 // The PPC64 back chain: a frame holds its caller's frame at 0, whose word at 16 is the return address into that
-// caller. Up to 16 return addresses, for ppu-addr2line on melee.elf.
+// caller. Up to 16 return addresses, for ppu-addr2line on the ELF.
 static void log_stack(void)
 {
     const u64* frame = __builtin_frame_address(0);
@@ -113,7 +107,7 @@ void OSPanic(const char* file, int line, const char* msg, ...)
 }
 
 // A reset goes back to the XMB; the PS3 has no reset switch for the game.
-unsigned long OSGetResetCode(void)
+u32 OSGetResetCode(void)
 {
     return 0;
 }
@@ -218,10 +212,4 @@ void DCInvalidateRange(void* addr, u32 nBytes)
 {
     __asm__ volatile("sync" ::: "memory");
     ps3_mem_written(addr, nBytes);
-}
-
-// TRUE keeps the game's crash screen (dberror.c) out: its thread spun on beside OSPanic and wrote to a dead stack frame.
-BOOL DBIsDebuggerPresent(void)
-{
-    return TRUE;
 }

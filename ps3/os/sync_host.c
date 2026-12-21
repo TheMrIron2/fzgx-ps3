@@ -97,6 +97,11 @@ const char* ps_thread_name(void)
     return thread_name;
 }
 
+void ps_thread_exit(void)
+{
+    pthread_exit(NULL);
+}
+
 int ps_thread_set_priority(int priority)
 {
     (void) priority;

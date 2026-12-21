@@ -408,12 +408,12 @@ void dev_vertex_program(const u32 (*ucode)[4], u32 n, u32 start, u32 input_mask,
     rsxVertexProgram vp;
 
     memset(&vp, 0, sizeof(vp));
-    vp.num_regs = (u16) regs;
+    vp.program.vertex.registerCount = (u8) regs;
     // With no instructions PSL1GHT only sets the load and start slots, the attribute masks and the register count.
-    vp.num_insn = (u16) (ucode != NULL ? n : 0);
-    vp.insn_start = (u16) start;
-    vp.input_mask = input_mask;
-    vp.output_mask = output_mask;
+    vp.program.vertex.instructionCount = (u16) (ucode != NULL ? n : 0);
+    vp.program.vertex.instructionSlot = (u16) start;
+    vp.program.vertex.inputMask = input_mask;
+    vp.program.vertex.outputMask = output_mask;
     rsxLoadVertexProgramBlock(ctx, &vp, ucode);
 }
 
@@ -427,12 +427,13 @@ void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, b
     rsxFragmentProgram fp;
 
     memset(&fp, 0, sizeof(fp));
-    fp.num_regs = (u16) regs;
-    // The colour comes from R0, 32-bit; 0xE is depth export from R1.z, as cgcomp sets it.
-    fp.fp_control = 0x40 | (depth ? 0xE : 0);
-    fp.texcoords = texcoords;
-    fp.texcoord2D = (u16) (texcoords & ~texcoords4);
-    fp.texcoord3D = texcoords4;
+    fp.program.fragment.registerCount = (u8) regs;
+    // The colour comes from R0, 32-bit (no COLOR_H0); DEPTH is depth export from R1.z.
+    fp.program.fragment.flags = depth ? RSX_SHADER_FP_DEPTH : 0;
+    fp.program.fragment.texCoordsInputMask = texcoords;
+    fp.program.fragment.texCoords2D = (u16) (texcoords & ~texcoords4);
+    // The same TEX_COORD_CONTROL words as before PSL1GHT 90882e3, which named bit 4 texcoord3D, not centroid.
+    fp.program.fragment.texCoordsCentroid = texcoords4;
     rsxLoadFragmentProgramLocation(ctx, &fp, offset, GCM_LOCATION_RSX);
 }
 
@@ -814,7 +815,7 @@ void dev_debug_dump(const char* name, u32 n, const void* mem, u32 pitch, u32 w, 
     u32 y;
 
     dev_finish();
-    snprintf(path, sizeof(path), "/dev_hdd0/tmp/melee_%s_%u_%ux%u.raw", name, n, w, h);
+    snprintf(path, sizeof(path), "/dev_hdd0/tmp/fzgx_%s_%u_%ux%u.raw", name, n, w, h);
     f = fopen(path, "wb");
     if (f == NULL) {
         ps3_log("rsxdev: cannot write %s\n", path);

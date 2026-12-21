@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <dolphin/os.h>
+#include <ps3_dolphin.h>
 
 #include <gx_pipe.h>
 

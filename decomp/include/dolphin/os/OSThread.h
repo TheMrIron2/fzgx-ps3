@@ -57,6 +57,10 @@ struct OSThread {
     void *specific[2];
 };
 
+#ifdef TARGET_PS3
+_Static_assert(sizeof(OSThread) == 0x318, "the game reserves 0x318 bytes for a thread");
+#endif
+
 struct OSMutex {
     OSThreadQueue queue;
     OSThread *thread;
