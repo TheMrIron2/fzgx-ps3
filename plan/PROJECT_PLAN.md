@@ -132,7 +132,7 @@ Prove the path from the PC to the console before any game code runs. Proof: a ch
 
 ### P2: Compile and link (M2)
 
-**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical · **In Progress**
+**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical · **Done**
 
 Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. Proof: a check on the PC, in Docker. Depends on: GXP-5, GXP-6.
 
@@ -455,3 +455,7 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-6 | Claude | Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it. |
 | 2026-12-21 | GXP-4 | Claude | Done: the owner approves USA only (GFZE01), single player and split screen without netplay, GPL-2.0-or-later for ps3/ (the root LICENSE is GPLv3, the decompilation is CC0), and the number limits of this plan, with the original 60 Hz target. |
 | 2026-12-21 | GXP-7 | Claude | Done: the logging build of the RSX test package ran on the owner's PS3 and its log reached the PC over UDP port 18194: 1920x1080, 0 dropped draws, 0 unknown opcodes, 60 presents a second for 42 seconds. |
+| 2026-12-21 | GXP-4 | Claude | The owner sets the bring-up resolution: 640x448, as the original renders, so its picture can serve as the reference. HD comes after that works well, most likely 1280x720 first. ps3/gx already renders 1:1 into a 640x528 surface, the size of the GameCube EFB, and scales only at presentation. |
+| 2026-12-21 | GXP-8 | Claude | Done: the platform layer of melee-ps3 401e6a2ac is adapted to F-Zero's SDK headers. All 34 objects of gx, os, dvd, pad, vi, audio and sdk (with 2 game files) compile with no undeclared functions, and both SPU programs build. Threads are new: the SDK's priorities and run queues, one thread at a time, each on its own PS3 thread. Host tests pass: threads with the game's own ADX manager, alarms, the game's heap, shaders, and 355 disc files (116 MB) equal to an independent reader. Each test fails when its code is broken on purpose. The matching build still gives 16 files OK. LICENSE and the notices are unchanged. Not yet adapted: the Melee tests of GX, audio and pads. Nothing here has run on a PS3 yet. |
+| 2026-12-21 | GXP-12 | Claude | Found for the link: 5 SDK files are left out because ps3/os replaces them (OSCache, OSContext, OSError, OSInterrupt, OSThread). The game still needs the locked cache calls (LCEnable, LCLoadBlocks, LCStoreBlocks, LCQueueWait) in avsystem.c and avcopy.c. Some game code calls functions without their arguments and relies on values left in registers: fixed in adx_mgc.c, still open for DVDOpen in avsupport.c. The THP functions fn_8003BCE4 and fn_8003BD78 are empty outside the original compiler. |
+| 2026-12-21 | GXP-36 | Claude | Risk: the Melee SPU program copies DSP program 4e8a8b21, but F-Zero USA uses 07f88145. The mixer settings and the filter may have another layout, so compare them before using the Melee mixer. Not checked yet. |

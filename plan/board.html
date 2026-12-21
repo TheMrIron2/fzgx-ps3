@@ -546,9 +546,9 @@ const SEED_STATUS = {
   "GXP-5": "done",
   "GXP-6": "done",
   "GXP-7": "done",
-  "GXP-8": "prog"
+  "GXP-8": "done"
 };
-const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true]};
+const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true]};
 const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-1", "who": "Claude", "text": "Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4."},
   {"date": "2026-12-21", "task": "GXP-2", "who": "Claude", "text": "Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3."},
@@ -560,6 +560,10 @@ const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-6", "who": "Claude", "text": "Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it."},
   {"date": "2026-12-21", "task": "GXP-4", "who": "Claude", "text": "Done: the owner approves USA only (GFZE01), single player and split screen without netplay, GPL-2.0-or-later for ps3/ (the root LICENSE is GPLv3, the decompilation is CC0), and the number limits of this plan, with the original 60 Hz target."},
   {"date": "2026-12-21", "task": "GXP-7", "who": "Claude", "text": "Done: the logging build of the RSX test package ran on the owner's PS3 and its log reached the PC over UDP port 18194: 1920x1080, 0 dropped draws, 0 unknown opcodes, 60 presents a second for 42 seconds."},
+  {"date": "2026-12-21", "task": "GXP-4", "who": "Claude", "text": "The owner sets the bring-up resolution: 640x448, as the original renders, so its picture can serve as the reference. HD comes after that works well, most likely 1280x720 first. ps3/gx already renders 1:1 into a 640x528 surface, the size of the GameCube EFB, and scales only at presentation."},
+  {"date": "2026-12-21", "task": "GXP-8", "who": "Claude", "text": "Done: the platform layer of melee-ps3 401e6a2ac is adapted to F-Zero's SDK headers. All 34 objects of gx, os, dvd, pad, vi, audio and sdk (with 2 game files) compile with no undeclared functions, and both SPU programs build. Threads are new: the SDK's priorities and run queues, one thread at a time, each on its own PS3 thread. Host tests pass: threads with the game's own ADX manager, alarms, the game's heap, shaders, and 355 disc files (116 MB) equal to an independent reader. Each test fails when its code is broken on purpose. The matching build still gives 16 files OK. LICENSE and the notices are unchanged. Not yet adapted: the Melee tests of GX, audio and pads. Nothing here has run on a PS3 yet."},
+  {"date": "2026-12-21", "task": "GXP-12", "who": "Claude", "text": "Found for the link: 5 SDK files are left out because ps3/os replaces them (OSCache, OSContext, OSError, OSInterrupt, OSThread). The game still needs the locked cache calls (LCEnable, LCLoadBlocks, LCStoreBlocks, LCQueueWait) in avsystem.c and avcopy.c. Some game code calls functions without their arguments and relies on values left in registers: fixed in adx_mgc.c, still open for DVDOpen in avsupport.c. The THP functions fn_8003BCE4 and fn_8003BD78 are empty outside the original compiler."},
+  {"date": "2026-12-21", "task": "GXP-36", "who": "Claude", "text": "Risk: the Melee SPU program copies DSP program 4e8a8b21, but F-Zero USA uses 07f88145. The mixer settings and the filter may have another layout, so compare them before using the Melee mixer. Not checked yet."}
 ];
 
 const LS_KEY = "gxp-board-v1";

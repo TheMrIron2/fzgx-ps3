@@ -25,7 +25,7 @@ supplies most of the platform layer.
 | Melee PS3 port | <https://github.com/Mayo1970/melee-ps3>, port code in `ps3/`. On the original PC: `D:\Repos\Misc\melee` | `401e6a2ac` plus uncommitted local changes |
 | This handoff and the board | `D:\Repos\fzero-gx-ps3` | |
 | PS3 compiler | Docker image `ps3dev-latest:latest` | `ppu-gcc` 7.2.0 |
-| Host test tools | Docker image `ppc64-qemu-test:2` | GCC 13.3, QEMU 8.2.2 |
+| Host test tools | Docker image `ppc64-qemu-test:3` (`docker/host`) | GCC 13.3, QEMU 8.2.2, and ps3dev's GCC 13.2 |
 
 If you do not have the two source repositories, get them with these commands:
 
@@ -131,7 +131,9 @@ questions that need a real PS3.
 
 > **Update, 2026-12-21:** use `fzgx-ps3dev:1` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
 > PSL1GHT `939fba25e`. Build both images with `docker build -t fzgx-ps3dev:1 docker/ps3` and
-> `docker build -t ppc64-qemu-test:2 docker/host`.
+> `docker build -t ppc64-qemu-test:3 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
+> layer, compile the game's files and run the host tests. ps3dev's GCC compiles the game's files for the host tests too,
+> because Ubuntu's GCC refuses the 4-byte pointers (`mode(SI)`).
 
 ### The two images
 
@@ -255,6 +257,7 @@ The owner approved all of these on 2026-12-21, and the number limits in the plan
 | Licence | GPL-2.0-or-later for `ps3/`, because Melee's `ps3/` code has that licence. Also check the terms of the decompilation |
 | Game version | USA only at first |
 | First release | Single player and split screen. No netplay |
+| Resolution | 640x448 first, as the original renders (`decomp/src/dol/av/avsystem.c` line 254 takes 32 lines from the 480 of the video mode). That picture is the reference for correctness. Higher resolutions come only after it works well, most likely 1280x720 first |
 
 ## 8. Rules
 
