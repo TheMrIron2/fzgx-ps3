@@ -1,0 +1,27 @@
+Sections:
+	.text       type:code align:4
+	.ctors      type:rodata align:4
+	.dtors      type:rodata align:4
+	.rodata     type:rodata align:8
+	.data       type:data align:8
+	.bss        type:bss align:8
+
+rel/option/option_b.c:
+	.text       start:0x0000AB30 end:0x0000ADF4 align:4
+	.data       start:0x00002F00 end:0x00002F78 align:8
+	.bss        start:0x00005628 end:0x00005680 align:8
+
+rel/option/_prolog.c:
+	.text       start:0x00000250 end:0x0000AB30 align:4
+	.rodata     start:0x00000000 end:0x00000410 align:8
+	.data       start:0x00000000 end:0x00002F00 align:8
+	.bss        start:0x00000000 end:0x00005628 align:8
+
+rel/option/option_step_selection.c:
+	.text       start:0x00000000 end:0x00000250 align:4
+
+rel/option/name_entry.c:
+	.text       start:0x0000ADF4 end:0x0000D888 align:4
+	.rodata     start:0x00000410 end:0x00000C34 align:8
+	.data       start:0x00002F78 end:0x000030E0 align:8
+	.bss        start:0x00005680 end:0x00005686 align:8

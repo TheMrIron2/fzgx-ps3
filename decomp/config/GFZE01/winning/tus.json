@@ -1,0 +1,81 @@
+{
+ "module": "winning",
+ "unassigned_prefix": [],
+ "tus": [
+  {
+   "file": "winning.c",
+   "text": [
+    0,
+    22668
+   ],
+   "data_sec": 5,
+   "data": [
+    164,
+    8061
+   ],
+   "anchor_refs": [
+    0,
+    292,
+    9068,
+    11504,
+    14588,
+    16480
+   ],
+   "functions": [
+    "_prolog",
+    "_epilog",
+    "fn_15_1F4",
+    "fn_15_260",
+    "fn_15_350",
+    "fn_15_3AC",
+    "fn_15_644",
+    "fn_15_B8C",
+    "fn_15_B90",
+    "fn_15_DD8",
+    "fn_15_FCC",
+    "fn_15_11DC",
+    "fn_15_1D7C",
+    "fn_15_1DF4",
+    "fn_15_1EE0",
+    "fn_15_1F28",
+    "WinningCalc",
+    "WinningDisp",
+    "fn_15_236C",
+    "fn_15_2458",
+    "fn_15_2620",
+    "set_winner_rank",
+    "fn_15_2AE4",
+    "fn_15_2CEC",
+    "fn_15_2CF0",
+    "fn_15_2D74",
+    "fn_15_2E8C",
+    "fn_15_30E8",
+    "set_other_rob_pos",
+    "fn_15_3368",
+    "fn_15_38FC",
+    "fn_15_398C",
+    "fn_15_3A14",
+    "fn_15_3AFC",
+    "fn_15_3B00",
+    "fn_15_3B24",
+    "fn_15_401C",
+    "fn_15_405C",
+    "fn_15_4060",
+    "fn_15_4124",
+    "fn_15_435C",
+    "fn_15_4568",
+    "fn_15_4578",
+    "fn_15_537C",
+    "fn_15_545C",
+    "fn_15_5460",
+    "fn_15_5730",
+    "fn_15_5864"
+   ],
+   "confidence": {
+    "text+data": 3,
+    "text-range": 45,
+    "data-vote": 0
+   }
+  }
+ ]
+}

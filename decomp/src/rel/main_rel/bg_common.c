@@ -1,0 +1,2241 @@
+/* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way).
+ * Retail fuses only the sums of squares and cross products of the math library's inline-asm kernels. */
+#include "fpscr.h"
+#include "game/scene_models.h"
+#include "dol/av_model.h"
+#include "rel/main_rel/load_api.h"
+#include "rel/main_rel/objput_api.h"
+#include "rel/main_rel/sound_se.h"
+#include "rel/main_rel/frustum.h"
+#include "rel/main_rel/camera_view.h"
+#include "dolphin/gx/GXFunc.h"
+#include "dol/gxutil.h"
+#include "dolphin/os/OSCache.h"
+#include "dol/mathutil.h"
+#include "dol/mem_util.h"
+#include "msl/string.h"
+#include "msl/stdio.h"
+#include "dolphin/os/OSError.h"
+#include "rel/main_rel/heap.h"
+#include <dolphin/os/OSThread.h>
+#include "types.h"
+#include "version.h"
+#include "game/vec3.h"
+#include "rel/main_rel/globals.h"
+#include "rel/main_rel/background_curve.h"
+#include "dolphin/ar.h"
+
+typedef struct {
+    u32 head;
+    u8 *names[8];
+    u32 tail[2];
+} BgCommonEventNames;
+
+typedef struct {
+    s32 type;
+    char *str;
+} ClothPartRule;
+
+typedef struct {
+    u8 vtx[4];
+    f32 normal[3];
+} ClothBoxFace;
+
+typedef struct {
+    f32 x;
+    f32 y;
+    f32 z;
+} ClothBoxVertex;
+
+extern BgCommonEventNames lbl_1_data_3F1CC;
+extern ClothPartRule lbl_1_data_3F244[8];
+extern ClothBoxFace lbl_1_data_3F28C[6];
+extern ClothBoxVertex lbl_1_data_3F2EC[8];
+
+/* GFZJ01 ships its own build of this file: the source is nine lines shorter before the
+   debug calls below (their __LINE__ arguments). */
+#if VERSION == VERSION_JPN
+#define BG_COMMON_LINE(usa) ((usa) - 9)
+#else
+#define BG_COMMON_LINE(usa) (usa)
+#endif
+
+typedef struct Sig_fn_1_9E598_Node Sig_fn_1_9E598_Node;
+struct Sig_fn_1_9E598_Node {
+    Sig_fn_1_9E598_Node *next;
+};
+
+typedef struct {
+    Vec3 unk_0;
+    u8 unk_C;
+    u8 pad_D[3];
+} Fn106084Entry;
+
+typedef struct {
+    Vec3 unk_0;
+    u8 unk_C[4];
+    Vec3 unk_10;
+    u8 unk_1C[4];
+} Fn106084Slot;
+
+typedef struct {
+    u8 r, g, b, a;
+} Color;
+
+typedef struct {
+    f32 x;
+    f32 y;
+    f32 z;
+} fn_1_104730_Vec;
+
+typedef struct {
+    fn_1_104730_Vec dir;
+    fn_1_104730_Vec up;
+} fn_1_104730_Basis;
+
+typedef struct {
+    f32 pos[3];
+    fn_1_104730_Vec near_;
+    fn_1_104730_Vec mid;
+    fn_1_104730_Vec far_;
+    fn_1_104730_Basis basis;
+    u8 unk_48[0x30];
+    f32 unk_78;
+    u16 unk_7C;
+    u8 unk_7E;
+    u8 unk_7F;
+    s16 unk_80;
+    s16 unk_82;
+    s16 unk_84;
+    s16 unk_86;
+} fn_1_104730_Entry;
+
+extern void fn_1_103B00();
+extern void peek_z_remove_node(void *);
+extern void *ord_tbl_get_entry(s32 arg0);
+extern void fn_1_103FCC(void *);
+extern void fn_1_10688C(void);
+extern void fn_1_106B68(void);
+extern void avline_set_zmode(s32 arg0);
+extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern void avline_queue_strip(s32 arg0, void *arg1);
+extern u8 lbl_1_bss_86EC4;
+extern void fn_1_1088B8(void *arg);
+extern void fn_1_107F74(void *arg0, int arg1);
+extern u32 lbl_1_data_3F284[2];
+extern s32 OSIsThreadTerminated(void *arg0);
+extern void OSCancelThread(void *arg0);
+extern void fn_1_469BC(void);
+extern void fn_1_466B0(s32 arg0, s32 arg1);
+
+
+extern void fn_1_105744(void);
+extern s32 fn_1_106DB4(u32 arg0, u32 arg1);
+extern void fn_1_9D0EC(u32, u32, void *, void *);
+extern void fn_1_103AA8(void);
+extern void fn_1_103AD4(void);
+extern void fn_1_105768(void);
+extern void peek_z_remove_node(void *);
+
+/* the two models registered through fn_1_106DB4 (cases 3 and 4) */
+typedef struct {
+    f32 x;
+    f32 y;
+} BgCommonScale;
+
+typedef struct {
+    u8 pad_0[0x4];
+    BgCommonScale *scale;
+} BgCommonModelASub;
+
+typedef struct {
+    u8 pad_0[0x8];
+    u32 unk_8;
+    u8 pad_C[0x28];
+    BgCommonModelASub *unk_34;
+} BgCommonModelA;
+
+typedef struct {
+    u32 unk_0;
+    u8 pad_4[0x14];
+    u16 unk_18;
+} BgCommonModelB;
+
+typedef struct {
+    u32 unk_0;
+    BgCommonModelA *unk_4;
+    BgCommonModelB *unk_8;
+    s16 unk_C;
+} BgCommonModels;
+
+
+extern void fn_1_10576C(void);
+
+/* .bss, in retail order: the two `= 0` scalars come first, the rest in first-use order */
+u32 lbl_1_bss_85280 = 0;
+u32 lbl_1_bss_85284 = 0;
+u32 lbl_1_bss_85288[2];
+f32 lbl_1_bss_85290;
+s32 lbl_1_bss_85294;
+fn_1_104730_Entry lbl_1_bss_85298[4];
+BgCommonModels lbl_1_bss_854B8;
+volatile s32 lbl_1_bss_854C8; /* loader state, written by the loader thread fn_1_106CAC: 0 busy, 1 done, 2 cancel */
+u32 lbl_1_bss_854CC[210];
+ARQRequest lbl_1_bss_85814;
+u32 lbl_1_bss_85834[210];
+
+/* texture streaming (fn_1_10688C) and the loader thread (fn_1_106D30) */
+u32 lbl_1_bss_85B7C;
+u32 lbl_1_bss_85B80;
+u32 lbl_1_bss_85B84;
+volatile u8 lbl_1_bss_85B88; /* double-buffer index, flipped by the loader thread fn_1_106CAC */
+u8 lbl_1_bss_85B89;
+u32 lbl_1_bss_85B8C[3];
+OSThread lbl_1_bss_85B98;
+u8 lbl_1_bss_85EC0[0x1000] __attribute__((aligned(32)));
+
+// Initialize the cloth subsystem and reset its shared state.
+void fn_1_102FD0(void) {
+    fn_1_105744();
+    fn_1_9D0EC(lbl_1_bss_3BE0->unk_54, lbl_1_bss_3BE0->unk_48,
+               lbl_1_data_3F244, fn_1_106DB4);
+    fn_1_103AA8();
+    lbl_1_bss_85288[0] = -1;
+    lbl_1_bss_85288[1] = -1;
+}
+
+// fn_1_10302C: empty in retail (single blr).
+void fn_1_10302C(void) {
+}
+
+void fn_1_103030(void) {
+    fn_1_103AD4();
+    fn_1_105768();
+}
+
+// fn_1_103054: empty in retail (single blr).
+void fn_1_103054(void) {
+}
+
+// Runs the cloth update unless the global state is one of the inactive modes.
+void fn_1_103058(void) {
+    s16 state = lbl_1_bss_960;
+
+    if (state != 10 && state != 14) {
+        fn_1_10576C();
+    }
+}
+
+typedef struct ClothState {
+    u8 _pad68[0x68];
+    void *field_68;
+    u8 _pad6c[8];
+    void *field_74;
+    void *field_78;
+    u8 field_7c;
+} ClothState;
+
+void fn_1_103090(ClothState *self) {
+    self->field_74 = self->field_68;
+    self->field_78 = &self->field_7c;
+}
+
+typedef struct Cloth {
+    u8 pad_00[0x68];
+    s32 field_68;
+    u8 field_6c[4];
+    u8 field_70[1];
+} Cloth;
+
+void fn_1_1030A4(Cloth *self) {
+    if (self->field_68 != 0) {
+        peek_z_remove_node(&self->field_70);
+    }
+}
+
+typedef struct fn_1_1030D4_Anim {
+    f32 start;
+    f32 end;
+    u8 pad_8[0x6C];
+    BackgroundCurve rot_x;
+    u8 pad_7C[0x10];
+    BackgroundCurve rot_y;
+    u8 pad_94[0x10];
+    BackgroundCurve rot_z;
+} fn_1_1030D4_Anim;
+
+typedef struct fn_1_1030D4_Obj {
+    u8 pad_0[0x18];
+    s16 rot_x;
+    s16 rot_y;
+    s16 rot_z;
+    u16 flags;
+    u8 pad_20[0x10];
+    fn_1_1030D4_Anim *anim;
+} fn_1_1030D4_Obj;
+
+typedef struct fn_1_1030D4_Arg {
+    fn_1_1030D4_Obj *obj;
+    u32 pad_4;
+    u32 flags;
+} fn_1_1030D4_Arg;
+
+
+void fn_1_1030D4(fn_1_1030D4_Arg *arg) {
+    fn_1_1030D4_Obj *obj;
+    fn_1_1030D4_Anim *anim;
+    f32 t;
+    f32 len;
+
+    if (!((arg->flags >> 30) & 1)) {
+        return;
+    }
+    obj = arg->obj;
+    anim = obj->anim;
+    if (obj == 0) {
+        return;
+    }
+    if (anim == 0) {
+        return;
+    }
+    t = lbl_1_data_2A7E0.unk_1C[0] - anim->start;
+    len = anim->end - anim->start;
+    if (obj->flags & 1) {
+        if (t > len) {
+            t = len;
+        }
+    } else {
+        t -= len * fpscr_floor(t / len);
+    }
+    t += anim->start;
+    t /= 6.0e1f;
+    if (anim->rot_x.keys != 0) {
+        obj->rot_x = 182.04445f * bg_curve_eval(t, anim->rot_x.count, anim->rot_x.keys);
+    }
+    if (anim->rot_y.keys != 0) {
+        obj->rot_y = 182.04445f * bg_curve_eval(t, anim->rot_y.count, anim->rot_y.keys);
+    }
+    if (anim->rot_z.keys != 0) {
+        obj->rot_z = 182.04445f * bg_curve_eval(t, anim->rot_z.count, anim->rot_z.keys);
+    }
+}
+
+
+/* bg_common.c .data 0x3F188..0x3F428 in retail order */
+u8 lbl_1_data_3F188[0xC] __attribute__((aligned(8))) = {
+    0x4FU, 0x56U, 0x45U, 0x52U, 0x54U, 0x41U, 0x4BU, 0x45U, 0x00U, 0x00U, 0x00U, 0x00U
+};
+char lbl_1_data_3F194[5] __attribute__((aligned(4))) = "JUMP";
+char lbl_1_data_3F19C[9] __attribute__((aligned(4))) = "ENEMYHIT";
+char lbl_1_data_3F1A8[8] __attribute__((aligned(8))) = "WALLHIT";
+char lbl_1_data_3F1B0[11] __attribute__((aligned(8))) = "SIDEBYSIDE";
+char lbl_1_data_3F1BC[6] __attribute__((aligned(4))) = "START";
+char lbl_1_data_3F1C4[5] __attribute__((aligned(4))) = "GOAL";
+BgCommonEventNames lbl_1_data_3F1CC __attribute__((aligned(4))) = {
+    0x4C415000U,
+    {
+    (u8 *)&lbl_1_data_3F188,
+    (u8 *)&lbl_1_data_3F194,
+    (u8 *)&lbl_1_data_3F19C,
+    (u8 *)&lbl_1_data_3F1A8,
+    (u8 *)&lbl_1_data_3F1B0,
+    (u8 *)&lbl_1_data_3F1BC,
+    (u8 *)&lbl_1_data_3F1C4,
+    (u8 *)&lbl_1_data_3F1CC,
+    },
+    { 0x00000003U, 0x00000000U },
+};
+char lbl_1_data_3F1F8[7] __attribute__((aligned(8))) = "_NOISE";
+char lbl_1_data_3F200[11] __attribute__((aligned(8))) = "GATEWAKU01";
+char lbl_1_data_3F20C[11] __attribute__((aligned(4))) = "GATEWAKU02";
+char lbl_1_data_3F218[12] __attribute__((aligned(8))) = "GATEPANEL01";
+char lbl_1_data_3F224[12] __attribute__((aligned(4))) = "GATEPANEL02";
+char lbl_1_data_3F230[5] __attribute__((aligned(8))) = "FLAG";
+char lbl_1_data_3F238[12] __attribute__((aligned(8))) = "REPAIRPOINT";
+ClothPartRule lbl_1_data_3F244[8] __attribute__((aligned(4))) = {
+    { 2, lbl_1_data_3F1F8 },
+    { 0, lbl_1_data_3F200 },
+    { 0, lbl_1_data_3F20C },
+    { 0, lbl_1_data_3F218 },
+    { 0, lbl_1_data_3F224 },
+    { 0, lbl_1_data_3F230 },
+    { 0, lbl_1_data_3F238 },
+    { 3, 0 }
+};
+u32 lbl_1_data_3F284[0x2] __attribute__((aligned(4))) = {
+    0x00000000U, 0x00000000U
+};
+ClothBoxFace lbl_1_data_3F28C[6] __attribute__((aligned(4))) = {
+    { {0x00U, 0x01U, 0x03U, 0x02U}, {1.0f, 0.0f, 0.0f} },
+    { {0x00U, 0x04U, 0x05U, 0x01U}, {0.0f, 1.0f, 0.0f} },
+    { {0x00U, 0x02U, 0x06U, 0x04U}, {0.0f, 0.0f, 1.0f} },
+    { {0x04U, 0x06U, 0x07U, 0x05U}, {-1.0f, 0.0f, 0.0f} },
+    { {0x02U, 0x03U, 0x07U, 0x06U}, {0.0f, -1.0f, 0.0f} },
+    { {0x01U, 0x05U, 0x07U, 0x03U}, {0.0f, 0.0f, -1.0f} }
+};
+ClothBoxVertex lbl_1_data_3F2EC[8] __attribute__((aligned(4))) = {
+    { 22.2999992f, 7.80000019f, 14.6000004f },
+    { 22.2999992f, 7.80000019f, -6.69999981f },
+    { 22.2999992f, -7.0f, 14.6000004f },
+    { 22.2999992f, -7.0f, -6.69999981f },
+    { -22.2999992f, 7.80000019f, 14.6000004f },
+    { -22.2999992f, 7.80000019f, -6.69999981f },
+    { -22.2999992f, -7.0f, 14.6000004f },
+    { -22.2999992f, -7.0f, -6.69999981f }
+};
+char lbl_1_data_3F34C[12] __attribute__((aligned(4))) = "bg_common.c";
+
+#include "mathutil.h"
+#include "mathutil_lc.h"
+#include "mathutil_vec_cross_prod.h"
+#include "mathutil_vec_distance_sq.h"
+#include "psvec.h"
+#include "rel/main_rel/bg_lig.h"
+#include "rel/main_rel/camera.h"
+
+#ifndef GAME_MAIN_REL_BG_LIG_TYPES_H
+#define GAME_MAIN_REL_BG_LIG_TYPES_H
+
+typedef struct {
+    u8 pad_0[0xC];
+    Vec3f unk_C;
+    s16 unk_18;
+    s16 unk_1A;
+    s16 unk_1C;
+    u8 pad_1E[2];
+    f32 unk_20;
+    u8 pad_24[4];
+    f32 unk_28;
+} BgLigParent;
+
+typedef struct {
+    BgLigParent *unk_0;
+    u8 pad_4[4];
+    u32 unk_8;
+    Vec3f unk_C;
+    f32 unk_18;
+    u8 pad_1C[4];
+    f32 unk_20;
+    s16 unk_24;
+    s16 unk_26;
+    s16 unk_28;
+    u8 pad_2A[2];
+    Vec3f unk_2C;
+    Vec3f unk_38[4];
+    s32 unk_68;
+    f32 unk_6C;
+    Sig_fn_1_9E598_Node unk_70;
+    u8 pad_74[4];
+    u32 unk_78;
+    u8 pad_7C[0x30];
+} fn_1_D8EEC_LigEntry;
+
+extern void fn_1_103264(fn_1_D8EEC_LigEntry *entry, void *arg);
+
+#endif  // GAME_MAIN_REL_BG_LIG_TYPES_H
+#ifndef GAME_MAIN_REL_CAMERA_TYPES_H
+#define GAME_MAIN_REL_CAMERA_TYPES_H
+
+#ifndef GAME_VEC3_H
+#define GAME_VEC3_H
+
+#endif  // GAME_VEC3_H
+
+typedef struct {
+    u8 data[0x10];
+} CamEntry;
+
+#endif  // GAME_MAIN_REL_CAMERA_TYPES_H
+
+/* end game/main_rel/camera_types.h */
+/* game/vec3.h: inlined above */
+
+
+extern s32 project_z_to_depth24(f32);
+extern u32 project_points_to_screen(u32, u32, u32);
+extern void lbl_8006D7B0(void);
+extern void mathutil_mtxA_rotate_x(s32);
+extern void mathutil_mtxA_rotate_y(s32);
+extern void mathutil_mtxA_rotate_z(s32);
+extern void fn_1_557C4(void *);
+extern void fn_1_56000(u8, u8, u8);
+extern void fn_1_5621C(f32, f32, f32, f32);
+extern void fn_1_56298(f32, f32, f32, f32);
+extern void peek_z_add_node(Sig_fn_1_9E598_Node *);
+static inline f32 bg_common_vec_sq_len(const void *v)
+{
+    f32 x = ((const Vec3 *)v)->x;
+    f32 y = ((const Vec3 *)v)->y;
+    f32 z = ((const Vec3 *)v)->z;
+
+    return mathutil_sum_of_sq_3(x, y, z);
+}
+
+typedef struct {
+    u8 pad_00[0x08];
+    Vec3f unk_08;
+    f32 unk_14;
+    u8 pad_18[0x0C];
+    void *unk_24;
+} BgModelHeader;
+
+typedef struct {
+    u8 pad_00[4];
+    u32 unk_04;
+    u8 pad_08[4];
+} Fn1_103264_Entry;
+
+void fn_1_103264(fn_1_D8EEC_LigEntry *arg0, void *arg1) {
+    struct AvModel *v2;
+    BgLigParent *parent;
+    struct AvModel *v3;
+    f32 v27, v25, v22, v21, v73, v4, v23, v28, v6, v29, v30, v20, v7, v5;
+    f32 v11, v10, v12, v31, v14, v16;
+    s32 v17;
+    s16 v24, v33, v26;
+    f32 v32, v34, v35, v36, v37, v38, v39;
+    u32 v40, v41;
+    Fn1_103264_Entry *v43;
+    f32 v45, v44, v42;
+    Vec3f *v48;
+    s32 v47;
+    f32 v61, v62, v63, v64, v65, v67, v68, v69, v71, v72, v74, v75, v76;
+    u32 v66, v70;
+    f32 loc_48[12];
+    f32 loc_2C[7];
+    Vec3f loc_20;
+    Vec3f loc_14;
+    Vec3f loc_8;
+    s32 i;
+    parent = arg0->unk_0;
+    v3 = lbl_1_bss_38458->entries[EFFECT_MODEL_20].model;
+    loc_14 = arg0->unk_2C;
+    if (((arg0->unk_8 >> 30) & 1) != 0) {
+        v4 = parent->unk_20;
+        v5 = 1.0f / v4;
+        v6 = parent->unk_28;
+        v7 = 1.0f / v3->radius;
+        lbl_8006D9D8((CamEntry *)&parent->unk_C);
+        mathutil_mtxA_rotate_z(parent->unk_1C);
+        mathutil_mtxA_rotate_y(parent->unk_1A);
+        mathutil_mtxA_rotate_x(parent->unk_18);
+    } else {
+        v4 = arg0->unk_18;
+        v5 = 1.0f / v4;
+        v6 = arg0->unk_20;
+        v7 = 1.0f / v3->radius;
+        lbl_8006D9D8((CamEntry *)&arg0->unk_C);
+        mathutil_mtxA_rotate_z(arg0->unk_28);
+        mathutil_mtxA_rotate_y(arg0->unk_26);
+        mathutil_mtxA_rotate_x(arg0->unk_24);
+    }
+    v10 = 0.5f * v4;
+    v11 = 0.0f;
+    loc_8.y = v11;
+    loc_8.x = v10;
+    loc_8.z = v11;
+    if (test_sphere_in_frustum(&loc_8, v10 + 5.0f * v6) == 0) {
+        v14 = arg0->unk_6C;
+        arg0->unk_6C = v14 + 0.2f * (-1.0f - v14);
+    } else {
+        v12 = 0.0f;
+        lbl_8006E1F0(&loc_20, 1.0f, v12, v12);
+        psvec_set(&loc_8, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+        v16 = loc_8.z;
+        if (v16 < 0.0f) {
+            v17 = ((32768.0f * loc_8.x + 16384.0f * loc_8.y) / v16);
+        } else {
+            v17 = 0;
+        }
+        fn_1_56000(1, 3, 0);
+        v12 = 0.0f;
+        fn_1_56298(v12, v12, v12, v12);
+        if (((arg0->unk_8 >> 27) & 1) == 0) {
+            v12 = loc_20.z;
+            if (v12 < 0.0f) {
+                v20 = 1.0f + v12;
+            } else {
+                v20 = 1.0f;
+            }
+            fn_1_5621C(loc_14.x * v20, (v21 = loc_14.y) * (v34 = v20), (v22 = loc_14.z) * (v35 = v20), v20);
+            v23 = 0.0f;
+            v24 = v17;
+            v25 = 1.0f;
+            v26 = 0;
+            v27 = 2.0f;
+            v28 = 0.25f;
+            for (; v23 < v4; v23 = v23 + v28 * v30) {
+                v29 = v23 * v5;
+                v30 = v6 * (v25 + v27 * v29);
+                if (test_sphere_in_frustum(&v3->center, v30) != 0) {
+                    v33 = (v24 + (s32)(98304.0f * v29));
+                    v32 = 1.0f - v29;
+                    if (v32 < 1.0f) {
+                        v34 = v32 * v20;
+                        fn_1_5621C(loc_14.x * v34, v21 * v34, v22 * v34, v34);
+                    }
+                    lbl_8006DAEC();
+                    v35 = 0.0f;
+                    lbl_8006E0B4(v23, v35, v35);
+                    lbl_8006D7B0();
+                    mathutil_mtxA_rotate_z(v33);
+                    lbl_8006E14C(v30 * v7);
+                    fn_1_557C4(v3);
+                    lbl_8006DB30();
+                    v26++;
+                    if (v26 > 100) {
+                        OSPanic(lbl_1_data_3F34C, 505, "SPOT LIGHT DISP OVER(length/width)");
+                    }
+                }
+            }
+        }
+        v28 = 3.0f * v6;
+        if (test_sphere_in_frustum(&v3->center, v28) != 0) {
+            v37 = 1.0f + loc_20.z;
+            v38 = 0.2f + 0.4f * v37;
+            fn_1_5621C(loc_14.x * v38, loc_14.y * v38, loc_14.z * v38, v38);
+            lbl_8006DAEC();
+            lbl_8006D7B0();
+            mathutil_mtxA_rotate_z((s16)((s16)v17 << 1));
+            lbl_8006E14C(v28 * v7);
+            fn_1_557C4(v3);
+            lbl_8006DB30();
+        }
+        if (arg0->unk_68 == 0 || loc_8.z > -(v28 = v28 + v23)) {
+            arg0->unk_6C = 1.0f;
+        } else {
+            GXGetProjectionv(loc_2C);
+            v40 = project_z_to_depth24(loc_8.z + v28);
+            v43 = (Fn1_103264_Entry *)arg0->unk_78;
+            v42 = 0.0f;
+            for (i = 0; i < arg0->unk_68; i++) {
+                if (v43->unk_04 > v40) {
+                    v42 += 1.0f;
+                }
+                v43++;
+            }
+            if (0.0f == v42) {
+                v42 = -0.1f;
+            }
+            v45 = arg0->unk_6C;
+            arg0->unk_6C = v45 + 0.25f * (v42 - v45);
+            v47 = arg0->unk_68;
+            v48 = arg0->unk_38;
+            for (; v47 > 0; v47--) {
+                *v48++ = loc_8;
+            }
+            project_points_to_screen(arg0->unk_68, (u32)arg0->unk_38, arg0->unk_78);
+            peek_z_add_node(&arg0->unk_70);
+        }
+        if (arg0->unk_6C > 0.0f) {
+            if (loc_20.z > 0.6f) {
+                v62 = 2.5f;
+                v63 = loc_20.z - 0.6f;
+                v5 = v62 * v63;
+                v65 = 0.4f;
+                v2 = lbl_1_bss_38458->entries[EFFECT_MODEL_23].model;
+                v28 = v65 * (v6 * (1.0f + 2.0e1f * v5));
+                if (test_sphere_in_frustum(&v2->center, v28) != 0) {
+                    lbl_8006DAEC();
+                    v68 = v5 * arg0->unk_6C;
+                    fn_1_5621C(loc_14.x * v68, loc_14.y * v68, loc_14.z * v68, v68);
+                    lbl_8006D7B0();
+                    lbl_8006DB74(loc_48);
+                    lbl_8006D758();
+                    v61 = lbl_8006D0B4(bg_common_vec_sq_len(&loc_8));
+                    lbl_8006E14C(1.0f / v61);
+                    lbl_8006DFC4(loc_48);
+                    lbl_8006E14C(v28 * v7);
+                    fn_1_557C4(v2);
+                    lbl_8006DB30();
+                }
+            }
+            v2 = lbl_1_bss_38458->entries[EFFECT_MODEL_20].model;
+            if (loc_20.z > 0.85f) {
+                v71 = loc_20.z - 0.85f;
+                v72 = 1.0f;
+                v73 = v72 / v2->radius;
+                v5 = 6.6666665f * v71;
+                v28 = 1.5f * (v6 * (v72 + 3.0e1f * v5));
+                if (test_sphere_in_frustum(&v2->center, v28) != 0) {
+                    lbl_8006DAEC();
+                    v76 = 0.5f * v5 * arg0->unk_6C;
+                    fn_1_5621C(loc_14.x * v76, loc_14.y * v76, loc_14.z * v76, v76);
+                    lbl_8006D7B0();
+                    mathutil_mtxA_rotate_z((s16)(-v17));
+                    lbl_8006DB74(loc_48);
+                    lbl_8006D758();
+                    v61 = lbl_8006D0B4(bg_common_vec_sq_len(&loc_8));
+                    lbl_8006E14C(1.0f / v61);
+                    lbl_8006DFC4(loc_48);
+                    lbl_8006E14C(v28 * v73);
+                    fn_1_557C4(v2);
+                    lbl_8006DB30();
+                }
+            }
+        }
+        v12 = 1.0f;
+        fn_1_5621C(v12, v12, v12, v12);
+        v12 = 0.0f;
+        fn_1_56298(v12, v12, v12, v12);
+        fn_1_56000(1, 3, 1);
+    }
+}
+
+// Initializes the background-common state and its update callback.
+void fn_1_103AA8(void) {
+    lbl_1_bss_85290 = 0.0f;
+    lbl_1_data_2A7E0.unk_34 = (u32)fn_1_103B00;
+}
+
+void fn_1_103AD4(void) {
+    f32 current = lbl_1_bss_85290;
+
+    if (current > 0.0f) {
+        lbl_1_bss_85290 = current - 0.01f;
+    }
+}
+
+extern void fn_1_103B00();
+extern void peek_z_remove_node(void *);
+extern void *ord_tbl_get_entry(s32 arg0);
+extern void fn_1_103FCC(void *);
+extern void fn_1_10688C(void);
+extern void fn_1_106B68(void);
+extern void avline_set_zmode(s32 arg0);
+extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern void avline_queue_strip(s32 arg0, void *arg1);
+extern u8 lbl_1_bss_86EC4;
+extern void fn_1_1088B8(void *arg);
+extern void fn_1_107F74(void *arg0, int arg1);
+extern u32 lbl_1_data_3F284[2];
+extern s32 OSIsThreadTerminated(void *arg0);
+extern void OSCancelThread(void *arg0);
+extern void fn_1_469BC(void);
+extern void fn_1_466B0(s32 arg0, s32 arg1);
+extern u32 lbl_1_bss_85288[2];
+
+
+extern u32 fn_1_584AC(void);
+extern void fn_80073A58(int, void *, s8);
+extern void fn_800738E0(s32, s32, s32);
+extern void fn_800739E0(s32, s32, s32);
+extern void fn_80073D60(s32, s32, s32, s32, s32);
+
+typedef struct {
+    s32 unk_0;
+    s32 unk_4;
+    s32 unk_8;
+    s32 unk_C;
+    s32 unk_10;
+    s32 unk_14;
+    s32 unk_18;
+    s32 unk_1C;
+    s32 unk_20;
+    s32 unk_24;
+    s32 unk_28;
+} BgTexState;
+
+typedef struct {
+    u8 pad_0[0xC];
+    BgTexState state;
+} BgTexObj;
+
+#define CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
+
+void fn_1_103B00(BgTexObj *obj) {
+    f32 mtx[2][3];
+    BgTexState s;
+    f32 scale;
+    f32 v;
+
+    s = obj->state;
+    fn_80073778(((BgModelHeader *)lbl_1_bss_38458->entries[EFFECT_MODEL_27].model)->unk_24, s.unk_C);
+
+    scale = 2.0f * lbl_1_bss_85290;
+    v = (((u16)fn_1_584AC() / 32767.0f - 0.5) * CLAMP(scale, 0.0, 3.0));
+    mtx[0][0] = v;
+    mtx[0][1] = 0.0f;
+    mtx[0][2] = 0.0f;
+    mtx[1][0] = 0.0f;
+    mtx[1][1] = v;
+    mtx[1][2] = 0.0f;
+    fn_80073A58(s.unk_1C, mtx, 1);
+
+    fn_800745A4(s.unk_4, 1, 4, 0x3c, 0, 0x7d);
+    fn_800738E0(s.unk_10, s.unk_4, s.unk_C);
+    fn_800739E0(s.unk_10, 0, 0);
+    fn_80073D60(0, s.unk_10, 1, 0, s.unk_1C);
+
+    s.unk_10++;
+    s.unk_4++;
+    s.unk_1C++;
+    obj->state = s;
+}
+
+extern u32 __cvt_fp2unsigned(f32 x);
+extern void lbl_8006D91C(s32 arg0);
+typedef struct Fn1_103D28_Item {
+    s32 field0;
+    f32 field4;
+    f32 field8;
+} Fn1_103D28_Item;
+
+typedef struct Fn1_103D28_Group {
+    u8 pad0[4];
+    Fn1_103D28_Item item;
+    u8 pad1[0xe0];
+} Fn1_103D28_Group;
+
+typedef struct Fn1_103D28_Buf {
+    u8 pad0[0x50];
+} Fn1_103D28_Buf;
+
+typedef struct Fn1_103D28_Rec {
+    s32 count;
+    void *ptr;
+    s32 self;
+    u8 pad0[0xf0];
+} Fn1_103D28_Rec;
+
+typedef struct Fn1_103D28_S4 {
+    u8 pad0[0x14];
+    f32 value;
+} Fn1_103D28_S4;
+
+typedef struct Fn1_103D28_S3 {
+    u8 pad0[8];
+    Fn1_103D28_S4 *link;
+} Fn1_103D28_S3;
+
+typedef struct Fn1_103D28_S2 {
+    u8 pad0[8];
+    Fn1_103D28_S3 *link;
+} Fn1_103D28_S2;
+
+typedef struct Fn1_103D28_S1 {
+    u8 pad0[8];
+    Fn1_103D28_S2 *link;
+} Fn1_103D28_S1;
+
+typedef struct Fn1_103D28_S0 {
+    Fn1_103D28_S1 *link;
+} Fn1_103D28_S0;
+
+typedef struct Fn1_103D28_Obj {
+    Fn1_103D28_Group groups[4];
+    u8 pad0[4];
+    Fn1_103D28_Buf bufs[4];
+    f32 f[4];
+    f32 g[4];
+    u8 pad1[0x3c4];
+    Fn1_103D28_Rec recs[4];
+} Fn1_103D28_Obj;
+
+void fn_1_103D28(Fn1_103D28_Obj *arg0, f32 arg1, u32 arg2) {
+    s32 j;
+    Fn1_103D28_Item *entry;
+    u32 value;
+    u32 count;
+    Fn1_103D28_S4 *node;
+    s32 i;
+
+    if (*(u32 *)arg0 != 0) {
+        value = arg2 & 0xff;
+        for (i = 0; i < 4; i++) {
+            arg0->recs[i].count = arg0->g[i];
+            arg0->recs[i].ptr = &arg0->recs[i].self;
+            memset(&arg0->bufs[i], 0, __cvt_fp2unsigned(4.0f * arg0->g[i]));
+            arg0->f[i] = arg1;
+            count = (value < 0x14) ? value : 0x14;
+            arg0->g[i] = (s32)count;
+            entry = &arg0->groups[i].item;
+            node = ((Fn1_103D28_S3 *)((Fn1_103D28_S2 *)((Fn1_103D28_S1 *)((Fn1_103D28_S0 *)arg0)->link)->link)->link)->link;
+            j = arg0->g[i];
+            while (j > 0) {
+                lbl_8006D91C(((4.0f * j) / arg0->g[i] * 65536.0f));
+                lbl_8006E1F0(entry, 0.3f * node->value * (j / arg0->g[i]), 0.0f, 0.0f);
+                j--;
+                entry++;
+            }
+        }
+    }
+}
+
+void fn_1_103F10(void *arg) {
+    int count;
+    u8 *entry;
+
+    entry = (u8 *)arg + 0x8e4;
+    count = 4;
+    do {
+        peek_z_remove_node(entry);
+        count--;
+        entry += 0xfc;
+    } while (count > 0);
+}
+
+typedef void (*Fn103FCC)(void *);
+
+typedef struct Fn1_103F58_Object {
+    u8 pad0[4];
+    Fn103FCC callback;
+    void *context;
+} Fn1_103F58_Object;
+
+extern Fn1_103F58_Object *ord_tbl_alloc_node(s32 arg0);
+extern void ord_tbl_insert_node(void *arg0, Fn1_103F58_Object *arg1);
+
+void fn_1_103F58(void *arg0) {
+    void *value;
+    Fn1_103F58_Object *object;
+
+    if (*(u32 *)arg0 != 0) {
+        value = ord_tbl_get_entry(0);
+        object = ord_tbl_alloc_node(12);
+        if (object != 0) {
+            object->callback = fn_1_103FCC;
+            object->context = arg0;
+            ord_tbl_insert_node(value, object);
+        }
+    }
+}
+
+#include "mathutil_lc.h"
+#include "psvec.h"
+
+
+extern s32 project_z_to_depth24(f32);
+extern u32 project_points_to_screen(u32, u32, u32);
+extern void lbl_8006D7B0(void);
+extern void mathutil_mtxA_rotate_x(s32);
+extern void mathutil_mtxA_rotate_y(s32);
+extern void mathutil_mtxA_rotate_z(s32);
+extern void fn_1_56000(u8, u8, u8);
+extern void fn_1_5621C(f32, f32, f32, f32);
+extern void fn_1_56298(f32, f32, f32, f32);
+extern void peek_z_add_node(Sig_fn_1_9E598_Node *);
+extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
+extern void fn_80072B7C(u32);
+typedef struct Fn1_103FCC_Vec {
+    f32 x, y, z;
+} Fn1_103FCC_Vec;
+
+typedef struct Fn1_103FCC_Obj {
+    u8 pad_00[0x08];
+    u32 unk_08;           /* 0x08 */
+    Fn1_103FCC_Vec pos;   /* 0x0C */
+    s16 rot_x;            /* 0x18 */
+    s16 rot_y;            /* 0x1A */
+    s16 rot_z;            /* 0x1C */
+    u8 pad_1E[0x02];
+    Fn1_103FCC_Vec scale; /* 0x20 */
+} Fn1_103FCC_Obj;
+
+
+void fn_1_103FCC(void *arg0) {
+    u32 v2;
+    f32 v4;
+    f32 v5;
+    f32 v7;
+    f32 v8;
+    f32 v10;
+    f32 v11;
+    f32 v12;
+    u32 v16;
+    s32 v19;
+    u32 v20;
+    u32 v21;
+    f32 v22;
+    f32 v23;
+    f32 v24;
+    u32 v25;
+    u32 v26;
+    s32 v27;
+    Fn1_103FCC_Vec *v28;
+    Fn1_103FCC_Vec *v29;
+    f32 v35;
+    f32 v37;
+    f32 v38;
+    s32 v39;
+    u32 v41;
+    f32 v42;
+    f32 v46;
+    f32 v45;
+    f32 v43;
+    f32 v48;
+    f32 v59;
+    f32 v60;
+    f32 v61;
+    f32 v62;
+    f32 v63;
+    f32 v66;
+    f32 v67;
+    struct { u32 a[12]; } loc_40;
+    struct { f32 a[7]; } loc_24;
+    Fn1_103FCC_Vec loc_18;
+    f32 loc_14;
+    f32 loc_10;
+    f32 loc_C;
+    f32 loc_8;
+    s32 t11;
+    BgModelHeader *v64;
+    s32 v54;
+    s32 v51;
+    Fn1_103FCC_Obj *v1;
+    s32 v65;
+    BgModelHeader *v49;
+    BgModelHeader *v3;
+    s32 v50;
+    f32 v57;
+    f32 v14;
+    f32 v15;
+    f32 v40;
+    f32 v47;
+    f32 v36;
+    f32 v6;
+    f32 v44;
+    f32 *v18;
+    s32 t0;
+    u32 v0;
+    u32 v13;
+
+    t0 = fn_1_5910();
+    get_perspective(&loc_14, &loc_10, &loc_C, &loc_8);
+    v0 = *(u32 *)((u8 *)arg0 + 8);
+    v1 = *(Fn1_103FCC_Obj **)(v0);
+    v2 = *(u32 *)((u8 *)v1->unk_08 + 8);
+    v3 = *(BgModelHeader **)(v2 + 8);
+    lbl_8006DCA4();
+    lbl_8006E0A4(&v1->pos);
+    mathutil_mtxA_rotate_z(v1->rot_z);
+    mathutil_mtxA_rotate_y(v1->rot_y);
+    mathutil_mtxA_rotate_x(v1->rot_x);
+    lbl_8006E13C(&v1->scale);
+    lbl_8006E0A4(&v3->unk_08);
+    v4 = 0.0f;
+    fn_1_56298(v4, v4, v4, v4);
+    GXGetProjectionv((f32 *)&loc_24);
+    v5 = 1.0f;
+    v6 = v5 / loc_24.a[3];
+    v7 = mathutilData->mtxA[2][3];
+    psvec_set(&loc_18, v7, mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+    if (!(v7 >= -loc_C)) {
+        v10 = v5 / v7;
+        v11 = (loc_18.y * loc_24.a[3]);
+        v12 = (v10 * (loc_18.x * loc_24.a[1]));
+        v13 = v0 + t0 * 252 + 2276;
+        v14 = loc_24.a[2] + v12;
+        v15 = loc_24.a[4] + v10 * v11;
+        t11 = project_z_to_depth24(v7 + v3->unk_14);
+        v16 = *(u32 *)(v13 + 8);
+        v18 = (f32 *)(v0 + t0 * 80 + 964);
+        v20 = (u32)v18;
+        v21 = v16;
+        for (v19 = ((f32 *)((u8 *)v0 + 1300))[t0]; v19 > 0; v19--) {
+            if (*(u32 *)(v21 + 4) > t11) {
+                v22 = *(f32 *)v20;
+                v8 = 0.5f;
+                *(f32 *)v20 = v22 + v8 * (((f32 *)((u8 *)v0 + 1284))[t0] - v22);
+            } else if (*(u8 *)(v21 + 8) == 255) {
+                v23 = *(f32 *)v20;
+                v8 = 0.5f;
+                *(f32 *)v20 = v23 + v8 * (-0.1f - v23);
+            } else {
+                v24 = *(f32 *)v20;
+                v8 = 0.5f;
+                *(f32 *)v20 = v24 + v8 * (-0.1f - v24);
+            }
+            v20 += 4;
+            v21 += 12;
+        }
+        v25 = v0 + t0 * 240 + 1316;
+        v26 = v0 + t0 * 240 + 4;
+        v27 = ((f32 *)((u8 *)v0 + 1300))[t0];
+        v28 = (Fn1_103FCC_Vec *)v26;
+        v29 = (Fn1_103FCC_Vec *)v25;
+        for (v19 = v27; v19 > 0; v19--) {
+            *v29 = loc_18;
+            v29->x += v28->x;
+            v29->y += v28->y;
+            v28++;
+            v29++;
+        }
+        project_points_to_screen((s32)((f32 *)((u8 *)v0 + 1300))[t0], v25, *(u32 *)(v13 + 8));
+        peek_z_add_node((Sig_fn_1_9E598_Node *)v13);
+        lbl_8006D7B0();
+        lbl_8006DB74(&loc_40);
+        v35 = 1.0f;
+        v36 = -(v35 + loc_C) / loc_18.z;
+        lbl_8006D758();
+        lbl_8006E14C(v36);
+        lbl_8006DFC4(&loc_40);
+        v40 = 0.0f;
+        v41 = (u32)v18;
+        psvec_set(&loc_18, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+        lbl_8006DAEC();
+        v38 = ((f32 *)((u8 *)v0 + 1300))[t0];
+        v37 = v40;
+        for (v39 = v38; v39 > 0; v39--) {
+            v8 = *(f32 *)v41;
+            if (v8 < v37) {
+            } else {
+                v40 += v8;
+            }
+            v41 += 4;
+        }
+        v38 = 2.0f / v38;
+        v40 *= v38;
+        v40 -= 0.8f;
+        v42 = loc_18.x;
+        v43 = loc_18.y;
+        v46 = loc_18.z;
+        v42 = lbl_8006D0B4(mathutil_sum_of_sq_3(v42, v43, v46));
+        v43 = 1.0f;
+        v44 = v40 * (-loc_18.z / v42);
+        v45 = v44;
+        if (v44 > v43) {
+            v45 = v43;
+        } else {
+            v46 = 0.0f;
+            if (v44 < v46) v45 = v46;
+        }
+        v47 = 1.0f - 0.7f * v45;
+        fn_1_56000(1, 3, 0);
+        v8 = 8192.0f;
+        v48 = 24576.0f;
+        v49 = *(BgModelHeader **)(v0 + 3284);
+        v50 = (v48 + v8 * (0.7f * v14 + v15));
+        lbl_8006DAEC();
+        v51 = ((f32 *)((u8 *)v0 + 1300))[t0];
+        v54 = v51 << 16;
+        while (v51 > 0) {
+            v57 = *v18;
+            if (!(v57 <= 0.0f)) {
+                lbl_8006DAEC();
+                lbl_8006E0A4((void *)v26);
+                v59 = v54 / ((f32 *)((u8 *)v0 + 1300))[t0];
+                mathutil_mtxA_rotate_z((s32)(v50 + v59));
+                v8 = v47 * (v57 * (8.0f / ((f32 *)((u8 *)v0 + 1300))[t0]));
+                fn_1_5621C(v8, v8, v8, 1.0f);
+                v60 = 0.2f;
+                v61 = v60 * (1.0f + v57);
+                v8 = (v6 * (v61 * -loc_18.z)) / (v49->unk_14 * v36);
+                lbl_8006E14C(v8);
+                fn_80072B7C(0);
+                fn_80072558();
+                fn_1_556B8((void *)v49);
+                fn_80072B7C(1);
+                lbl_8006DB30();
+            }
+            v54 -= 0x10000;
+            v51--;
+            v18++;
+            v26 += 12;
+        }
+        lbl_8006DB30();
+        v8 = 1.0f;
+        fn_1_5621C(v8, v8, v8, v8);
+        fn_1_56000(1, 3, 1);
+        v8 = 0.5f * v15;
+        v62 = 4096.0f;
+        v63 = 24576.0f;
+        v64 = *(BgModelHeader **)(v0 + 3284);
+        v65 = (v63 + v62 * (v14 + v8));
+        if (v44 > 0.0f) {
+            fn_1_56000(1, 3, 0);
+            mathutil_mtxA_rotate_z((s16)v65);
+            v66 = 1.0f;
+            v8 = v44;
+            if (v44 > v66) v8 = v66;
+            fn_1_5621C(v8, v8, v8, 1.0f);
+            v67 = 4.0f;
+            v8 = v67 * -loc_18.z;
+            v8 *= v6;
+            v8 /= (v64->unk_14 * v36);
+            lbl_8006E14C(v8);
+            fn_80072B7C(0);
+            fn_80072558();
+            fn_1_556B8((void *)v64);
+            fn_80072B7C(1);
+            v8 = 1.0f;
+            fn_1_5621C(v8, v8, v8, v8);
+            fn_1_56000(1, 3, 1);
+        }
+        lbl_8006DB30();
+    }
+}
+
+void fn_1_104710(void) {
+    fn_1_10688C();
+}
+
+#include "mathutil_lc.h"
+extern void fn_1_103B00();
+extern void peek_z_remove_node(void *);
+extern void *ord_tbl_get_entry(s32 arg0);
+extern void fn_1_103FCC(void *);
+extern void fn_1_10688C(void);
+extern void fn_1_106B68(void);
+extern void avline_set_zmode(s32 arg0);
+extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern void avline_queue_strip(s32 arg0, void *arg1);
+extern u8 lbl_1_bss_86EC4;
+extern void fn_1_1088B8(void *arg);
+extern void fn_1_107F74(void *arg0, int arg1);
+extern u32 lbl_1_data_3F284[2];
+extern s32 OSIsThreadTerminated(void *arg0);
+extern void OSCancelThread(void *arg0);
+extern void fn_1_469BC(void);
+extern void fn_1_466B0(s32 arg0, s32 arg1);
+extern u32 lbl_1_bss_85288[2];
+
+
+extern s32 lbl_1_bss_85294;
+#include "mathutil_data.h"
+
+extern void fn_1_627C(int);
+extern void fn_1_862D4(s32, fn_1_104730_Vec *);
+extern void fn_1_8636C(s32, void *);
+extern u32 lbl_801A63C0;
+extern s32 fn_1_6514(s32);
+extern void fn_1_627C(int);
+void fn_1_104730(int index, int use_matrix);
+
+// Start of the course: pick the camera pattern and reset every player's record.
+static void bg_common_start_records(void) {
+    s32 count;
+    fn_1_104730_Entry *rec;
+    s32 i;
+
+    u32 seed = lbl_801A63C0 * 0x676A4B6B + 0x33CB;
+    lbl_801A63C0 = seed;
+    lbl_1_bss_85294 = (seed >> 16) & 0x7FFF;
+    count = fn_1_58C4();
+    for (i = 0; i < count; i++) {
+        rec = &lbl_1_bss_85298[i];
+        if ((s16)fn_1_6514(i) == 1) {
+            fn_1_104730(i, 1);
+            fn_1_5948(i);
+            switch (lbl_1_bss_85294 % 2) {
+            case 0:
+                rec->unk_82 = 600;
+                rec->unk_84 = 0;
+                rec->unk_86 = 0;
+                break;
+            case 1:
+            default:
+                rec->unk_82 = 0;
+                rec->unk_84 = 0;
+                rec->unk_86 = 0;
+                break;
+            }
+            rec->unk_78 = -20.0f;
+            { struct VecWords { u32 a, b, c; };
+              *(struct VecWords *)&rec->pos = *(struct VecWords *)&rec->near_; }
+            rec->unk_7F = 0;
+            fn_1_627C(i);
+        }
+    }
+}
+
+void fn_1_104730(int index, int use_matrix) {
+    static const fn_1_104730_Vec default_pos = { 0.0f, 0.0f, 0.0f };
+    static const fn_1_104730_Basis default_basis = { { 0.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f } };
+    static const f32 near_dir = 1040.0f;
+    static const f32 mid_up = 9.5f;
+    static const f32 mid_dir = 40.0f;
+    static const f32 near_up = 29.5f;
+    static const f32 far_dir = 140.0f;
+    static const f32 far_up = 109.5f;
+    u32 id;
+    fn_1_104730_Entry *entry;
+    s32 mode;
+    fn_1_104730_Vec pos;
+    f32 a;
+    f32 b;
+
+    id = index;
+    fn_1_5948(index);
+    mode = camera_get_mode();
+    entry = &lbl_1_bss_85298[index];
+    if (mode == -1) {
+        pos = default_pos;
+        entry->basis = default_basis;
+        lbl_8006D784(entry->unk_48);
+    } else {
+        lbl_8006DAEC();
+        fn_1_862D4(mode, &pos);
+        if (use_matrix != 0) {
+            f32 zero;
+            fn_1_8636C(mode, lbl_801A6D00->mtxA);
+            zero = 0.0f;
+            mathutilData->mtxA[0][3] = zero;
+            mathutilData->mtxA[1][3] = zero;
+            mathutilData->mtxA[2][3] = zero;
+            entry->basis.dir.x = -lbl_801A6D00->mtxA[0][2];
+            entry->basis.dir.y = -lbl_801A6D00->mtxA[1][2];
+            entry->basis.dir.z = -lbl_801A6D00->mtxA[2][2];
+            entry->basis.up.x = lbl_801A6D00->mtxA[0][1];
+            entry->basis.up.y = lbl_801A6D00->mtxA[1][1];
+            entry->basis.up.z = lbl_801A6D00->mtxA[2][1];
+            lbl_8006DB74(entry->unk_48);
+        }
+        lbl_8006DB30();
+    }
+
+    switch (lbl_1_bss_85294 % 2) {
+    case 0:
+        a = near_dir;
+        b = mid_up;
+        break;
+    case 1:
+    default:
+        a = mid_dir;
+        b = near_up;
+        break;
+    }
+
+    entry->near_.x = pos.x + entry->basis.dir.x * a + entry->basis.up.x * b;
+    entry->near_.y = pos.y + entry->basis.dir.y * a + entry->basis.up.y * b;
+    entry->near_.z = pos.z + entry->basis.dir.z * a + entry->basis.up.z * b;
+    entry->mid.x = pos.x + mid_dir * entry->basis.dir.x + mid_up * entry->basis.up.x;
+    entry->mid.y = pos.y + mid_dir * entry->basis.dir.y + mid_up * entry->basis.up.y;
+    entry->mid.z = pos.z + mid_dir * entry->basis.dir.z + mid_up * entry->basis.up.z;
+    a = far_dir;
+    b = far_up;
+    entry->far_.x = pos.x + entry->basis.dir.x * a + entry->basis.up.x * b;
+    entry->far_.y = pos.y + entry->basis.dir.y * a + entry->basis.up.y * b;
+    entry->far_.z = pos.z + entry->basis.dir.z * a + entry->basis.up.z * b;
+    fn_1_627C(id);
+}
+
+extern void fn_1_103B00();
+extern void peek_z_remove_node(void *);
+extern void *ord_tbl_get_entry(s32 arg0);
+extern void fn_1_103FCC(void *);
+extern void fn_1_10688C(void);
+extern void fn_1_106B68(void);
+extern void avline_set_zmode(s32 arg0);
+extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern void avline_queue_strip(s32 arg0, void *arg1);
+extern u8 lbl_1_bss_86EC4;
+extern void fn_1_1088B8(void *arg);
+extern void fn_1_107F74(void *arg0, int arg1);
+extern u32 lbl_1_data_3F284[2];
+extern s32 OSIsThreadTerminated(void *arg0);
+extern void OSCancelThread(void *arg0);
+extern void fn_1_469BC(void);
+extern void fn_1_466B0(s32 arg0, s32 arg1);
+extern u32 lbl_1_bss_85288[2];
+
+#ifndef GAME_MAIN_REL_BG_COMMON_TYPES_H
+#define GAME_MAIN_REL_BG_COMMON_TYPES_H
+
+#endif  // GAME_MAIN_REL_BG_COMMON_TYPES_H
+
+extern u32 lbl_801A63C0;
+extern s16 fn_1_3F0C8(void);
+extern s32 fn_1_6514(s32);
+extern u32 fn_1_864E8(s32);
+extern s32 fn_1_F2F34(void);
+extern u8 lbl_1_bss_6F239;
+extern void fn_1_104730(int, int);
+extern void fn_1_627C(int);
+extern void fn_1_106D30(void);
+extern void ARQPostRequest(ARQRequest *, u32, u32, u32, u32, u32, u32, ARQCallback);
+
+
+
+void Starter(void *arg0, f32 arg1) {
+    s32 count;
+    fn_1_104730_Entry *rec;
+    s32 i;
+    s32 count2;
+    s32 j;
+    u8 phase;
+    s32 elapsed, span, rest;
+    s16 t11;
+    u16 frame;
+    u16 now;
+
+    frame = *(u16 *)arg0;
+    lbl_1_bss_854B8.unk_C = frame;
+    if (frame == 420) {
+        bg_common_start_records();
+    }
+    count2 = fn_1_58C4();
+    for (j = 0; j < count2; j++) {
+        s32 bounds[5] = { 420, 360, 300, 40, 0 };
+        rec = &lbl_1_bss_85298[j];
+        if (rec->unk_7F == 0 && (s16)fn_1_6514(j) == 1 && fn_1_F2F34() == 0) {
+            now = *(u16 *)arg0;
+            for (phase = 0; phase < 5; phase++) {
+                if (now > bounds[phase]) break;
+            }
+            fn_1_5948(j);
+            if ((fn_1_864E8(camera_get_mode()) & 0x8000) == 0) {
+                if ((lbl_1_bss_3C30.unk_0 & 0x100) != 0 && fn_1_3F0C8() == 40)
+                    fn_1_104730(j, 1);
+                else
+                    fn_1_104730(j, 0);
+            }
+            fn_1_627C(j);
+            span = bounds[phase - 1] - bounds[phase];
+            elapsed = *(u16 *)arg0 - bounds[phase];
+            rest = span - elapsed;
+            switch (phase) {
+            case 1:
+                rec->pos[0] = (rec->near_.x * elapsed + rec->mid.x * rest) / span;
+                rec->pos[1] = (rec->near_.y * elapsed + rec->mid.y * rest) / span;
+                rec->pos[2] = (rec->near_.z * elapsed + rec->mid.z * rest) / span;
+                rec->unk_80 = rec->unk_82 * elapsed + (elapsed * (rec->unk_84 * elapsed)) / 2 + (elapsed * (elapsed * (rec->unk_86 * elapsed))) / 6;
+                break;
+            case 2:
+                rec->pos[0] = rec->mid.x;
+                rec->pos[1] = rec->mid.y;
+                rec->pos[2] = rec->mid.z;
+                rec->unk_78 = (-20.0f * elapsed + 15.0f * rest) / span;
+                if (lbl_1_bss_6F239 == 0) {
+                    sound_se_play(0xA9091800);
+                    lbl_1_bss_6F239 = 1;
+                }
+                break;
+            case 3:
+                rec->pos[0] = rec->mid.x;
+                rec->pos[1] = rec->mid.y;
+                rec->pos[2] = rec->mid.z;
+                break;
+            case 4:
+                rec->pos[0] = (rec->mid.x * elapsed + rec->far_.x * rest) / span;
+                rec->pos[1] = (rec->mid.y * elapsed + rec->far_.y * rest) / span;
+                rec->pos[2] = (rec->mid.z * elapsed + rec->far_.z * rest) / span;
+                rec->unk_80 = rec->unk_82 * rest + (rest * (rec->unk_84 * rest)) / 2 + (rest * (rest * (rec->unk_86 * rest))) / 6;
+                sound_se_play(0xA9091900);
+                break;
+            }
+            now = *(u16 *)arg0;
+            rec->unk_7E = now / 60;
+            rec->unk_7C = now;
+            if (phase == 4) {
+                fn_1_5948(j);
+                lbl_8006DCA4();
+                if (test_sphere_in_frustum(rec, 5.0f) == 0) rec->unk_7F = 1;
+                fn_1_627C(j);
+            }
+        }
+    }
+    if (lbl_1_bss_854C8 == 1) {
+        s16 index;
+        void *dest = (void *)lbl_1_bss_85284;
+        t11 = 178 - (lbl_1_bss_854B8.unk_C - 60) / 2;
+        index = t11 < 0 ? 0 : t11 > 209 ? 209 : t11;
+        DCInvalidateRange(dest, lbl_1_bss_854CC[index]);
+        ARQPostRequest(&lbl_1_bss_85814, 0, 1, 1, lbl_1_bss_85834[index],
+            lbl_1_bss_85284, lbl_1_bss_854CC[index], (ARQCallback)fn_1_106D30);
+    }
+}
+
+#include "dolphin/types.h"
+#include "dolphin/GXVert.h"
+
+typedef struct { f32 x, y, z; } Vec;
+
+#include "game/game_main.h"
+
+extern u32 camera_get_status(void);
+extern u32 light_apply_set(u32);
+extern s32 fn_1_F2F34(void);
+extern void mathutil_mtxA_rotate_x(s32);
+extern void mathutil_mtxA_rotate_y(s32);
+extern void fn_1_56000(u8, u8, u8);
+extern void fn_1_560F0(s32, void *);
+extern void fn_80077BBC(s32);
+typedef struct StarterState {
+    Vec pos;            /* 0x00 (0) */
+    u8 pad_0C[0x3C];
+    u8 mtx[0x30];       /* 0x48 (72) */
+    f32 angle;          /* 0x78 (120) */
+    u8 pad_7C[3];
+    u8 hidden;          /* 0x7F (127) */
+    s16 rot_y;          /* 0x80 (128) */
+    u8 pad_82[6];
+} StarterState;
+
+void StarterDisp(void) {
+    Vec *p_lbl_1_data_3F2EC;
+    ClothBoxFace *p_lbl_1_data_3F28C;
+    AvModelArchive **p_lbl_1_bss_38460;
+    StarterState *state;
+    s32 v3;
+    s32 v19;
+    s32 i;
+    Vec loc[4];
+    ClothBoxVertex *v4, *v5, *v6, *v9;
+
+    state = (StarterState *)((u8 *)lbl_1_bss_85298 + fn_1_5910() * 136);
+    v3 = 0;
+    if (state->hidden == 0 && (s16)camera_get_status() == 1) {
+    switch (fn_1_F2F34()) {
+    case 0:
+    if ((u32)fn_1_58C4() == 4) v3 = 1;
+    light_apply_set(0);
+    lbl_8006DCA4();
+    lbl_8006E0A4(&state->pos);
+    mathutil_mtxA_rotate_y(state->rot_y);
+    lbl_8006DFC4(state->mtx);
+    fn_80072558();
+    fn_800724C8();
+    fn_8007245C(512);
+    fn_80073678(1);
+    fn_800734A8(0, 255, 255, 255);
+    fn_80072EDC(0, 4);
+    fn_800728A8(1, 0, 1, 0);
+    fn_80074918(1, 7, 1);
+    fn_80072864(1);
+    for (i = 0; i < 6; i++) {
+        p_lbl_1_data_3F28C = &lbl_1_data_3F28C[i];
+        p_lbl_1_data_3F2EC = (Vec *)lbl_1_data_3F2EC;
+        loc[0] = p_lbl_1_data_3F2EC[p_lbl_1_data_3F28C->vtx[0]];
+        loc[1] = p_lbl_1_data_3F2EC[p_lbl_1_data_3F28C->vtx[1]];
+        loc[2] = p_lbl_1_data_3F2EC[p_lbl_1_data_3F28C->vtx[2]];
+        loc[3] = p_lbl_1_data_3F2EC[p_lbl_1_data_3F28C->vtx[3]];
+        GXBegin(128, 0, 4);
+        GXPosition3f32(loc[0].x, loc[0].y, loc[0].z);
+        GXPosition3f32(loc[1].x, loc[1].y, loc[1].z);
+        GXPosition3f32(loc[2].x, loc[2].y, loc[2].z);
+        GXPosition3f32(loc[3].x, loc[3].y, loc[3].z);
+    }
+    fn_80072864(0);
+    fn_1_56000(1, 1, 1);
+    p_lbl_1_bss_38460 = lbl_1_bss_38460;
+    v19 = 0;
+    goto loop_test; /* Test the pass limit before the first iteration. */
+    do {
+        lbl_8006DCA4();
+        lbl_8006E0A4(&state->pos);
+        mathutil_mtxA_rotate_y(state->rot_y);
+        lbl_8006DFC4(state->mtx);
+        if (v19 == 1) {
+            lbl_8006E15C(-1.0f, 1.0f, 1.0f);
+            fn_80077BBC(1);
+        }
+        lbl_8006DAEC();
+        if (v19 != 2) {
+            if (v3 == 0 || v19 != 0) {
+                lbl_8006DBE4();
+                mathutil_mtxA_rotate_x((s16)(((lbl_801A66A0 % 300) << 16) / 300));
+                if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+                fn_80072558();
+                fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[1].model);
+            }
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((s16)(-((lbl_801A66A0 % 300) << 16) / 300));
+            if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[2].model);
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((s16)(-((lbl_801A66A0 % 100) << 16) / 100));
+            if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[3].model);
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((s16)(((lbl_801A66A0 % 60) << 16) / 60));
+            if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[4].model);
+            lbl_8006DBE4();
+            if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[5].model);
+        }
+        if (v19 == 0) {
+            lbl_8006D758();
+            fn_1_560F0(0, lbl_801A6D00->mtxA);
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((182.04445f * state->angle));
+            if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[6].model);
+        } else if (v19 == 2) {
+            lbl_8006D758();
+            fn_1_560F0(0, lbl_801A6D00->mtxA);
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((182.04445f * state->angle));
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[18].model);
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((182.04445f * state->angle));
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[7].model);
+        } else if (v19 == 1) {
+            lbl_8006D7F4(1.0f, 0.0f, 0.0f);
+            lbl_8006E15C(-1.0f, 1.0f, 1.0f);
+            fn_1_560F0(0, lbl_801A6D00->mtxA);
+            lbl_8006DBE4();
+            mathutil_mtxA_rotate_x((182.04445f * state->angle));
+            if (v3) lbl_8006E0B4(2.3f, 0.0f, 0.0f);
+            fn_80072558();
+            fn_1_556B8(p_lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[6].model);
+        }
+        lbl_8006DB30();
+        if (v19 == 1) fn_80077BBC(0);
+        v19++;
+loop_test:
+        i = 2;
+        if (v3 != 0) i = 1;
+    } while (v19 <= i);
+    fn_1_56000(1, 3, 1);
+    }
+    }
+}
+
+// fn_1_105724: simple wrapper function calling fn_1_106B68
+void fn_1_105724(void) {
+    fn_1_106B68();
+}
+
+// Reset the shared background state to its initial sentinel and zero values.
+void fn_1_105744(void) {
+    lbl_1_bss_854B8.unk_C = -1;
+    lbl_1_bss_854B8.unk_0 = 0;
+    lbl_1_bss_854B8.unk_4 = 0;
+    lbl_1_bss_854B8.unk_8 = 0;
+}
+
+// fn_1_105768: empty in retail (single blr).
+void fn_1_105768(void) {
+}
+
+extern void fn_1_103B00();
+extern void peek_z_remove_node(void *);
+extern void *ord_tbl_get_entry(s32 arg0);
+extern void fn_1_103FCC(void *);
+extern void fn_1_10688C(void);
+extern void fn_1_106B68(void);
+extern void avline_set_zmode(s32 arg0);
+extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+extern void avline_queue_strip(s32 arg0, void *arg1);
+extern u8 lbl_1_bss_86EC4;
+extern void fn_1_1088B8(void *arg);
+extern void fn_1_107F74(void *arg0, int arg1);
+extern u32 lbl_1_data_3F284[2];
+extern s32 OSIsThreadTerminated(void *arg0);
+extern void OSCancelThread(void *arg0);
+extern void fn_1_469BC(void);
+extern void fn_1_466B0(s32 arg0, s32 arg1);
+extern u32 lbl_1_bss_85288[2];
+
+struct Table10576C { u32 a[10]; };
+extern s16 fn_1_3F0C8(void);
+extern u32 fn_1_86244(void);
+extern u8 fn_1_3F114(void);
+extern void *fn_1_8627C(s32);
+
+typedef struct Fn10576CTarget {
+    u8 pad_000[0x11C];
+    s32 unk_11C;
+} Fn10576CTarget;
+
+void fn_1_10576C(void) {
+    BgCommonModelB *v22;
+    BgCommonModels *p_lbl_1_bss_854B8;
+    BgCommonModelA *v1;
+    s32 v0;
+    Fn10576CTarget *v7;
+    AvModel *v8;
+    AvTexture *v9;
+    s32 v5;
+    u32 v10;
+    s32 i;
+    u32 v4;
+    AvModel *v12;
+    AvTexture *v13;
+    s32 v11;
+    u32 v21;
+    struct Table10576C loc_8;
+    f32 v2;
+    f32 v3;
+    v0 = camera_get_mode();
+    p_lbl_1_bss_854B8 = (BgCommonModels *)&lbl_1_bss_854B8;
+    v1 = p_lbl_1_bss_854B8->unk_4;
+    if (v1 != 0) {
+        if (fn_1_3F0C8() == 39) {
+            v2 = 0.21f;
+            v1->unk_34->scale->x = v2;
+            v1->unk_34->scale->y = v2;
+        } else {
+            v3 = 0.25f;
+            v1->unk_34->scale->x = v3;
+            v1->unk_34->scale->y = v3;
+        }
+    }
+#if VERSION == VERSION_JPN
+    /* GFZJ01 has no fn_1_86244 gate and no null check on the result. */
+    if (v0 == -1 || v0 < 0) return;
+    v7 = (Fn10576CTarget *)fn_1_8627C(v0);
+#else
+    if (fn_1_86244() == 0) return;
+    if (v0 == -1 || v0 < 0) v0 = 0;
+    v7 = (Fn10576CTarget *)fn_1_8627C(v0);
+    if (v7 == 0) return;
+#endif
+    v1 = p_lbl_1_bss_854B8->unk_4;
+    if (v1 != 0) {
+        v8 = *(AvModel **)((u8 *)*(u32 *)(v1->unk_8 + 8) + 8);
+        v9 = (AvTexture *)(v8 + 1);
+        if (fn_1_3F114() - 1 <= v7->unk_11C && fn_1_3F114() != 0)
+            v10 = (u32)lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[12].model;
+        else
+            v10 = (u32)lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[11].model;
+        v4 = (u32)((BgModelHeader *)v10)->unk_24;
+        i = 0;
+        while (i < v8->textureCount) {
+            if (v9->unk_D == 1) v9->object = (void *)v4;
+            v9++;
+            i++;
+        }
+    }
+    v5 = lbl_1_bss_854B8.unk_0;
+    if ((u32)v5 != 0) {
+        v12 = *(AvModel **)((u8 *)*(u32 *)((u8 *)*(u32 *)(v5 + 8) + 8) + 8);
+        v13 = (AvTexture *)(v12 + 1);
+        {
+            static const struct Table10576C table = { { 17, 15, 14, 13, 19, 20, 27, 28, 29, 30 } };
+            loc_8 = table;
+        }
+        if (fn_1_3F114() >= 1) {
+            if ((fn_1_3F114() - v7->unk_11C - 1) < 0) v21 = 0;
+            else if ((u32)(fn_1_3F114() - v7->unk_11C - 1) > 9) v21 = 9;
+            else v21 = fn_1_3F114() - v7->unk_11C - 1;
+            v21 = loc_8.a[v21];
+        } else v21 = loc_8.a[9];
+        v10 = (u32)lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[v21].model;
+        v10 = (u32)((BgModelHeader *)v10)->unk_24;
+        v11 = 0;
+        while (v11 < v12->textureCount) {
+            if (v13->unk_D == 1) v13->object = (void *)v10;
+            v13++;
+            v11++;
+        }
+    }
+    v22 = lbl_1_bss_854B8.unk_8;
+    if (v22 != 0 && (v22->unk_0 & 0x80000000) == 0) {
+        if (v7->unk_11C == 0 || (u32)fn_1_58C4() != 1) v22->unk_0 |= 0x80000000;
+        if (lbl_1_bss_854B8.unk_C <= 22) v22->unk_18 = 16384;
+        else if (lbl_1_bss_854B8.unk_C <= 60) v22->unk_18 = ((60 - lbl_1_bss_854B8.unk_C) << 14) / 38;
+        else v22->unk_18 = 0;
+    }
+}
+
+extern void fn_1_105BD8(u32, u32 *, u32 *, u32 *, u32 *);
+extern void fn_1_105CC8(Fn106084Entry *, Fn106084Slot *, Color, Color, Vec3 *, Vec3 *, Vec3 *, Vec3 *);
+
+typedef struct {
+    u32 word[3];
+} Work;
+
+typedef struct Fn105AB8State {
+    u8 pad_00[0xC000];
+    s32 limit;          /* 0xC000 */
+    Color color0;       /* 0xC004 */
+    Color color1;       /* 0xC008 */
+} Fn105AB8State;
+
+void fn_1_105AB8(u8 *base, s32 value) {
+    Fn105AB8State *state = (Fn105AB8State *)base;
+    u32 limit;
+    u8 *entry;
+    u8 *other;
+    s32 i;
+    Work w1;
+    Work w2;
+    Work w3;
+    Work w4;
+
+    fn_1_58C4();
+    limit = 0x400 / (u32)fn_1_58C4();
+    if (0x200 / (u32)fn_1_58C4() > limit) {
+        limit = 0x400 / (u32)fn_1_58C4();
+    } else {
+        limit = 0x200 / (u32)fn_1_58C4();
+    }
+
+    state->limit = limit;
+    state->color0 = (Color){ 0x60, 0x60, 0x60, 0xA0 };
+    state->color1 = (Color){ 0x80, 0x80, 0x80, 0xC0 };
+
+    i = value * state->limit;
+    other = base + i * 32;
+    entry = base + i * 16;
+    while (i < (value + 1) * state->limit) {
+        fn_1_105BD8(value, &w1.word[0], &w2.word[0], &w3.word[0], &w4.word[0]);
+        fn_1_105CC8((Fn106084Entry *)entry, (Fn106084Slot *)(other + 0x4000),
+                    state->color0, state->color1,
+                    (Vec3 *)&w1.word[0], (Vec3 *)&w2.word[0], (Vec3 *)&w3.word[0], (Vec3 *)&w4.word[0]);
+        other += 0x20;
+        entry += 0x10;
+        i++;
+    }
+}
+
+#include "psvec.h"
+
+#include "game/vec3.h"
+
+extern void fn_1_6914(u8, void *);
+extern void fn_1_6990(u8, void *);
+extern s32 camera_get_state(void);
+void fn_1_105BD8(u32 id, u32 *a, u32 *b, u32 *c, u32 *d) {
+    fn_1_681C(id, a);
+    fn_1_6914(id, c);
+    fn_1_6990(id, b);
+    if ((s8)camera_get_state() == 9) {
+        f32 zero = 0.0f;
+        ((f32 *)b)[0] = zero;
+        ((f32 *)b)[1] = 1.0f;
+        ((f32 *)b)[2] = zero;
+    }
+    psvec_sub(c, a, c);
+    lbl_8006D668(c);
+    mathutil_vec_cross_prod((Vec3 *)c, (Vec3 *)b, (Vec3 *)d);
+}
+
+#include "psvec_madd.h"
+#include "game/rand.h"
+
+extern u32 lbl_801A63C0;
+extern void fn_1_6898(u8, void *);
+extern s32 camera_get_state(void);
+extern void lbl_8006D5F0(void *, void *, f32);
+extern s32 fn_1_6EC0(u8);
+extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
+extern f32 get_perspective_tan(void);
+
+
+
+static inline f32 spread(s32 k) {
+    return 2.5f * (k / 32767.0f) - 1.25f;
+}
+
+void fn_1_105CC8(Fn106084Entry *entry, Fn106084Slot *p, Color col, Color col2, Vec3 *pos,
+                 Vec3 *up, Vec3 *dir, Vec3 *side) {
+    f32 b; f32 c; f32 a; f32 d; Vec3 acc; s32 k; f32 dist; f32 scale_up; f32 m; f32 scale_side; f32 r; f32 s;
+    if ((s32)fn_1_58C4() <= 2) {
+        get_perspective(&a, &b, &c, &d);
+        acc = *pos;
+        c -= 3.0f;
+        r = rand15() / 32767.0f;
+        dist = c + r * (30.0f - c);
+        psvec_madd(&acc, dir, dist);
+        k = rand15();
+        scale_up = (3.0f + dist) * get_perspective_tan() * spread(k);
+        psvec_madd(&acc, up, scale_up);
+        k = rand15();
+        s = (3.0f + dist) * get_perspective_tan();
+        m = b * s;
+        scale_side = m * spread(k);
+        psvec_madd(&acc, side, scale_side);
+        entry->unk_0.x = 0.0f;
+        entry->unk_0.y = -0.5f;
+        entry->unk_0.z = 0.0f;
+        entry->unk_C = 45.0f - dist;
+        p->unk_0 = acc;
+        s = 1.0f - 0.3f * r;
+        p->unk_C[0] = col.r * s;
+        p->unk_C[1] = col.g * s;
+        p->unk_C[2] = col.b * s;
+        p->unk_C[3] = col.a;
+        p->unk_1C[0] = col2.r * s;
+        p->unk_1C[1] = col2.g * s;
+        p->unk_1C[2] = col2.b * s;
+        p->unk_C[3] = col.a;
+    }
+}
+
+#include "psvec.h"
+
+extern u32 lbl_801A63C0;
+extern void fn_1_6914(u8, void *);
+extern void fn_1_6990(u8, void *);
+extern void fn_1_6898(u8, void *);
+extern s32 camera_get_state(void);
+extern void lbl_8006D5F0(void *, void *, f32);
+extern s32 fn_1_6EC0(u8);
+extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
+extern f32 get_perspective_tan(void);
+
+
+/* the body of fn_1_105BD8, which retail inlines here */
+static inline void fn_1_105BD8_body(u32 id, Vec3 *pos, Vec3 *up, Vec3 *dir, Vec3 *side) {
+    fn_1_681C(id, pos);
+    fn_1_6914(id, dir);
+    fn_1_6990(id, up);
+    if ((s8)camera_get_state() == 9) {
+        up->x = 0.0f;
+        up->y = 1.0f;
+        up->z = 0.0f;
+    }
+    psvec_sub(dir, pos, dir);
+    lbl_8006D668(dir);
+    mathutil_vec_cross_prod(dir, up, side);
+}
+
+/* the body of fn_1_105CC8, which retail inlines here */
+static inline void fn_1_105CC8_body(Fn106084Entry *entry, Fn106084Slot *p, u8 *col, u8 *col2, Vec3 *pos,
+                                    Vec3 *up, Vec3 *dir, Vec3 *side) {
+    f32 b;
+    f32 c;
+    f32 a;
+    f32 d;
+    Vec3 acc;
+    s32 k;
+    f32 dist;
+    f32 scale_up;
+    f32 m;
+    f32 scale_side;
+    f32 r;
+    f32 s;
+
+    if ((s32)fn_1_58C4() <= 2) {
+        get_perspective(&a, &b, &c, &d);
+        acc = *pos;
+        c -= 3.0f;
+        r = rand15() / 32767.0f;
+        k = rand15();
+        dist = c + r * (30.0f - c);
+        psvec_scale_add(&acc, dir, dist, &acc);
+        s = (3.0f + dist) * get_perspective_tan();
+        scale_up = s * (2.5f * (k / 32767.0f) - 1.25f);
+        k = rand15();
+        psvec_scale_add(&acc, up, scale_up, &acc);
+        s = (3.0f + dist) * get_perspective_tan();
+        m = b * s;
+        scale_side = m * (2.5f * (k / 32767.0f) - 1.25f);
+        psvec_scale_add(&acc, side, scale_side, &acc);
+        entry->unk_0.x = 0.0f;
+        entry->unk_0.y = -0.5f;
+        entry->unk_0.z = 0.0f;
+        entry->unk_C = 45.0f - dist;
+        p->unk_0 = acc;
+        s = 1.0f - 0.3f * r;
+        p->unk_C[0] = col[0] * s;
+        p->unk_C[1] = col[1] * s;
+        p->unk_C[2] = col[2] * s;
+        p->unk_C[3] = col[3];
+        p->unk_1C[0] = col2[0] * s;
+        p->unk_1C[1] = col2[1] * s;
+        p->unk_1C[2] = col2[2] * s;
+        /* retail stores byte 0xF a second time here (stb at 0xF(r24)); byte 0x1F is never written */
+        p->unk_C[3] = col[3];
+    }
+}
+
+/* fn_1_58C4 returns the number of viewports: the entry count per viewport */
+static inline u32 entries_per_view(void) {
+    u32 limit;
+
+    fn_1_58C4();
+    limit = 0x400U / fn_1_58C4();
+    if (0x200U / fn_1_58C4() > limit) {
+        limit = 0x400U / fn_1_58C4();
+    } else {
+        limit = 0x200U / fn_1_58C4();
+    }
+    return limit;
+}
+
+typedef struct Fn106084State {
+    u8 pad_0000[0xC000];
+    u32 count;
+    u8 col1[4];
+    u8 col2[4];
+} Fn106084State;
+
+void fn_1_106084(u8 *base, s32 index, f32 t, f32 num, f32 den) {
+    Fn106084State *state = (Fn106084State *)base;
+    s32 dist_test;
+    u8 *other;
+    Vec3 pos;
+    Vec3 up;
+    Vec3 dir;
+    Vec3 side;
+    Vec3 delta;
+    Vec3 target;
+    Vec3 half;
+    Vec3 move;
+    f32 s;
+    s32 start;
+    s32 i;
+    s32 end;
+    Fn106084Entry *entry;
+    Fn106084Slot *p;
+    u32 col;
+    u32 col2;
+
+    if ((s32)fn_1_58C4() <= 2) {
+        state->count = entries_per_view();
+        state->col1[0] = state->col1[1] = state->col1[2] = 32.0f * t + 96.0f * (1.0f - t);
+        state->col1[3] = (48.0f * t) + 160.0f * (1.0f - t);
+        state->col2[0] = state->col2[1] = state->col2[2] = 64.0f * t + 128.0f * (1.0f - t);
+        state->col2[3] = (48.0f * t) + 192.0f * (1.0f - t);
+        fn_1_105BD8_body(index, &pos, &up, &dir, &side);
+        fn_1_6898(index, &target);
+        psvec_sub(&pos, &target, &delta);
+        s = 0.5f + 0.25f * num / den;
+        lbl_8006DCA4();
+        start = index * (s32)state->count;
+        end = start + (s32)state->count;
+        dist_test = !fn_1_6EC0(index);
+        entry = (Fn106084Entry *)(base + start * 16);
+        other = base + start * 32;
+        for (i = start; i < end; i++, entry++) {
+            p = (Fn106084Slot *)(other + 0x4000);
+            psvec_add(p, entry, p);
+            if (entry->unk_C == 0 || test_sphere_in_frustum(p, 5.0f) == 0 ||
+                (dist_test != 0 && mathutil_vec_distance_sq(&p->unk_0, &pos) > 100.0f)) {
+                col2 = *(u32 *)state->col2;
+                col = *(u32 *)state->col1;
+                fn_1_105CC8_body(entry, p, (u8 *)&col, (u8 *)&col2, &pos, &up, &dir, &side);
+            } else {
+                entry->unk_C--;
+            }
+            psvec_scale_add(entry, &delta, -0.5f, &half);
+            lbl_8006D5F0(&half, &move, s);
+            psvec_add(p, &move, &p->unk_10);
+            other += 0x20;
+        }
+    }
+}
+
+typedef struct {
+    u8 pad_0000[0x4000];
+    u8 unk_4000[0x8000];
+    s32 unk_C000;
+} Fn1067A8Buf;
+
+void fn_1_1067A8(void *arg0, f32 arg1, f32 arg2) {
+    s32 result;
+    s32 value;
+    s32 count;
+    s32 stride;
+    Fn1067A8Buf *base;
+    f32 scale;
+    f32 offset;
+
+    scale = arg1;
+    offset = arg2;
+    result = fn_1_5910();
+
+    value = (4.0f * scale / offset + 12.0f);
+    count = fn_1_58C4();
+    if (count <= 2) {
+        lbl_8006DCA4();
+        avline_set_zmode(value);
+        avline_set_blend(1, 4, 5, 0);
+        base = arg0;
+        stride = base->unk_C000;
+        avline_queue_strip((stride & 0x7FFF) << 1, base->unk_4000 + (result * stride << 5));
+        avline_set_zmode(6);
+    }
+}
+
+extern s32 fn_1_467F4(void);
+extern void fn_1_451E4(void);
+extern void reset_exec(void);
+extern u32 fn_1_46C70(char *);
+extern u32 fn_1_45B68(void *);
+extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
+extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
+
+/* local views of the two models this function reads from the common model list (lbl_1_bss_38460[2]): a texture
+ * count at 0x18 and 0x20-byte texture records from 0x40, each with a GXTexObj pointer at 0x8 and a flag at 0xD */
+typedef struct {
+    u8 pad_0[0x8];
+    void *unk_8;
+    u8 pad_C;
+    u8 unk_D;
+    u8 pad_E[0x12];
+} fn_1_10688C_Tex;
+
+typedef struct {
+    u8 pad_0[0x18];
+    u16 unk_18;
+    u8 pad_1A[0x26];
+    fn_1_10688C_Tex unk_40[1];
+} fn_1_10688C_Model;
+
+
+void fn_1_10688C(void) {
+    char name[0x80];
+    u8 info[0x5C];
+    fn_1_10688C_Model *models[2];
+    s32 j;
+    AvModelEntry *set;
+    fn_1_10688C_Model *model;
+    s16 k;
+    s16 i;
+    fn_1_10688C_Tex *tex;
+    u32 size;
+
+    fn_1_465D0("jpeg/compo.arc", 3);
+    while (fn_1_467F4() != 0) {
+        fn_1_451E4();
+        reset_exec();
+    }
+    lbl_1_bss_85B7C = fn_1_46C70("jpeg/compo.arc");
+    lbl_1_bss_85B80 = 0;
+    for (i = 0; i < 210; i++) {
+        sprintf(name, "jpeg/compo/compo%03d.jpg", i + 1);
+        if (fn_1_45730(name, info) == 0) {
+            OSReport("file '%s' ", name);
+            OSPanic(lbl_1_data_3F34C, BG_COMMON_LINE(0x83A), "is not in ARAM");
+        }
+        lbl_1_bss_854CC[i] = fn_1_45B2C(info);
+        lbl_1_bss_85834[i] = fn_1_45B68(info);
+        fn_1_45850(info);
+        if (lbl_1_bss_85B80 < lbl_1_bss_854CC[i]) {
+            lbl_1_bss_85B80 = lbl_1_bss_854CC[i];
+        }
+    }
+    if (lbl_1_bss_85284 != 0) {
+        OSReport("already allocated jpeg_decode_ram!\n");
+    } else {
+        lbl_1_bss_85284 =
+            (u32)fn_1_45D0(__OSCurrHeap, lbl_1_bss_85B80, lbl_1_data_3F34C, BG_COMMON_LINE(0x847));
+    }
+    size = GXGetTexBufferSize(0x80, 0x80, 6, 0, 0);
+    lbl_1_bss_85B84 = size;
+    if (lbl_1_data_3F284[0] != 0 || lbl_1_data_3F284[1] != 0 || lbl_1_bss_85280 != 0) {
+        OSReport("already allocated jpeg_buff!\n");
+    } else {
+        lbl_1_data_3F284[0] = (u32)fn_1_4630(__OSCurrHeap, size, lbl_1_data_3F34C, BG_COMMON_LINE(0x84F));
+        lbl_1_data_3F284[1] =
+            (u32)fn_1_4630(__OSCurrHeap, lbl_1_bss_85B84, lbl_1_data_3F34C, BG_COMMON_LINE(0x850));
+        lbl_1_bss_85280 = (u32)fn_1_4630(__OSCurrHeap, 0x4000, lbl_1_data_3F34C, BG_COMMON_LINE(0x851));
+    }
+    lbl_1_bss_85B88 = 0;
+    lbl_1_bss_85B89 = 0;
+    lbl_1_bss_854C8 = 1;
+    set = lbl_1_bss_38460[SCENE_MODELS_RACE]->entries;
+    models[0] = (fn_1_10688C_Model *)set[6].model;
+    models[1] = (fn_1_10688C_Model *)set[7].model;
+    for (j = 0; j < 2; j++) {
+        model = models[j];
+        tex = model->unk_40;
+        for (k = 0; k < model->unk_18; k++) {
+            if (tex->unk_D == 1) {
+                lbl_1_bss_85B8C[lbl_1_bss_85B89++] = (u32)tex->unk_8;
+                GXInitTexObj(tex->unk_8, (void *)lbl_1_data_3F284[lbl_1_bss_85B88], 0x80,
+                             0x80, 6, 0, 0, 0);
+            }
+            tex++;
+        }
+    }
+}
+
+void fn_1_106B68(void) {
+    u32 *data;
+    s32 i;
+
+    lbl_1_bss_854C8 = 2;
+    if (OSIsThreadTerminated(&lbl_1_bss_85B98) == 0) {
+        OSCancelThread(&lbl_1_bss_85B98);
+    }
+
+    data = lbl_1_data_3F284;
+    fn_1_46B4(__OSCurrHeap, (void *)data[1], (const char *)((*(u8 (*)[12])&lbl_1_data_3F34C)), BG_COMMON_LINE(0x8a5));
+    fn_1_46B4(__OSCurrHeap, (void *)data[0], (const char *)((*(u8 (*)[12])&lbl_1_data_3F34C)), BG_COMMON_LINE(0x8a6));
+
+    data[1] = 0;
+    data[0] = 0;
+    fn_1_46B4(__OSCurrHeap, (void *)lbl_1_bss_85280, (const char *)((*(u8 (*)[12])&lbl_1_data_3F34C)), BG_COMMON_LINE(0x8a9));
+
+    lbl_1_bss_85280 = 0;
+    fn_1_46B4(__OSCurrHeap, (void *)lbl_1_bss_85284, (const char *)((*(u8 (*)[12])&lbl_1_data_3F34C)), BG_COMMON_LINE(0x8ab));
+    lbl_1_bss_85284 = 0;
+    fn_1_469BC();
+
+    i = 0;
+    data = lbl_1_bss_85834;
+    for (; i < 0xd2; i++) {
+        fn_1_466B0(*data, 1);
+        data++;
+    }
+    fn_1_466B0(lbl_1_bss_85B7C, 1);
+}
+
+
+extern s32 fn_1_151AF0(void *arg0, int arg1, void *arg2, void *arg3, void *arg4, void *arg5);
+
+s32 fn_1_106CAC(void) {
+    if (lbl_1_bss_854C8 == 2) {
+        return 0;
+    }
+
+    fn_1_151AF0((void *)lbl_1_bss_85284, 0, (void *)((u32 *)&lbl_1_data_3F284)[lbl_1_bss_85B88], 0, 0, (void *)lbl_1_bss_85280);
+    lbl_1_bss_85B88 = 1 - lbl_1_bss_85B88;
+    lbl_1_bss_854C8 = 1;
+    return 0;
+}
+
+extern s32 fn_1_106CAC(void);
+extern s32 OSIsThreadTerminated(void *arg0);
+extern u32 OSCreateThread(void *arg0, void *arg1, void *arg2, void *arg3, u32 arg4, u32 arg5, u32 arg6);
+extern long OSResumeThread(void *arg0);
+
+void fn_1_106D30(void) {
+    if (OSIsThreadTerminated(&lbl_1_bss_85B98) == 0 || lbl_1_bss_854C8 == 2) {
+        return;
+    }
+    lbl_1_bss_854C8 = 0;
+    OSCreateThread(&lbl_1_bss_85B98, fn_1_106CAC, 0,
+                   lbl_1_bss_85EC0 + sizeof(lbl_1_bss_85EC0), 0x1000, 0x1E, 1);
+    OSResumeThread(&lbl_1_bss_85B98);
+}
+
+s32 fn_1_106DB4(u32 arg0, u32 arg1) {
+    u32 *counter;
+    u8 *entry;
+
+    switch (arg0) {
+    case 0:
+        *(u32 *)arg1 |= 0x08000000;
+        break;
+    case 1:
+        lbl_1_bss_854B8.unk_0 = arg1;
+        break;
+    case 3:
+        lbl_1_bss_854B8.unk_4 = (BgCommonModelA *)arg1;
+        break;
+    case 4:
+        lbl_1_bss_854B8.unk_8 = (BgCommonModelB *)arg1;
+        ((Obj_1_bss_3BE0_Target *)arg1)->unk_3C = 0;
+        *(u32 *)arg1 &= 0x7FFFFFFF;
+        break;
+    case 5:
+        counter = &lbl_1_bss_85288[0];
+        entry = (u8 *)lbl_1_bss_3BE0->unk_54;
+        *counter = 0;
+        while ((u32)entry != arg1) {
+            entry += 0x40;
+            *counter = *counter + 1;
+        }
+        break;
+    case 6:
+        counter = &lbl_1_bss_85288[1];
+        entry = (u8 *)lbl_1_bss_3BE0->unk_54;
+        *counter = 0;
+        while ((u32)entry != arg1) {
+            entry += 0x40;
+            *counter = *counter + 1;
+        }
+        break;
+    }
+    return 1;
+}
+
+void fn_1_106EA4(f32 arg0) {
+    lbl_1_bss_85290 = arg0;
+}
+

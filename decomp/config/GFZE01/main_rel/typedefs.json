@@ -1,0 +1,381 @@
+{
+ "__char_strings__": [
+  "objput"
+ ],
+ "camera_state": {
+  "self": "CameraState"
+ },
+ "game_camera_entries": {
+  "target": "GameCameraEntry"
+ },
+ "lbl_1_bss_10D8": {
+  "self": "CameraParameters"
+ },
+ "lbl_1_bss_8B3A0": {
+  "type": "RaceSelect"
+ },
+ "live_camera": {
+  "target": "LiveCamera"
+ },
+ "lbl_1_data_44F4": {
+  "type": "s32"
+ },
+ "lbl_1_bss_17C4": {
+  "target": "Obj_1_bss_17C4_At0"
+ },
+ "lbl_1_data_3FFBC": {
+  "array": {
+   "size": 4,
+   "dims": [
+    98
+   ]
+  }
+ },
+ "lbl_1_bss_7F0C0": {
+  "type": "GameProgress"
+ },
+ "lbl_1_data_47B4": {
+  "self": "LiveCameraEntry",
+  "array": {
+   "size": 32,
+   "dims": [
+    20
+   ]
+  },
+  "fields": {
+   "0": "Vec3",
+   "C": "Vec3",
+   "18": "s16",
+   "1C": "s32"
+  }
+ },
+ "lbl_1_data_4AA0": {
+  "self": "LiveCameraPreset",
+  "array": {
+   "size": 32,
+   "dims": [
+    55
+   ]
+  },
+  "fields": {
+   "0": "Vec3"
+  }
+ },
+ "lbl_1_bss_897AC": {
+  "arrays": {
+   "0": {
+    "size": 108,
+    "dims": [
+     64
+    ]
+   }
+  }
+ },
+ "lbl_1_bss_7AD78": {
+  "array": {
+   "dims": [
+    2
+   ],
+   "size": 32
+  },
+  "fields": {
+   "10": "u32",
+   "14": "void *",
+   "18": "void *",
+   "1C": "void *",
+   "4": "void *",
+   "C": "u32"
+  }
+ },
+ "lbl_1_bss_84428": {
+  "fields": {
+   "10": "Vec3",
+   "1C": "Vec3"
+  }
+ },
+ "lbl_1_data_2CD8": {
+  "type": "GXColor"
+ },
+ "lbl_1_data_2CDC": {
+  "fields": {
+   "8": "GXColor"
+  }
+ },
+ "lbl_1_bss_9F8": {
+  "type": "GamePad[4]"
+ },
+ "lbl_1_bss_D58": {
+  "type": "GamePad"
+ },
+ "lbl_1_bss_8FD68": {
+  "type": "f32[4][4]"
+ },
+ "lbl_1_bss_77380": {
+  "type": "McFile [2][128]"
+ },
+ "lbl_1_data_3E52C": {
+  "type": "s32"
+ },
+ "lbl_1_data_3E530": {
+  "type": "s32"
+ },
+ "lbl_1_data_3E538": {
+  "type": "s32"
+ },
+ "lbl_1_data_3E434": {
+  "type": "void (*[17])(void)"
+ },
+ "lbl_1_data_3E53C": {
+  "type": "s32[30]"
+ },
+ "lbl_1_data_3E5B4": {
+  "type": "u32[30]"
+ },
+ "lbl_1_data_3E894": {
+  "type": "char[6]"
+ },
+ "lbl_1_data_3E89C": {
+  "type": "char[4]"
+ },
+ "lbl_1_bss_6EAD0": {
+  "type": "SoundStreams *"
+ },
+ "lbl_1_data_33F1C": {
+  "type": "char[8]"
+ },
+ "lbl_1_data_2A7E0": {
+  "arrays": {
+   "2": {
+    "size": 4
+   },
+   "8C": {
+    "size": 16
+   }
+  },
+  "elem_2": "BackgroundColor",
+  "elem_8C": "BackgroundFog",
+  "fields": {
+   "0": "s16",
+   "1C": "f32[4]",
+   "2C": "u32",
+   "30": "u32",
+   "34": "u32",
+   "38": "u32",
+   "40": "u32",
+   "44": "u32",
+   "48": "u32",
+   "4C": "u32",
+   "50": "u32",
+   "54": "u32",
+   "58": "u32",
+   "5C": "u32",
+   "6": "u8[4]",
+   "60": "u32",
+   "64": "s32",
+   "68": "struct OrdTblNode *",
+   "6C": "u32",
+   "70": "u8",
+   "74": "u32",
+   "78": "u8 *",
+   "7C": "u32",
+   "80": "u32",
+   "84": "s32",
+   "88": "u32",
+   "9C": "f32",
+   "A0": "u16",
+   "C": "u32[4]"
+  },
+  "fields_2": {
+   "0": "u8",
+   "1": "u8",
+   "2": "u8",
+   "3": "u8"
+  },
+  "fields_8C": {
+   "0": "s32",
+   "4": "s32",
+   "8": "f32",
+   "C": "f32"
+  }
+ },
+ "lbl_1_bss_7AE88": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AE8C": {
+  "type": "s16",
+  "omit": true
+ },
+ "lbl_1_bss_7AE90": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AE94": {
+  "type": "s16",
+  "omit": true
+ },
+ "lbl_1_bss_7AE98": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AE9C": {
+  "type": "s16",
+  "omit": true
+ },
+ "lbl_1_bss_7AEA0": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AEA4": {
+  "type": "s16",
+  "omit": true
+ },
+ "lbl_1_bss_7AEA8": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AEAC": {
+  "type": "s16",
+  "omit": true
+ },
+ "lbl_1_bss_7AEB0": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AEB4": {
+  "type": "s16",
+  "omit": true
+ },
+ "lbl_1_bss_7AEB8": {
+  "type": "u32",
+  "omit": true
+ },
+ "lbl_1_bss_7AEBC": {
+  "type": "u32[164]",
+  "omit": true
+ },
+ "lbl_1_bss_7B14C": {
+  "type": "u16[26]",
+  "omit": true
+ },
+ "lbl_1_bss_A48": {
+  "type": "PadPortAxes[4]"
+ },
+ "lbl_1_data_1E5C0": {
+  "type": "LightDef"
+ },
+ "lbl_1_data_20D1C": {
+  "type": "char *[45]"
+ },
+ "lbl_1_data_2BD54": {
+  "type": "char *[111][6]"
+ },
+ "lbl_1_bss_38454": {
+  "type": "AvModelArchive *"
+ },
+ "lbl_1_bss_38458": {
+  "type": "AvModelArchive *"
+ },
+ "lbl_1_bss_A88": {
+  "type": "PadControl[4]"
+ },
+ "lbl_1_bss_718C0": {
+  "type": "SaveRaceSelect *"
+ },
+ "lbl_1_bss_718E0": {
+  "type": "SaveData"
+ },
+ "lbl_1_data_2AC0": {
+  "type": "StickPoint[4][8]"
+ },
+ "lbl_1_data_2B40": {
+  "type": "StickRange[4]"
+ },
+ "lbl_1_data_2B50": {
+  "type": "StickRange[4]"
+ },
+ "lbl_1_data_2B58": {
+  "type": "StickRange[4]"
+ },
+ "lbl_1_data_2B60": {
+  "type": "u8[4]"
+ },
+ "lbl_1_bss_AA0": {
+  "type": "PadConfig[4][3]"
+ },
+ "lbl_1_bss_84420": {
+  "type": "ProgressExtra *"
+ },
+ "lbl_1_bss_6D82C": {
+  "type": "void *"
+ },
+ "lbl_1_data_21078": {
+  "type": "char *[45]"
+ },
+ "lbl_1_data_212A8": {
+  "type": "char *[45]"
+ },
+ "lbl_1_data_2AA24": {
+  "type": "char *[22]"
+ },
+ "lbl_1_data_2AB54": {
+  "type": "char *[22]"
+ },
+ "lbl_1_data_418D4": {
+  "type": "const char *[6]"
+ },
+ "lbl_1_bss_525C": {
+  "type": "RaceResult"
+ },
+ "lbl_1_bss_5138": {
+  "type": "TicketMessage"
+ },
+ "lbl_1_bss_26B80": {
+  "type": "GridSlot [30]"
+ },
+ "lbl_1_bss_5480": {
+  "type": "MachineRecord [4]"
+ },
+ "lbl_1_bss_7EFD8": {
+  "type": "ReplayState"
+ },
+ "lbl_1_data_28060": {
+  "type": "MachineParameterTable"
+ },
+ "lbl_1_data_3D544": {
+  "type": "u32 [4]"
+ },
+ "lbl_1_data_1A2B4": {
+  "type": "u32 [44]"
+ },
+ "lbl_1_bss_26B1E": {
+  "type": "u8"
+ },
+ "lbl_1_bss_84": {
+  "type": "HudSource"
+ },
+ "lbl_1_bss_7ADE8": {
+  "type": "BgForCamera"
+ },
+ "lbl_1_bss_8B5F4": {
+  "type": "u32 [8]"
+ },
+ "lbl_1_bss_6D620": {
+  "type": "FogChannel [4]"
+ },
+ "lbl_1_data_2A8D8": {
+  "type": "LightPair *[21]"
+ },
+ "lbl_1_data_2A92C": {
+  "type": "LightPair *[21]"
+ },
+ "lbl_1_data_345D4": {
+  "type": "DriverPose [44]"
+ },
+ "lbl_1_bss_6C848": {
+  "type": "EffectObject *"
+ },
+ "lbl_1_bss_6C84C": {
+  "type": "EffectObject *"
+ }
+}

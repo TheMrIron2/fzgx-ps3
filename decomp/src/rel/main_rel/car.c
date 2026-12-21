@@ -1,0 +1,11134 @@
+#include "game/light.h"
+#include "game/machine_parameters.h"
+#include "rel/main_rel/course_background.h"
+#include "game/race_result.h"
+#include "game/save_data.h"
+#include "rel/main_rel/load_api.h"
+#include "rel/main_rel/objput_api.h"
+#include "rel/main_rel/frustum.h"
+#include "rel/main_rel/camera_view.h"
+#include "dolphin/gx/GXFunc.h"
+#include "dol/gxutil.h"
+#include "dolphin/os/OSCache.h"
+#include "dol/mathutil.h"
+#include "dol/mem_util.h"
+#include "msl/string.h"
+#include "msl/stdio.h"
+#include "dolphin/os/OSError.h"
+#include "types.h"
+#include "rel/main_rel/heap.h"
+#include "dolphin/gx/GXStruct.h"
+#include "rel/main_rel/archive_load.h"
+#include "version.h"
+#include "ppc_intrinsics.h"
+#define lbl_1_bss_6D820 globals_h_6D820
+#define lbl_1_bss_6D838 globals_h_6D838
+#include "rel/main_rel/globals.h"
+#undef lbl_1_bss_6D820
+#undef lbl_1_bss_6D838
+#include "dolphin/types.h"
+#include "dolphin/hw_regs.h"
+#include "game/vec3.h"
+#include "game/main_rel/car_types.h"
+#include "game/scene_models.h"
+#include "rel/main_rel/pad_analog.h"
+#include "psvec.h"
+#include "lc_mtx.h"
+#include "mathutil_mtxA_set_translate.h"
+#include "mathutil_vec_cross_prod.h"
+#include "fpscr_floorf.h"
+#include "sofdec/sj.h"
+
+
+/* fn_1_7EB8C */
+typedef struct CarTestLight {
+    u8 *color;
+    f32 distance;
+    s16 rot_x;
+    s16 rot_y;
+} CarTestLight;
+
+
+
+
+
+
+
+
+
+
+/* fn_1_7EB8C */
+typedef struct {
+    void *f_0;
+    void *f_4;
+} ListEntry;
+
+/* fn_1_7EB8C */
+typedef struct {
+    u32 f_0;
+    u32 f_4;
+    void *f_8;
+} MidEntry;
+
+/* fn_1_7EB8C */
+typedef struct {
+    u32 f_0;
+    u32 f_4;
+    u32 f_8;
+} SubEntry;
+
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x1c];
+    void *field_1c;
+} CarObject;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x12];
+    u16 field_12;
+    u8 pad14[0x12];
+    u8 field_26;
+    void *field_28;
+    u8 pad2c[0x8];
+    void *field_34;
+    u8 pad38[0x14];
+    u8 field_4c;
+} EventNode;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x24];
+    void *field_24;
+} EventData;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x8];
+    EventData *field_8;
+    void *field_c;
+} EventObject;
+
+/* fn_1_7F3AC */
+struct fn_1_7F954_lbl_801A6410 {
+    u32 unk_0;
+};
+
+/* fn_1_7F3AC */
+struct fn_1_7FA04_lbl_801A6410 {
+    u32 unk_0;
+};
+
+
+/* fn_1_7F3AC */
+typedef struct Fn195158Object Fn195158Object;
+
+/* fn_1_7F3AC */
+struct Fn195158Object {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+/* fn_1_7F3AC */
+
+
+
+
+
+
+
+
+/* fn_1_7F3AC */
+typedef struct {
+    u32 entries[41];
+} FnTable;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad_0[0x4];
+    s32 field_4;
+    s32 field_8;
+    s32 field_c;
+    s32 field_10;
+    s32 field_14;
+} Fn1_8F45C_Object;
+
+/* fn_1_7F3AC */
+typedef struct {
+    s32 active;
+    s32 entries[5];
+} Fn1_8F494_Object;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad_0[0x148];
+    u8 pad_148[0x20];
+    u8 pad_168[0x40];
+    u8 pad_1a8[0x20];
+    u8 pad_1c8[0x20];
+    u8 pad_1e8[0x20];
+    u8 entries[0x14][0x20];
+} Fn1_8F5A4_Object;
+
+/* fn_1_7F3AC */
+typedef struct Fn195158Data Fn195158Data;
+
+/* fn_1_7F3AC */
+struct Fn195158Data {
+    u8 unk_00[0x08];
+    struct Fn195158Object *unk_08;
+};
+
+/* fn_1_7F3AC */
+typedef struct Fn195158Car Fn195158Car;
+
+/* fn_1_7F3AC */
+struct Fn195158Car {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data *unk_150;
+};
+
+/* fn_1_7F3AC */
+typedef struct Fn935E4Slot {
+    u8 pad0[0xa];
+    u16 field_a;
+} Fn935E4Slot;
+
+/* fn_1_7F3AC */
+typedef struct Fn935E4Node {
+    u8 pad0[0xa];
+    u16 field_a;
+    u8 pad_c[6];
+    u16 field_12;
+    u8 pad14[0x12];
+    u8 field_26;
+    u8 pad27[1];
+    Fn935E4Slot *field_28;
+    u8 pad2c[8];
+    Fn935E4Slot *field_34;
+    u8 pad38[0x14];
+    u8 field_4c;
+} Fn935E4Node;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x12];
+    u16 field_12;
+    u8 pad14[0x12];
+    u8 field_26;
+    void *field_28;
+    u8 pad2c[8];
+    void *field_34;
+    u8 pad38[0x14];
+    u8 field_4c;
+} Node;
+
+/* fn_1_7F3AC */
+typedef struct Fn935E4Car {
+    u8 pad0[0x1c];
+    Fn935E4Node *field_1c;
+} Fn935E4Car;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x24];
+    void *field_24;
+    f32 field_28;
+    f32 field_2c;
+} OutData;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad0[0x1c];
+    Node *field_1c;
+    u8 pad20[0x128];
+    u16 field_148;
+    u8 pad14a[6];
+    OutData *field_150;
+    void *field_154;
+} Owner;
+
+/* fn_1_7F3AC */
+typedef struct Fn1967A8Resource Fn1967A8Resource;
+
+/* fn_1_7F3AC */
+struct Fn1967A8Resource {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_7F3AC */
+typedef struct Fn196968Object Fn196968Object;
+
+/* fn_1_7F3AC */
+struct Fn196968Object {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_7F3AC */
+typedef struct Fn1969E8Owner Fn1969E8Owner;
+
+/* fn_1_7F3AC */
+struct Fn1969E8Owner {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_7F3AC */
+typedef struct Fn196BC0Object Fn196BC0Object;
+
+/* fn_1_7F3AC */
+struct Fn196BC0Object {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_7F3AC */
+typedef struct Fn196A68Object Fn196A68Object;
+
+/* fn_1_7F3AC */
+struct Fn196A68Object {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+/* fn_1_7F3AC */
+typedef struct fn_1_8D210_car {
+    f32 position[6];
+    f32 scale_z;
+    f32 scale_y;
+    f32 scale_x;
+    f32 field_24;
+    u16 field_28;
+    u16 field_2a;
+    u16 field_2c;
+    u16 field_2e;
+    u16 field_30;
+    u16 field_32;
+    u32 field_34;
+    u8 field_38;
+    u8 field_39;
+    u8 field_3a;
+    u8 pad_3b;
+    u32 field_3c;
+    u8 field_40;
+    u8 pad_41[3];
+    f32 field_44;
+    f32 field_48;
+    f32 field_4c;
+    f32 field_50;
+    s16 field_54;
+    u8 pad_56[2];
+    s32 field_58;
+    u8 field_5c[4];
+    u32 field_60;
+} fn_1_8D210_car;
+
+/* fn_1_7F3AC */
+typedef s32 (*fn_1_8D210_callback)(u32);
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad[0x15];
+    u8 code;
+} State;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad[4];
+    State *state;
+} fn_1_8E3A4_Object;
+
+/* fn_1_7F3AC */
+typedef struct Sig_fn_1_41418_Fn41418Data {
+    u32 count;
+    char *strings;
+} Sig_fn_1_41418_Fn41418Data;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad_00[0x1C];
+    u16 unk_1C;
+} Sig_fn_1_55628_Fn1_55628Object;
+
+
+
+
+/* fn_1_7F3AC */
+typedef struct Sig_fn_1_97174_Fn197174Owner Sig_fn_1_97174_Fn197174Owner;
+
+/* fn_1_7F3AC */
+struct Sig_fn_1_97174_Fn197174Owner {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+/* fn_1_7F3AC */
+typedef struct fn_1_95238_lbl_801A6D00 {
+    u32 unk_0;
+} fn_1_95238_lbl_801A6D00;
+
+/* fn_1_7F3AC */
+typedef struct {
+    u8 pad_00[2];
+    s8 unk_02;
+} Fn1_87448_Arg1;
+
+
+/* fn_1_7F58C */
+typedef struct {
+    u32 flags;
+    u8 pad_4[0x5];
+    u8 count;
+    u8 pad_A[0x14AE];
+    f64 pad_14B8;
+} CarTestInfo;
+
+/* fn_1_7F658 */
+struct fn_1_7F658_lbl_801A6410 {
+    u32 unk_0;
+};
+
+
+
+/* fn_1_7FAA8 */
+typedef struct {
+    u32 flags;
+    s32 unk_4;
+    u32 unk_8;
+    u32 unk_C;
+} Sig_fn_1_45730_LoadEntry;
+
+/* fn_1_7FAA8 */
+typedef struct {
+    u32 unk_0;
+    u8 pad_4[0x48];
+    Sig_fn_1_45730_LoadEntry entry;
+} Sig_fn_1_45730_LoadResult;
+
+/* fn_1_7FAA8 */
+typedef struct {
+    u8 unk_0[2];
+    s16 id;
+    u32 mask4;
+    u8 mask8;
+    u8 pad_9[3];
+    u32 flagsC;
+    u8 pad_10[0x10];
+} CarListEntry;
+
+/* fn_1_7FD7C */
+typedef struct {
+    s16 unk_00;
+    s16 unk_02;
+    u32 unk_04;
+    u8 unk_08;
+    u32 unk_0C;
+} Fn7FD7CArg;
+
+
+/* key -> texture slot pairs, 0xFFFF ends the list (fn_800712E4) */
+typedef struct CarTexRemap {
+    u16 key;
+    u16 value;
+} CarTexRemap;
+
+typedef struct CarTexRemapTable {
+    CarTexRemap entries[58];
+} CarTexRemapTable;
+
+
+/* fn_1_80294 */
+typedef struct Fn80294Entry {
+    s16 unk_0;
+    s16 unk_2;
+    u32 unk_4;
+    u8 unk_8;
+    u8 pad_9[0x3];
+    u32 unk_C;
+    PartSelection parts;
+} Fn80294Entry;
+
+/* fn_1_80294 */
+typedef struct Fn80294Item {
+    u32 unk_0;
+    u32 unk_4;
+} Fn80294Item;
+
+
+/* fn_1_80CC4 */
+typedef struct {
+    u16 unk_0;
+    s16 unk_2;
+    s32 unk_4;
+    u8 unk_8;
+    u8 pad_9[0x17];
+} Fn80CC4Info;
+
+/* fn_1_81808 */
+typedef struct {
+    u8 pad0[2];
+    s16 id;
+    u8 pad4[8];
+    u32 flags;
+} fn_1_81860_Obj;
+
+/* fn_1_818BC */
+typedef struct {
+    u16 unk_0;
+    s16 unk_2;
+    s32 unk_4;
+    u8 unk_8;
+    u8 pad_9[0x3];
+    u32 unk_C;
+    u8 pad_10[0x10];
+} Entry818BC;
+
+/* fn_1_82724 */
+typedef struct CarInitInput {
+    u8 pad0[0xc];
+    u32 flags;
+    u8 pad10[0x10];
+} CarInitInput;
+
+/* fn_1_82724 */
+typedef struct CarShadow {
+    u8 pad[0x4c];
+} CarShadow;
+
+/* fn_1_82724 */
+#include "game/effect.h"
+
+/* fn_1_82C70 */
+typedef struct {
+    Car *unk_0;
+    u8 unk_4;
+    u8 pad_5[0x3];
+    f32 unk_8;
+    u32 unk_C;
+    u8 pad_10[0x10410];
+    u32 unk_10420;
+    s32 (*unk_10424)(void **);
+    void (*unk_10428)(void *, void *, f32);
+    void (*unk_1042C)(void *, void *);
+    u8 pad_10430[0x10];
+} Fn1_82C70_Work;
+
+/* fn_1_83070 */
+typedef struct F83070Setup {
+    s16 unk0;
+    s16 type;
+    u8 pad004[0x1C];
+} F83070Setup;
+
+/* fn_1_83858 */
+typedef u32 (*fn_1_83858_Fn0)(u32);
+
+
+/* fn_1_83858 */
+struct fn_1_83858_lbl_1_bss_9F8 {
+    u8 pad_0[0x1C];
+    u16 unk_1C;
+};
+
+
+
+/* fn_1_84038 */
+typedef struct {
+    u8 _pad[8];
+    f32 value;
+} Fn184038Result;
+
+
+/* fn_1_84644 */
+typedef struct {
+    u8 _pad[0x6];
+    s16 field_6;
+} Fn18472CObject;
+
+/* fn_1_84860 */
+typedef struct {
+    s32 count;
+    u8 pad_4[0x4];
+    void **items;
+} BurnerList;
+
+/* fn_1_850C4, fn_1_8B9B8: the race state (defined with fn_1_8B9B8) */
+typedef struct Race8B9B8 Race8B9B8;
+
+/* fn_1_850C4 */
+typedef struct State850C4 {
+u8 pad0[0x18];
+CarBody *cars;
+u8 pad1C[0xe];
+s8 count;
+u8 pad2B[0x125];
+void (*carHook)(CarBody *);
+void (*racerHook)(struct Race8B9B8 *);
+s32 f158;
+s32 f15C;
+} State850C4;
+
+
+
+
+
+/* fn_1_85688 */
+typedef struct Fn195158Object_fn_1_85688 Fn195158Object_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn195158Object_fn_1_85688 {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+
+
+
+/* fn_1_85688 */
+typedef struct Fn195158Data_fn_1_85688 Fn195158Data_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn195158Data_fn_1_85688 {
+    u8 unk_00[0x08];
+    struct Fn195158Object_fn_1_85688 *unk_08;
+};
+
+/* fn_1_85688 */
+typedef struct Fn195158Car_fn_1_85688 Fn195158Car_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn195158Car_fn_1_85688 {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data_fn_1_85688 *unk_150;
+};
+
+/* fn_1_85688 */
+typedef struct Fn1967A8Resource_fn_1_85688 Fn1967A8Resource_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn1967A8Resource_fn_1_85688 {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_85688 */
+typedef struct Fn196968Object_fn_1_85688 Fn196968Object_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn196968Object_fn_1_85688 {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_85688 */
+typedef struct Fn1969E8Owner_fn_1_85688 Fn1969E8Owner_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn1969E8Owner_fn_1_85688 {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_85688 */
+typedef struct Fn196BC0Object_fn_1_85688 Fn196BC0Object_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn196BC0Object_fn_1_85688 {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_85688 */
+typedef struct Fn196A68Object_fn_1_85688 Fn196A68Object_fn_1_85688;
+
+/* fn_1_85688 */
+struct Fn196A68Object_fn_1_85688 {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+
+/* fn_1_85688 */
+typedef struct Sig_fn_1_97174_Fn197174Owner_fn_1_85688 Sig_fn_1_97174_Fn197174Owner_fn_1_85688;
+
+/* fn_1_85688 */
+struct Sig_fn_1_97174_Fn197174Owner_fn_1_85688 {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+
+/* fn_1_85688 */
+typedef struct {
+    u8 pad_0[0xE];
+    u8 unk_E[0x1E];
+    u8 pad_2C[0x7B];
+    u8 unk_A7;
+    u8 pad_A8[0x3A];
+    u8 unk_E2[0xA0];
+} Fn858A8Data;
+
+/* fn_1_85934 */
+typedef struct {
+    u8 pad[0x468];
+    f32 value;
+} Fn14F04Result;
+
+/* fn_1_85F70 */
+typedef struct {
+    u8 pad_0[0x118];
+    u32 unk_118;
+    u32 unk_11c;
+    u8 pad_120[0x20];
+    u32 unk_140;
+    f32 unk_144;
+    f32 unk_148;
+    f32 unk_14c;
+    f32 unk_150;
+} FzgxChild;
+
+/* fn_1_8623C */
+struct fn_1_862A8_Arg1 {
+    u32 unk_0;
+    u32 unk_4;
+    u32 unk_8;
+};
+
+
+/* fn_1_8677C */
+struct fn_1_867CC_Arg1 {
+    u32 unk_0;
+    u32 unk_4;
+    u32 unk_8;
+};
+
+
+
+/* fn_1_86900 */
+typedef struct Fn195158Object_fn_1_86900 Fn195158Object_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn195158Object_fn_1_86900 {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+
+
+
+/* fn_1_86900 */
+typedef struct Fn195158Data_fn_1_86900 Fn195158Data_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn195158Data_fn_1_86900 {
+    u8 unk_00[0x08];
+    struct Fn195158Object_fn_1_86900 *unk_08;
+};
+
+/* fn_1_86900 */
+typedef struct Fn195158Car_fn_1_86900 Fn195158Car_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn195158Car_fn_1_86900 {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data_fn_1_86900 *unk_150;
+};
+
+/* fn_1_86900 */
+typedef struct Fn1967A8Resource_fn_1_86900 Fn1967A8Resource_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn1967A8Resource_fn_1_86900 {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_86900 */
+typedef struct Fn196968Object_fn_1_86900 Fn196968Object_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn196968Object_fn_1_86900 {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_86900 */
+typedef struct Fn1969E8Owner_fn_1_86900 Fn1969E8Owner_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn1969E8Owner_fn_1_86900 {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_86900 */
+typedef struct Fn196BC0Object_fn_1_86900 Fn196BC0Object_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn196BC0Object_fn_1_86900 {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_86900 */
+typedef struct Fn196A68Object_fn_1_86900 Fn196A68Object_fn_1_86900;
+
+/* fn_1_86900 */
+struct Fn196A68Object_fn_1_86900 {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+
+/* fn_1_86900 */
+typedef struct Sig_fn_1_97174_Fn197174Owner_fn_1_86900 Sig_fn_1_97174_Fn197174Owner_fn_1_86900;
+
+/* fn_1_86900 */
+struct Sig_fn_1_97174_Fn197174Owner_fn_1_86900 {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+
+
+
+
+
+/* fn_1_892CC */
+typedef struct { u32 a, b, c; } V3;
+
+/* fn_1_892FC */
+typedef struct {
+    u8 pad_0[0x8];
+    f32 unk_8;
+    Vec3 unk_C;
+    u8 pad_18[0xC];
+    f32 unk_24;
+    Vec3 unk_28;
+    u8 pad_34[0xC];
+    f32 unk_40;
+    f32 unk_44;
+    u8 pad_48[0x5];
+    s8 unk_4D;
+    u8 pad_4E[0x2];
+} Seg892FC;
+
+/* fn_1_892FC */
+typedef struct {
+    s32 unk_0;
+    Seg892FC *unk_4;
+    u32 unk_8;
+} Entry892FC;
+
+/* fn_1_892FC */
+typedef struct {
+    u8 pad_0[0x1C];
+    s32 unk_1C;
+    u8 pad_20[0xEC];
+    s32 unk_10C;
+    s32 unk_110;
+    f32 unk_114;
+    u8 pad_118[0x2E8];
+    u8 unk_400[1][0x80];
+} Frame892FC;
+
+/* fn_1_892FC */
+
+
+
+
+
+/* fn_1_8A1B4 */
+typedef struct {
+    u8 pad_0[0x18];
+    Vec3 unk_18;
+    f32 unk_24;
+    Vec3 unk_28;
+    Vec3 unk_34;
+    f32 unk_40;
+    f32 unk_44;
+    u8 pad_48[0x8];
+} Seg8A1B4;
+
+/* fn_1_8A1B4 */
+typedef struct {
+    s32 unk_0;
+    Seg8A1B4 *unk_4;
+    u32 unk_8;
+} Entry8A1B4;
+
+/* fn_1_8A1B4 */
+typedef struct {
+    u8 pad_0[0x1474];
+    u32 unk_1474;
+} Racer8A1B4;
+
+
+
+/* fn_1_8B880 */
+typedef struct Fn195158Object_fn_1_8B8A4 Fn195158Object_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn195158Object_fn_1_8B8A4 {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+
+
+
+/* fn_1_8B880 */
+typedef struct Fn195158Data_fn_1_8B8A4 Fn195158Data_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn195158Data_fn_1_8B8A4 {
+    u8 unk_00[0x08];
+    struct Fn195158Object_fn_1_8B8A4 *unk_08;
+};
+
+/* fn_1_8B880 */
+typedef struct Fn195158Car_fn_1_8B8A4 Fn195158Car_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn195158Car_fn_1_8B8A4 {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data_fn_1_8B8A4 *unk_150;
+};
+
+/* fn_1_8B880 */
+typedef struct Fn1967A8Resource_fn_1_8B8A4 Fn1967A8Resource_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn1967A8Resource_fn_1_8B8A4 {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_8B880 */
+typedef struct Fn196968Object_fn_1_8B8A4 Fn196968Object_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn196968Object_fn_1_8B8A4 {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_8B880 */
+typedef struct Fn1969E8Owner_fn_1_8B8A4 Fn1969E8Owner_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn1969E8Owner_fn_1_8B8A4 {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_8B880 */
+typedef struct Fn196BC0Object_fn_1_8B8A4 Fn196BC0Object_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn196BC0Object_fn_1_8B8A4 {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_8B880 */
+typedef struct Fn196A68Object_fn_1_8B8A4 Fn196A68Object_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Fn196A68Object_fn_1_8B8A4 {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+
+/* fn_1_8B880 */
+typedef struct Sig_fn_1_97174_Fn197174Owner_fn_1_8B8A4 Sig_fn_1_97174_Fn197174Owner_fn_1_8B8A4;
+
+/* fn_1_8B880 */
+struct Sig_fn_1_97174_Fn197174Owner_fn_1_8B8A4 {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+/* fn_1_8B9B8, fn_1_850C4 */
+struct Race8B9B8 {
+    u32 flags;
+    u8 lap;
+    u8 pad_5[0x5];
+    u8 unk_A;
+    u8 unk_B;
+    u8 pad_C[0x2];
+    u8 unk_E[0x1E];
+    CarProgress *unk_2C[30];
+    u8 pad_A4[0x1361];
+    u8 slotMask;
+    u8 pad_1406[0x2];
+    Vec3 slots[5];
+};
+
+/* fn_1_8C40C */
+typedef struct CarTable CarTable;
+
+/* fn_1_8C40C */
+struct CarTable {
+    u8 unk_00[0x18];
+    CarBody *unk_18;
+    u8 unk_1c[0xe];
+    s8 unk_2a;
+    u8 unk_2b[0x231];
+    u8 unk_25c;
+};
+
+
+
+/* fn_1_8CB78 */
+typedef struct {
+    u32 count;
+    u8 *data;
+} EntryTable;
+
+/* fn_1_8CB78 */
+typedef struct {
+    u8 pad0[4];
+    u32 pointer;
+    u16 value8;
+    u16 valueA;
+} fn_1_8CB78_Entry;
+
+/* fn_1_8CC04 */
+typedef struct Sig_fn_80036070_Fn80036070Data Sig_fn_80036070_Fn80036070Data;
+
+/* fn_1_8CC04 */
+typedef struct CarDbgEntry {
+    u32 flags;
+    u16 id;
+    u8 pad_06[2];
+    Sig_fn_80036070_Fn80036070Data *data;
+    u8 pad_0C[0x14];
+} CarDbgEntry;
+
+/* fn_1_8CC04 */
+typedef struct CarDbgObj {
+    u8 pad_00[0x18];
+    u16 count;
+    u8 pad_1A[0x26];
+    CarDbgEntry entries[1];
+} CarDbgObj;
+
+/* fn_1_8CC04 */
+typedef struct CarDbgRect {
+    f32 z;
+    f32 x1;
+    f32 y1;
+    f32 x0;
+    f32 y0;
+    u32 flag;
+    u32 value;
+    u8 pad_1C[0x34];
+} CarDbgRect;
+
+/* fn_1_8CC04 */
+typedef struct {
+    f32 unk_00;
+    f32 unk_04;
+    f32 unk_08;
+    f32 unk_0C;
+    f32 unk_10;
+    f32 unk_14;
+    f32 unk_18;
+    f32 unk_1C;
+    f32 unk_20;
+    f32 unk_24;
+    u16 unk_28;
+    u16 unk_2A;
+    u16 unk_2C;
+    u16 unk_2E;
+    u16 unk_30;
+    u16 unk_32;
+    u32 unk_34;
+    u8 unk_38;
+    u8 unk_39;
+    u8 unk_3A;
+    u8 unk_3B;
+    u32 unk_3C;
+    u8 unk_40;
+    u8 unk_41[3];
+    f32 unk_44;
+    f32 unk_48;
+    f32 unk_4C;
+    f32 unk_50;
+    u16 unk_54;
+    u16 unk_56;
+    u32 unk_58;
+    u8 unk_5C[4];
+} Fn1_8CED0State;
+
+/* fn_1_8CC04 */
+typedef struct {
+    u8 pad_00[0x2c];
+    u16 width;
+    u16 height;
+    u8 pad_30[4];
+    u32 arg34;
+    u8 pad_38[0x28];
+    u32 result;
+} Fn1_8D0A4State;
+
+/* fn_1_8CC04 */
+typedef struct Fn1_8D168State {
+    u8 pad[0x60];
+    u32 field_60;
+} Fn1_8D168State;
+
+/* fn_1_8D210 */
+typedef struct Fn1_8D3F8Car {
+    f32 field_00;
+    f32 field_04;
+    f32 field_08;
+    f32 field_0c;
+    f32 field_10;
+    f32 field_14;
+    f32 field_18;
+    f32 field_1c;
+    f32 field_20;
+    f32 field_24;
+    u16 field_28;
+    u16 field_2a;
+    u16 field_2c;
+    u16 field_2e;
+    u16 field_30;
+    u16 field_32;
+    u32 field_34;
+    u8 field_38;
+    u8 field_39;
+    u8 field_3a;
+    u8 pad_3b;
+    u32 field_3c;
+    u8 field_40[4];
+    f32 field_44;
+    f32 field_48;
+    f32 field_4c;
+    f32 field_50;
+    s16 field_54;
+    u8 pad_56[2];
+    s32 field_58;
+    u8 field_5c[4];
+    u32 field_60;
+} Fn1_8D3F8Car;
+
+/* fn_1_8D210 */
+typedef struct {
+    u32 data[41];
+} Table;
+
+/* fn_1_8D210 */
+typedef struct {
+    s16 values[41];
+} Fn1_8D640Table;
+
+/* fn_1_8D72C */
+typedef struct {
+    u32 w[41];
+} Table164;
+
+/* fn_1_8D7C8 */
+typedef struct {
+    u32 values[41];
+} Fn1_8D7C8Data;
+
+
+
+/* fn_1_8DAB4 */
+typedef struct {
+    u8 pad_0[0x9];
+    u8 unk_9;
+    u8 pad_A[0x14AE];
+} fn_1_8DBB0_Setup;
+
+
+
+
+
+
+/* fn_1_8E084 */
+typedef struct Fn195158Object_np_fn_1_8E084 Fn195158Object_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn195158Object_np_fn_1_8E084 {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+
+
+
+/* fn_1_8E084 */
+typedef struct Fn195158Data_np_fn_1_8E084 Fn195158Data_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn195158Data_np_fn_1_8E084 {
+    u8 unk_00[0x08];
+    struct Fn195158Object_np_fn_1_8E084 *unk_08;
+};
+
+/* fn_1_8E084 */
+typedef struct Fn195158Car_np_fn_1_8E084 Fn195158Car_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn195158Car_np_fn_1_8E084 {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data_np_fn_1_8E084 *unk_150;
+};
+
+/* fn_1_8E084 */
+typedef struct Fn1967A8Resource_np_fn_1_8E084 Fn1967A8Resource_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn1967A8Resource_np_fn_1_8E084 {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_8E084 */
+typedef struct Fn196968Object_np_fn_1_8E084 Fn196968Object_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn196968Object_np_fn_1_8E084 {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_8E084 */
+typedef struct Fn1969E8Owner_np_fn_1_8E084 Fn1969E8Owner_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn1969E8Owner_np_fn_1_8E084 {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_8E084 */
+typedef struct Fn196BC0Object_np_fn_1_8E084 Fn196BC0Object_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn196BC0Object_np_fn_1_8E084 {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_8E084 */
+typedef struct Fn196A68Object_np_fn_1_8E084 Fn196A68Object_np_fn_1_8E084;
+
+/* fn_1_8E084 */
+struct Fn196A68Object_np_fn_1_8E084 {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+
+
+/* fn_1_8E084 */
+typedef struct {
+    void *ptr;
+    s32 pad_4;
+} Elem;
+
+/* fn_1_8E084 */
+typedef struct {
+    s32 count;
+    s32 pad_4;
+    Elem *items;
+} CarList;
+
+
+
+/* fn_1_8E4A4 */
+typedef struct Fn195158Object_fn_1_8E4A4 Fn195158Object_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn195158Object_fn_1_8E4A4 {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+
+
+
+/* fn_1_8E4A4 */
+typedef struct Fn195158Data_fn_1_8E4A4 Fn195158Data_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn195158Data_fn_1_8E4A4 {
+    u8 unk_00[0x08];
+    struct Fn195158Object_fn_1_8E4A4 *unk_08;
+};
+
+/* fn_1_8E4A4 */
+typedef struct Fn195158Car_fn_1_8E4A4 Fn195158Car_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn195158Car_fn_1_8E4A4 {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data_fn_1_8E4A4 *unk_150;
+};
+
+/* fn_1_8E4A4 */
+typedef struct Fn1967A8Resource_fn_1_8E4A4 Fn1967A8Resource_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn1967A8Resource_fn_1_8E4A4 {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_8E4A4 */
+typedef struct Fn196968Object_fn_1_8E4A4 Fn196968Object_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn196968Object_fn_1_8E4A4 {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_8E4A4 */
+typedef struct Fn1969E8Owner_fn_1_8E4A4 Fn1969E8Owner_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn1969E8Owner_fn_1_8E4A4 {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_8E4A4 */
+typedef struct Fn196BC0Object_fn_1_8E4A4 Fn196BC0Object_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn196BC0Object_fn_1_8E4A4 {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_8E4A4 */
+typedef struct Fn196A68Object_fn_1_8E4A4 Fn196A68Object_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Fn196A68Object_fn_1_8E4A4 {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+
+/* fn_1_8E4A4 */
+typedef struct Sig_fn_1_97174_Fn197174Owner_fn_1_8E4A4 Sig_fn_1_97174_Fn197174Owner_fn_1_8E4A4;
+
+/* fn_1_8E4A4 */
+struct Sig_fn_1_97174_Fn197174Owner_fn_1_8E4A4 {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+
+/* fn_1_8E4A4 */
+struct Unk_1_8E728 {
+    u8 pad_0[0x98];
+    u8 field_98;
+    u8 pad_1[0x3];
+    s32 field_9c;
+    u8 pad_2[0x44];
+    u32 field_e4[5];
+    u32 field_f8[5][4];
+};
+
+/* fn_1_8E7D0 */
+typedef struct Fn8E7D0Part {
+    u8 pad_0[0x8];
+    void *unk_8;
+    void *unk_C;
+    u8 pad_10[0x10];
+} Fn8E7D0Part;
+
+/* fn_1_8E7D0 */
+typedef struct Fn8E7D0Car {
+    s32 unk_0;
+    s32 unk_4[5];
+    u32 unk_18;
+    u32 unk_1C;
+    u32 unk_20;
+    u32 unk_24;
+    u32 unk_28;
+    u8 pad_2C[0x5C];
+    u32 unk_88;
+    s32 unk_8C;
+    s32 unk_90;
+    u32 unk_94;
+    u8 unk_98;
+    u8 pad_99[0x3];
+    u32 unk_9C;
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 pad_A6[0x2];
+    Vec3 unk_A8;
+    f32 unk_B4;
+    f32 unk_B8;
+    u32 unk_BC[5];
+    u32 unk_D0[5];
+    u32 unk_E4[5];
+    u32 unk_F8[5][4];
+    Fn8E7D0Part unk_148;
+    Fn8E7D0Part unk_168;
+    Fn8E7D0Part unk_188;
+    Fn8E7D0Part unk_1A8;
+    Fn8E7D0Part unk_1C8;
+    Fn8E7D0Part unk_1E8;
+    Fn8E7D0Part unk_208[20];
+    u8 unk_488[0x30];
+    u32 unk_4B8;
+    u32 unk_4BC;
+    u32 unk_4C0;
+    u8 unk_4C4;
+} Fn8E7D0Car;
+
+
+/* fn_1_8F198 */
+typedef struct {
+    u8 pad_0[0x4];
+    s32 handles[5];
+} Fn1_8F198_Object;
+
+/* fn_1_8FE74 */
+typedef struct Fn8FE74Sub {
+    u8 pad[0x4C];
+    f32 unk_4C;
+    f32 unk_50;
+} Fn8FE74Sub;
+
+/* fn_1_8FE74 */
+typedef struct Fn8FE74Entry {
+    u16 unk_0;
+    u8 pad2[6];
+    Fn8FE74Sub *unk_8;
+    Sig_fn_1_41418_Fn41418Data *unk_C;
+    u8 pad10[0x10];
+} Fn8FE74Entry;
+
+/* fn_1_8FE74 */
+typedef struct Fn8FE74Obj {
+    u8 pad[0x148];
+    Fn8FE74Entry unk_148;
+    Fn8FE74Entry unk_168;
+    Fn8FE74Entry unk_188;
+    Fn8FE74Entry unk_1A8;
+    Fn8FE74Entry unk_1C8;
+    Fn8FE74Entry unk_1E8;
+    Fn8FE74Entry unk_208[20];
+} Fn8FE74Obj;
+
+/* fn_1_9012C */
+typedef struct Fn9012CPart {
+    u16 unk_0;
+    u8 pad_2[0x6];
+    void *unk_8;
+    fn_1_95238_lbl_801A6D00 *unk_C;
+    u8 pad_10[0xC];
+    s32 unk_1C;
+} Fn9012CPart;
+
+/* fn_1_9012C */
+typedef struct Fn9012CCar {
+    s32 unk_0;
+    s32 unk_4[5];
+    u8 pad_18[0x4];
+    void *unk_1C;
+    u8 pad_20[0x68];
+    s32 unk_88;
+    s32 unk_8C;
+    u8 pad_90[0x8];
+    u8 unk_98;
+    u8 pad_99[0x3];
+    s32 unk_9C;
+    u8 pad_A0[0x8];
+    Vec3 unk_A8;
+    u8 pad_B4[0x30];
+    u32 unk_E4[5];
+    u32 unk_F8[5][4];
+    Fn9012CPart unk_148;
+    Fn9012CPart unk_168;
+    Fn9012CPart unk_188;
+    Fn9012CPart unk_1A8;
+    Fn9012CPart unk_1C8;
+    Fn9012CPart unk_1E8;
+    Fn9012CPart unk_208[20];
+} Fn9012CCar;
+
+
+/* fn_1_9012C */
+
+
+/* fn_1_913FC */
+typedef struct {
+    s32 unk_0;
+} Fn1913FCResource;
+
+/* fn_1_913FC */
+typedef struct {
+    u16 unk_0;
+    u8 pad_2[0x6];
+    void *unk_8;
+    Fn1913FCResource *unk_C;
+    u8 pad_10[0x10];
+} Fn1913FCSlot;
+
+/* fn_1_913FC */
+typedef struct {
+    s32 unk_0;
+    s32 unk_4[5];
+    u8 pad_18[0x4];
+    void *unk_1C;
+    u8 pad_20[0x68];
+    s32 unk_88;
+    s32 unk_8C;
+    u8 pad_90[0x8];
+    u8 unk_98;
+    u8 pad_99[0x3];
+    u32 unk_9C;
+    u8 pad_A0[0x8];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    u8 pad_B4[0x30];
+    void *unk_E4[5];
+    void *unk_F8[5][4];
+    Fn1913FCSlot unk_148[6];
+    Fn1913FCSlot unk_208[20];
+} Fn1913FCCar;
+
+
+
+/* fn_1_92554 */
+typedef struct {
+    u8 pad_0[0x8];
+    u8 *unk_8;
+    u8 pad_C[0x40];
+    f32 unk_4C;
+} Model92554;
+
+/* fn_1_92554 */
+typedef struct {
+    u16 unk_0;
+    u8 pad_2[0x6];
+    Model92554 *unk_8;
+    void *unk_C;
+    u8 pad_10[0x10];
+} Slot92554;
+
+/* fn_1_92554 */
+typedef struct {
+    u16 unk_0;
+    u16 unk_2;
+    char *unk_4;
+    u8 *unk_8;
+    f32 unk_C;
+    f32 unk_10;
+    f32 unk_14;
+    Vec3 unk_18;
+} Part92554;
+
+/* fn_1_92554 */
+typedef struct {
+    u8 pad_0[0x18];
+    u32 unk_18;
+    u8 pad_1C[0x6C];
+    s32 unk_88;
+    s32 unk_8C;
+    u8 pad_90[0x10];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 pad_A6[0x2];
+    Vec3 unk_A8;
+    f32 unk_B4;
+    f32 unk_B8;
+    Part92554 *unk_BC[5];
+    s32 unk_D0[5];
+    void *unk_E4[5];
+    u8 pad_F8[0x50];
+    Slot92554 unk_148[6];
+    Slot92554 unk_208[20];
+    s8 unk_488;
+    u8 pad_489[0x33];
+    u32 unk_4BC[4];
+} Car92554;
+
+
+/* fn_1_93734 */
+typedef struct {
+    u16 id;
+    u8 pad2[6];
+    EventData *data;
+    void *strs;
+    u8 pad10[0xc];
+    s32 flag;
+} Slot;
+
+/* fn_1_93734 */
+typedef struct {
+    u8 pad0[0x1c];
+    EventNode *node;
+    u8 pad20[0x88 - 0x20];
+    s32 field_88;
+    u8 pad8c[0x148 - 0x8c];
+    Slot slots[26];
+} CarObject_93734;
+
+
+/* fn_1_950E8 */
+typedef struct Fn1950E8Data Fn1950E8Data;
+
+/* fn_1_950E8 */
+struct Fn1950E8Data {
+    u16 id;
+    u8 unk_02[0x0A];
+    void *resource;
+};
+
+/* fn_1_95120 */
+typedef struct Fn195120Data Fn195120Data;
+
+/* fn_1_95120 */
+typedef struct Fn195120Owner Fn195120Owner;
+
+/* fn_1_95120 */
+struct Fn195120Data {
+    u8 unk_00[0x4C];
+    f32 value_50;
+    f32 value_4C;
+};
+
+/* fn_1_95120 */
+struct Fn195120Owner {
+    u8 unk_00[0x08];
+    struct Fn195120Data *data;
+};
+
+/* fn_1_95158 */
+typedef struct {
+    u8 count;
+    u8 field_1;
+    u16 field_2;
+    u8 pad04[0x3c];
+    f32 field_40;
+    u8 pad44[0x24];
+    f32 field_68;
+    f32 field_6c;
+} EventList_95158;
+
+/* fn_1_95158 */
+typedef struct {
+    u8 count;
+    u8 current;
+    u16 ids[9];
+    f32 field_14[11];
+    f32 field_40[10];
+    f32 value;
+} Config;
+
+/* fn_1_95158 */
+typedef struct Fn1956B8Data Fn1956B8Data;
+
+/* fn_1_95158 */
+struct Fn1956B8Data {
+    u8 unk_00[0x68];
+    f32 value;
+    f32 limit;
+};
+
+
+
+/* fn_1_95158 */
+typedef struct Fn195158Object_fn_1_956EC Fn195158Object_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn195158Object_fn_1_956EC {
+    u8 unk_00[0x0C];
+    f32 unk_0C;
+    u8 unk_10[0x1C];
+    f32 unk_2C;
+    u8 unk_30[0x58];
+    u8 unk_88[0x04];
+};
+
+
+
+
+/* fn_1_95158 */
+typedef struct Fn195158Data_fn_1_956EC Fn195158Data_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn195158Data_fn_1_956EC {
+    u8 unk_00[0x08];
+    struct Fn195158Object_fn_1_956EC *unk_08;
+};
+
+/* fn_1_95158 */
+typedef struct Fn195158Car_fn_1_956EC Fn195158Car_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn195158Car_fn_1_956EC {
+    u8 unk_00[0xA0];
+    s16 unk_A0;
+    s16 unk_A2;
+    s16 unk_A4;
+    u8 unk_A6[0x02];
+    f32 unk_A8;
+    f32 unk_AC;
+    f32 unk_B0;
+    f32 unk_B4;
+    f32 unk_B8;
+    u8 unk_BC[0x94];
+    struct Fn195158Data_fn_1_956EC *unk_150;
+};
+
+/* fn_1_95158 */
+typedef struct Fn1967A8Resource_fn_1_956EC Fn1967A8Resource_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn1967A8Resource_fn_1_956EC {
+    u8 unk_00;
+    u8 unk_01[0x07];
+    u32 unk_08;
+    u8 unk_0C[0x10];
+    u32 unk_1C;
+};
+
+/* fn_1_95158 */
+typedef struct Fn196968Object_fn_1_956EC Fn196968Object_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn196968Object_fn_1_956EC {
+    u8 unk_00[0x28];
+    u32 unk_28;
+    u8 unk_2C[0x144];
+    void *unk_170;
+    void *unk_174;
+};
+
+/* fn_1_95158 */
+typedef struct Fn1969E8Owner_fn_1_956EC Fn1969E8Owner_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn1969E8Owner_fn_1_956EC {
+    u8 unk_00[0x2C];
+    u32 unk_2c;
+    u8 unk_30[0x180];
+    u32 unk_1b0;
+    void *unk_1b4;
+};
+
+/* fn_1_95158 */
+typedef struct Fn196BC0Object_fn_1_956EC Fn196BC0Object_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn196BC0Object_fn_1_956EC {
+    u8 unk_00[0x30];
+    void *value_30;
+    u8 unk_34[0x19C];
+    void *resource_1D0;
+    void *resource_1D4;
+};
+
+/* fn_1_95158 */
+typedef struct Fn196A68Object_fn_1_956EC Fn196A68Object_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Fn196A68Object_fn_1_956EC {
+    u8 unk_00[0x34];
+    u32 unk_34;
+    u8 unk_38[0x1B8];
+    void *unk_1F0;
+    void *unk_1F4;
+};
+
+
+
+/* fn_1_95158 */
+typedef struct Sig_fn_1_97174_Fn197174Owner_fn_1_956EC Sig_fn_1_97174_Fn197174Owner_fn_1_956EC;
+
+/* fn_1_95158 */
+struct Sig_fn_1_97174_Fn197174Owner_fn_1_956EC {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+
+
+
+
+/* fn_1_9617C */
+typedef struct CarResourceState CarResourceState;
+
+/* fn_1_9617C */
+struct CarResourceState {
+    u8 unk_00[0x08];
+    void *unk_08;
+    void *unk_0C;
+};
+
+/* fn_1_961F0 */
+typedef struct Fn1961F0Owner Fn1961F0Owner;
+
+/* fn_1_961F0 */
+struct Fn1961F0Owner {
+    u8 unk_00[0x0C];
+    void *resource;
+};
+
+/* fn_1_96230 */
+typedef struct Fn196230Obj {
+    u8 unk_00[0x4];
+    s32 ids[5];
+    u8 unk_18[0xE4 - 0x18];
+    u32 handles[5];
+    void *files[5][4];
+} Fn196230Obj;
+
+
+/* fn_1_96630 */
+typedef struct Fn196630Object Fn196630Object;
+
+/* fn_1_96630 */
+struct Fn196630Object {
+    u8 unk_00[0x88];
+    void *value_88;
+};
+
+/* fn_1_96630 */
+typedef struct Fn1966A0Object Fn1966A0Object;
+
+/* fn_1_96630 */
+struct Fn1966A0Object {
+    u32 entries[0x39];
+    u32 resource_e4;
+    u8 unk_E8[0x10];
+    u32 resource_f8;
+};
+
+/* fn_1_967A8 */
+typedef struct Fn1967A8Object Fn1967A8Object;
+
+/* fn_1_967A8 */
+struct Fn1967A8Object {
+    u8 unk_00[0x1C];
+    struct Fn1967A8Resource *unk_1C;
+    void *unk_20;
+    u8 unk_24[0x64];
+    u32 unk_88;
+    u8 unk_8C[0xC0];
+    u32 unk_14C;
+    u32 unk_150;
+    void *unk_154;
+};
+
+/* fn_1_968FC */
+typedef struct Fn1968FCChild Fn1968FCChild;
+
+/* fn_1_968FC */
+typedef struct Fn1968FCObject Fn1968FCObject;
+
+/* fn_1_968FC */
+struct Fn1968FCChild {
+    u8 unk_00[0x08];
+    u32 unk_08;
+    u8 unk_0c[0x10];
+    u32 unk_1c;
+};
+
+/* fn_1_968FC */
+struct Fn1968FCObject {
+    u8 unk_00[0x1c];
+    struct Fn1968FCChild *unk_1c;
+    void *unk_20;
+};
+
+/* fn_1_96B14 */
+typedef struct Fn196B14Entry Fn196B14Entry;
+
+/* fn_1_96B14 */
+struct Fn196B14Entry {
+    u8 unk_00[0x210];
+    void *unk_210;
+    void *unk_214;
+};
+
+/* fn_1_96F20 */
+typedef struct CarSub2 {
+    u8 unk_00[0x88];
+    u8 unk_88[1];
+} CarSub2;
+
+/* fn_1_96F20 */
+typedef struct CarSub {
+    u8 unk_00[0x8];
+    CarSub2 *unk_8;
+} CarSub;
+
+/* fn_1_96F20 */
+typedef struct CarData_96F20 {
+    u8 unk_00[0x8c];
+    s32 unk_8c;
+    u8 unk_90[0x10];
+    s16 unk_a0;
+    s16 unk_a2;
+    s16 unk_a4;
+    u8 unk_a6[2];
+    f32 unk_a8;
+    f32 unk_ac;
+    f32 unk_b0;
+    f32 unk_b4;
+    f32 unk_b8;
+    u8 unk_bc[0x28];
+    void *unk_e4[1];
+    u8 unk_e8[0x150 - 0xe8];
+    CarSub *unk_150;
+} CarData_96F20;
+
+/* fn_1_97174 */
+typedef struct Fn197174Owner Fn197174Owner;
+
+/* fn_1_97174 */
+typedef struct Fn197174Root Fn197174Root;
+
+/* fn_1_97174 */
+typedef struct Fn197174Entry Fn197174Entry;
+
+/* fn_1_97174 */
+struct Fn197174Owner {
+    u8 unk_00[0x14];
+    u8 *base;
+};
+
+/* fn_1_97174 */
+struct Fn197174Root {
+    u8 unk_00[0x08];
+    u16 count;
+};
+
+/* fn_1_97174 */
+struct Fn197174Entry {
+    u8 unk_00[0x1C];
+    u32 offset;
+};
+
+
+
+
+
+
+
+/* fn_1_97288 */
+typedef struct AdxSjdHandle AdxSjdHandle;
+
+/* fn_1_97288 */
+typedef struct ADXStream ADXStream;
+
+/* fn_1_97288 */
+typedef struct AXRNAHandle AXRNAHandle;
+
+/* fn_1_97288 */
+typedef struct LSCObject LSCObject;
+
+/* fn_1_97288 */
+typedef struct ADX_AMP ADX_AMP;
+
+/* fn_1_97288 */
+struct fn_1_97288_Arg0 {
+    u8 pad_0[0x1E4];
+    u32 unk_1E4;
+};
+
+
+
+/* fn_1_977BC */
+typedef struct { u8 pad[0x4C]; f32 frame; } RobMotion;
+
+/* fn_1_977BC */
+typedef struct { u16 id; u8 pad[6]; RobMotion *motion; Sig_fn_1_41418_Fn41418Data *names; } RobAnim;
+
+/* fn_1_977BC */
+typedef struct {
+    u8 pad0[0x8C]; u32 active;
+    u8 pad90[0x10]; s16 rot_y, rot_x, rot_z; u8 padA6[2];
+    Vec3 pos; f32 height; f32 scale;
+    u8 padBC[0x28]; void *models[5];
+    u8 padF8[0x50]; RobAnim anim;
+} Rob;
+
+/* fn_1_977BC */
+typedef struct { u8 pad[0x88]; f32 matrix[3][4]; u8 padB8[0x18C - 0xB8]; } RobJoint;
+
+/* fn_1_977BC */
+typedef struct { u8 pad[8]; RobJoint *joints; } RobView;
+
+
+
+
+
+/* fn_1_977BC */
+typedef struct {
+    u8 unk_000[0x4A4];
+    s32 unk_4A4;
+} Fn197F1CObject;
+
+/* fn_1_97F80 */
+typedef struct Fn197F80Object Fn197F80Object;
+
+/* fn_1_97F80 */
+struct Fn197F80Object {
+    u8 unk_000[0x488];
+    u8 unk_488;
+    u8 unk_489;
+    u8 unk_48A[0x1A];
+    void *unk_4A4;
+    void *unk_4A8;
+    void *unk_4AC;
+    void *unk_4B0;
+    void *unk_4B4;
+};
+
+/* fn_1_98104 */
+typedef struct Fn198104Obj {
+    u8 unk_00[0x1C];
+    u32 value_1C;
+    u8 unk_20[0x0C];
+    u32 value_2C;
+} Fn198104Obj;
+
+extern void C_MTXPerspective(f32 *out, f32 a1, f32 a2, f32 a3, f32 a4);
+extern u32 GXGetTexBufferSize(u16 width, u16 height, u32 arg2, u32 arg3, u32 arg4);
+extern s32 __cvt_fp2unsigned(f32);
+extern s16 camera_get_entry_field_0xa4(u32);
+extern s32 camera_get_values(f32 *, f32 *);
+extern void get_line_clear(void);
+extern void fn_1_12A2B8(u32 value);
+extern void fn_1_12A2C4(u32);
+extern void fn_1_12A2D0(s32);
+extern s32 fn_1_12A32C(char *);
+extern void fn_1_12A734(s32 value);
+extern void fn_1_12AB38(void *);
+extern void *fn_1_12AC00(unsigned char *value);
+extern void *fn_1_12AC28(const char *path, u32 *arg1, u32 *arg2);
+extern void fn_1_14DBCC(CarPart *);
+extern void * fn_1_14DD68(u32);
+extern u32 fn_1_14DDF4(u32);
+extern void fn_1_14E2DC(u32, s32, f32);
+extern void *fn_1_14F04(void);
+extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
+extern char *fn_1_14FEAC(s16, s16, s16, char *, s16);
+extern void fn_1_1502BC(void *, void *, s16);
+extern void fn_1_150464(u32);
+extern void fn_1_151BDC(MachineRecord *);
+extern s32 fn_1_15578(Vec3 *, Vec3 *, f32 *, Vec3 *, u32, s32 *, s32, s32, s32, CarBody *);
+/* float first: fn_1_8A1B4 loads t before index */
+extern void fn_1_17920(f32 t, s32 index, void *arg1);
+extern s32 fn_1_17A9C(Vec3 *);
+extern s32 fn_1_17C6C(s32, s32, s32);
+extern s32 fn_1_17FCC(s32, s32, s32);
+extern s32 fn_1_181CC(s32, s32, s32);
+extern s32 fn_1_181F0(s32, s32, s32);
+extern u32 fn_1_1FB80(void *, s32);
+extern f32 fn_1_1FDB0(Vec3 *, Vec3 *, Vec3 *, Vec3 *);
+extern int fn_1_20994(void *arg, f32 *out);
+extern int fn_1_20A5C(f32 *, f32 *);
+extern s32 fn_1_210A8(Vec3 *, f32 *, s32, s32, Vec3 *);
+extern s32 fn_1_214C4(f32 *, s32, f32);
+extern void *fn_1_21644(void *arg0, f32 *arg1, void *arg2);
+extern s32 fn_1_216C0(Vec3 *, f32 *, s32);
+extern s32 fn_1_216F0(Vec3 *, s32, s32);
+extern s32 fn_1_224F8(Vec3 *, Vec3 *, u32 *);
+extern void fn_1_2277C(CarBody *, MachineParameterRecord *);
+extern void fn_1_23500();
+extern u32 fn_1_236CC(u32);
+extern s32 fn_1_239C4(CarBody *, CarBody *);
+extern void fn_1_24A4C(CarBody *);
+extern void fn_1_25004(void *);
+extern void fn_1_250F8(CarBody *);
+extern void fn_1_266A8(CarBody *);
+extern MachineRecord *fn_1_36AD0(void);
+extern void timer_slot_start(s32);
+extern s16 timer_slot_elapsed_us(s32);
+extern void fn_1_3EF14(void *);
+extern s32 fn_1_3EFA8(void);
+extern s16 fn_1_3F0C8(void);
+extern u32 fn_1_3F854(void);
+extern s32 fn_1_3F8C(char *name, void *func, void *arg, u32 priority);
+extern s32 fn_1_3FC18(void);
+extern void motasglist_for_each_type(void *, s32, void (*arg2)(void), void *arg3);
+extern void fn_1_426C(s32 value);
+extern void *fn_1_435C(void *);
+extern void fn_1_43E8(u32);
+extern void fn_1_43F4(void);
+extern s32 fn_1_46C70();
+extern void fn_1_4FC50(u32, u32, u16, u16, u32);
+extern void DrawOrdSys(void);
+extern void frustum_save(void);
+extern void frustum_restore(void);
+extern void fn_1_55210(void *);
+extern void fn_1_55628(Sig_fn_1_55628_Fn1_55628Object *);
+extern void fn_1_55FD0(f32, f32, f32);
+extern void fn_1_55FF0(f32);
+extern void fn_1_56018(s32);
+extern void fn_1_560F0(s32, void *);
+extern void fn_1_56298(f32, f32, f32, f32);
+extern void fn_1_5631C(GXColor *);
+extern void fn_1_5634C(u32);
+extern void fn_1_566EC(s32, s32);
+extern void shadowmap_init(void *, int);
+extern void shadowmap_free(void *, int);
+extern void shadowmap_set_target(void *, void *, void *);
+extern void shadowmap_render(void *);
+extern void shadowmap_update(void *);
+extern void shadowmap_queue_quad(void *, GXColor *);
+extern void fn_1_591A0(s32 id);
+extern void fn_1_68B6C(s8, s8);
+extern void fn_1_6914(u32 index, u32 *output);
+extern u32 fn_1_6EC0(u8);
+extern s16 fn_1_7B054(void);
+void car_test_init_cars(Car *cars);
+void car_test_init_lights(CarTestLight *lights);
+static void fn_1_96C40_grid(s32 cx, s32 cz);
+extern void fn_1_983CC(void *, void *);
+extern s32 fn_1_A5DC4(void);
+extern f32 get_perspective_tan(void);
+extern s32 prog_is_disabled(u8);
+extern void fn_1_A7294(void *, u32);
+extern void fn_1_A744C(void *, u32);
+extern void fn_1_A7728(Car *);
+extern void fn_1_A77DC(void *);
+extern void fn_1_A7854(void *, void *);
+extern void fn_1_A8DD4(const char *format, ...);
+extern void fn_1_A8EF8(s16, s16);
+extern void enemy_ctrl_setup_racers(CarBody *);
+extern void enemy_ctrl_reset_ai_wrapper(CarBody *);
+extern void enemy_ctrl_reset_ai(CarBody *);
+extern void enemy_ctrl_update_ai(void);
+extern void enemy_ctrl_apply_ai_output(CarBody *);
+extern void enemy_ctrl_set_mode_flag(u8);
+extern CarTexList *fn_1_D3884(char *);
+extern int fn_1_F7BE4(s16 arg0);
+extern void fn_1_FC414(void *, u32);
+extern void fn_1_FCF74(void);
+extern void fn_1_FCFA4(void *);
+extern u8 fn_1_FD844(MachineRecord *record, Fn1_82C70_Work *work);
+extern s32 fn_1_FDB40(void **);
+extern void fn_1_FDC00(void *, void *, f32);
+extern void fn_1_FDD7C(void *, void *);
+extern void fn_1_FDFF4(void);
+extern void fn_1_FE004(void);
+extern void fn_80006E10(const char *path);
+extern u32 fn_80007CDC(f32 *arg0);
+extern u32 fn_80007D58(f32 *arg0);
+extern void fn_80008204(void *);
+extern u32 fn_800084E8(Sig_fn_80036070_Fn80036070Data *, void *);
+extern void GXCopyTex(u32, u8);
+extern void GXGetTexObjAll(Sig_fn_80036070_Fn80036070Data *, u32 *, u16 *, u16 *, u32 *, u32 *, u32 *, u8 *);
+extern s16 fn_8006F394(void);
+extern s32 fn_8006FDEC(void);
+extern void fn_8006FEFC(void);
+extern void fn_800711A8(void *);
+extern void fn_800712E4(void *arg0, void *arg1, void *arg2);
+extern void fn_800713E0(u32, u32);
+extern u32 fn_80071470(u32, u32);
+extern void fn_80071718(void *);
+extern void fn_80072270(void *);
+extern void fn_800737E4(void *, s32);
+extern void fn_80074300();
+extern void fn_80074438(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+extern u32 fn_80074A7C(u32 arg0);
+extern u32 fn_80077BD4(void *);
+extern u32 fn_80077D40(void *);
+extern u32 fn_800793D4(void *, u32, u32);
+extern u8 lbl_1_bss_8CA28;
+#include "game/story_progress.h"
+#include "game/pad_state.h"
+extern f32 lbl_8006D188(s16);
+extern s16 lbl_8006D46C(void);
+extern f32 lbl_8006D534(Vec3 *a, Vec3 *b);
+extern void lbl_8006D848(f32);
+extern void lbl_8006DD7C(void);
+extern void lbl_8006DF44(void);
+extern void lbl_8006E1D8(Vec3 *, f32, f32, f32);
+#include "game/game_main.h"
+#include "game/scene_work.h"
+#include "mathutil_data.h"
+extern void mathutil_mtxA_rotate_y(int value);
+extern void mathutil_mtxA_rotate_z(int value);
+extern void qsort(void *, u32, u32, void *);
+void fn_1_7EB8C(Car *arg0);
+void fn_1_7ECB8(Car *car, u32 part, u32 flags, f32 arg3);
+void fn_1_7F1E8(void *arg0, u32 arg1, f32 arg2);
+void fn_1_7F20C(void *arg0, u32 arg1, f32 arg2);
+void fn_1_7F230(void *arg0, u32 arg1, f32 arg2);
+void *fn_1_7F254(void *arg0, s16 arg1);
+void fn_1_7F3AC(Car *car, u32 lab_unused0, u32 lab_unused1, u32 lab_unused2);
+u32 fn_1_7F428(u32 arg0);
+void* fn_1_7F518(s16 car_type, void* car, s32 initialize);
+void *fn_1_7F58C(s16 car_type, void *car, u8 suffix, s32 initialize);
+void fn_1_7F658(Car *arg0);
+void fn_1_7F934(void *arg0);
+void fn_1_7F954(Car *arg0, u32 arg1);
+void fn_1_7FA04(Car *arg0);
+s32 fn_1_7FAA8(CarListEntry *list, s32 count);
+void fn_1_7FD7C(Fn7FD7CArg *arg0);
+void fn_1_7FFF0(void);
+void fn_1_8001C(void);
+void fn_1_80058(s8 arg0, u8 *arg1);
+void fn_1_800C4(u16 arg0, u8 *arg1);
+void fn_1_80130(u16 arg0, u8 *arg1);
+void fn_1_8019C(void *arg0);
+void fn_1_801F8(s16 arg0, void *arg1);
+void fn_1_80270(void *arg0, void *arg1);
+void fn_1_80294(Fn80294Entry *entry, Car *car, s32 arg2);
+void fn_1_80C18(Car *arg0, u8 *arg1, s8 arg2);
+s32 fn_1_80CC4(s32 id, s32 mode, s32 suffix, void *arg3);
+void fn_1_80F1C(s32 arg0, void *arg1);
+void fn_1_80F80(u32 *p, s16 idx, s16 mask);
+void fn_1_810E4(u32 arg0);
+void fn_1_81164(Car *car, s16 from, s16 to);
+void fn_1_81408(Car *car, u8 fromMask, u8 toMask);
+s8 fn_1_816E8(u32 base, s8 index);
+s32 fn_1_8171C(s32 value);
+void fn_1_8176C(u32 value);
+void fn_1_81778(void);
+void fn_1_817C0(void);
+void fn_1_81808(void *arg0);
+void fn_1_81834(u8 value, s8 index_a, s8 index_b);
+s32 fn_1_81860(fn_1_81860_Obj *a, fn_1_81860_Obj *b);
+s32 fn_1_818AC(Car *a, Car *b);
+void fn_1_818BC(Entry818BC *entries, u32 count, s32 mode);
+void fn_1_82724(void *arg0, void *arg1, CarInitInput *input, u32 count, u32 arg4);
+void fn_1_82C70(void *manager, u8 index, Car *car, Fn1_82C70_Work *work_base, u8 flag);
+void *fn_1_82EDC(s16 arg0, s16 arg1, void *arg2);
+CarBody *fn_1_83070(void *arg0, u32 unused, F83070Setup *items, u32 count);
+void fn_1_835E0(void *car_context, void *initial_state, void *callback_context);
+void fn_1_8365C(s32 enabled);
+void fn_1_83694(CarBody *car);
+void fn_1_83858(CarBody *arg0);
+void fn_1_83CB0(CarBody *obj);
+s8 fn_1_83D28(Car *car, f32 scale);
+f32 fn_1_84038(Car *obj, s16 index, u8 use_table, f32 value);
+s8 fn_1_84124(Car *obj, s8 direction, s8 index, u8 *count);
+s8 fn_1_8421C(Car *arg0, s8 arg1);
+f32 fn_1_843BC(Car *obj);
+s8 fn_1_84408(Car *arg0);
+s8 fn_1_84644(CarBody *obj);
+void *fn_1_8472C(Fn18472CObject *obj);
+u8 fn_1_84794(s32 index);
+s16 fn_1_847A8(s16 value, s16 divisor);
+void fn_1_84860(Car *car);
+void fn_1_850C4(struct Race8B9B8 *racer);
+void fn_1_854D4(void);
+void fn_1_85688(void);
+void fn_1_85878(void);
+void fn_1_8589C(Fn858A8Data *value);
+s32 fn_1_858A8(s16 *a, s16 *b);
+void fn_1_85934(f32 arg);
+void fn_1_85C58(s32 index, f32 arg1);
+void fn_1_85F70(void *car, f32 arg);
+void fn_1_85F90(void *obj, f32 a, f32 b, f32 c, f32 d, int mode);
+void fn_1_8616C(void);
+void fn_1_86194(f32 arg);
+void fn_1_861B4(void);
+int fn_1_8623C(void);
+u32 fn_1_86244(void);
+void *fn_1_86254(int index);
+u32 fn_1_8627C(s32 index);
+u32 fn_1_862A8(u32 arg0, struct fn_1_862A8_Arg1 *arg1);
+void fn_1_862D4(int index, Vec3 *out);
+void fn_1_8636C(int index, void *arg);
+void fn_1_863E4(int index, void *arg);
+void fn_1_8645C(int index, void *arg);
+u32 fn_1_864E8(int index);
+u32 fn_1_864FC(u32 index);
+u32 fn_1_86514(int index);
+f32 fn_1_8652C(int index);
+f32 fn_1_86544(s32 index);
+f32 fn_1_8655C(int index);
+f32 fn_1_86574(int index);
+void fn_1_8658C(int index, Vec3 *out);
+u8 fn_1_86624(void);
+u8 fn_1_86634(int index);
+u16 fn_1_8664C(int index);
+u8 fn_1_86678(int index);
+s8 fn_1_86690(s8 index);
+s32 fn_1_866B4(u32 arg0);
+u32 fn_1_8677C(u32 arg0);
+u32 fn_1_867CC(u32 arg0, struct fn_1_867CC_Arg1 *arg1);
+f32 fn_1_867F8(int index);
+u8 fn_1_86810(int index);
+u8 fn_1_8682C(int index);
+s16 fn_1_8683C(int index);
+Car *fn_1_86854(int id);
+void *fn_1_868C0(s8 index);
+void *fn_1_86900(s32 arg0);
+void fn_1_869B0(int index, u32 *out);
+void fn_1_869E0(int index, u32 *out);
+u8 fn_1_86A10(u32 arg0);
+f32 fn_1_86A2C(CarBody *car);
+f32 fn_1_86A2C_old(void * arg0);
+void fn_1_86E08(CarBody *car);
+void fn_1_87074(void);
+void fn_1_870BC(Car *car, s8 a, s32 b, s16 c, u8 d, f32 x);
+void fn_1_87238(Car *car, s8 index, f32 f1);
+void fn_1_87448(Car *self, Fn1_87448_Arg1 *arg1, s8 arg2, int flag, f32 f);
+void fn_1_875B4(Car *self, Fn1_87448_Arg1 *arg1, s8 arg2, f32 value);
+void fn_1_875EC(Car *self, Fn1_87448_Arg1 *arg1, s8 arg2, f32 value);
+void fn_1_87610(Car *object, Car *data);
+void fn_1_87750(Car *object);
+void fn_1_877E8(Car *object);
+void fn_1_87880(Car *object);
+void fn_1_87918(Car *object);
+void fn_1_879B0(Car *object);
+void fn_1_87AD8(Car *object);
+void fn_1_87B70(Car *object);
+void fn_1_87C08(Car *object);
+void fn_1_87CA0(Car *object);
+void fn_1_87D38(Car *object);
+void fn_1_87DD0(Car *object);
+void fn_1_87E68(Car *object);
+void fn_1_87F00(Car *object);
+void fn_1_87F98(Car *object);
+void fn_1_88030(Car *object);
+void fn_1_880C8(Car *object);
+void fn_1_88160(Car *object);
+void fn_1_881F8(Car *object);
+void fn_1_88290(Car *object);
+void fn_1_88328(Car *object);
+void fn_1_883C0(Car *object);
+void fn_1_88458(Car *object);
+void fn_1_8856C(Car *object);
+void fn_1_88604(Car *object);
+void fn_1_8869C(Car *object);
+void fn_1_88734(Car *object);
+void fn_1_887CC(Car *object);
+void fn_1_88864(Car *object);
+void fn_1_888FC(Car *object);
+void fn_1_88994(Car *object);
+void fn_1_88A2C(Car *object);
+void fn_1_88AC4(Car *object);
+void fn_1_88B5C(Car *object);
+void fn_1_88BF4(Car *object);
+void fn_1_88C8C(Car *object);
+void fn_1_88D24(Car *object);
+void fn_1_88DBC(Car *object);
+void fn_1_88E54(Car *object);
+void fn_1_88EEC(Car *object);
+void fn_1_88F84(Car *object);
+void fn_1_8901C(Car *car);
+void fn_1_892CC(V3 *dst, V3 *src, u32 a, u32 b);
+void fn_1_892E8(u32 *p, u32 val);
+void fn_1_892FC(CarBody *car, f32 *out_c, f32 *out_2c);
+void fn_1_8A168(void *arg0);
+void fn_1_8A190(void *arg0, void *arg1);
+void fn_1_8A1B4(CarBody *car, s32 reset, Racer8A1B4 *racer);
+void fn_1_8B880(void);
+void fn_1_8B8A4(void *arg);
+void fn_1_8B9B8(struct Race8B9B8 *race);
+u8 fn_1_8C3EC(void);
+u8 fn_1_8C3FC(void);
+f32 fn_1_8C40C(void);
+f32 fn_1_8C44C(void);
+f32 fn_1_8C48C(u32 index);
+f32 fn_1_8C4BC(u32 index);
+f32 fn_1_8C4EC(u32 index);
+f32 fn_1_8C51C(u32 index);
+f32 fn_1_8C54C(u32 index);
+f32 fn_1_8C57C(u32 index);
+f32 fn_1_8C5AC(u32 index);
+u32 fn_1_8C5DC(u32 index);
+u32 fn_1_8C60C(u32 index);
+u32 fn_1_8C63C(u32 index);
+u32 fn_1_8C66C(u32 index);
+f32 fn_1_8C6A0(u32 index);
+u32 fn_1_8C6D4(u32 index);
+u32 fn_1_8C704(u32 index);
+f32 fn_1_8C734(u32 index);
+f32 fn_1_8C764(u32 index);
+f32 fn_1_8C794(u32 index);
+u8 fn_1_8C7C4(u32 index);
+u8 fn_1_8C7F4(u32 index);
+u16 fn_1_8C824(u32 index);
+f32 fn_1_8C854(u32 index);
+u32 fn_1_8C884(u32 arg0);
+f32 fn_1_8C8C4(u32 index);
+f32 fn_1_8C8DC(u32 index);
+f32 fn_1_8C8F4(u32 index);
+f32 fn_1_8C90C(s32 index);
+f32 fn_1_8C924(s32 index);
+s32 fn_1_8C93C(s32 index);
+s32 fn_1_8C968(s32 index);
+CarBody *fn_1_8C994(void);
+void *fn_1_8C9A4(void);
+void *fn_1_8C9B8(void);
+f32 *fn_1_8C9CC(void);
+f32 *fn_1_8C9E0(void);
+s8 *fn_1_8C9F4(void);
+u32 *fn_1_8CA00(void);
+void *fn_1_8CA0C(void);
+void *fn_1_8CA20(void);
+void *fn_1_8CA34(void);
+void *fn_1_8CA48(void);
+void *fn_1_8CA5C(void);
+f32 fn_1_8CA70(u32 a, s32 b);
+f32 fn_1_8CAF4(u32 a, s32 b);
+void fn_1_8CB78(EntryTable *table);
+void fn_1_8CC04(CarDbgObj *obj, s8 sel, s16 x, s16 y, u32 value, f32 scale);
+void fn_1_8CED0(Fn1_8CED0State *state, u16 arg1, u16 arg2);
+void fn_1_8D0A4(Fn1_8D0A4State *state);
+void fn_1_8D168(Fn1_8D168State *state);
+void fn_1_8D1C8(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg);
+void fn_1_8D1EC(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg);
+s32 fn_1_8D210(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg, s32 enable);
+u32 fn_1_8D3F8(Fn1_8D3F8Car *car, u32 arg1, u32 (*callback)(u32), u32 arg3);
+u32 fn_1_8D5F0(s16 index);
+s16 fn_1_8D640(s16 index);
+u32 fn_1_8D690(s16 arg0);
+u32 fn_1_8D72C(s16 index);
+s16 fn_1_8D7C8(void);
+void fn_1_8D894(CarBody *car);
+void fn_1_8D988(void);
+void fn_1_8DAB4(void);
+u8 fn_1_8DB94(void);
+void fn_1_8DBA4(u8 value);
+void fn_1_8DBB0(void);
+void SetAllCarLOD(void);
+void fn_1_8E084(Car *car, s32 *value, s32 row);
+void fn_1_8E188(void);
+void fn_1_8E1E8(void);
+void fn_1_8E244(void *arg0);
+void fn_1_8E3A4(fn_1_8E3A4_Object *obj);
+void fn_1_8E448(Car *obj, u32 value);
+void fn_1_8E450(u32 value);
+void fn_1_8E480(void);
+void fn_1_8E4A4(s32 id, u32 flags, void *arg);
+void fn_1_8E728(struct Unk_1_8E728 *p, u8 arg1);
+void fn_1_8E7D0(Fn8E7D0Car *car, s32 idx, u32 mask, u32 mask2);
+void fn_1_8F198(Fn1_8F198_Object *obj, s32 idx, u32 mask, u32 mask2);
+void fn_1_8F45C(Fn1_8F45C_Object *obj);
+void fn_1_8F494(Fn1_8F494_Object *obj);
+void fn_1_8F5A4(Fn1_8F5A4_Object *obj);
+void RobExec(void *context);
+void fn_1_8FE74(Fn8FE74Obj *arg0, Fn8FE74Entry *arg1, s32 arg2);
+u32 fn_1_900B4(void);
+void fn_1_900C4(void);
+void fn_1_9012C(Fn9012CCar *car);
+void fn_1_913FC(Fn1913FCCar *car);
+void fn_1_924CC(void);
+void fn_1_9250C(void *arg0);
+void RobDispClip(void *arg0);
+void fn_1_92554(Car92554 *car, s32 arg1);
+void fn_1_933D8(CarObject *arg0, EventObject *arg1, u32 arg2);
+void fn_1_934CC(CarObject *arg0, EventObject *arg1, u32 arg2);
+void fn_1_935E4(Fn935E4Car *arg0, void *arg1, void *arg2, f32 arg3);
+void fn_1_93734(CarObject_93734 *car, void *name);
+void fn_1_943F8(CarObject *car, void *name, f32 blend);
+s32 fn_1_950E8(struct Fn1950E8Data *data);
+s32 fn_1_95120(struct Fn195120Owner *owner);
+void fn_1_95158(struct Fn195158Car *car);
+void fn_1_95210(void *arg0);
+void fn_1_95238(u32 arg0, EventList_95158 *arg1);
+void fn_1_9550C(Owner *owner, Config *config);
+void fn_1_956B8(struct Fn1956B8Data *data);
+void fn_1_956EC(s32 id, u32 mask);
+void fn_1_96130(void *arg0);
+void fn_1_9617C(struct CarResourceState *car, void *resource);
+void fn_1_961F0(struct Fn1961F0Owner *owner);
+void fn_1_96230(Fn196230Obj *obj, s32 idx, u32 mask1, u32 mask2, s32 flag);
+void fn_1_96630(struct Fn196630Object *object, void *arg1, void *arg2);
+void fn_1_96664(void *arg0, void *arg1, void *arg2);
+void fn_1_966A0(struct Fn1966A0Object *object);
+void fn_1_967A8(struct Fn1967A8Object *arg0, void *arg1);
+void fn_1_968FC(struct Fn1968FCObject *object);
+u16 fn_1_96968(struct Fn196968Object *object, void *arg1);
+u16 fn_1_969E8(struct Fn1969E8Owner *owner, void *arg1);
+u16 fn_1_96A68(struct Fn196A68Object *object, void *arg1);
+void fn_1_96AE8(void *base, void *arg1);
+u16 fn_1_96B14(void *base, void *arg1, s32 index);
+u16 fn_1_96BC0(struct Fn196BC0Object *object, void *arg1);
+void fn_1_96C40(void *arg0);
+void fn_1_96F20(CarData_96F20 *car);
+s32 fn_1_97174(struct Fn197174Owner *owner, void *arg1, void *arg2);
+void fn_1_97204(void *arg0, void *arg1);
+void fn_1_9724C(void);
+void fn_1_97288(struct fn_1_97288_Arg0 *arg0, f32 arg1);
+void fn_1_977BC(Rob *rob, RobView *arg1);
+s16 fn_1_97F1C(Fn197F1CObject *object, s16 index);
+u32 fn_1_97F80(struct Fn197F80Object *rob, const char *name);
+s32 fn_1_98104(Fn198104Obj *obj);
+s32 fn_1_9818C(u32 arg0);
+
+/* TU A data */
+/* TU A .rodata objects defined at file scope (parse time, before every literal) */
+/* read by coli/game functions (fn_1_239C4, fn_1_29A0C) */
+const f32 lbl_1_rodata_3508[4] = {3.0f, 2.0f, 2.0f, 1.5f};
+/* TU A .bss (6D820..6E960), retail address order. Types from the uses in main's units (a2 fixes merged). */
+static u8 lbl_1_bss_6D820 = 0;
+static Car *lbl_1_bss_6D824 = 0;
+static u8 *lbl_1_bss_6D828;
+void *lbl_1_bss_6D82C;
+static u32 lbl_1_bss_6D830;
+static u32 lbl_1_bss_6D834;
+static u32 lbl_1_bss_6D850;
+static u8 lbl_1_bss_6D854;
+static s32 lbl_1_bss_6D858;
+static Fn80294Item lbl_1_bss_6D85C;
+static Fn858A8Data *lbl_1_bss_6D864;
+static u8 lbl_1_bss_6D868[4];
+static s32 lbl_1_bss_6D86C[4];
+static s32 lbl_1_bss_6D87C[30];
+static s32 lbl_1_bss_6D8F4[30];
+static u8 lbl_1_bss_6D96C;
+static u32 lbl_1_bss_6D970;
+static u8 lbl_1_bss_6D980[32];
+static u8 lbl_1_bss_6D9A0[0x20];
+static s32 lbl_1_bss_6D9C0[0x1E];
+static u8 lbl_1_bss_6DA38;
+static u8 lbl_1_bss_6DA3C[0x20];
+static s8 lbl_1_bss_6DA5C[0x1E];
+static f32 lbl_1_bss_6DA80[440];
+static f32 lbl_1_bss_6E160[435];
+static u16 lbl_1_bss_6E82C[30][5];
+static struct { CarList *list; u32 texture; } lbl_1_bss_6E958;
+
+/* TU A .data (1F1D8..209C0), retail order */
+static char lbl_1_data_1F1D8[8] = "RGAZE";
+static char lbl_1_data_1F1E0[8] = "WCAT";
+static char lbl_1_data_1F1E8[8] = "GFOX";
+static char lbl_1_data_1F1F0[8] = "ITIGER";
+static char lbl_1_data_1F1F8[8] = "FSTING";
+static char lbl_1_data_1F200[8] = "WGOOSE";
+static char lbl_1_data_1F208[8] = "BFALCON";
+static char lbl_1_data_1F210[8] = "DCLAW";
+static char lbl_1_data_1F218[8] = "GSTAR";
+static char lbl_1_data_1F220[4] = "LWY";
+static char lbl_1_data_1F224[8] = "MWOLF";
+static char lbl_1_data_1F22C[8] = "SPIRA";
+static char lbl_1_data_1F234[8] = "DANC";
+static char lbl_1_data_1F23C[8] = "AROBIN";
+static char lbl_1_data_1F244[8] = "BFANG";
+static char lbl_1_data_1F24C[8] = "SPHAN";
+static char lbl_1_data_1F254[8] = "GPAN";
+static char lbl_1_data_1F25C[8] = "HSPEED";
+static char lbl_1_data_1F264[8] = "SANG";
+static char lbl_1_data_1F26C[8] = "KMETE";
+static char lbl_1_data_1F274[8] = "QMETE";
+static char lbl_1_data_1F27C[8] = "TNORI";
+static char lbl_1_data_1F284[8] = "NTHUN";
+static char lbl_1_data_1F28C[8] = "WBOAR";
+static char lbl_1_data_1F294[8] = "HHAWK";
+static char lbl_1_data_1F29C[8] = "WWASP";
+static char lbl_1_data_1F2A4[4] = "MTY";
+static char lbl_1_data_1F2A8[8] = "MHURR";
+static char lbl_1_data_1F2B0[8] = "CBEAR";
+static char lbl_1_data_1F2B8[8] = "BBULL";
+static char lbl_1_data_1F2C0[8] = "DARKS";
+static char lbl_1_data_1F2C8[8] = "FATS";
+static char lbl_1_data_1F2D0[8] = "SCARP";
+static char lbl_1_data_1F2D8[8] = "PINKS";
+static char lbl_1_data_1F2E0[8] = "MGULL";
+static char lbl_1_data_1F2E8[8] = "SRAT";
+static char lbl_1_data_1F2F0[8] = "SMOON";
+static char lbl_1_data_1F2F8[8] = "PRABBIT";
+static char lbl_1_data_1F300[8] = "GTAXI";
+static char lbl_1_data_1F308[8] = "RROCK";
+static char lbl_1_data_1F310[8] = "RAINP";
+char *lbl_1_data_1F318[41] = {lbl_1_data_1F1D8, lbl_1_data_1F1E0, lbl_1_data_1F1E8, lbl_1_data_1F1F0, lbl_1_data_1F1F8, lbl_1_data_1F200, lbl_1_data_1F208, lbl_1_data_1F210, lbl_1_data_1F218, lbl_1_data_1F220, lbl_1_data_1F224, lbl_1_data_1F22C, lbl_1_data_1F234, lbl_1_data_1F23C, lbl_1_data_1F244, lbl_1_data_1F24C, lbl_1_data_1F254, lbl_1_data_1F25C, lbl_1_data_1F264, lbl_1_data_1F26C, lbl_1_data_1F274, lbl_1_data_1F27C, lbl_1_data_1F284, lbl_1_data_1F28C, lbl_1_data_1F294, lbl_1_data_1F29C, lbl_1_data_1F2A4, lbl_1_data_1F2A8, lbl_1_data_1F2B0, lbl_1_data_1F2B8, lbl_1_data_1F2C0, lbl_1_data_1F2C8, lbl_1_data_1F2D0, lbl_1_data_1F2D8, lbl_1_data_1F2E0, lbl_1_data_1F2E8, lbl_1_data_1F2F0, lbl_1_data_1F2F8, lbl_1_data_1F300, lbl_1_data_1F308, lbl_1_data_1F310};
+static char lbl_1_data_1F3BC[8] = "rgaze";
+static char lbl_1_data_1F3C4[8] = "wcat";
+static char lbl_1_data_1F3CC[8] = "gfox";
+static char lbl_1_data_1F3D4[8] = "itiger";
+static char lbl_1_data_1F3DC[8] = "fsting";
+static char lbl_1_data_1F3E4[8] = "wgoose";
+static char lbl_1_data_1F3EC[8] = "bfalcon";
+static char lbl_1_data_1F3F4[8] = "dclaw";
+static char lbl_1_data_1F3FC[8] = "gstar";
+static char lbl_1_data_1F404[4] = "lwy";
+static char lbl_1_data_1F408[8] = "mwolf";
+static char lbl_1_data_1F410[8] = "spira";
+static char lbl_1_data_1F418[8] = "danc";
+static char lbl_1_data_1F420[8] = "arobin";
+static char lbl_1_data_1F428[8] = "bfang";
+static char lbl_1_data_1F430[8] = "sphan";
+static char lbl_1_data_1F438[8] = "gpan";
+static char lbl_1_data_1F440[8] = "hspeed";
+static char lbl_1_data_1F448[8] = "sang";
+static char lbl_1_data_1F450[8] = "kmete";
+static char lbl_1_data_1F458[8] = "qmete";
+static char lbl_1_data_1F460[8] = "tnori";
+static char lbl_1_data_1F468[8] = "nthun";
+static char lbl_1_data_1F470[8] = "wboar";
+static char lbl_1_data_1F478[8] = "hhawk";
+static char lbl_1_data_1F480[8] = "wwasp";
+static char lbl_1_data_1F488[4] = "mty";
+static char lbl_1_data_1F48C[8] = "mhurr";
+static char lbl_1_data_1F494[8] = "cbear";
+static char lbl_1_data_1F49C[8] = "bbull";
+static char lbl_1_data_1F4A4[8] = "darks";
+static char lbl_1_data_1F4AC[8] = "fats";
+static char lbl_1_data_1F4B4[8] = "scarp";
+static char lbl_1_data_1F4BC[8] = "pinks";
+static char lbl_1_data_1F4C4[8] = "mgull";
+static char lbl_1_data_1F4CC[8] = "srat";
+static char lbl_1_data_1F4D4[8] = "smoon";
+static char lbl_1_data_1F4DC[8] = "prabbit";
+static char lbl_1_data_1F4E4[8] = "gtaxi";
+static char lbl_1_data_1F4EC[8] = "rrock";
+static char lbl_1_data_1F4F4[8] = "rainp";
+static char *lbl_1_data_1F4FC[41] = {lbl_1_data_1F3BC, lbl_1_data_1F3C4, lbl_1_data_1F3CC, lbl_1_data_1F3D4, lbl_1_data_1F3DC, lbl_1_data_1F3E4, lbl_1_data_1F3EC, lbl_1_data_1F3F4, lbl_1_data_1F3FC, lbl_1_data_1F404, lbl_1_data_1F408, lbl_1_data_1F410, lbl_1_data_1F418, lbl_1_data_1F420, lbl_1_data_1F428, lbl_1_data_1F430, lbl_1_data_1F438, lbl_1_data_1F440, lbl_1_data_1F448, lbl_1_data_1F450, lbl_1_data_1F458, lbl_1_data_1F460, lbl_1_data_1F468, lbl_1_data_1F470, lbl_1_data_1F478, lbl_1_data_1F480, lbl_1_data_1F488, lbl_1_data_1F48C, lbl_1_data_1F494, lbl_1_data_1F49C, lbl_1_data_1F4A4, lbl_1_data_1F4AC, lbl_1_data_1F4B4, lbl_1_data_1F4BC, lbl_1_data_1F4C4, lbl_1_data_1F4CC, lbl_1_data_1F4D4, lbl_1_data_1F4DC, lbl_1_data_1F4E4, lbl_1_data_1F4EC, lbl_1_data_1F4F4};
+static void (*lbl_1_data_1F5A0[41])(Car *) = {fn_1_87750, fn_1_877E8, fn_1_87880, fn_1_87918, fn_1_879B0, fn_1_87AD8, fn_1_87B70, fn_1_87C08, fn_1_87CA0, fn_1_87D38, fn_1_87DD0, fn_1_87E68, fn_1_87F00, fn_1_87F98, fn_1_88030, fn_1_880C8, fn_1_88160, fn_1_881F8, fn_1_88290, fn_1_88328, fn_1_883C0, fn_1_88458, fn_1_8856C, fn_1_88604, fn_1_8869C, fn_1_88734, fn_1_887CC, fn_1_88864, fn_1_888FC, fn_1_88994, fn_1_88A2C, fn_1_88AC4, fn_1_88B5C, fn_1_88BF4, fn_1_88C8C, fn_1_88D24, fn_1_88DBC, fn_1_88E54, fn_1_88EEC, fn_1_88F84, fn_1_8901C};
+static u8 lbl_1_data_1F644[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F650[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F65C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F668[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F674[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F680[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F68C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F698[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6A4[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6B0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6BC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6C8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6D4[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6E0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6EC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F6F8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F704[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F710[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F71C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F728[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F734[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F740[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F74C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F758[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F764[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F770[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F77C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F788[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F794[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F7A0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F7AC[24] = {0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F7C4[24] = {0x00, 0x03, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F7DC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F7E8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F7F4[168] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F89C[168] = {0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x02, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x03, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x05, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x06, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x07, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x08, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x09, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x0A, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x0B, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x0C, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F944[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F950[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F95C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F968[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F974[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F980[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F98C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F998[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9A4[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9B0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9BC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9C8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9D4[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9E0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9EC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1F9F8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA04[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA10[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA1C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA28[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA34[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA40[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA4C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA58[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA64[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA70[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA7C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA88[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FA94[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAA0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAAC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAB8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAC4[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAD0[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FADC[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAE8[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FAF4[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB00[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB0C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB18[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB24[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB30[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB3C[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB48[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+static u8 lbl_1_data_1FB54[12] = {0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+/* 0xFFFF-terminated u16 list, the last entry of lbl_1_data_1FB6C points to it */
+static u16 lbl_1_data_1FB60[6] = {0xFFFF, 0, 0, 0, 0, 0};
+/* read by car_colchg.rel */
+void *lbl_1_data_1FB6C[82] = {lbl_1_data_1F644, lbl_1_data_1F65C, lbl_1_data_1F674, lbl_1_data_1F68C, lbl_1_data_1F6A4, lbl_1_data_1F6BC, lbl_1_data_1F6D4, lbl_1_data_1F6EC, lbl_1_data_1F704, lbl_1_data_1F71C, lbl_1_data_1F734, lbl_1_data_1F74C, lbl_1_data_1F764, lbl_1_data_1F77C, lbl_1_data_1F794, lbl_1_data_1F7AC, lbl_1_data_1F7DC, lbl_1_data_1F7F4, lbl_1_data_1F944, lbl_1_data_1F95C, lbl_1_data_1F974, lbl_1_data_1F98C, lbl_1_data_1F9A4, lbl_1_data_1F9BC, lbl_1_data_1F9D4, lbl_1_data_1F9EC, lbl_1_data_1FA04, lbl_1_data_1FA1C, lbl_1_data_1FA34, lbl_1_data_1FA4C, lbl_1_data_1FA64, lbl_1_data_1FA7C, lbl_1_data_1FA94, lbl_1_data_1FAAC, lbl_1_data_1FAC4, lbl_1_data_1FADC, lbl_1_data_1FAF4, lbl_1_data_1FB0C, lbl_1_data_1FB24, lbl_1_data_1FB3C, lbl_1_data_1FB54, lbl_1_data_1F650, lbl_1_data_1F668, lbl_1_data_1F680, lbl_1_data_1F698, lbl_1_data_1F6B0, lbl_1_data_1F6C8, lbl_1_data_1F6E0, lbl_1_data_1F6F8, lbl_1_data_1F710, lbl_1_data_1F728, lbl_1_data_1F740, lbl_1_data_1F758, lbl_1_data_1F770, lbl_1_data_1F788, lbl_1_data_1F7A0, lbl_1_data_1F7C4, lbl_1_data_1F7E8, lbl_1_data_1F89C, lbl_1_data_1F950, lbl_1_data_1F968, lbl_1_data_1F980, lbl_1_data_1F998, lbl_1_data_1F9B0, lbl_1_data_1F9C8, lbl_1_data_1F9E0, lbl_1_data_1F9F8, lbl_1_data_1FA10, lbl_1_data_1FA28, lbl_1_data_1FA40, lbl_1_data_1FA58, lbl_1_data_1FA70, lbl_1_data_1FA88, lbl_1_data_1FAA0, lbl_1_data_1FAB8, lbl_1_data_1FAD0, lbl_1_data_1FAE8, lbl_1_data_1FB00, lbl_1_data_1FB18, lbl_1_data_1FB30, lbl_1_data_1FB48, lbl_1_data_1FB60};
+static char lbl_1_data_1FCB4[4] = "NON";
+static char lbl_1_data_1FCB8[12] = "MASTER RECV";
+static char lbl_1_data_1FCC4[12] = "MASTER SEND";
+static char lbl_1_data_1FCD0[12] = "SLAVE SEND";
+static char lbl_1_data_1FCDC[12] = "SLAVE RECV";
+static char lbl_1_data_1FCE8[8] = "INIT";
+static char lbl_1_data_1FCF0[8] = "TEST";
+static char lbl_1_data_1FCF8[8] = "TESTEND";
+static char lbl_1_data_1FD00[8] = "SETUP";
+static char lbl_1_data_1FD08[12] = "SETUP_DONE";
+static char lbl_1_data_1FD14[16] = "SETUP_COUNTER";
+static char lbl_1_data_1FD24[16] = "SETUP_CNT_DONE";
+static char lbl_1_data_1FD34[8] = "UNLINK";
+static char lbl_1_data_1FD3C[8] = "COIN";
+static char lbl_1_data_1FD44[12] = "ENTRY_WAIT";
+static char lbl_1_data_1FD50[12] = "CHALLENGER";
+static char lbl_1_data_1FD5C[16] = "CHALLENGER_OK";
+static char lbl_1_data_1FD6C[8] = "ENTRY";
+static char lbl_1_data_1FD74[12] = "ENTRY_OK";
+static char lbl_1_data_1FD80[12] = "SINGLECHECK";
+static char lbl_1_data_1FD8C[16] = "SINGLECHECK_OK";
+static char lbl_1_data_1FD9C[8] = "COURSE";
+static char lbl_1_data_1FDA4[12] = "COURSE_OK";
+static char lbl_1_data_1FDB0[12] = "COURSE_DATA";
+static char lbl_1_data_1FDBC[16] = "COURSE_DATA_OK";
+static char lbl_1_data_1FDCC[8] = "MACHINE";
+static char lbl_1_data_1FDD4[12] = "MACHINE_OK";
+static char lbl_1_data_1FDE0[8] = "CONFIG";
+static char lbl_1_data_1FDE8[12] = "CONFIG_OK";
+static char lbl_1_data_1FDF4[16] = "COUNTERADJUST";
+static char lbl_1_data_1FE04[12] = "LINKWAIT";
+static char lbl_1_data_1FE10[12] = "LINKWAITOK";
+static char lbl_1_data_1FE1C[8] = "LINKSEL";
+static char lbl_1_data_1FE24[20] = "LINKDELIVERYSTART";
+static char lbl_1_data_1FE38[16] = "LINKDELIVERY";
+static char lbl_1_data_1FE48[16] = "LINKDELIVERYOK";
+static char lbl_1_data_1FE58[12] = "LINKSELOK";
+static char lbl_1_data_1FE64[12] = "COURSEVIEW";
+static char lbl_1_data_1FE70[16] = "COURSEVIEW_OK";
+static char lbl_1_data_1FE80[8] = "LINKREQ";
+static char lbl_1_data_1FE88[12] = "LINKSTANDBY";
+static char lbl_1_data_1FE94[8] = "LINKOK";
+static char lbl_1_data_1FE9C[8] = "LINK";
+static char lbl_1_data_1FEA4[8] = "PAUSE";
+static void *lbl_1_data_1FEAC[50] = {(void *)0x4552524F, (void *)0x52000000, lbl_1_data_1FCB4, lbl_1_data_1FCB8, lbl_1_data_1FCC4, lbl_1_data_1FCD0, lbl_1_data_1FCDC, lbl_1_data_1FCE8, lbl_1_data_1FCF0, lbl_1_data_1FCF8, lbl_1_data_1FD00, lbl_1_data_1FD08, lbl_1_data_1FD14, lbl_1_data_1FD24, lbl_1_data_1FD34, lbl_1_data_1FD3C, lbl_1_data_1FD44, lbl_1_data_1FD50, lbl_1_data_1FD5C, lbl_1_data_1FD6C, lbl_1_data_1FD74, lbl_1_data_1FD80, lbl_1_data_1FD8C, lbl_1_data_1FD9C, lbl_1_data_1FDA4, lbl_1_data_1FDB0, lbl_1_data_1FDBC, lbl_1_data_1FDCC, lbl_1_data_1FDD4, lbl_1_data_1FDE0, lbl_1_data_1FDE8, lbl_1_data_1FDF4, lbl_1_data_1FE04, lbl_1_data_1FE10, lbl_1_data_1FE1C, lbl_1_data_1FE24, lbl_1_data_1FE38, lbl_1_data_1FE48, lbl_1_data_1FE58, lbl_1_data_1FE64, lbl_1_data_1FE70, lbl_1_data_1FE80, lbl_1_data_1FE88, lbl_1_data_1FE94, lbl_1_data_1FE9C, lbl_1_data_1FEA4, lbl_1_data_1FEAC, (void *)0x10507, (void *)0x80C0D10, (void *)0x12170000};  /* fzgx-allow: A2 retail table words, not addresses */
+static char lbl_1_data_1FF74[12] = "OVERTAKE";
+static char lbl_1_data_1FF80[8] = "JUMP";
+static char lbl_1_data_1FF88[12] = "ENEMYHIT";
+static char lbl_1_data_1FF94[8] = "WALLHIT";
+static char lbl_1_data_1FF9C[12] = "SIDEBYSIDE";
+static char lbl_1_data_1FFA8[8] = "START";
+static char lbl_1_data_1FFB0[8] = "GOAL";
+static void *lbl_1_data_1FFB8[9] = {(void *)0x4C415000, lbl_1_data_1FF74, lbl_1_data_1FF80, lbl_1_data_1FF88, lbl_1_data_1FF94, lbl_1_data_1FF9C, lbl_1_data_1FFA8, lbl_1_data_1FFB0, lbl_1_data_1FFB8};  /* fzgx-allow: A2 retail table words, not addresses */
+static u8 lbl_1_data_1FFDC[4] = {0x06, 0x08, 0x00, 0x00};
+static f32 lbl_1_data_1FFE0 = 5.0f;
+static char lbl_1_data_1FFE4[12] = "vehicle/";
+static char lbl_1_data_1FFF0[8] = "car.c";
+static char lbl_1_data_1FFF8[4] = "..";
+static char lbl_1_data_1FFFC[12] = "Red Gazelle";
+static char lbl_1_data_20008[16] = "\203\214\203b\203h\203K\203[\203\213";
+static char lbl_1_data_20018[12] = "White Cat";
+static char lbl_1_data_20024[20] = "\203z\203\217\203C\203g\203L\203\203\203b\203g";
+static char lbl_1_data_20038[12] = "Golden Fox";
+static char lbl_1_data_20044[24] = "\203S\201[\203\213\203f\203\223\203t\203H\203b\203N\203X";
+static char lbl_1_data_2005C[12] = "Iron Tiger";
+static char lbl_1_data_20068[20] = "\203A\203C\203A\203\223\203^\203C\203K\201[";
+static char lbl_1_data_2007C[16] = "Fire Stingray";
+static char lbl_1_data_2008C[24] = "\203t\203@\203C\203A\203X\203e\203B\203\223\203O\203\214\203C";
+static char lbl_1_data_200A4[12] = "Wild Goose";
+static char lbl_1_data_200B0[16] = "\203\217\203C\203\213\203h\203O\201[\203X";
+static char lbl_1_data_200C0[12] = "Blue Falcon";
+static char lbl_1_data_200CC[20] = "\203u\203\213\201[\203t\203@\203\213\203R\203\223";
+static char lbl_1_data_200E0[12] = "Deep Claw";
+static char lbl_1_data_200EC[16] = "\203f\203B\201[\203v\203N\203\215\201[";
+static char lbl_1_data_200FC[12] = "Great Star";
+static char lbl_1_data_20108[16] = "\203O\203\214\201[\203g\203X\203^\201[";
+static char lbl_1_data_20118[16] = "Little Wyvern";
+static char lbl_1_data_20128[20] = "\203\212\203g\203\213\203\217\203C\203o\201[\203\223";
+static char lbl_1_data_2013C[12] = "Mad Wolf";
+static char lbl_1_data_20148[16] = "\203}\203b\203h\203E\203\213\203t";
+static char lbl_1_data_20158[16] = "Super Piranha";
+static char lbl_1_data_20168[20] = "\203X\201[\203p\201[\203s\203\211\203j\203A";
+static char lbl_1_data_2017C[16] = "Death Anchor";
+static char lbl_1_data_2018C[16] = "\203f\203X\203A\203\223\203J\201[";
+static char lbl_1_data_2019C[12] = "Astro Robin";
+static char lbl_1_data_201A8[16] = "\203A\203X\203g\203\215\203\215\203r\203\223";
+static char lbl_1_data_201B8[12] = "Big Fang";
+static char lbl_1_data_201C4[16] = "\203r\203b\203O\203t\203@\203\223\203O";
+static char lbl_1_data_201D4[16] = "Sonic Phantom";
+static char lbl_1_data_201E4[20] = "\203\\\203j\203b\203N\203t\203@\203\223\203g\203\200";
+static char lbl_1_data_201F8[16] = "Green Panther";
+static char lbl_1_data_20208[20] = "\203O\203\212\201[\203\223\203p\203\223\203T\201[";
+static char lbl_1_data_2021C[16] = "Hyper Speeder";
+static char lbl_1_data_2022C[20] = "\203n\203C\203p\201[\203X\203s\201[\203_\201[";
+static char lbl_1_data_20240[16] = "Space Angler";
+static char lbl_1_data_20250[20] = "\203X\203y\201[\203X\203A\203\223\203O\203\211\201[";
+static char lbl_1_data_20264[12] = "King Meteor";
+static char lbl_1_data_20270[16] = "\203L\203\223\203O\203\201\203e\203I";
+static char lbl_1_data_20280[16] = "Queen Meteor";
+static char lbl_1_data_20290[16] = "\203N\203C\201[\203\223\203\201\203e\203I";
+static char lbl_1_data_202A0[16] = "Twin Noritta";
+static char lbl_1_data_202B0[16] = "\203c\203C\203\223\203m\203\212\203b\203^";
+static char lbl_1_data_202C0[16] = "Night Thunder";
+static char lbl_1_data_202D0[16] = "\203i\203C\203g\203T\203\223\203_\201[";
+static char lbl_1_data_202E0[12] = "Wild Boar";
+static char lbl_1_data_202EC[16] = "\203\217\203C\203\213\203h\203{\203A";
+static char lbl_1_data_202FC[12] = "Blood Hawk";
+static char lbl_1_data_20308[16] = "\203u\203\211\203b\203h\203z\201[\203N";
+static char lbl_1_data_20318[12] = "Wonder Wasp";
+static char lbl_1_data_20324[16] = "\203\217\203\223\203_\201[\203\217\203X\203v";
+static char lbl_1_data_20334[16] = "Mighty Typhoon";
+static char lbl_1_data_20344[24] = "\203}\203C\203e\203B\201[\203^\203C\203t\201[\203\223";
+static char lbl_1_data_2035C[20] = "Mighty Hurricane";
+static char lbl_1_data_20370[20] = "\203}\203C\203e\203B\203n\203\212\203P\201[\203\223";
+static char lbl_1_data_20384[12] = "Crazy Bear";
+static char lbl_1_data_20390[16] = "\203N\203\214\203C\203W\201[\203x\203A";
+static char lbl_1_data_203A0[12] = "Black Bull";
+static char lbl_1_data_203AC[16] = "\203u\203\211\203b\203N\203u\203\213";
+static char lbl_1_data_203BC[16] = "Dark Schneider";
+static char lbl_1_data_203CC[20] = "\203_\201[\203N\203V\203\205\203i\203C\203_\201[";
+static char lbl_1_data_203E0[12] = "Fat Shark";
+static char lbl_1_data_203EC[20] = "\203t\203@\203b\203g\203V\203\203\201[\203N";
+static char lbl_1_data_20400[16] = "Cosmic Dolphin";
+static char lbl_1_data_20410[24] = "\203R\203Y\203~\203b\203N\203h\203\213\203t\203B\203\223";
+static char lbl_1_data_20428[12] = "Pink Spider";
+static char lbl_1_data_20434[20] = "\203s\203\223\203N\203X\203p\203C\203_\201[";
+static char lbl_1_data_20448[16] = "Magic Seagull";
+static char lbl_1_data_20458[20] = "\203}\203W\203b\203N\203V\201[\203K\203\213";
+static char lbl_1_data_2046C[12] = "Silver Rat";
+static char lbl_1_data_20478[16] = "\203V\203\213\203o\201[\203\211\203b\203g";
+static char lbl_1_data_20488[12] = "Spark Moon";
+static char lbl_1_data_20494[16] = "\203X\203p\201[\203N\203\200\201[\203\223";
+static char lbl_1_data_204A4[12] = "Bunny Flash";
+static char lbl_1_data_204B0[20] = "\203o\203j\201[\203t\203\211\203b\203V\203\205";
+static char lbl_1_data_204C4[12] = "Groovy Taxi";
+static char lbl_1_data_204D0[20] = "\203O\203\213\201[\203r\201[\203^\203N\203V\201[";
+static char lbl_1_data_204E4[16] = "Rolling Turtle";
+static char lbl_1_data_204F4[20] = "\203\215\201[\203\212\203\223\203O\203^\201[\203g\203\213";
+static char lbl_1_data_20508[16] = "Rainbow Phoenix";
+static char lbl_1_data_20518[24] = "\203\214\203C\203\223\203{\201[\203t\203F\203j\203b\203N\203X";
+static char lbl_1_data_20530[12] = "%s_sv%d.tpl";
+static char lbl_1_data_2053C[12] = "%s_cv%d.tpl";
+static char lbl_1_data_20548[8] = "%s.tpl";
+static char lbl_1_data_20550[8] = "%s.gma";
+static char lbl_1_data_20558[16] = "%s_crash.gma";
+static char lbl_1_data_20568[12] = "%s_0%d.gma";
+static char lbl_1_data_20574[8] = "%s.fmi";
+static char lbl_1_data_2057C[24] = "vehicle/carcmntex.tpl";
+static char lbl_1_data_20594[20] = "init/crashmdl.tpl";
+static char lbl_1_data_205A8[20] = "init/crashmdl.gma";
+static char lbl_1_data_205BC[8] = "cmn_a";
+static char lbl_1_data_205C4[8] = "cmn_b";
+static char lbl_1_data_205CC[8] = "cmn_c";
+static char lbl_1_data_205D4[16] = "vehicle_parts/";
+static char lbl_1_data_205E4[16] = "carcmntex.tpl";
+static char lbl_1_data_205F4[20] = "vehicle/%s_e.arc.lz";
+static char lbl_1_data_20608[20] = "vehicle/%s_p.arc.lz";
+static char lbl_1_data_2061C[16] = "%s_0%demb.tpl";
+static char lbl_1_data_2062C[12] = "%s_emb.tpl";
+static char lbl_1_data_20638[16] = "%s_0%demb.gma";
+static char lbl_1_data_20648[12] = "%s_emb.gma";
+static char lbl_1_data_20654[8] = "../..";
+static s8 lbl_1_data_2065C[4] = {-1, -1, -1, -1};
+static s8 lbl_1_data_20660[4] = {-1, -1, -1, -1};
+static s8 lbl_1_data_20664[4] = {-1, -1, -1, -1};
+static char lbl_1_data_20668[20] = "[P %2d] %08x %s\n";
+static char lbl_1_data_2067C[20] = "[E %2d] %08x %s\n";
+static char lbl_1_data_20690[28] = "---- Final Total %08x ----\n";
+static char lbl_1_data_206AC[16] = "CarShadowCalc";
+static char lbl_1_data_206BC[20] = "CarShadowPreRend";
+static char lbl_1_data_206D0[8] = "CarDisp";
+static char lbl_1_data_206D8[32] = "EmbProjectionDummyObjPutMain";
+static char lbl_1_data_206F8[8] = "CarCalc";
+static char lbl_1_data_20700[20] = "EnemyControlMain";
+static char lbl_1_data_20714[12] = "CarUpdate";
+static char lbl_1_data_20720[8] = "CARCV0";
+static char lbl_1_data_20728[8] = "CARCV1";
+static char lbl_1_data_20730[8] = "CARCV2";
+static char lbl_1_data_20738[8] = "CARCV3";
+static char lbl_1_data_20740[8] = "CARSV0";
+static char lbl_1_data_20748[8] = "CARSV1";
+static char lbl_1_data_20750[8] = "CARSV2";
+static char lbl_1_data_20758[8] = "CARSV3";
+static char lbl_1_data_20760[12] = "CARLOD_HI";
+static char lbl_1_data_2076C[12] = "CARLOD_MHI";
+static char lbl_1_data_20778[12] = "CARLOD_MLOW";
+static char lbl_1_data_20784[12] = "CARLOD_LOW";
+static char lbl_1_data_20790[16] = "CARLOD_CRASH";
+static char lbl_1_data_207A0[16] = "CARLOD_NODISP";
+static char lbl_1_data_207B0[12] = "%s(%2d)\n";
+static char lbl_1_data_207BC[4] = "%s\n";
+static char lbl_1_data_207C0[16] = "tex (%2.2f%)\n";
+static char lbl_1_data_207D0[16] = "mdl (%2.2f%)\n";
+static char lbl_1_data_207E0[16] = "pxl (%2.2f)\n";
+/* 207F0..20894: jump table of a switch (compiler-generated) */
+
+/* fzgx:begin fn_1_7EB8C */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
+#include "mathutil_lc.h"
+/* Plain static helper that the retail link removed (strip.txt). Its literals are the only trace: .rodata 3528 f64 0.1,
+   created after 7EB8C's 0.0f / 1.19e-7 and before 1.0f. Body inferred from the depth_fade family below (no retail copy). */
+static f32 depth_fade_far(f32 z, f64 absZ) {
+    f32 result = 0.0f;
+    if (absZ < 1.1920928955078125e-07)
+        return result;
+    if (z < 0.1)
+        result = z;
+    return 1.0f - result;
+}
+
+/* VIEWS */
+ 
+/* car_test.c: the machine test scene (main.rel, one translation unit) */
+
+/* one model of a machine */
+
+/* one level of detail of a machine */
+
+/* the body state of a machine (0x620 bytes) */
+
+/* one machine (0x440 bytes) */
+
+/* one light of the test scene (0xC bytes) */
+
+/* the state of the test scene (0x2C bytes) */
+
+/* one pad's button words */
+
+/* degrees to the 0x10000-per-turn angle unit; folds to an int constant (315 gives 0xE000) */
+
+#define DEG_TO_S16(deg) ((s16)(182.04445f * (deg)))
+
+#define lbl_1_bss_9F8 _h_9F8
+
+
+#undef lbl_1_bss_9F8
+
+
+#define lbl_1_bss_6D7E8 _h_6D7E8
+
+#undef lbl_1_bss_6D7E8
+
+/* file-scope objects of the retail TU, in retail order: MWCC addresses them off one section base */
+
+#define lbl_1_bss_9F8 _h_9F8
+
+
+#undef lbl_1_bss_9F8
+
+
+#define lbl_1_bss_6D7E8 _h_6D7E8
+
+#undef lbl_1_bss_6D7E8
+
+// FogOff: main_rel .text:0x0007EAE8 size 0x24
+
+// Wrapper that calls fn_1_5634C with argument 0.
+
+#define lbl_1_bss_9F8 _h_9F8
+
+
+#undef lbl_1_bss_9F8
+
+
+#define lbl_1_bss_6D7E8 _h_6D7E8
+
+#undef lbl_1_bss_6D7E8
+
+
+
+void fn_1_7EB8C(Car *arg0) {
+    ListEntry *table;
+    s8 index;
+    u32 value;
+    f32 arg_f;
+    Vec3 vec;
+
+    table = arg0->unk_3A4;
+    index = arg0->lod;
+
+    if (table == 0) {
+        return;
+    }
+
+    if (arg0->unk_390 & 0x04000000) {
+        value = ((SubEntry *)((MidEntry *)table[index].f_0)->f_8)->f_0;
+    } else if (arg0->kind == 4) {
+        value = ((SubEntry *)((MidEntry *)table[index].f_0)->f_8)->f_8;
+    } else {
+        value = ((SubEntry *)((MidEntry *)table[index].f_0)->f_8)->f_0;
+    }
+
+
+    psvec_set(&vec, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+
+    arg_f = 0.0f;
+
+    if (PPC_FABSF(mathutilData->mtxA[2][3]) < 0.00000011920928955078125) {
+        arg_f = 0.0f;
+    } else if (mathutilData->mtxA[2][3] < 0.15000000074505807) {
+        arg_f = 1.0f + 0.05f / mathutilData->mtxA[2][3];
+    }
+
+    lbl_8006DB74(lbl_801A6D00->unk_60);
+    lbl_8006D848(arg_f);
+    lbl_8006DFC4(lbl_801A6D00->unk_60);
+    fn_80072558();
+    fn_1_556B8((void *)value);
+}
+/* fzgx:end fn_1_7EB8C */
+
+/* fzgx:begin fn_1_7ECB8 */
+/* 0 when |z| is below epsilon or z is not below the limit, else 1 + k / z. */
+static inline f32 depth_fade(f32 z, f64 absZ, f64 limit, f32 k) {
+    f32 result = 0.0f;
+    if (absZ < 1.1920928955078125e-07) {
+        result = 0.0f;
+    } else if (z < limit) {
+        result = 1.0f + k / z;
+    }
+    return result;
+}
+
+/* The low bound is the result variable itself: retail keeps both in f3. */
+
+static inline f32 clamp_rotation(f32 x, f32 low, f32 high) {
+    if (x < low)
+        return low;
+    if (x > high)
+        return high;
+    return x;
+}
+
+typedef struct {
+    CarModelInfo *set;
+    u32 unk_4;
+} Lod7ECB8;
+
+/* depth fade of the current matrix's translation */
+static inline f32 fn_1_7ECB8_fade(f32 z, f64 limit, f32 k) {
+    Vec3 pos;
+
+    psvec_set(&pos, z, mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+    return depth_fade(z, PPC_FABS(z), limit, k);
+}
+
+static inline void fn_1_7ECB8_light(f32 fade) {
+    lbl_8006DB74(lbl_801A6D00->unk_60);
+    lbl_8006D848(fade);
+    lbl_8006DFC4(lbl_801A6D00->unk_60);
+}
+
+void fn_1_7ECB8(Car *car, u32 part, u32 flags, f32 arg3) {
+    Lod7ECB8 (*models)[6];
+    void *model;
+    f32 lim;
+    f32 t;
+    f32 rate;
+    f32 angle;
+    f32 z;
+
+    models = car->unk_3A4;
+    if (car->unk_390 & 0x4000000) {
+        if (flags & 0x40000000) {
+            model = NULL;
+            if ((s16)part == 1) {
+                model = fn_1_14DD68((u32)car->unk_3A0);
+            } else if ((s16)part == 2) {
+                model = (void *)fn_1_14DDF4((u32)car->unk_3A0);
+            }
+            lbl_8006E0A4(model);
+        }
+        fn_1_7ECB8_light(fn_1_7ECB8_fade(mathutilData->mtxA[2][3], 0.15000000074505807, 0.05000000074505806f));
+        fn_80072558();
+        fn_80072558();
+        fn_1_556B8((void *)models[(s16)part][car->lod].set->entries[0].unk_0);
+    } else if (car->kind == 4) {
+        if (flags & 0x80000000) {
+            Vec3 pos;
+
+            fn_80008BA8(&pos, &car->unk_208[0].unk_0, sizeof(Vec3));
+            lbl_8006E0A4(&pos);
+            if (car->body != NULL) {
+                lim = 30.0f;
+                lim = clamp_rotation(-lim * car->body->unk_A4 / 256.0f, -lim, lim);
+                mathutil_mtxA_rotate_y(182.04444885253906f * lim);
+            }
+        } else if (flags & 0x40000000) {
+            Vec3 pos;
+
+            fn_80008BA8(&pos, &car->unk_208[0].unk_0, sizeof(Vec3));
+            lbl_8006E0A4(&pos);
+        }
+        fn_1_7ECB8_light(fn_1_7ECB8_fade(mathutilData->mtxA[2][3], 0.15000000074505807, 0.05000000074505806f));
+        fn_80072558();
+        fn_80072558();
+        fn_1_556B8((void *)models[0][car->lod].set->entries[0].unk_0);
+    } else if (car->kind == 40) {
+        if (flags & 0xC0000000) {  /* fzgx-allow: A1 flag bits, not an address */
+            Vec3 pos;
+
+            fn_80008BA8(&pos, &car->unk_208[(s16)part - 1].unk_0, sizeof(Vec3));
+            lbl_8006E0A4(&pos);
+        }
+        if (flags & 0x80000000) {
+            t = 0.0f;
+            if (car->body != NULL) {
+                if (car->body->unk_0 & 0x60) {
+                    rate = 180.0f / ((car->body->unk_0 & 0x600000) ? 44.0f : 89.0f);
+                    angle = (angle = rate * car->body->unk_18A) < 0.0f ? 0.0f : (angle > 180.0f ? 180.0f : angle);
+                    t = lbl_8006D188(DEG_TO_S16((s16)angle));
+                }
+                rate = 60.0f;
+                if ((s16)part == 1) {
+                    angle = t * rate;
+                    mathutil_mtxA_rotate_y(182.04444885253906f * (s16)(360.0f - angle));
+                } else {
+                    mathutil_mtxA_rotate_y(182.04444885253906f * (s16)(t * rate));
+                }
+            }
+        }
+        if (car->lod == 0) {
+            z = mathutilData->mtxA[2][3];
+            model = (void *)models[0][car->lod].set->entries[(s16)part].unk_0;
+            fn_1_7ECB8_light(fn_1_7ECB8_fade(z, 0.12999999932944775, 0.029999999329447746f));
+            fn_80072558();
+        } else {
+            model = (void *)car->lods[car->lod].info->entries[(s16)part].unk_0;
+        }
+        fn_80072558();
+        fn_1_556B8(model);
+    }
+}
+/* fzgx:end fn_1_7ECB8 */
+
+/* fzgx:begin fn_1_7F1E8 */
+void fn_1_7F1E8(void *arg0, u32 arg1, f32 arg2) {
+    fn_1_7ECB8((void *)arg0, arg1, 0x80000000, arg2); // fzgx-allow: A1 retail sentinel
+}
+/* fzgx:end fn_1_7F1E8 */
+
+/* fzgx:begin fn_1_7F20C */
+void fn_1_7F20C(void *arg0, u32 arg1, f32 arg2) {
+    fn_1_7ECB8((void *)arg0, arg1, 0x40000000, arg2); // fzgx-allow: A1 retail sentinel
+}
+/* fzgx:end fn_1_7F20C */
+
+/* fzgx:begin fn_1_7F230 */
+void fn_1_7F230(void *arg0, u32 arg1, f32 arg2) {
+    fn_1_7ECB8((void *)arg0, arg1, 0, arg2);
+}
+/* fzgx:end fn_1_7F230 */
+
+/* fzgx:begin fn_1_7F254 */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
+#define lbl_1_bss_9F8 _h_9F8
+
+
+#undef lbl_1_bss_9F8
+
+
+#define lbl_1_bss_6D7E8 _h_6D7E8
+
+#undef lbl_1_bss_6D7E8
+
+void *fn_1_7F254(void *arg0, s16 arg1) {
+    MachineRecord *record = arg0;
+    u8 kind = record->entrant.car;
+    s16 count;
+    s32 size;
+    void *result;
+
+    if (kind == 4) {
+        count = 2;
+    } else if (kind == 0x28 || kind >= 0x29) {
+        count = 3;
+    } else {
+        count = 1;
+    }
+
+    if (!(record->flags & 0x40000000)) {
+        fn_1_12AB38(lbl_1_data_1FFE4);
+        size = count * 0x30;
+        result = fn_1_45D0(__OSCurrHeap, size, lbl_1_data_1FFF0, 0x1d5);
+        fn_80008BEC(result, 0, size);
+        fn_1_80F80(result, record->car, arg1);
+        fn_1_12AB38(lbl_1_data_1FFF8);
+    } else {
+        s16 parts[3] = {0, 0, 0};
+        s32 i;
+        MachinePart *part;
+
+        part = record->parts;
+        for (i = 0; i < 3; i++) {
+            parts[i] = part->id;
+            part++;
+        }
+        size = 3 * 0x30;
+        result = fn_1_45D0(__OSCurrHeap, size, lbl_1_data_1FFF0, 0x1e2);
+        fn_80008BEC(result, 0, size);
+        fn_1_1502BC(result, parts, arg1);
+    }
+    return result;
+}
+ 
+#undef DEG_TO_S16
+/* fzgx:end fn_1_7F254 */
+
+/* fzgx:begin fn_1_7F3AC */
+void fn_1_7F3AC(Car *car, u32 lab_unused0, u32 lab_unused1, u32 lab_unused2) {
+    u32 shift;
+    u32 flags;
+    if (car != 0 && car->unk_3A4 != 0) {
+        shift = 6;
+        flags = car->unk_390;
+        /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
+        if ((PPC_RLWNM(flags, shift, 31, 31) != 0)) {
+            fn_1_150464((u32)car->unk_3A4);
+        } else {
+            fn_1_810E4((u32)car->unk_3A4);
+        }
+        fn_1_46B4(__OSCurrHeap, car->unk_3A4, (const char *)(&lbl_1_data_1FFF0), 0x1F7);
+        car->unk_3A4 = 0;
+    }
+}
+/* fzgx:end fn_1_7F3AC */
+
+/* fzgx:begin fn_1_7F428 */
+u32 fn_1_7F428(u32 arg0) {
+    s32 index;
+
+    if (lbl_1_bss_6D828 == 0) {
+        return 0;
+    }
+
+    index = fn_1_3F854();
+    if ((u8)arg0 > index) {
+        return 0;
+    }
+
+    return (u32)(lbl_1_bss_6D828 + (u8)arg0 * (0x10000 + 0x440));
+}
+/* fzgx:end fn_1_7F428 */
+
+/* fzgx:begin fn_1_7F49C */
+#include "rel/main_rel/car_name.h"
+char *fn_1_7F49C(s16 arg0, s16 arg1, char *arg2) {
+    char *local[41][6] = {
+        {(char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_1FFFC, (char *)lbl_1_data_20008},
+        {(char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20018, (char *)lbl_1_data_20024},
+        {(char *)lbl_1_data_20038, (char *)lbl_1_data_20038, (char *)lbl_1_data_20038, (char *)lbl_1_data_20038, (char *)lbl_1_data_20038, (char *)lbl_1_data_20044},
+        {(char *)lbl_1_data_2005C, (char *)lbl_1_data_2005C, (char *)lbl_1_data_2005C, (char *)lbl_1_data_2005C, (char *)lbl_1_data_2005C, (char *)lbl_1_data_20068},
+        {(char *)lbl_1_data_2007C, (char *)lbl_1_data_2007C, (char *)lbl_1_data_2007C, (char *)lbl_1_data_2007C, (char *)lbl_1_data_2007C, (char *)lbl_1_data_2008C},
+        {(char *)lbl_1_data_200A4, (char *)lbl_1_data_200A4, (char *)lbl_1_data_200A4, (char *)lbl_1_data_200A4, (char *)lbl_1_data_200A4, (char *)lbl_1_data_200B0},
+        {(char *)lbl_1_data_200C0, (char *)lbl_1_data_200C0, (char *)lbl_1_data_200C0, (char *)lbl_1_data_200C0, (char *)lbl_1_data_200C0, (char *)lbl_1_data_200CC},
+        {(char *)lbl_1_data_200E0, (char *)lbl_1_data_200E0, (char *)lbl_1_data_200E0, (char *)lbl_1_data_200E0, (char *)lbl_1_data_200E0, (char *)lbl_1_data_200EC},
+        {(char *)lbl_1_data_200FC, (char *)lbl_1_data_200FC, (char *)lbl_1_data_200FC, (char *)lbl_1_data_200FC, (char *)lbl_1_data_200FC, (char *)lbl_1_data_20108},
+        {(char *)lbl_1_data_20118, (char *)lbl_1_data_20118, (char *)lbl_1_data_20118, (char *)lbl_1_data_20118, (char *)lbl_1_data_20118, (char *)lbl_1_data_20128},
+        {(char *)lbl_1_data_2013C, (char *)lbl_1_data_2013C, (char *)lbl_1_data_2013C, (char *)lbl_1_data_2013C, (char *)lbl_1_data_2013C, (char *)lbl_1_data_20148},
+        {(char *)lbl_1_data_20158, (char *)lbl_1_data_20158, (char *)lbl_1_data_20158, (char *)lbl_1_data_20158, (char *)lbl_1_data_20158, (char *)lbl_1_data_20168},
+        {(char *)lbl_1_data_2017C, (char *)lbl_1_data_2017C, (char *)lbl_1_data_2017C, (char *)lbl_1_data_2017C, (char *)lbl_1_data_2017C, (char *)lbl_1_data_2018C},
+        {(char *)lbl_1_data_2019C, (char *)lbl_1_data_2019C, (char *)lbl_1_data_2019C, (char *)lbl_1_data_2019C, (char *)lbl_1_data_2019C, (char *)lbl_1_data_201A8},
+        {(char *)lbl_1_data_201B8, (char *)lbl_1_data_201B8, (char *)lbl_1_data_201B8, (char *)lbl_1_data_201B8, (char *)lbl_1_data_201B8, (char *)lbl_1_data_201C4},
+        {(char *)lbl_1_data_201D4, (char *)lbl_1_data_201D4, (char *)lbl_1_data_201D4, (char *)lbl_1_data_201D4, (char *)lbl_1_data_201D4, (char *)lbl_1_data_201E4},
+        {(char *)lbl_1_data_201F8, (char *)lbl_1_data_201F8, (char *)lbl_1_data_201F8, (char *)lbl_1_data_201F8, (char *)lbl_1_data_201F8, (char *)lbl_1_data_20208},
+        {(char *)lbl_1_data_2021C, (char *)lbl_1_data_2021C, (char *)lbl_1_data_2021C, (char *)lbl_1_data_2021C, (char *)lbl_1_data_2021C, (char *)lbl_1_data_2022C},
+        {(char *)lbl_1_data_20240, (char *)lbl_1_data_20240, (char *)lbl_1_data_20240, (char *)lbl_1_data_20240, (char *)lbl_1_data_20240, (char *)lbl_1_data_20250},
+        {(char *)lbl_1_data_20264, (char *)lbl_1_data_20264, (char *)lbl_1_data_20264, (char *)lbl_1_data_20264, (char *)lbl_1_data_20264, (char *)lbl_1_data_20270},
+        {(char *)lbl_1_data_20280, (char *)lbl_1_data_20280, (char *)lbl_1_data_20280, (char *)lbl_1_data_20280, (char *)lbl_1_data_20280, (char *)lbl_1_data_20290},
+        {(char *)lbl_1_data_202A0, (char *)lbl_1_data_202A0, (char *)lbl_1_data_202A0, (char *)lbl_1_data_202A0, (char *)lbl_1_data_202A0, (char *)lbl_1_data_202B0},
+        {(char *)lbl_1_data_202C0, (char *)lbl_1_data_202C0, (char *)lbl_1_data_202C0, (char *)lbl_1_data_202C0, (char *)lbl_1_data_202C0, (char *)lbl_1_data_202D0},
+        {(char *)lbl_1_data_202E0, (char *)lbl_1_data_202E0, (char *)lbl_1_data_202E0, (char *)lbl_1_data_202E0, (char *)lbl_1_data_202E0, (char *)lbl_1_data_202EC},
+        {(char *)lbl_1_data_202FC, (char *)lbl_1_data_202FC, (char *)lbl_1_data_202FC, (char *)lbl_1_data_202FC, (char *)lbl_1_data_202FC, (char *)lbl_1_data_20308},
+        {(char *)lbl_1_data_20318, (char *)lbl_1_data_20318, (char *)lbl_1_data_20318, (char *)lbl_1_data_20318, (char *)lbl_1_data_20318, (char *)lbl_1_data_20324},
+        {(char *)lbl_1_data_20334, (char *)lbl_1_data_20334, (char *)lbl_1_data_20334, (char *)lbl_1_data_20334, (char *)lbl_1_data_20334, (char *)lbl_1_data_20344},
+        {(char *)lbl_1_data_2035C, (char *)lbl_1_data_2035C, (char *)lbl_1_data_2035C, (char *)lbl_1_data_2035C, (char *)lbl_1_data_2035C, (char *)lbl_1_data_20370},
+        {(char *)lbl_1_data_20384, (char *)lbl_1_data_20384, (char *)lbl_1_data_20384, (char *)lbl_1_data_20384, (char *)lbl_1_data_20384, (char *)lbl_1_data_20390},
+        {(char *)lbl_1_data_203A0, (char *)lbl_1_data_203A0, (char *)lbl_1_data_203A0, (char *)lbl_1_data_203A0, (char *)lbl_1_data_203A0, (char *)lbl_1_data_203AC},
+        {(char *)lbl_1_data_203BC, (char *)lbl_1_data_203BC, (char *)lbl_1_data_203BC, (char *)lbl_1_data_203BC, (char *)lbl_1_data_203BC, (char *)lbl_1_data_203CC},
+        {(char *)lbl_1_data_203E0, (char *)lbl_1_data_203E0, (char *)lbl_1_data_203E0, (char *)lbl_1_data_203E0, (char *)lbl_1_data_203E0, (char *)lbl_1_data_203EC},
+        {(char *)lbl_1_data_20400, (char *)lbl_1_data_20400, (char *)lbl_1_data_20400, (char *)lbl_1_data_20400, (char *)lbl_1_data_20400, (char *)lbl_1_data_20410},
+        {(char *)lbl_1_data_20428, (char *)lbl_1_data_20428, (char *)lbl_1_data_20428, (char *)lbl_1_data_20428, (char *)lbl_1_data_20428, (char *)lbl_1_data_20434},
+        {(char *)lbl_1_data_20448, (char *)lbl_1_data_20448, (char *)lbl_1_data_20448, (char *)lbl_1_data_20448, (char *)lbl_1_data_20448, (char *)lbl_1_data_20458},
+        {(char *)lbl_1_data_2046C, (char *)lbl_1_data_2046C, (char *)lbl_1_data_2046C, (char *)lbl_1_data_2046C, (char *)lbl_1_data_2046C, (char *)lbl_1_data_20478},
+        {(char *)lbl_1_data_20488, (char *)lbl_1_data_20488, (char *)lbl_1_data_20488, (char *)lbl_1_data_20488, (char *)lbl_1_data_20488, (char *)lbl_1_data_20494},
+        {(char *)lbl_1_data_204A4, (char *)lbl_1_data_204A4, (char *)lbl_1_data_204A4, (char *)lbl_1_data_204A4, (char *)lbl_1_data_204A4, (char *)lbl_1_data_204B0},
+        {(char *)lbl_1_data_204C4, (char *)lbl_1_data_204C4, (char *)lbl_1_data_204C4, (char *)lbl_1_data_204C4, (char *)lbl_1_data_204C4, (char *)lbl_1_data_204D0},
+        {(char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204E4, (char *)lbl_1_data_204F4},
+        {(char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20508, (char *)lbl_1_data_20518}
+    };
+    strcpy(arg2, local[arg0][arg1]);
+    return arg2;
+}
+/* fzgx:end fn_1_7F49C */
+
+/* fzgx:begin fn_1_7F518 */
+// Initializes the car test entry and optionally performs its follow-up setup.
+
+void* fn_1_7F518(s16 car_type, void* car, s32 initialize) {
+    strcpy((void *)car, (void *)(((u32 *)lbl_1_data_1F4FC)[car_type]));
+    if (initialize == 1) {
+        fn_1_801F8(car_type, (void *)car);
+    }
+    return car;
+}
+/* fzgx:end fn_1_7F518 */
+
+/* fzgx:begin fn_1_7F58C */
+void *fn_1_7F58C(s16 car_type, void *car, u8 suffix, s32 initialize) {
+
+    strcpy((void *)((char *)car), (void *)(((const char **)(((u8 *)lbl_1_data_1F4FC)))[car_type]));
+    if (initialize == 1) {
+        fn_1_801F8(car_type, car);
+    }
+    if (suffix) {
+        if (suffix >= 4) {
+            sprintf((char *)car, (char *)(((u8 *)lbl_1_data_20530)), car, suffix - 4);
+        } else {
+            sprintf((char *)car, (char *)(((u8 *)lbl_1_data_2053C)), car, suffix);
+        }
+    } else {
+        sprintf((char *)car, (char *)(((u8 *)lbl_1_data_20548)), car);
+    }
+    return car;
+}
+#undef GAME_MAIN_REL_CAR_TEST_TYPES_H
+/* fzgx:end fn_1_7F58C */
+
+/* fzgx:begin fn_1_7F658 */
+/* VIEWS2 */
+/* VIEWS */
+#define __OSCurrHeap (*(struct fn_1_7F658_lbl_801A6410 *)&__OSCurrHeap)
+static inline s8 fn_1_7F658_busy(Car *car) {
+    s32 i;
+
+    if (car == 0) {
+        return 0;
+    }
+    if ((car->unk_390 & 0x4000000) != 0 && car->unk_3A0->unk_340 != 0) {
+        return 1;
+    }
+    for (i = 0; i < 4; i++) {
+        if (car->tex[i] != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static inline void fn_1_7F658_freeE(Car *car) {
+    s16 i;
+    u32 v0;
+
+    car->body = 0;
+    i = 0;
+    while (i < 4) {
+        v0 = (u32)car->tex[i];
+        if (v0 != 0) {
+            fn_80071718((void *)v0);
+            car->tex[i] = 0;
+        }
+        i++;
+    }
+}
+
+static inline void fn_1_7F658_freeE2(Car *car) {
+    s16 i;
+    u32 v0;
+
+    i = 0;
+    while (i < 5) {
+        v0 = (u32)car->lods[i].info;
+        if (v0 != 0) {
+            fn_800711A8((void *)v0);
+            car->lods[i].info = 0;
+        }
+        v0 = (u32)car->lods[i].models;
+        if (v0 != 0) {
+            fn_1_46B4(__OSCurrHeap.unk_0, (void *)v0, (const char *)lbl_1_data_1FFF0, 0x290);
+            car->lods[i].models = 0;
+        }
+        i++;
+    }
+}
+
+void fn_1_7F658(Car *arg0) {
+    struct fn_1_7F658_lbl_801A6410 *p_lbl_801A6410;
+    u32 v0;
+    s8 flag;
+    s16 v1;
+
+    if (arg0 != 0) {
+        flag = fn_1_7F658_busy(arg0);
+        if (flag) {
+            p_lbl_801A6410 = &__OSCurrHeap;
+            v1 = 0;
+            while (v1 < 8) {
+                v0 = arg0->unk_3C0[v1];
+                if (v0 != 0) {
+                    fn_1_46B4(p_lbl_801A6410->unk_0, (void *)v0, (const char *)lbl_1_data_1FFF0, 0x27D);
+                    arg0->unk_3C0[v1] = 0;
+                    arg0->unk_3E0[v1] = 0;
+                }
+                v1++;
+            }
+            p_lbl_801A6410 = &__OSCurrHeap;
+            v1 = 0;
+            while (v1 < 5) {
+                v0 = arg0->unk_400[v1];
+                if (v0 != 0) {
+                    fn_1_46B4(p_lbl_801A6410->unk_0, (void *)v0, (const char *)lbl_1_data_1FFF0, 0x284);
+                    arg0->unk_400[v1] = 0;
+                    arg0->unk_414[v1] = 0;
+                }
+                v1++;
+            }
+            fn_1_7F658_freeE(arg0);
+            fn_1_7F658_freeE2(arg0);
+            v0 = (u32)arg0->parts;
+            if (v0 != 0) {
+                fn_1_46B4(__OSCurrHeap.unk_0, (void *)v0, (const char *)lbl_1_data_1FFF0, 0x292);
+                arg0->parts = 0;
+            }
+            if (&arg0->unk_394 != 0) {
+                fn_1_A7728(arg0);
+            }
+            if ((arg0->unk_390 & 0x4000000) != 0) {
+                if (arg0->unk_3A0 != 0) {
+                    fn_1_14DBCC(arg0->unk_3A0);
+                }
+            }
+            if (arg0 != 0 && arg0 != 0) {
+                if (arg0->unk_3A4 != 0) {
+                    /* MWCC intrinsic __rlwnm: no C form emits retail's rlwnm (measured; owner 2026-12-04). */
+                    if (PPC_RLWNM(arg0->unk_390, 6, 31, 31)) {
+                        fn_1_150464((u32)arg0->unk_3A4);
+                    } else {
+                        fn_1_810E4((u32)arg0->unk_3A4);
+                    }
+                    fn_1_46B4(__OSCurrHeap.unk_0, arg0->unk_3A4, (const char *)lbl_1_data_1FFF0, 0x1F7);
+                    arg0->unk_3A4 = 0;
+                }
+            }
+            arg0->unk_390 &= ~0x400000;
+        }
+    }
+}
+#undef __OSCurrHeap
+/* fzgx:end fn_1_7F658 */
+
+/* fzgx:begin fn_1_7F934 */
+// Forwards the caller's context to the common car initialization routine.
+
+void fn_1_7F934(void *arg0) {
+    fn_1_7F658((void *)arg0);
+}
+/* fzgx:end fn_1_7F934 */
+
+/* fzgx:begin fn_1_7F954 */
+void fn_1_7F954(Car *arg0, u32 arg1) {
+    s8 v0;
+    Car *v2;
+    void *v3;
+    void *v4;
+    v0 = arg1;
+{
+    s32 v1;
+    v1 = 0;
+    v2 = arg0;
+    while ((s8)v1 < v0) {
+    fn_1_7F658(v2);
+    v2++;
+    v1++;
+}
+    }
+    fn_1_46B4((*((struct fn_1_7F954_lbl_801A6410 *)&__OSCurrHeap)).unk_0, arg0, (const char *)&lbl_1_data_1FFF0, 691);
+    v3 = lbl_1_bss_6D82C;
+    v4 = v3;
+    if (v3 != 0) {
+    fn_80071718(v4);
+    lbl_1_bss_6D82C = 0;
+    }
+}
+/* fzgx:end fn_1_7F954 */
+
+/* fzgx:begin fn_1_7FA04 */
+void fn_1_7FA04(Car *arg0) {
+    Car *v1;
+    s32 v0;
+    void *v2;
+    void *v3;
+    v0 = 0;
+    v1 = arg0;
+    while ((s8)v0 < 41) {
+    fn_1_7F658(v1);
+    v1++;
+    v0++;
+    }
+    fn_1_46B4((*((struct fn_1_7FA04_lbl_801A6410 *)&__OSCurrHeap)).unk_0, arg0, (const char *)&lbl_1_data_1FFF0, 709);
+    v2 = lbl_1_bss_6D82C;
+    v3 = v2;
+    if (v2 != 0) {
+    fn_80071718(v3);
+    lbl_1_bss_6D82C = 0;
+    }
+}
+/* fzgx:end fn_1_7FA04 */
+
+/* fzgx:begin fn_1_7FAA8 */
+/* VIEWS2 */
+static inline s32 fn_1_7FAA8_impl(CarListEntry *list, s32 count, s32 initial) {
+    u8 *base = (u8 *)lbl_1_data_1F1D8;
+    s32 total;
+    s8 i;
+    u8 j;
+    s32 slot;
+    char **names;
+    CarListEntry *entry;
+    s32 sub;
+    s16 id;
+    s32 bit;
+    s16 k;
+    s32 flag;
+    Sig_fn_1_45730_LoadResult res;
+    char buf[0x20];
+
+    total = 0;
+    fn_80006E10((const char *)(base + 0xe0c));
+    entry = list;
+    names = (char **)(base + 0x324);
+    for (i = 0; i < (s8)count; entry++, i++) {
+        sub = initial;
+        id = entry->id;
+        flag = sub;
+        if (entry->flagsC & 0x100000) {
+            flag = 1;
+        }
+        strcpy(buf, names[id]);
+        if (flag == 1) {
+            fn_1_801F8(id, (void *)buf);
+        }
+        fn_80006E10(buf);
+        for (j = 0; j < 8; j++) {
+            bit = j;
+            if (entry->mask8 & (1 << bit)) {
+                strcpy(buf, names[id]);
+                if (flag == 1) {
+                    fn_1_801F8(id, (void *)buf);
+                }
+                if (j != 0) {
+                    if (j >= 4) {
+                        sprintf(buf, (const char *)(base + 0x1358), buf, bit - 4);
+                    } else {
+                        sprintf(buf, (const char *)(base + 0x1364), buf, bit);
+                    }
+                } else {
+                    sprintf(buf, (const char *)(base + 0x1370), buf);
+                }
+                if (fn_1_45730(buf, &res)) {
+                    sub += fn_1_45B2C(&res);
+                    fn_1_45850(&res);
+                }
+            }
+        }
+        for (k = 0; k < 5; k++) {
+            slot = k;
+            if (entry->mask4 & (1 << slot)) {
+                strcpy(buf, names[id]);
+                if (flag == 1) {
+                    fn_1_801F8(id, (void *)buf);
+                }
+                if (k == 0) {
+                    sprintf(buf, (const char *)(base + 0x1378), buf);
+                } else if (k == 4) {
+                    sprintf(buf, (const char *)(base + 0x1380), buf);
+                } else {
+                    sprintf(buf, (const char *)(base + 0x1390), buf, slot + 1);
+                }
+                if (fn_1_45730(buf, &res)) {
+                    sub += fn_1_45B2C(&res);
+                    fn_1_45850(&res);
+                }
+            }
+        }
+        strcpy(buf, names[id]);
+        if (flag == 1) {
+            fn_1_801F8(id, (void *)buf);
+        }
+        sprintf(buf, (const char *)(base + 0x139c), buf);
+        if (fn_1_45730(buf, &res)) {
+            sub += fn_1_45B2C(&res);
+            fn_1_45850(&res);
+        }
+        fn_80006E10((const char *)(base + 0xe20));
+        total += sub;
+    }
+    fn_80006E10((const char *)(base + 0xe20));
+    return total;
+}
+
+s32 fn_1_7FAA8(CarListEntry *list, s32 count) {
+    return fn_1_7FAA8_impl(list, count, 0);
+}
+/* fzgx:end fn_1_7FAA8 */
+
+/* fzgx:begin fn_1_7FD7C */
+void fn_1_7FD7C(Fn7FD7CArg *entry)
+{
+    char buf[32];
+    s16 id;
+    s32 common;
+    u8 n;
+    s16 i;
+
+    id = entry->unk_02;
+    common = 0;
+    if (entry->unk_0C & 0x100000) {
+        common = 1;
+    }
+    strcpy(buf, lbl_1_data_1F4FC[id]);
+    if (common == 1) {
+        fn_1_801F8(id, buf);
+    }
+    fn_80006E10(buf);
+    for (n = 0; n < 8; n++) {
+        if (entry->unk_08 & (1 << n)) {
+            strcpy(buf, lbl_1_data_1F4FC[id]);
+            if (common == 1) {
+                fn_1_801F8(id, buf);
+            }
+            if (n != 0) {
+                if (n >= 4) {
+                    sprintf(buf, lbl_1_data_20530, buf, n - 4);
+                } else {
+                    sprintf(buf, lbl_1_data_2053C, buf, n);
+                }
+            } else {
+                sprintf(buf, lbl_1_data_20548, buf);
+            }
+            if (fn_1_46C70(buf) == 0xFFFFFFFF) {
+                fn_1_465D0(buf, 1);
+            }
+        }
+    }
+    for (i = 0; i < 5; i++) {
+        if (entry->unk_04 & (1 << i)) {
+            strcpy(buf, lbl_1_data_1F4FC[id]);
+            if (common == 1) {
+                fn_1_801F8(id, buf);
+            }
+            if (i == 0) {
+                sprintf(buf, lbl_1_data_20550, buf);
+            } else if (i == 4) {
+                sprintf(buf, lbl_1_data_20558, buf);
+            } else {
+                sprintf(buf, lbl_1_data_20568, buf, i + 1);
+            }
+            if (fn_1_46C70(buf) == 0xFFFFFFFF) {
+                fn_1_465D0(buf, 1);
+            }
+        }
+    }
+    strcpy(buf, lbl_1_data_1F4FC[id]);
+    if (common == 1) {
+        fn_1_801F8(id, buf);
+    }
+    sprintf(buf, lbl_1_data_20574, buf);
+    if (fn_1_46C70(buf) == 0xFFFFFFFF) {
+        fn_1_465D0(buf, 1);
+    }
+    fn_80006E10(lbl_1_data_1FFF8);
+}
+/* fzgx:end fn_1_7FD7C */
+
+/* fzgx:begin fn_1_7FFF0 */
+// Installs the default car-data entry used by the car registry.
+
+void fn_1_7FFF0(void) {
+    fn_1_465D0(lbl_1_data_2057C, 1);
+}
+/* fzgx:end fn_1_7FFF0 */
+
+/* fzgx:begin fn_1_8001C */
+void fn_1_8001C(void) {
+    fn_1_465D0(lbl_1_data_20594, 1);
+    fn_1_465D0(lbl_1_data_205A8, 1);
+}
+/* fzgx:end fn_1_8001C */
+
+typedef struct {
+    u8 pad_0[0x4];
+    u32 unk_4;
+} Fn180058Packet;
+
+typedef struct {
+    u8 pad_0[0x2];
+    u16 unk_2;
+} Fn180058Target;
+
+/* fzgx:begin fn_1_80058 */
+void fn_1_80058(s8 arg0, u8 *arg1) {
+    u8 data[0x20];
+
+    fn_80008BEC((void *)data, 0, 0x20);
+    ((Fn180058Packet *)data)->unk_4 = 0xF;
+    data[8] = 1;
+    fn_80008BA8(arg1, data, 0x20);
+    ((Fn180058Target *)arg1)->unk_2 = arg0;
+}
+/* fzgx:end fn_1_80058 */
+
+/* fzgx:begin fn_1_800C4 */
+void fn_1_800C4(u16 arg0, u8 *arg1) {
+    u8 data[0x20];
+
+    fn_80008BEC((void *)data, 0, 0x20);
+    ((Fn180058Packet *)data)->unk_4 = fn_1_8171C(1);
+    data[8] = 0x10;
+    fn_80008BA8(arg1, data, 0x20);
+    ((Fn180058Target *)arg1)->unk_2 = arg0;
+}
+/* fzgx:end fn_1_800C4 */
+
+/* fzgx:begin fn_1_80130 */
+void fn_1_80130(u16 arg0, u8 *arg1) {
+    u8 data[0x20];
+
+    fn_80008BEC((void *)data, 0, 0x20);
+    ((Fn180058Packet *)data)->unk_4 = fn_1_8171C(0);
+    data[8] = 1;
+    fn_80008BA8(arg1, data, 0x20);
+    ((Fn180058Target *)arg1)->unk_2 = arg0;
+}
+/* fzgx:end fn_1_80130 */
+
+/* fzgx:begin fn_1_8019C */
+/* key -> texture slot pairs, 0xFFFF ends the list (fn_800712E4); copied by fn_1_8019C, fn_1_80294, fn_1_870BC */
+static const CarTexRemapTable car_tex_remap = {{
+        {51, 0}, {1, 1}, {2, 2}, {3, 3}, {4, 47}, {5, 4}, {6, 5}, {7, 6},
+        {8, 7}, {9, 8}, {10, 42}, {11, 9}, {12, 43}, {13, 10}, {14, 44}, {15, 11},
+        {16, 45}, {17, 12}, {18, 46}, {19, 13}, {20, 14}, {61, 15}, {62, 16}, {63, 17},
+        {64, 18}, {65, 19}, {66, 20}, {67, 21}, {68, 22}, {69, 23}, {70, 24}, {71, 25},
+        {72, 26}, {73, 27}, {74, 28}, {75, 29}, {76, 52}, {77, 53}, {78, 54}, {79, 55},
+        {31, 30}, {32, 31}, {33, 32}, {34, 33}, {35, 34}, {36, 35}, {37, 36}, {38, 37},
+        {39, 38}, {40, 39}, {41, 40}, {42, 41}, {80, 56}, {81, 48}, {82, 49}, {83, 50},
+        {84, 51}, {0xFFFF, 0}
+}};
+
+void fn_1_8019C(void *arg0) {
+    CarTexRemapTable data = car_tex_remap;
+    fn_800712E4(arg0, lbl_1_bss_6D82C, data.entries);
+}
+/* fzgx:end fn_1_8019C */
+
+/* fzgx:begin fn_1_801F8 */
+void fn_1_801F8(s16 arg0, void *arg1) {
+    u8 *base = (u8 *)&lbl_1_data_1F1D8;
+
+    switch (arg0) {
+    case 6:
+        strcpy( (void *)arg1, (void *)((const char *)(base + 0x13e4)));
+        break;
+    case 0:
+        strcpy( (void *)arg1, (void *)((const char *)(base + 0x13ec)));
+        break;
+    case 1:
+        strcpy( (void *)arg1, (void *)((const char *)(base + 0x13f4)));
+        break;
+    }
+}
+/* fzgx:end fn_1_801F8 */
+
+/* fzgx:begin fn_1_80270 */
+void fn_1_80270(void *arg0, void *arg1) {
+    fn_1_80294((void *)arg0, (void *)arg1, 0);
+}
+/* fzgx:end fn_1_80270 */
+
+/* fzgx:begin fn_1_80294 */
+/* percentage of the arena that *size bytes take */
+extern void *OSGetArenaHi(void);
+extern void *OSGetArenaLo(void);
+
+static f32 fn_1_80294_share(u32 *size) {
+    return 100.0f * (s32)*size / (u32)((u8 *)OSGetArenaHi() - (u8 *)OSGetArenaLo());
+}
+
+static inline void fn_1_80294_table(CarModelInfo *model) {
+    CarTexRemapTable table = car_tex_remap;
+
+    fn_800712E4((void *)model, lbl_1_bss_6D82C, table.entries);
+}
+
+static inline void fn_1_80294_name(char *buf, s16 id, s32 common) {
+    strcpy((void *)buf, (void *)lbl_1_data_1F4FC[id]);
+    if (common == 1) {
+        switch (id) {
+        case 6:
+            strcpy((void *)buf, (void *)lbl_1_data_205BC);
+            break;
+        case 0:
+            strcpy((void *)buf, (void *)lbl_1_data_205C4);
+            break;
+        case 1:
+            strcpy((void *)buf, (void *)lbl_1_data_205CC);
+            break;
+        }
+    }
+}
+
+static inline void fn_1_80294_parts(Fn80294Entry *entry, Car *car) {
+    s16 j;
+    s16 k;
+    u8 n;
+
+    fn_1_12AB38((void *)lbl_1_data_1FFF8);
+    fn_1_12AB38((void *)lbl_1_data_205D4);
+    car->lod_mask = entry->parts.lod_mask = entry->unk_4;
+    fn_1_14D728(&entry->parts, car->unk_3A0);
+    car->unk_3A8 = 0;
+    car->unk_3B0 = 0;
+    for (j = 0; j < 3U; j++) {
+        if (car->unk_3A0[j].unk_340 != NULL) {
+            car->unk_3A8 += fn_80077D40((void *)car->unk_3A0[j].unk_340);
+        }
+        for (k = 0; k < 6; k++) {
+            if ((1 << k) & entry->parts.lod_mask) {
+                lbl_1_bss_6D830 += fn_80077BD4((void *)car->unk_3A0[j].unk_344[k]);
+            }
+        }
+    }
+    lbl_1_bss_6D834 += car->unk_3A8;
+    car->unk_3AC = fn_1_80294_share(&car->unk_3A8);
+    car->unk_3B4 = fn_1_80294_share(&car->unk_3B0);
+    fn_1_12AB38((void *)lbl_1_data_1FFF8);
+    fn_1_12AB38((void *)lbl_1_data_1FFE4);
+    for (n = 0; n < 8; n++) {
+        if ((entry->unk_8 & (1 << n)) && !(car->unk_390 & 0x400000)) {
+            car->cv = n;
+        }
+    }
+}
+
+void fn_1_80294(Fn80294Entry *entry, Car *car, s32 arg2) {
+    char name[0x20];
+    char buf[0x20];
+    char fmi[0x20];
+    s16 id;
+    s16 j;
+    s16 k;
+    u8 n;
+    s16 i;
+    u8 slot;
+    void *texture;
+    s32 common;
+    CarModelInfo *model;
+    u32 *list;
+    s8 count;
+    s8 m;
+
+    common = 0;
+    if (entry->unk_C & 0x100000) {
+        common = 1;
+    }
+    if (!(car->unk_390 & 0x400000)) {
+        car->index = entry->unk_0;
+        car->unk_390 |= entry->unk_C & 0xF0000000;
+        {
+            s16 ids[6] = {0x32, 0x1E, 0x14, 0x4, -1, -1};
+
+            car->lods[0].unk_8 = ids[0];
+            car->lods[1].unk_8 = ids[1];
+            car->lods[2].unk_8 = ids[2];
+            car->lods[3].unk_8 = ids[3];
+            car->lods[4].unk_8 = ids[4];
+            car->lods[5].unk_8 = ids[5];
+        }
+        car->unk_3BC = -1;
+    }
+    if (car->unk_390 & 0x04000000) {
+        fn_1_80294_parts(entry, car);
+        return;
+    }
+    id = entry->unk_2;
+    if (id == -1 || id >= 0x29 || id < 0) {
+        return;
+    }
+    if (lbl_1_bss_6D82C == 0) {
+        lbl_1_bss_6D82C = fn_1_12AC00((void *)lbl_1_data_205E4);
+    }
+    if (entry->unk_C & 0x100000) {
+        car->unk_390 |= 0x100000;
+        common = 1;
+    }
+    fn_1_80294_name(name, id, common);
+    fn_1_12AB38((void *)name);
+    for (n = 0; n < 8; n++) {
+        slot = n % 4;
+        if (entry->unk_8 & (1 << n)) {
+            if (car->tex[slot] != NULL) {
+                texture = car->tex[slot];
+                continue;
+            }
+            if (!(car->unk_390 & 0x400000)) {
+                car->cv = n;
+            }
+            fn_1_80294_name(buf, id, common);
+            if (n != 0) {
+                if (n >= 4) {
+                    sprintf((void *)buf, (void *)lbl_1_data_20530, buf, n - 4);
+                } else {
+                    sprintf((void *)buf, (void *)lbl_1_data_2053C, buf, n);
+                }
+            } else {
+                sprintf((void *)buf, (void *)lbl_1_data_20548, buf);
+            }
+            if (arg2 != 0) {
+                texture = fn_1_12AC28(buf, &car->unk_3C0[n], &car->unk_3E0[n]);
+            } else {
+                car->unk_3C0[n] = 0;
+                texture = ((void *)fn_1_12AC00((void *)buf));
+            }
+            lbl_1_bss_6D834 += car->unk_3A8 = fn_80077D40((void *)texture);
+            car->unk_3AC = fn_1_80294_share(&car->unk_3A8);
+            car->tex[slot] = texture;
+        }
+    }
+    for (i = 0; i < 5; i++) {
+        if (!(entry->unk_4 & (1 << i)) || car->lods[i].info != NULL) {
+            continue;
+        }
+        car->lod_mask |= 1 << i;
+        if (car->lods[i].info != NULL) {
+            continue;
+        }
+        fn_1_80294_name(buf, id, common);
+        if (i == 0) {
+            sprintf((void *)buf, (void *)lbl_1_data_20550, buf);
+        } else if (i == 4) {
+            sprintf((void *)buf, (void *)lbl_1_data_20558, buf);
+        } else {
+            sprintf((void *)buf, (void *)lbl_1_data_20568, buf, i + 1);
+        }
+        if (arg2 != 0) {
+            model = fn_1_12ADC8(buf, texture, &car->unk_400[i], &car->unk_414[i]);
+        } else {
+            car->unk_400[i] = 0;
+            model = fn_1_12ADA0(buf, texture);
+        }
+        lbl_1_bss_6D830 += fn_80077BD4((void *)model);
+        car->unk_3B0 = fn_80077BD4((void *)model);
+        car->unk_3B4 = fn_1_80294_share(&car->unk_3B0);
+        count = model->count;
+        list = fn_1_45D0(__OSCurrHeap, count * 4, (const char *)lbl_1_data_1FFF0, 0x49B);
+        for (m = 0; m < count; m++) {
+            list[m] = model->entries[m].unk_0;
+        }
+        fn_1_80294_table(model);
+        car->kind = id;
+        car->lods[i].info = model;
+        car->lods[i].models = (CarModel **)list;
+    }
+    if (!(car->unk_390 & 0x400000)) {
+        fn_1_80294_name(fmi, id, common);
+        sprintf((void *)fmi, (void *)lbl_1_data_20574, fmi);
+        fn_1_12A7C4(fmi, car, 0x320);
+    }
+    if (car->limit != 0 && car->parts == NULL) {
+        car->parts = fn_1_45D0(__OSCurrHeap, car->limit * 0x30, (const char *)lbl_1_data_1FFF0, 0x4C0);
+    }
+    fn_1_12AB38((void *)lbl_1_data_1FFF8);
+    car->unk_390 |= 0x400000;
+}
+/* fzgx:end fn_1_80294 */
+
+/* fzgx:begin fn_1_80C18 */
+void fn_1_80C18(Car *arg0, u8 *arg1, s8 arg2) {
+    u8 *data;
+    Car *p0;
+    u8 *p1;
+    s8 i;
+
+    data = (u8 *)&lbl_1_data_1F1D8;
+    fn_1_12AB38((void *)(data + 0xe0c));
+    p0 = arg0;
+    p1 = arg1;
+    if (lbl_1_bss_6D82C == 0) {
+        lbl_1_bss_6D82C = fn_1_12AC00( (unsigned char *)(data + 0x140c));
+    }
+
+    i = 0;
+    while (i < arg2) {
+        if (p0 == 0) {
+            break;
+        }
+        fn_1_80294((void *)p1, p0, 0);
+        p0++;
+        p1 += 0x20;
+        i++;
+    }
+
+    fn_1_12AB38((void *)(data + 0xe20));
+}
+/* fzgx:end fn_1_80C18 */
+
+/* fzgx:begin fn_1_80CC4 */
+s32 fn_1_80CC4(s32 id, s32 mode, s32 suffix, void *arg3)
+{
+    s16 result;
+    char name[0x20];
+    Fn80CC4Info info;
+    char path[0x28];
+
+    if (arg3 == NULL) {
+        return -1;
+    }
+    if (mode != 0) {
+        Fn80CC4Info tmp;
+        fn_80008BEC((void *)&tmp, 0, 0x20);
+        tmp.unk_4 = fn_1_8171C(1);
+        tmp.unk_8 = 0x10;
+        fn_80008BA8(&info, &tmp, 0x20);
+        info.unk_2 = id;
+        strcpy((void *)name, (void *)(((char **)(((u8 *)lbl_1_data_1F4FC)))[(s16)id]));
+        if (suffix == 1) {
+            switch ((s16)id) {
+            case 6:
+                strcpy((void *)name, (void *)((char *)(((u8 *)lbl_1_data_205BC))));
+                break;
+            case 0:
+                strcpy((void *)name, (void *)((char *)(((u8 *)lbl_1_data_205C4))));
+                break;
+            case 1:
+                strcpy((void *)name, (void *)((char *)(((u8 *)lbl_1_data_205CC))));
+                break;
+            }
+        }
+        sprintf((void *)path, (void *)((char *)(((u8 *)lbl_1_data_205F4))), name);
+    } else {
+        Fn80CC4Info tmp;
+        fn_80008BEC((void *)&tmp, 0, 0x20);
+        tmp.unk_4 = fn_1_8171C(0);
+        tmp.unk_8 = 1;
+        fn_80008BA8(&info, &tmp, 0x20);
+        info.unk_2 = id;
+        strcpy((void *)name, (void *)(((char **)(((u8 *)lbl_1_data_1F4FC)))[(s16)id]));
+        if (suffix == 1) {
+            switch ((s16)id) {
+            case 6:
+                strcpy((void *)name, (void *)((char *)(((u8 *)lbl_1_data_205BC))));
+                break;
+            case 0:
+                strcpy((void *)name, (void *)((char *)(((u8 *)lbl_1_data_205C4))));
+                break;
+            case 1:
+                strcpy((void *)name, (void *)((char *)(((u8 *)lbl_1_data_205CC))));
+                break;
+            }
+        }
+        sprintf((void *)path, (void *)((char *)(((u8 *)lbl_1_data_20608))), name);
+    }
+    result = fn_1_12A32C(path);
+    if (lbl_1_bss_6D82C == 0) {
+        fn_1_12AB38((void *)(((u8 *)lbl_1_data_1FFE4)));
+        lbl_1_bss_6D82C = fn_1_12AC00(((u8 *)lbl_1_data_205E4));
+        fn_1_12AB38((void *)(((u8 *)lbl_1_data_1FFF8)));
+    }
+    fn_1_12A2B8(1);
+    fn_1_12AB38((void *)(((u8 *)lbl_1_data_1FFE4)));
+    fn_1_80294((void *)&info, (void *)arg3, 0);
+    fn_1_12AB38((void *)(((u8 *)lbl_1_data_1FFF8)));
+    fn_1_12A2B8(0);
+    return result;
+}
+/* fzgx:end fn_1_80CC4 */
+
+/* fzgx:begin fn_1_80F1C */
+void fn_1_80F1C(s32 arg0, void *arg1) {
+    fn_1_7F658((void *)arg1);
+    if ((s16)arg0 != -1) {
+        fn_1_12A734((s16)arg0);
+    }
+    if (lbl_1_bss_6D82C != 0) {
+        fn_80071718( (lbl_1_bss_6D82C));
+        lbl_1_bss_6D82C = 0;
+    }
+}
+/* fzgx:end fn_1_80F1C */
+
+/* fzgx:begin fn_1_80F80 */
+void fn_1_80F80(u32 *p, s16 idx, s16 mask)
+{
+    char buf[0x40];
+    char name[0x40];
+
+    char **tbl = (char **)lbl_1_data_1F4FC;
+    s32 off = idx;
+    u32 *q;
+    s16 i;
+
+    strcpy(name, tbl[off]);
+    fn_1_12AB38(name);
+    for (i = 0; i < 3; i++) {
+        s16 j = i;
+        q = p + i * 2;
+        if ((mask & (1 << j)) && q[0] == 0) {
+            if (i != 0) {
+                strcpy(name, tbl[off]);
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_2061C)), name, j + 1);
+            } else {
+                strcpy(name, tbl[off]);
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_2062C)), name);
+            }
+            q[1] = (u32)fn_1_12AC00((void *)buf);
+            if (i != 0) {
+                strcpy(name, tbl[off]);
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_20638)), name, j + 1);
+            } else {
+                strcpy(name, tbl[off]);
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_20648)), name);
+            }
+            q[0] = ((u32)fn_1_12ADA0((void *)buf, (void *)q[1]));
+        }
+    }
+    fn_1_12AB38(((u8 *)lbl_1_data_1FFF8));
+}
+/* fzgx:end fn_1_80F80 */
+
+/* fzgx:begin fn_1_810E4 */
+typedef struct Fn1810E4Slot {
+    u32 unk_00;
+    void *unk_04;
+} Fn1810E4Slot;
+
+void fn_1_810E4(u32 arg0) {
+    Fn1810E4Slot *v1;
+    void *v2;
+    u32 v3;
+    {
+        s32 v0;
+        v0 = 0;
+        v1 = (Fn1810E4Slot *)arg0;
+        while ((s16)v0 < 3) {
+            v2 = v1->unk_04;
+            if (v2 != 0) {
+                fn_80071718(v2);
+                v1->unk_04 = 0;
+            }
+            v3 = v1->unk_00;
+            if (v3 != 0) {
+                fn_800711A8((void *)v3);
+                v1->unk_00 = 0;
+            }
+            v1++;
+            v0++;
+        }
+    }
+}
+/* fzgx:end fn_1_810E4 */
+
+/* fzgx:begin fn_1_81164 */
+void fn_1_81164(Car *car, s16 from, s16 to) {
+    char buf[0x28];
+    s16 fromSlot;
+    s16 toSlot;
+    s32 kindFrom;
+    s32 kindTo;
+    s32 flag;
+    u32 a;
+    CarTexList *model;
+
+    if (car->unk_390 & 0x04000000) {
+        car->cv = to;
+        return;
+    }
+    if (from == to) {
+        return;
+    }
+    fromSlot = from % 4;
+    toSlot = to % 4;
+    if (from / 4 != to / 4) {
+        return;
+    }
+    from = fromSlot;
+    if (car->tex[from] == NULL || car->tex[toSlot] != NULL) {
+        return;
+    }
+    flag = 0;
+    fn_80006E10((char *)(((u8 *)lbl_1_data_1FFE4)));
+    if (car->unk_390 & 0x100000) {
+        flag = 1;
+    }
+    kindFrom = car->kind;
+    strcpy(buf, ((char **)(((u8 *)lbl_1_data_1F4FC)))[kindFrom]);
+    if (flag == 1) {
+        switch (kindFrom) {
+        case 6:
+            strcpy(buf, (char *)(((u8 *)lbl_1_data_205BC)));
+            break;
+        case 0:
+            strcpy(buf, (char *)(((u8 *)lbl_1_data_205C4)));
+            break;
+        case 1:
+            strcpy(buf, (char *)(((u8 *)lbl_1_data_205CC)));
+            break;
+        }
+    }
+    fn_80006E10(buf);
+    kindTo = car->kind;
+    strcpy(buf, ((char **)(((u8 *)lbl_1_data_1F4FC)))[kindTo]);
+    if (flag == 1) {
+        switch (kindTo) {
+        case 6:
+            strcpy(buf, (char *)(((u8 *)lbl_1_data_205BC)));
+            break;
+        case 0:
+            strcpy(buf, (char *)(((u8 *)lbl_1_data_205C4)));
+            break;
+        case 1:
+            strcpy(buf, (char *)(((u8 *)lbl_1_data_205CC)));
+            break;
+        }
+    }
+    if ((u8)to != 0) {
+        if ((u8)to >= 4) {
+            sprintf(buf, (char *)(((u8 *)lbl_1_data_20530)), buf, (u8)to - 4);
+        } else {
+            sprintf(buf, (char *)(((u8 *)lbl_1_data_2053C)), buf);
+        }
+    } else {
+        sprintf(buf, (char *)(((u8 *)lbl_1_data_20548)), buf);
+    }
+    model = fn_1_D3884(buf);
+    fn_80006E10((char *)(((u8 *)lbl_1_data_20654)));
+    car->unk_3A8 = fn_80077D40((void *)model);
+    a = fn_80071470(model->unk_8, 0);
+    fn_80008BA8((void *)(fn_80071470(car->tex[from]->unk_8, 0)), (void *)a, car->unk_3A8);
+    fn_80071718(model);
+    car->tex[toSlot] = car->tex[from];
+    car->tex[from] = NULL;
+    car->cv = to;
+}
+/* fzgx:end fn_1_81164 */
+
+/* fzgx:begin fn_1_81408 */
+static inline void fn81408Finish(Car *car, s16 from, s16 toSlot, s16 to, char *buf) {
+    CarTexList *model;
+    u32 a;
+        model = fn_1_D3884(buf);
+        fn_80006E10((char *)(((u8 *)lbl_1_data_20654)));
+        car->unk_3A8 = fn_80077D40((void *)model);
+        a = fn_80071470(model->unk_8, 0);
+        fn_80008BA8((void *)(fn_80071470(car->tex[from]->unk_8, 0)), (void *)a, car->unk_3A8);
+        fn_80071718(model);
+        car->tex[toSlot] = car->tex[from];
+        car->tex[from] = NULL;
+        car->cv = to;
+}
+
+void fn_1_81408(Car *car, u8 fromMask, u8 toMask) {
+    s16 i;
+    s16 from;
+    s16 to;
+    char buf[0x28];
+    s32 flag;
+    s16 toSlot;
+
+    for (i = 0; i < 8; i++) {
+        u8 bit = 1 << i;
+        if (bit == fromMask) {
+            from = i;
+        }
+        if (bit == toMask) {
+            to = i;
+        }
+    }
+
+    if (car->unk_390 & 0x04000000) {
+        car->cv = to;
+        return;
+    }
+    if (from == to) {
+        return;
+    }
+    {
+        s16 fromSlot = from % 4;
+        toSlot = to % 4;
+        if (from / 4 != to / 4) {
+            return;
+        }
+        from = fromSlot;
+        if (car->tex[from] == NULL) {
+            return;
+        }
+        if (car->tex[toSlot] != NULL) {
+            return;
+        }
+        flag = 0;
+        fn_80006E10((char *)(((u8 *)lbl_1_data_1FFE4)));
+        if (car->unk_390 & 0x100000) {
+            flag = 1;
+        }
+        {
+        s32 kindFrom = car->kind;
+        strcpy(buf, ((char **)(((u8 *)lbl_1_data_1F4FC)))[kindFrom]);
+        if (flag == 1) {
+            switch (kindFrom) {
+            case 6:
+                strcpy(buf, (char *)(((u8 *)lbl_1_data_205BC)));
+                break;
+            case 0:
+                strcpy(buf, (char *)(((u8 *)lbl_1_data_205C4)));
+                break;
+            case 1:
+                strcpy(buf, (char *)(((u8 *)lbl_1_data_205CC)));
+                break;
+            }
+        }
+        }
+        fn_80006E10(buf);
+        {
+        s32 kindTo = car->kind;
+        strcpy(buf, ((char **)(((u8 *)lbl_1_data_1F4FC)))[kindTo]);
+        if (flag == 1) {
+            switch (kindTo) {
+            case 6:
+                strcpy(buf, (char *)(((u8 *)lbl_1_data_205BC)));
+                break;
+            case 0:
+                strcpy(buf, (char *)(((u8 *)lbl_1_data_205C4)));
+                break;
+            case 1:
+                strcpy(buf, (char *)(((u8 *)lbl_1_data_205CC)));
+                break;
+            }
+        }
+        }
+        if ((u8)to != 0) {
+            if ((u8)to >= 4) {
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_20530)), buf, (u8)to - 4);
+            } else {
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_2053C)), buf);
+            }
+        } else {
+            sprintf(buf, (char *)(((u8 *)lbl_1_data_20548)), buf);
+        }
+        fn81408Finish(car, from, toSlot, to, buf);
+    }
+}
+/* fzgx:end fn_1_81408 */
+
+/* fzgx:begin fn_1_816E8 */
+/* TU A .bss defined here (retail .bss order) */
+static CarBody *lbl_1_bss_6D838 = 0;
+static Car *lbl_1_bss_6D83C = 0;
+static u8 *lbl_1_bss_6D840 = 0;
+static CarShadow *lbl_1_bss_6D844 = 0;
+static s16 lbl_1_bss_6D848 = 0;
+static s8 lbl_1_bss_6D84A = 0;
+static u8 lbl_1_bss_6D84B = 0;
+static u8 lbl_1_bss_6D84C = 0;
+
+typedef struct {
+    u8 pad_0[0x338];
+    u32 unk_338;
+} Fn1816E8Entry;
+
+s8 fn_1_816E8(u32 base, s8 index) {
+    if (base == 0) {
+        /* shared failure block is required by the retail control flow */
+        goto fail;
+    }
+    base += index * 12;
+    base = ((Fn1816E8Entry *)base)->unk_338;
+    if (base != 0) {
+        /* shared success block preserves the retail branch layout */
+        goto success;
+    }
+fail: /* shared failure block is required by the retail control flow */
+    return -1;
+success: /* success is reached only after the non-null entry check */
+    return (s8)*(u32 *)base;
+}
+/* fzgx:end fn_1_816E8 */
+
+/* fzgx:begin fn_1_8171C */
+// Maps a car mode to its corresponding status code.
+
+s32 fn_1_8171C(s32 value) {
+    switch (value) {
+    case 0:
+        return 0xD;
+    case 1:
+        return 0xE;
+    case 2:
+        return 0xE;
+    case 3:
+        return 0xF;
+    default:
+        return -1;
+    }
+}
+/* fzgx:end fn_1_8171C */
+
+/* fzgx:begin fn_1_8176C */
+void fn_1_8176C(u32 value) {
+    lbl_1_bss_6D850 = value;
+}
+/* fzgx:end fn_1_8176C */
+
+/* fzgx:begin fn_1_81778 */
+void fn_1_81778(void) {
+    s32 i;
+    i = 0;
+    while (i < (s8)lbl_1_bss_6D84A) {
+        lbl_1_bss_6D838[i].unk_0 |= 0x8000;
+        i++;
+    }
+}
+/* fzgx:end fn_1_81778 */
+
+/* fzgx:begin fn_1_817C0 */
+void fn_1_817C0(void) {
+    s32 i;
+
+    i = 0;
+    while (i < (s8)lbl_1_bss_6D84A) {
+        lbl_1_bss_6D838[i].unk_0 &= 0xFFFF7FFF;
+        i++;
+    }
+}
+/* fzgx:end fn_1_817C0 */
+
+/* fzgx:begin fn_1_81808 */
+void fn_1_81808(void *arg0) {
+    fn_80008BA8(arg0, &lbl_1_data_2065C, 4);
+}
+/* fzgx:end fn_1_81808 */
+
+/* fzgx:begin fn_1_81834 */
+void fn_1_81834(u8 value, s8 index_a, s8 index_b) {
+    if (index_a != -1) {
+        *((u8 *)&lbl_1_data_2065C + index_a) = value;
+    }
+    *((u8 *)&lbl_1_data_20660 + index_b) = value;
+}
+/* fzgx:end fn_1_81834 */
+
+/* fzgx:begin fn_1_81860 */
+s32 fn_1_81860(fn_1_81860_Obj *a, fn_1_81860_Obj *b) {
+    u32 flags_a = a->flags & 0xF0000000;
+    if (flags_a != 0 && (b->flags & 0xF0000000) == 0) {
+        return 1;
+    }
+    if ((b->flags & 0xF0000000) != 0 && flags_a == 0) {
+        return -1;
+    }
+    return a->id - b->id;
+}
+/* fzgx:end fn_1_81860 */
+
+/* fzgx:begin fn_1_818AC */
+s32 fn_1_818AC(Car *a, Car *b) {
+    return a->index - b->index;
+}
+/* fzgx:end fn_1_818AC */
+
+/* fzgx:begin fn_1_818BC */
+/* fn_1_801F8: the part-name suffix */
+
+static inline void fn_1_818BC_suffix(s16 kind, char *name) {
+
+    switch (kind) {
+    case 6:
+        strcpy(name, (const char *)(lbl_1_data_205BC));
+        break;
+    case 0:
+        strcpy(name, (const char *)(lbl_1_data_205C4));
+        break;
+    case 1:
+        strcpy(name, (const char *)(lbl_1_data_205CC));
+        break;
+    }
+}
+
+/* fn_1_80C18 */
+
+static inline void fn_1_818BC_load(Car *car, Entry818BC **entry, s8 count) {
+    s8 i;
+
+    fn_1_12AB38(lbl_1_data_1FFE4);
+    if (lbl_1_bss_6D82C == 0) {
+        lbl_1_bss_6D82C = fn_1_12AC00((void *)lbl_1_data_205E4);
+    }
+    for (i = 0; i < count; i++) {
+        if (car == NULL) {
+            break;
+        }
+        fn_1_80294((void *)(*entry), car, 0);
+        car++;
+        (*entry)++;
+    }
+    fn_1_12AB38(lbl_1_data_1FFF8);
+}
+
+/* fn_1_81164 */
+
+static inline void fn_1_818BC_move(Car *car, s16 from, s16 to) {
+    char buf[0x20];
+    s16 fromSlot;
+    s16 toSlot;
+    s32 kindFrom;
+    s32 kindTo;
+    s32 flag;
+    u32 a;
+    CarTexList *model;
+    CarTexList *resource;
+
+    if (car->unk_390 & 0x04000000) {
+        car->cv = to;
+        return;
+    }
+    if (from == to) {
+        return;
+    }
+    fromSlot = from % 4;
+    toSlot = to % 4;
+    if (from / 4 != to / 4) {
+        return;
+    }
+    from = fromSlot;
+    if (car->tex[from] == NULL || car->tex[toSlot] != NULL) {
+        return;
+    }
+    flag = 0;
+    fn_80006E10((char *)(lbl_1_data_1FFE4));
+    if (car->unk_390 & 0x100000) {
+        flag = 1;
+    }
+    kindFrom = car->kind;
+    strcpy(buf, lbl_1_data_1F4FC[kindFrom]);
+    if (flag == 1) {
+        fn_1_818BC_suffix(kindFrom, buf);
+    }
+    fn_80006E10(buf);
+    kindTo = car->kind;
+    strcpy(buf, lbl_1_data_1F4FC[kindTo]);
+    if (flag == 1) {
+        fn_1_818BC_suffix(kindTo, buf);
+    }
+    if ((u8)to != 0) {
+        if ((u8)to >= 4) {
+            sprintf(buf, (char *)(lbl_1_data_20530), buf, (u8)to - 4);
+        } else {
+            sprintf(buf, (char *)(lbl_1_data_2053C), buf);
+        }
+    } else {
+        sprintf(buf, (char *)(lbl_1_data_20548), buf);
+    }
+    model = resource = fn_1_D3884(buf);
+    fn_80006E10((char *)(lbl_1_data_20654));
+    car->unk_3A8 = fn_80077D40((void *)model);
+    a = fn_80071470(model->unk_8, 0);
+    fn_80008BA8((void *)fn_80071470(car->tex[from]->unk_8, 0), (void *)a, car->unk_3A8);
+    fn_80071718(resource);
+    car->tex[toSlot] = car->tex[from];
+    car->tex[from] = NULL;
+    car->cv = to;
+}
+
+/* the part name of a seat entry, with its suffix */
+
+static inline void fn_1_818BC_name(s16 kind, char *name, s32 flag) {
+    strcpy(name, lbl_1_data_1F4FC[kind]);
+    if (flag == 1) {
+        fn_1_818BC_suffix(kind, name);
+    }
+}
+
+/* the slot numbers of the first bit and of the selected bit */
+
+static inline void fn_1_818BC_slots(u32 sel, u32 first, s16 *from, s16 *to) {
+    s16 b;
+
+    for (b = 0; b < 8; b++) {
+        u32 bit = (u8)(1 << b);
+        if (bit == first) {
+            *from = b;
+        }
+        if (bit == sel) {
+            *to = b;
+        }
+    }
+}
+
+/* moves a car's part from its first slot to the selected one */
+
+static inline void fn_1_818BC_place(Car *car, u32 sel, u32 first, s16 *from, s16 *to) {
+    fn_1_818BC_slots(sel, first, from, to);
+    fn_1_818BC_move(car, *from, *to);
+}
+
+void fn_1_818BC(Entry818BC *entries, u32 count, s32 mode) {
+    s16 from1;
+    Entry818BC sorted[41];
+    Entry818BC *list;
+    s16 to;
+    s16 to2;
+    s16 from2;
+    Entry818BC work[41];
+    s16 parts = 0;
+    s16 racing;
+    s16 i;
+    s16 n;
+    s16 from;
+    s16 to3;
+    s32 flag;
+    char path[0x20];
+    char name[0x20];
+    char path2[0x20];
+    char name2[0x20];
+
+    if (mode == 0) {
+        fn_80008BA8((void *)sorted, (void *)entries, count << 5);
+        qsort(sorted, count, 0x20, fn_1_81860);
+        list = sorted;
+        for (i = 0, n = 0; i < count; i++) {
+            if (list[i].unk_C & 0x04000000) {
+                lbl_1_bss_6D83C[i].unk_3A0 = (CarPart *)(lbl_1_bss_6D840 + n++ * 0xA20);
+                lbl_1_bss_6D83C[i].kind = list[i].unk_2;
+                lbl_1_bss_6D83C[i].unk_390 |= 0x04000000;
+            }
+        }
+        fn_1_818BC_load(lbl_1_bss_6D83C, &list, count);
+        return;
+    }
+
+    fn_80008BA8((void *)sorted, (void *)entries, count << 5);
+    fn_80008BA8((void *)work, (void *)entries, count << 5);
+    for (i = 0; i < count; i++) {
+        work[i].unk_4 = 0xE;
+        work[i].unk_8 = 0x10;
+        if (work[i].unk_C & 0xF0000000) {
+            work[i].unk_4 = 0xD;
+            parts++;
+            work[i].unk_8 = 1;
+        }
+    }
+    racing = count - parts;
+    qsort(sorted, count, 0x20, fn_1_81860);
+    qsort(work, count, 0x20, fn_1_81860);
+    for (i = 0, n = 0; i < count; i++) {
+        if (work[i].unk_C & 0x04000000) {
+            lbl_1_bss_6D83C[i].unk_3A0 = (CarPart *)(lbl_1_bss_6D840 + n++ * 0xA20);
+            lbl_1_bss_6D83C[i].kind = sorted[i].unk_2;
+            lbl_1_bss_6D83C[i].unk_390 |= 0x04000000;
+        }
+    }
+    fn_1_12AB38(lbl_1_data_1FFE4);
+    if (lbl_1_bss_6D82C == 0) {
+        lbl_1_bss_6D82C = fn_1_12AC00((void *)lbl_1_data_205E4);
+    }
+    fn_1_12AB38(lbl_1_data_1FFF8);
+
+    for (i = 0; i < racing; i++) {
+        if (!(work[i].unk_C & 0x04000000)) {
+            flag = 0;
+            if (work[i].unk_C & 0x100000) {
+                flag = 1;
+            }
+            fn_1_818BC_name(work[i].unk_2, name, flag);
+            sprintf(path, (char *)(lbl_1_data_205F4), name);
+            lbl_1_bss_6D83C[i].unk_324 = fn_1_12A32C(path);
+        }
+    }
+    for (i = 0; i < racing; i++) {
+        if (lbl_1_bss_6D83C[i].unk_390 & 0x04000000) {
+            fn_1_12AB38(lbl_1_data_1FFE4);
+            fn_1_80294((void *)&work[i], &lbl_1_bss_6D83C[i], 0);
+            fn_1_12AB38(lbl_1_data_1FFF8);
+        } else {
+            Car *car;
+            fn_1_12A2B8(1);
+            fn_1_12A2C4(1);
+            fn_1_12A2D0(lbl_1_bss_6D83C[i].unk_324);
+            fn_1_12AB38(lbl_1_data_1FFE4);
+            car = &lbl_1_bss_6D83C[i];
+            if (car == NULL) {
+                break;
+            }
+            fn_1_80294((void *)&work[i], (void *)car, 0);
+            fn_1_12AB38(lbl_1_data_1FFF8);
+            fn_1_12A2B8(0);
+            fn_1_12A2C4(0);
+        }
+    }
+    for (i = 0; i < racing; i++) {
+        u8 sel = sorted[i].unk_8;
+        if (sel != 0x10) {
+            fn_1_818BC_place(&lbl_1_bss_6D83C[i], sel, 0x10, &from, &to);
+        }
+    }
+
+    for (i = racing; i < count; i++) {
+        flag = 0;
+        if (!(work[i].unk_C & 0x04000000)) {
+            if (work[i].unk_C & 0x100000) {
+                flag = 1;
+            }
+            fn_1_818BC_name(work[i].unk_2, name2, flag);
+            sprintf(path2, (char *)(lbl_1_data_20608), name2);
+            lbl_1_bss_6D83C[i].unk_324 = fn_1_12A32C(path2);
+        }
+    }
+    for (i = racing; i < count; i++) {
+        if (lbl_1_bss_6D83C[i].unk_390 & 0x04000000) {
+            fn_1_12AB38(lbl_1_data_1FFE4);
+            fn_1_80294((void *)&work[i], &lbl_1_bss_6D83C[i], 0);
+            fn_1_12AB38(lbl_1_data_1FFF8);
+        } else {
+            Car *car;
+            fn_1_12A2B8(1);
+            fn_1_12A2C4(1);
+            fn_1_12A2D0(lbl_1_bss_6D83C[i].unk_324);
+            fn_1_12AB38(lbl_1_data_1FFE4);
+            car = &lbl_1_bss_6D83C[i];
+            if (car == NULL) {
+                break;
+            }
+            fn_1_80294((void *)&work[i], (void *)car, 0);
+            fn_1_12AB38(lbl_1_data_1FFF8);
+            fn_1_12A2B8(0);
+            fn_1_12A2C4(0);
+        }
+    }
+    for (i = racing; i < count; i++) {
+        u32 sel = sorted[i].unk_8;
+        if (sel & 0xE) {
+            fn_1_818BC_place(&lbl_1_bss_6D83C[i], sel, 1, &from1, &to2);
+        } else if (sel & 0xE0) {
+            fn_1_818BC_place(&lbl_1_bss_6D83C[i], sel, 0x10, &from2, &to3);
+        }
+    }
+}
+/* fzgx:end fn_1_818BC */
+
+/* fzgx:begin fn_1_82724 */
+/* VIEWS */
+
+// functions or living in its .data block), layouts recovered from every access in the module.
+
+// lbl_1_data_1F1D8: .data size 0x8, 15 refs from car.c
+
+
+void fn_1_82724(void *arg0, void *arg1, CarInitInput *input, u32 count, u32 arg4)
+{
+
+    u8 *data = (u8 *)&lbl_1_data_1F1D8;
+    CarBody *runtimeBase;
+    Car *objectBase;
+    u32 driverCount = 0;
+    CarShadow *shadowBase;
+    u32 i;
+    CarBody *runtime;
+    Car *object;
+    CarShadow *shadow;
+    EffectObject event;
+
+    lbl_1_bss_6D854 = 0;
+    if (lbl_1_bss_960 == 9 && lbl_1_bss_9C.chapter == 6) {
+        lbl_1_bss_6D858 = 1;
+        fn_1_8E188();
+    } else {
+        lbl_1_bss_6D858 = 0;
+    }
+    if (lbl_1_bss_6D85C.unk_4 == 0) {
+        lbl_1_bss_6D85C.unk_0 = (u32)fn_1_12ADA0((const char *)(data + 0x13d0), (void *)(lbl_1_bss_6D85C.unk_4 = (u32)fn_1_12AC00(data + 0x13bc)));
+    }
+    if (count > 30)
+        count = 30;
+    if (lbl_1_bss_6D83C == 0 && lbl_1_bss_6D844 == 0) {
+    lbl_1_bss_6D834 = 0;
+    lbl_1_bss_6D830 = 0;
+    lbl_1_bss_6D83C = fn_1_4630(__OSCurrHeap, count * 0x440, (const char *)(data + 0xe18), 0x7a1);
+    for (i = 0; i < count; i++)
+        lbl_1_bss_6D83C[i].unk_324 = -1;
+    lbl_1_bss_6D848 = 0;
+    for (i = 0; i < count; i++) {
+        if (input[i].flags & 0x04000000)
+            lbl_1_bss_6D848++;
+    }
+    if (lbl_1_bss_6D848 != 0) {
+        lbl_1_bss_6D840 = fn_1_4630(__OSCurrHeap, lbl_1_bss_6D848 * 0xa20, (const char *)(data + 0xe18), 0x7aa);
+    }
+    fn_1_818BC((void *)input, count, arg4);
+    qsort(lbl_1_bss_6D83C, count, 0x440, fn_1_818AC);
+    runtime = lbl_1_bss_6D838;
+    object = lbl_1_bss_6D83C;
+    for (i = 0; i < count; i++, runtime++, object++) {
+        object->body = runtime;
+        if (object->unk_390 & 0x04000000)
+            fn_1_983CC(runtime, (u8 *)object->unk_3A0 + 0x6e0);
+        else
+            fn_1_983CC(runtime, object);
+        fn_80008BEC(&event, 0, sizeof(event));
+        event.type = 1;
+        event.id = i;
+        event.unk_38 = runtime;
+        fn_1_58E3C(&event);
+    }
+    shadow = fn_1_4630(__OSCurrHeap, count * 0x4c, (const char *)(data + 0xe18), 0x7cc);
+    {
+        int shadowMode = lbl_1_bss_6D84A;
+        lbl_1_bss_6D844 = shadow;
+        shadowmap_init(shadow, shadowMode);
+    }
+    fn_1_A7294(lbl_1_bss_6D83C, count);
+    fn_1_A744C(lbl_1_bss_6D83C, count);
+    runtime = lbl_1_bss_6D838;
+    for (i = 0; i < count; i++) {
+        if (runtime[i].unk_474 != -1)
+            driverCount++;
+    }
+    if (lbl_1_bss_960 == 2 || lbl_1_bss_960 == 14) {
+        if (lbl_1_bss_8B3A0.mode == 1 || lbl_1_bss_8B3A0.mode == 3 || lbl_1_bss_8B3A0.mode == 2) {
+            fn_1_FC414(lbl_1_bss_6D828 = fn_1_45D0(__OSCurrHeap, 0x10440, (const char *)(data + 0xe18), 0x7e2), 1);
+        } else {
+            fn_1_FC414(lbl_1_bss_6D828 = fn_1_45D0(__OSCurrHeap, 0x41100, (const char *)(data + 0xe18), 0x7e7), 4);
+        }
+        fn_1_FCF74();
+    } else if (lbl_1_bss_960 == 12) {
+        fn_1_FC414(lbl_1_bss_6D828 = fn_1_45D0(__OSCurrHeap, 0x10440, (const char *)(data + 0xe18), 0x7ee), 1);
+        fn_1_FCF74();
+    }
+    {
+    runtimeBase = lbl_1_bss_6D838;
+    shadowBase = lbl_1_bss_6D844;
+    objectBase = lbl_1_bss_6D83C;
+    for (i = 0; i < count; i++, runtimeBase++, shadowBase++, objectBase++) {
+        fn_1_435C(arg0);
+        fn_1_3F8C((char *)(data + 0x14d4), shadowmap_update, shadowBase, 0x16);
+        fn_1_435C(arg1);
+        shadowmap_set_target(shadowBase, runtimeBase, objectBase);
+        fn_1_3F8C((char *)(data + 0x14e4), shadowmap_render, shadowBase, 0);
+        fn_1_3F8C((char *)(data + 0x14f8), fn_1_84860, objectBase, 0x11);
+        if (lbl_1_bss_960 == 10)
+            continue;
+        if (lbl_1_bss_960 == 2 || lbl_1_bss_960 == 14 || lbl_1_bss_960 == 12) {
+            if (lbl_1_bss_960 == 14) {
+                /* The selected car and the single-car fallback share setup. */
+                if (i == lbl_1_bss_525C.player.rank)
+                    goto setupEffects; /* fzgx-allow: S1 shared setup tail; retail keeps this exact branch chain */
+                if (lbl_1_bss_525C.player.rank < 3)
+                    continue;
+                if (count == 1)
+                    goto setupEffects; /* fzgx-allow: S1 single-car fallback joins the shared setup tail */
+                continue;
+            } else if (lbl_1_bss_960 != 12 && i >= 4) {
+                continue;
+            }
+setupEffects:
+            fn_1_82C70((void *)arg1, i, (void *)objectBase, (void *)lbl_1_bss_6D828, driverCount);
+        }
+    }
+    }
+    }
+}
+
+#undef REL_MAIN_REL_CAR_H
+#undef REL_MAIN_REL_GLOBALS_H
+/* fzgx:end fn_1_82724 */
+
+/* fzgx:begin fn_1_82C70 */
+/* VIEWS2 */
+/* VIEWS */
+/* the racer block (0x620 bytes); +0x474 is the controller port, -1 when none */
+
+/* the car object (0x440 bytes a machine) */
+
+/* the emblem projection work area (0x10440 bytes a machine) */
+
+void fn_1_82C70(void *manager, u8 index, Car *car, Fn1_82C70_Work *work_base, u8 flag) {
+    u8 port;
+    MachineRecord *record;
+    Fn1_82C70_Work *work;
+    s16 levels;
+    u8 ok;
+
+    record = NULL;
+    if (lbl_1_bss_8B3A0.flags & 0x40000000) {
+        port = fn_1_8623C();
+        if (index != port) {
+            return;
+        }
+    } else {
+        port = car->body->unk_474;
+    }
+    if (lbl_1_bss_960 == 2) {
+        if (port == 0xFF) {
+            return;
+        }
+        record = &fn_1_36AD0()[port];
+    } else if (lbl_1_bss_960 == 14) {
+        if (lbl_1_bss_525C.player.rank >= 3) {
+            record = lbl_1_bss_525C.entries[lbl_1_bss_525C.player.rank].machine;
+        } else {
+            record = lbl_1_bss_525C.entries[index].machine;
+        }
+        if (record == NULL) {
+            return;
+        }
+        port = 0;
+    } else if (lbl_1_bss_960 == 12) {
+        port = 0;
+        flag = 1;
+        record = fn_1_36AD0();
+        if (record->flags & 0x80000000) {
+            if (record->flags & 0x40000000) {
+                if (car->kind != record->entrant.car) {
+                    return;
+                }
+            } else if (car->kind != record->car) {
+                return;
+            }
+        }
+    }
+    if (record->entrant.emblem_count == 0) {
+        return;
+    }
+    /* retail forms these four addresses from work_base + 0x10000 and the rest from the work pointer */
+    work_base[port].unk_10420 = 0;
+    work_base[port].unk_10428 = fn_1_FDC00;
+    work_base[port].unk_1042C = fn_1_FDD7C;
+    work_base[port].unk_10424 = fn_1_FDB40;
+    work = &work_base[port];
+    work->unk_4 = 4;
+    work->unk_0 = car;
+    work->unk_8 = 1.0f;
+    work->unk_C = 0x40000000;
+    if (lbl_1_bss_960 == 14) {
+        car->lod = 1;
+        work->unk_C = 0x20000000;
+        levels = 2;
+    } else if (flag == 1) {
+        car->lod = 0;
+        levels = 5;
+    } else {
+        car->lod = 1;
+        levels = 6;
+    }
+    car->unk_3A4 = fn_1_7F254((void *)record, levels);
+    if (car->unk_3A4 == NULL) {
+        return;
+    }
+    ok = fn_1_FD844(record, work);
+    if (ok) {
+        fn_1_435C((void *)manager);
+        fn_1_FE004();
+        fn_1_3F8C(lbl_1_data_206D8, fn_1_FCFA4, work, 0x12);
+    }
+    lbl_1_bss_6D854 = ok;
+}
+/* fzgx:end fn_1_82C70 */
+
+/* fzgx:begin fn_1_82EDC */
+void *fn_1_82EDC(s16 arg0, s16 arg1, void *arg2) {
+    MachineRecord *record;
+    u32 i;
+    u32 *dst;
+    u32 *src;
+
+    if (arg1 < 41) {
+        dst = arg2;
+        src = (u32 *)(0x23800000 + arg1 * 0xB4);
+        for (i = 0; i < 45; i++) {
+            dst[i] = src[i];
+        }
+    } else {
+        if (arg0 == -1) {
+            return 0;
+        }
+        record = &fn_1_36AD0()[arg0];
+        fn_1_14F6F8(record->parts[0].id, record->parts[1].id, record->parts[2].id, arg2);
+    }
+    return arg2;
+}
+/* fzgx:end fn_1_82EDC */
+
+typedef struct {
+    u8 pad_0[0x40];
+    u32 heap;
+} CarUnk484;
+
+/* fzgx:begin fn_1_83070 */
+/* the name of a custom machine, built from its three parts */
+
+/* REVIEW NOTE: inferred helper. No symbol or string names it; retail's registers in fn_1_83070 need the extra copy
+ * that inlining a call like this leaves. */
+static inline char *machine_name(MachineRecord *record, char *name)
+{
+    return fn_1_14FEAC(record->parts[0].id, record->parts[1].id, record->parts[2].id, name, 0);
+}
+
+CarBody *fn_1_83070(void *arg0, u32 unused, F83070Setup *items, u32 count)
+{
+    s8 selection[4];
+    char name[32];
+    MachineParameterRecord desc;
+    u32 i;
+    CarBody *car;
+    u32 j;
+    s16 playerIndex;
+    MachineRecord *savedata;
+    u32 size;
+
+    lbl_1_bss_6D864 = 0;
+    lbl_1_bss_6D84A = count;
+    for (i = 0; i < 4; i++) {
+        ((u8 *)lbl_1_bss_6D868)[i] = 0xFF;
+    }
+    size = count * 0x620;
+    lbl_1_bss_6D838 = fn_1_45D0(__OSCurrHeap, size, lbl_1_data_1FFF0, 0x8DC);
+    fn_800793D4(lbl_1_bss_6D838, 0, size);
+    lbl_1_bss_6D84B = lbl_1_bss_6D84A;
+    car = lbl_1_bss_6D838;
+    lbl_1_bss_6D84C = 0;
+    for (i = 0; i < 4; i++) {
+        lbl_1_bss_6D86C[i] = -1;
+        lbl_1_bss_6D87C[i] = 0;
+    }
+
+    for (i = 0; i < count; i++, car++) {
+        lbl_1_bss_6D8F4[car->index] = 0;
+        for (j = 0; j < 4; j++) {
+            car->unk_488[j] = fn_1_45D0(__OSCurrHeap, 0xC0, lbl_1_data_1FFF0, 0x8EE);
+        }
+        car->unk_498 = fn_1_45D0(__OSCurrHeap, 0x194, lbl_1_data_1FFF0, 0x8EF);
+        car->unk_49C = fn_1_45D0(__OSCurrHeap, 0x1FC, lbl_1_data_1FFF0, 0x8F0);
+        savedata = fn_1_36AD0();
+        playerIndex = 0;
+        fn_1_81808(selection);
+        for (j = 0; j < 4; j++) {
+            if (selection[j] == i) {
+                selection[j] = -1;
+                playerIndex = j;
+            }
+        }
+        fn_1_82EDC(playerIndex, items[i].type, &desc);
+        fn_1_2277C(car, &desc);
+        if (items[i].type >= 41) {
+#if VERSION == VERSION_JPN
+            /* the car index, not the player's: fixed in the later versions */
+            strncpy(car->name, machine_name(&savedata[i], name), 31);
+#else
+            strncpy(car->name, machine_name(&savedata[playerIndex], name), 31);
+#endif
+            car->name[31] = 0;
+        }
+        for (j = 0; j < 4; j++) {
+            if (lbl_1_data_2065C[j] == i) {
+                lbl_1_data_2065C[j] = -1;
+                car->unk_474 = j;
+                lbl_1_data_20664[j] = i;
+            }
+            if (lbl_1_data_20660[j] == i) {
+                lbl_1_data_20660[j] = -1;
+                car->unk_475 = j;
+            }
+        }
+        car->index = i;
+        car->unk_6 = items[i].type;
+        fn_1_435C(arg0);
+        fn_1_43E8(1);
+        fn_1_3F8C(lbl_1_data_206F8, fn_1_83858, car, 7);
+        fn_1_43F4();
+        if (car->unk_474 == -1) {
+            car->unk_0 |= 0x04000200;
+            car->unk_484 = (u32)fn_1_45D0(__OSCurrHeap, 0x88, lbl_1_data_1FFF0, 0x919);
+            ((CarUnk484 *)car->unk_484)->heap = __OSCurrHeap;
+            car->unk_50E = 0;
+            enemy_ctrl_reset_ai_wrapper(car);
+            fn_1_43E8(1);
+            fn_1_3F8C(lbl_1_data_20700, enemy_ctrl_update_ai, car, 3);
+            fn_1_43F4();
+        } else {
+            car->unk_0 &= 0xFBFFFDFF;
+            car->unk_484 = 0;
+            lbl_1_bss_6D96C++;
+        }
+    }
+    fn_1_8365C(1);
+    fn_1_8176C(0);
+    lbl_1_bss_6D970 = 0;
+    DCFlushRange(lbl_1_bss_6D838, lbl_1_bss_6D84A * 0x620);
+    enemy_ctrl_set_mode_flag(0);
+    return lbl_1_bss_6D838;
+}
+/* fzgx:end fn_1_83070 */
+
+/* fzgx:begin fn_1_835E0 */
+/* TU A .bss 6D974..6D97C: defined here (retail .bss order; fn_1_8365C stores 6D97C before 6D978) */
+static u32 lbl_1_bss_6D974 = 0;
+static s32 lbl_1_bss_6D978 = 0;
+static u32 lbl_1_bss_6D97C = 0;
+
+// Registers the car callbacks and publishes the supplied car context.
+
+void fn_1_835E0(void *car_context, void *initial_state, void *callback_context) {
+    ((u32)fn_1_435C( (void *)((u32)(initial_state))));
+    lbl_1_bss_6D970 = (u32)callback_context;
+    fn_1_43E8(1);
+    fn_1_3F8C(lbl_1_data_20714, fn_1_850C4, car_context, 9);
+    lbl_1_bss_6D974 = (u32)fn_1_8B8A4;
+    fn_1_43F4();
+}
+/* fzgx:end fn_1_835E0 */
+
+/* fzgx:begin fn_1_8365C */
+void fn_1_8365C(s32 enabled) {
+    u32 value;
+
+    if (enabled != 0) {
+        lbl_1_bss_6D97C = 0;
+        value = 0;
+    } else {
+        lbl_1_bss_6D97C = 1;
+        value = 1;
+    }
+    lbl_1_bss_6D978 = value;
+}
+/* fzgx:end fn_1_8365C */
+
+/* fzgx:begin fn_1_83694 */
+static inline void fn_1_83694_add(CarBody *car, f32 a, f32 b, f32 limit)
+{
+    b = a + b;
+    car->unk_1F8 = b;
+    b = car->unk_1F8;
+    if (b > limit) {
+        car->unk_1F8 = limit;
+    }
+}
+
+static inline void fn_1_83694_sub(CarBody *car, f32 a, f32 b, f32 limit)
+{
+    b = a - b;
+    car->unk_1F8 = b;
+    b = car->unk_1F8;
+    if (b < limit) {
+        car->unk_1F8 = limit;
+    }
+}
+
+void fn_1_83694(CarBody *car)
+{
+    f32 a;
+    s32 idx;
+    f32 f3;
+    u8 b;
+    u32 flags;
+
+    idx = car->unk_474;
+    f3 = lbl_1_bss_C70[idx].brake;
+
+    if ((lbl_1_bss_A88[idx].requests >> 4) & 1) {
+        a = car->unk_1FC;
+        if (PPC_FABS(a) > 0.5 && PPC_FABS(a - car->unk_20C) > 0.20000000298023224) {
+            car->unk_0|= 8;
+        }
+    }
+    if (f3 > 0.1f) {
+        fn_1_83694_add((CarBody *)car, car->unk_1F8, 0.12f, 1.0f);
+    } else if (f3 < -0.1f) {
+        fn_1_83694_sub((CarBody *)car, car->unk_1F8, 0.12f, -1.0f);
+    } else {
+        car->unk_1F8 *= 0.9f;
+    }
+    flags = 0;
+    if (f3 < -0.1f) {
+        flags |= 0x10;
+    }
+    if (f3 > 0.1f) {
+        flags |= 0x20;
+    }
+    if (flags == 0x10 || flags == 0x20) {
+        b = *((u8 *)car + 0x4c3);
+        if ((b & 0xf0) == flags) {
+            if ((b & 0xf) < 9) {
+                car->unk_0|= 0x20000;
+                if (f3 > 0.0f) {
+                    car->unk_614 = 1;
+                } else {
+                    car->unk_614 = -1;
+                }
+                car->unk_610 = 0.49f * f3;
+            } else {
+                *((u8 *)car + 0x4c3) = flags | 0xa;
+            }
+        } else {
+            *((u8 *)car + 0x4c3) = flags | 0xa;
+        }
+    }
+    if (car->unk_204 > 0.1f && *((u8 *)car + 0x197) < 0x1e) {
+        car->unk_0|= 0x1000;
+    }
+    car->unk_58C |= 4;
+}
+/* fzgx:end fn_1_83694 */
+
+/* fzgx:begin fn_1_83858 */
+#include "game/pad.h"
+extern GamePad lbl_1_bss_9F8[4];
+/* VIEWS2 */
+/* fzgx-allow: S2 pool primer sink */
+
+
+#define lbl_1_bss_9F8 (*(struct fn_1_83858_lbl_1_bss_9F8 *)&lbl_1_bss_9F8)
+
+static inline void fn_1_83858_clear(CarBody *car) {
+    car->unk_1FC = 0.0f;
+    car->unk_1F4 = 0.0f;
+    car->unk_200 = 0.0f;
+    car->unk_204 = 0.0f;
+    car->unk_1F8 = 0.0f;
+}
+
+static inline void fn_1_83858_human(CarBody *car) {
+    car->unk_1F8 = lbl_1_bss_C70[car->unk_474].brake;
+    car->unk_1FC = car->unk_1FC * PPC_FABS(car->unk_1FC);
+    if ((lbl_1_bss_A88[car->unk_474].requests >> 4) & 1) {
+        car->unk_0 |= 0x1000;
+    }
+    car->unk_58C &= ~4;
+}
+
+void fn_1_83858(CarBody *car) {
+    s32 port;
+
+    car->unk_614 = 0;
+    car->unk_610 = 0.0f;
+    if (car->unk_0 & 0x80) {
+        fn_1_83858_clear(car);
+    } else if (car->unk_0 & 0x4000000) {
+        enemy_ctrl_apply_ai_output(car);
+        if (lbl_1_bss_6D820 != 0 && ((lbl_1_bss_9F8.unk_1C >> 10) & 1)) {
+            fn_1_8DAB4();
+        }
+    } else {
+        port = (s8)car->unk_474;
+        if (port == -1) {
+            fn_1_83858_clear(car);
+        } else {
+            if (lbl_1_bss_6D820 != 0 && ((lbl_1_bss_9F8.unk_1C >> 10) & 1)) {
+                fn_1_8D894(car);
+            }
+            car->unk_1FC = lbl_1_bss_C70[port].steer;
+            car->unk_1F4 = lbl_1_bss_C70[port].accel;
+            car->unk_200 = lbl_1_bss_C70[port].pitch;
+            car->unk_204 = lbl_1_bss_C70[port].side;
+            if (((lbl_1_bss_A88[port].requests >> 7) & 1) && PPC_FABS(car->unk_1FC) > 0.8f) {
+                car->unk_0 |= 0x20000;
+                car->unk_610 = 0.4f * car->unk_1FC;
+                if (car->unk_1FC > 0.0f) {
+                    car->unk_614 = 1;
+                } else {
+                    car->unk_614 = -1;
+                }
+            }
+            if (!(car->unk_0 & 0x8000) && car->unk_481 > 60 && ((lbl_1_bss_A88[port].requests >> 5) & 1) &&
+                PPC_FABS(car->unk_1FC) > 0.2f) {
+                car->unk_0 |= 8;
+            }
+            if ((lbl_1_bss_CC0[port] >> 2) & 1) {
+                car->unk_0 |= 0x2000;
+            }
+            if ((lbl_1_bss_CC0[port] >> 6) & 1) {
+                car->unk_0 |= 0x40;
+            }
+            switch (car->unk_590) {
+            case 1:
+                fn_1_83858_human(car);
+                break;
+            case 2:
+                if (lbl_1_bss_D70[car->unk_474] != 0) {
+                    fn_1_83694((CarBody *)car);
+                } else {
+                    fn_1_83858_human(car);
+                }
+                break;
+            case 3:
+                if (lbl_1_bss_D70[car->unk_474] != 0) {
+                    fn_1_83694((CarBody *)car);
+                } else {
+                    fn_1_83858_human(car);
+                }
+                break;
+            case 4:
+                fn_1_83694((CarBody *)car);
+                break;
+            default:
+                fn_1_83858_clear(car);
+                break;
+            }
+        }
+    }
+    if (lbl_1_bss_6D978 != 0) {
+        car->unk_0 |= 1;
+    }
+    if (lbl_1_bss_6D850 != 0) {
+        ((fn_1_83858_Fn0)lbl_1_bss_6D850)((u32)car);
+    }
+    fn_1_236CC((u32)car);
+    fn_1_83CB0(car);
+    if (lbl_1_bss_6D8F4[car->index] != 0) {
+        lbl_1_bss_6D8F4[car->index]--;
+    }
+}
+
+#undef lbl_1_bss_9F8
+/* fzgx:end fn_1_83858 */
+
+/* fzgx:begin fn_1_83CB0 */
+void fn_1_83CB0(CarBody *obj) {
+    Vec3 local = {0.0f, 0.5f, 0.5f};
+    f32 z;
+    f32 y;
+    f32 x;
+
+    lbl_8006DC6C(obj->unk_EC);
+    x = obj->pos.x;
+    y = obj->pos.y;
+    z = obj->pos.z;
+    mtx_set_translate((void *)LC_BASE, x, y, z);
+    lbl_8006E1B0(&local, &obj->unk_4A0);
+}
+/* fzgx:end fn_1_83CB0 */
+
+/* fzgx:begin fn_1_83D28 */
+s8 fn_1_83D28(Car *car, f32 scale)
+{
+    s8 result = -1;
+    s8 level;
+    CarModel *object;
+    s8 mode;
+    u8 value;
+    f32 camera_a;
+    f32 camera_b;
+    struct { f32 x, y, z; } vector;
+    f32 diameter;
+    f32 depth;
+    f32 distance;
+    f32 threshold;
+
+    level = fn_1_84124(car, 1, 0, (void *)&value);
+    if (car->unk_390 & 0x04000000) {
+        object = *car->unk_3A0->unk_344[level]->unk_8;
+    } else {
+        object = *car->lods[level].models;
+    }
+    if (object == 0) {
+        return -1;
+    }
+    diameter = 2.0f * object->radius * scale;
+    lbl_8006DFE8(car->body->mtx);
+    if (test_sphere_in_frustum(&object->center, object->radius) == 0) {
+        return 5;
+    }
+    lbl_8006E1B0(&object->center, &vector);
+    if (vector.z > -1.1920928955078125e-7f) {
+        return level;
+    }
+    depth = -vector.z * get_perspective_tan();
+    mode = fn_1_84644(car->body);
+    lbl_1_bss_6D980[car->index] = 0;
+    distance = 240.0f * diameter / depth;
+    if (camera_get_values(&camera_a, &camera_b)) {
+        distance *= camera_b;
+    }
+    if ((s8)fn_1_A5DC4()) {
+        distance *= 0.75f;
+    }
+    {
+    s8 i;
+for (i = 0; i < 6; i++) {
+        threshold = car->lods[i].unk_8;
+        if (i == 3) {
+            if (mode == 0) {
+                threshold = 2.0f;
+            } else if (distance < lbl_1_data_1FFE0) {
+                lbl_1_bss_6D980[car->index] = 1;
+            }
+        }
+        if (distance > threshold) {
+            if (i > 0) {
+                f32 ratio = distance / (car->lods[i - 1].unk_8 + threshold);
+                if (ratio > 0.5f) {
+                    ((u8 *)&lbl_1_bss_6D9A0)[car->index] = 0;
+                } else {
+                    ((u8 *)&lbl_1_bss_6D9A0)[car->index] = 1;
+                }
+            } else {
+                ((u8 *)&lbl_1_bss_6D9A0)[car->index] = 1;
+            }
+            if (i == 4) {
+                i = 5;
+            }
+            result = i;
+            break;
+        }
+        if (threshold < 0.0f) {
+            result = i;
+            break;
+        }
+    }
+    level = i;
+}
+    if (result == 5 && car->body != 0 && car->body->unk_200 == 0.0f) {
+        lbl_1_bss_6D980[car->index] = 0;
+        result--;
+    }
+    return result;
+}
+/* fzgx:end fn_1_83D28 */
+
+/* fzgx:begin fn_1_84038 */
+f32 fn_1_84038(Car *obj, s16 index, u8 use_table, f32 value) {
+    f32 saved_value = value;
+    CarModel *model;
+    Fn184038Result result;
+
+    if (use_table != 0) {
+        model = obj->unk_3A0->unk_344[index]->unk_4;
+    } else {
+        model = obj->lods[index].models[0];
+    }
+
+    if (model == NULL) {
+        return (-1.0f);
+    }
+
+    lbl_8006DFE8(obj->body->mtx);
+    lbl_8006E1B0(&model->center, &result);
+
+    if (result.value > (-1.1920929e-07f)) {
+        return (1000.0f);
+    }
+
+    return (240.0f) * ((2.0f) * model->radius * saved_value) / (-result.value * get_perspective_tan());
+}
+/* fzgx:end fn_1_84038 */
+
+/* fzgx:begin fn_1_84124 */
+s8 fn_1_84124(Car *obj, s8 direction, s8 index, u8 *count) {
+    *count = 0;
+
+    if (index == 5) {
+        return index;
+    }
+
+    if (index < 0 || index > 5) {
+        return index < 0 ? 0 : (index > 5 ? 5 : index);
+    }
+
+    if (direction == 1) {
+        while (index < 5) {
+            if (obj->lod_mask & (1 << index)) {
+                return index;
+            }
+            index++;
+            (*count)++;
+        }
+    } else if (direction == -1) {
+        while (index > -1) {
+            if (obj->lod_mask & (1 << index)) {
+                return index;
+            }
+            index--;
+            (*count)++;
+        }
+    }
+
+    return -1;
+}
+/* fzgx:end fn_1_84124 */
+
+/* fzgx:begin fn_1_8421C */
+static inline s8 clamp_selection(s8 value) {
+    return value < 0 ? 0 : value > 5 ? 5 : value;
+}
+
+static inline s8 forward_selection(Car *arg0, s8 arg1, s8 *distance) {
+    s8 v0;
+    if (arg1 == 5) return arg1;
+    if (arg1 < 0 || arg1 > 5) return clamp_selection(arg1);
+    v0 = arg1;
+    while (v0 < 5) {
+        if (arg0->lod_mask & (1 << v0)) return v0;
+        v0++;
+        (*distance)++;
+    }
+    return -1;
+}
+
+static inline s8 backward_selection(Car *arg0, s8 arg1, s8 *distance) {
+    if (arg1 == 5) return arg1;
+    if (arg1 < 0 || arg1 > 5) return clamp_selection(arg1);
+    while (arg1 > -1) {
+        if (arg0->lod_mask & (1 << arg1)) return arg1;
+        arg1--;
+        (*distance)++;
+    }
+    return -1;
+}
+
+static inline s8 select_result(Car *arg0, s8 v0, s8 v3, s8 v1, s8 v4) {
+    if (v0 == -1) return v3;
+    if (v3 == -1) return v0;
+    if (v1 > v4) return v0;
+    if (v1 < v4) return v3;
+    if (lbl_1_bss_6D9A0[arg0->index] == 1) return v0;
+    return v3;
+}
+
+s8 fn_1_8421C(Car *arg0, s8 arg1) {
+    s8 v0;
+    s8 v1 = 0;
+    s8 v3;
+    s8 v4;
+    v0 = forward_selection(arg0, arg1, &v1);
+    v4 = 0;
+    v3 = backward_selection(arg0, arg1, &v4);
+    if (v0 == -1 && v3 == -1) return 3;
+    return select_result(arg0, v0, v3, v1, v4);
+}
+/* fzgx:end fn_1_8421C */
+
+/* fzgx:begin fn_1_843BC */
+f32 fn_1_843BC(Car *obj) {
+    if (obj == NULL) {
+        return 1.0f;
+    }
+
+    if (obj->body == NULL) {
+        return 1.0f;
+    }
+
+    return fn_1_86A2C(obj->body);
+}
+/* fzgx:end fn_1_843BC */
+
+/* fzgx:begin fn_1_84408 */
+
+#define fn_1_84408 fn_1_84408_header_decl
+
+#undef fn_1_84408
+
+static inline s8 fn_1_84408_findUp(Car *car, s8 start, s8 *result)
+{
+    s8 count;
+
+    count = 0;
+    if (start == 5) {
+        *result = start;
+    } else if (start < 0 || start > 5) {
+        *result = start < 0 ? 0 : (start > 5 ? 5 : start);
+    } else {
+        for (*result = start; *result < 5; (*result)++, count++) {
+            if (car->lod_mask & (1 << *result)) {
+                return count;
+            }
+        }
+        *result = -1;
+    }
+    return count;
+}
+
+static inline s8 fn_1_84408_findDown(Car *car, s8 start, s8 *count)
+{
+    s8 i;
+
+    *count = 0;
+    if (start == 5) {
+        return start;
+    }
+    if (start < 0 || start > 5) {
+        return start < 0 ? 0 : (start > 5 ? 5 : start);
+    }
+    for (i = start; i > -1; i--, (*count)++) {
+        if (car->lod_mask & (1 << i)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+s8 fn_1_84408(Car *car)
+{
+    s8 cur;
+    s8 upCount;
+    s8 down;
+    s8 up;
+    s8 downCount;
+
+    if (car->body == NULL) {
+        cur = 3;
+        fn_1_84408_findUp(car, cur, &up);
+        fn_1_84408_findDown(car, cur, &downCount);
+    }
+    cur = fn_1_83D28(car, 0.5f);
+    upCount = fn_1_84408_findUp(car, cur, &up);
+    down = fn_1_84408_findDown(car, cur, &downCount);
+    if (up == -1 && down == -1) {
+        return 3;
+    }
+    if (up == -1) {
+        return down;
+    }
+    if (down == -1) {
+        return up;
+    }
+    if (upCount > downCount) {
+        return up;
+    }
+    if (upCount < downCount) {
+        return down;
+    }
+    if (lbl_1_bss_6D9A0[car->index] == 1) {
+        return up;
+    }
+    return down;
+}
+#undef GAME_MAIN_REL_CAR_TEST_TYPES_H
+/* fzgx:end fn_1_84408 */
+
+/* fzgx:begin fn_1_84644 */
+/* Unknown retail object: .rodata 3AB8..3B1F, no retail function reads it (s32 -1 pair, then 1.0f / 0.0f words) */
+static const u32 lbl_1_rodata_3AB8[26] = {
+    0xFFFFFFFF, 0xFFFFFFFF, 0x3F800000, 0x3F800000, 0x3F800000, 0x3F800000, 0x3F800000, 0x00000000,
+    0x00000000, 0x3F800000, 0x00000000, 0x3F800000, 0x00000000, 0x3F800000, 0x00000000, 0x00000000,
+    0x3F800000, 0x3F800000, 0x00000000, 0x3F800000, 0x3F800000, 0x3F800000, 0x00000000, 0x00000000,
+    0x00000000, 0x3F800000,
+};
+
+s8 fn_1_84644(CarBody *obj) {
+    Vec3 v0;
+    Vec3 v1;
+    Vec3 v2;
+    Vec3 delta0;
+    Vec3 delta1;
+    u32 index;
+    f32 result;
+
+    index = (u8)(fn_1_5910());
+    fn_1_681C( (u8)(index), (void *)((u32 *)(Vec3 *)(&v0)));
+    fn_1_6914( (u8)(index), (u32 *)(Vec3 *)(&v1));
+
+    psvec_sub(&v1.x, &v0.x, &delta0.x);
+    lbl_8006DBAC((void *)obj->mtx);
+
+    {
+        Vec3 basis = {0.0f, 0.0f, -1.0f};
+        lbl_8006E1B0(&basis, (Vec3 *)(&v2));
+    }
+
+    psvec_sub(&v2.x, &obj->pos.x, &delta1.x);
+    result = lbl_8006D534(&delta0, &delta1);
+    return (result > 0.8f);
+}
+/* fzgx:end fn_1_84644 */
+
+/* fzgx:begin fn_1_8472C */
+void *fn_1_8472C(Fn18472CObject *obj) {
+    s16 index;
+
+    index = -1;
+    if (obj->field_6 >= 0x29) {
+        index = obj->field_6 - 0x32;
+    }
+
+    if (index == -1) {
+        return NULL;
+    }
+
+    return ((u8 *)fn_1_36AD0()) + index * 0x81c0;
+}
+/* fzgx:end fn_1_8472C */
+
+/* fzgx:begin fn_1_84794 */
+u8 fn_1_84794(s32 index) {
+    return lbl_1_bss_6D868[(s16)index];
+}
+/* fzgx:end fn_1_84794 */
+
+/* fzgx:begin fn_1_847A8 */
+s16 fn_1_847A8(s16 value, s16 divisor) {
+    s16 selected = 0;
+
+    switch (value) {
+    case 0:
+    case 12:
+    case 19:
+    case 20:
+        selected = 0;
+        break;
+    case 1:
+    case 3:
+    case 6:
+    case 7:
+    case 9:
+    case 13:
+    case 14:
+    case 15:
+    case 17:
+    case 30:
+        selected = 1;
+        break;
+    case 8:
+    case 28:
+    case 31:
+        selected = 2;
+        break;
+    case 2:
+    case 4:
+    case 5:
+    case 10:
+    case 11:
+    case 16:
+    case 18:
+    case 23:
+    case 37:
+        selected = 3;
+        break;
+    case 22:
+    case 24:
+    case 38:
+        selected = 4;
+        break;
+    case 21:
+        selected = 5;
+        break;
+    case 26:
+    case 27:
+        selected = 6;
+        break;
+    case 29:
+        selected = 7;
+        break;
+    case 32:
+        selected = 8;
+        break;
+    case 25:
+    case 33:
+        selected = 9;
+        break;
+    case 34:
+        selected = 10;
+        break;
+    case 35:
+        selected = 11;
+        break;
+    case 36:
+        selected = 12;
+        break;
+    case 39:
+        selected = 13;
+        break;
+    case 40:
+        selected = 14;
+        break;
+    }
+
+    return (selected % divisor);
+}
+/* fzgx:end fn_1_847A8 */
+
+/* fzgx:begin fn_1_84860 */
+/* .rodata 3B30..3B67: 14 pointers to the .data strings 20720..207A0 ("CARCV0" .. "CARLOD_NODISP"), from the retail
+   relocations. No retail function reads the table (inferred: a debug print that the retail link removed used it).
+   The strings stay the named .data objects of the TU data model. */
+static char *const lbl_1_rodata_3B30[14] = {
+    lbl_1_data_20720, lbl_1_data_20728, lbl_1_data_20730, lbl_1_data_20738,
+    lbl_1_data_20740, lbl_1_data_20748, lbl_1_data_20750, lbl_1_data_20758,
+    lbl_1_data_20760, lbl_1_data_2076C, lbl_1_data_20778, lbl_1_data_20784,
+    lbl_1_data_20790, lbl_1_data_207A0,
+};
+
+/* .rodata 3B68 / 3B6C: the two black tints fn_1_84860 copies before its fn_1_5631C calls */
+static const GXColor burner_tint_clear = {0, 0, 0, 0};
+static const GXColor burner_tint_reset = {0, 0, 0, 0};
+
+static f64 clamp_01(f32 x) {
+    if (x < 0.0) {
+        return 0.0;
+    }
+    return x > 1.0 ? 1.0 : x;
+}
+/* VIEWS2 */
+/* VIEWS */
+#define lbl_1_bss_3BE0 (*(void * *)&lbl_1_bss_3BE0)
+/* The TU's .bss objects starting at lbl_1_bss_6D820, addressed off one section base. */
+
+/* Nearest set bit of car->lod_mask above (2..4) and at/below (2..0) slot 2. */
+
+static inline s8 burner_scan_up(Car *car, s8 *count) {
+    s8 i;
+
+    *count = 0;
+    for (i = 2; i < 5; i++, (*count)++) {
+        if (car->lod_mask & (1 << i)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline s8 burner_scan_down(Car *car, s8 *count) {
+    s8 i;
+
+    *count = 0;
+    for (i = 2; i > -1; i--, (*count)++) {
+        if (car->lod_mask & (1 << i)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static inline s8 burner_pick_slot(Car *car) {
+    s8 nlo;
+    s8 nhi;
+    s8 hi = burner_scan_up(car, &nhi);
+    s8 lo = burner_scan_down(car, &nlo);
+
+    if (hi == -1 && lo == -1) {
+        return 3;
+    }
+    if (hi == -1) {
+        return lo;
+    }
+    if (lo == -1) {
+        return hi;
+    }
+    if (nhi > nlo) {
+        return hi;
+    }
+    if (nhi < nlo) {
+        return lo;
+    }
+    if (lbl_1_bss_6D9A0[car->index] == 1) {
+        return hi;
+    }
+    return lo;
+}
+
+void fn_1_84860(Car *car) {
+    GXColor color;
+    GXColor shadow;
+    u32 flags;
+    CarBody *body;
+    CarModel *target;
+    s8 idx;
+    s32 enable;
+    s16 mode;
+    f32 t;
+    f32 scale;
+    s16 model;
+
+    flags = car->unk_390;
+    body = car->body;
+    if (flags & 0x1000000) {
+        return;
+    }
+    idx = car->lod;
+    if (idx == 5) {
+        return;
+    }
+    if (flags & 0x4000000) {
+        target = *car->unk_3A0->unk_344[idx]->unk_8;
+    } else {
+        target = *car->lods[idx].models;
+    }
+    if (target == NULL) {
+        OSReport("No LOD\n");
+        return;
+    }
+
+    enable = 0;
+    if (lbl_1_bss_3BE0 != NULL && fn_1_1FB80(&body->pos, 0x2000) != 0) {
+        enable = 1;
+    }
+    lbl_1_bss_6D9C0[body->index] = enable;
+    if (lbl_1_bss_6D9C0[body->index] != 0) {
+        mode = fn_1_7B054();
+        color = *(GXColor *)lbl_1_data_2A8D8[lbl_1_data_2B0D4[mode]]->light->color;
+        if (mode == 40) {
+            if (lbl_1_bss_6D87C[body->index] < 15) {
+                lbl_1_bss_6D87C[body->index]++;
+            }
+            /* fade progress */
+            t = lbl_1_bss_6D87C[body->index];
+            t = clamp_01(t / 15.0f);
+            color.r *= 1.0f - t;
+            color.g *= 1.0f - t;
+            color.b *= 1.0f - t;
+        } else {
+            color.r *= 0.01f;
+            color.g *= 0.01f;
+            color.b *= 0.01f;
+        }
+        fn_1_55FD0(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f);
+    } else {
+        mode = fn_1_7B054();
+        if (mode == 40 && lbl_1_bss_6D87C[body->index] > 0) {
+            lbl_1_bss_6D87C[body->index]--;
+            t = lbl_1_bss_6D87C[body->index];
+            t = clamp_01(t / 15.0f);
+            color = *(GXColor *)lbl_1_data_2A8D8[lbl_1_data_2B0D4[mode]]->light->color;
+            color.r *= 1.0f - t;
+            color.g *= 1.0f - t;
+            color.b *= 1.0f - t;
+            fn_1_55FD0(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f);
+        }
+    }
+
+    if (lbl_1_bss_6DA38 != 0) {
+        scale = 1.0f;
+    } else {
+        scale = fn_1_86A2C((void *)body);
+    }
+    if (lbl_1_bss_6D858 != 0 && body->index == 0 && !(body->unk_0 & 0x80)) {
+        fn_1_8E244((void *)body->mtx);
+    }
+    if (0.0f != scale) {
+        lbl_8006DFE8((void *)body->mtx);
+        if (test_sphere_in_frustum((void *)&target->center, target->radius) != 0) {
+            fn_1_566EC(1, 0xff);
+            if (!(car->unk_390 & 0x200000) && 1.0f == scale) {
+                if (fn_1_3EFA8() == 0) {
+                    fn_1_A77DC((void *)car);
+                }
+                fn_1_A7854((void *)car, NULL);
+            }
+            model = -1;
+            if (body->unk_6 >= 41) {
+                model = body->unk_6 - 50;
+            }
+            fn_1_151BDC(model == -1 ? NULL : &fn_1_36AD0()[model]);
+            fn_1_86E08(car->body);
+            if (car->unk_390 & 0x40000) {
+                GXColor c1 = burner_tint_clear;
+                fn_1_5631C(&c1);
+            }
+            if (car->unk_390 & 0x200000) {
+                fn_80072558();
+                fn_1_55210(((BurnerList *)lbl_1_bss_6D85C.unk_0)->items[fn_1_847A8(car->kind, ((BurnerList *)lbl_1_bss_6D85C.unk_0)->count) * 2]);
+            } else {
+                if (prog_is_disabled(body->index)) {
+                    idx = burner_pick_slot(car);
+                }
+                fn_1_870BC((void *)car, idx, (s32)car, 1, car->cv, scale);
+            }
+            {
+                GXColor c2 = burner_tint_reset;
+                fn_1_5631C(&c2);
+            }
+            fn_1_566EC(0, 0);
+        }
+        if (!(car->unk_390 & 0x200000)) {
+            shadow.r = 0;
+            shadow.g = 0;
+            shadow.b = 0;
+            shadow.a = 128.0f * scale;
+            shadowmap_queue_quad((u8 *)lbl_1_bss_6D844 + body->index * 0x4c, &shadow);
+        }
+    }
+
+    if (lbl_1_bss_6D9C0[body->index] != 0) {
+        color = *(GXColor *)lbl_1_data_2A8D8[lbl_1_data_2B0D4[mode]]->light->color;
+        fn_1_55FD0(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f);
+    }
+}
+#undef lbl_1_bss_3BE0
+/* fzgx:end fn_1_84860 */
+
+/* fzgx:begin fn_1_850C4 */
+/* Unknown retail object: .data 2089C, a debug format string no retail function reads (after fn_1_84860's literal) */
+static char lbl_1_data_2089C[12] = "%2.2f m/f\n";
+
+void fn_1_850C4(struct Race8B9B8 *racer) {
+State850C4 *state;
+u32 i;
+u32 j;
+u8 forced;
+s32 wasSet;
+u32 flags;
+u32 bit;
+Car *a;
+Car *b;
+CarBody *car;
+s32 slot;
+u8 best;
+u8 rank;
+state = (State850C4 *)&lbl_1_bss_6D820;
+forced = 0;
+flags = racer->flags;
+bit = flags & 0x200000;
+wasSet = (flags >> 21) & 1;
+if (racer != ((void *)0) ) {
+if (flags & 0x20) {
+racer = ((void *)0) ;
+} else if (!(flags & 0x4000) || bit) {
+forced = 1;
+racer->flags |= 0x200000;
+}
+}
+for (i = 0; i < state->count; i++) {
+for (j = i + 1; j < state->count; j++) {
+if (fn_1_239C4(&state->cars[i], &state->cars[j]) != 0) {
+a = fn_1_868C0((state->cars)[i].index);
+b = fn_1_868C0((state->cars)[j].index);
+if (a->unk_390 & 0x200000) {
+fn_1_25004((void *)&state->cars[i]);
+}
+if (b->unk_390 & 0x200000) {
+fn_1_25004((void *)&state->cars[j]);
+}
+fn_1_68B6C(i, j);
+}
+}
+}
+for (car = (state->cars), j = 0; j < state->count; j++, car++) {
+if (car->unk_58C & 8) {
+lbl_8006DBAC((void *)car->unk_EC);
+mathutil_mtxA_set_translate(&car->pos);
+fn_1_266A8(car);
+}
+}
+for (car = state->cars, i = 0; i < state->count; i++, car++) {
+fn_1_24A4C(car);
+}
+for (car = state->cars, i = 0; i < state->count; i++, car++) {
+fn_1_8A1B4((void *)car, (s32)(((void *)0)), (void *)racer);
+}
+if (!forced && state->f158 == 0) {
+for (car = state->cars, i = 0; i < state->count; i++, car++) {
+CarProgress *info = car->unk_49C;
+if (!(car->unk_0 & 0x08010000) && racer != ((void *)0) ) {
+s32 ok = info->unk_118 >= racer->lap;
+ok &= state->f158 == 0 && !(racer->flags & 0x40);
+if (ok) {
+fn_1_250F8(car);
+}
+}
+}
+} else {
+for (car = state->cars, i = 0; i < state->count; i++, car++) {
+car->unk_184 = 100.0f;
+}
+}
+if (racer != ((void *)0) ) {
+state->racerHook(racer);
+state->racerHook = fn_1_8B9B8;
+racer->slotMask = 0;
+best = state->count;
+for (car = state->cars, i = 0; i < state->count; i++, car++) {
+slot = -1;
+if (!(car->unk_0 & 0x20000000)) {
+if (i < ((u32)fn_1_3F854())) {
+slot = i;
+} else {
+rank = car->unk_49C->unk_115;
+if (rank < best) {
+slot = 4;
+best = rank;
+}
+}
+if (slot != -1) {
+racer->slotMask |= 1 << slot;
+racer->slots[slot] = car->pos;
+}
+}
+}
+}
+if (state->carHook != ((void *)0) ) {
+for (car = state->cars, i = 0; i < state->count; i++, car++) {
+state->carHook(car);
+}
+}
+state->f158 = state->f15C != 0;
+if (racer != ((void *)0) && wasSet == 0) {
+racer->flags &= ~0x200000;
+}
+}
+/* fzgx:end fn_1_850C4 */
+
+/* fzgx:begin fn_1_854D4 */
+void fn_1_854D4(void) {
+
+    u32 i;
+    CarBody *car;
+    u32 j;
+    u32 t;
+    ((s8 *)(((u8 *)lbl_1_data_2065C)))[0] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20660)))[0] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20664)))[0] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_2065C)))[1] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20660)))[1] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20664)))[1] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_2065C)))[2] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20660)))[2] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20664)))[2] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_2065C)))[3] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20660)))[3] = -1;
+    ((s8 *)(((u8 *)lbl_1_data_20664)))[3] = -1;
+    car = lbl_1_bss_6D838;
+    for (i = 0; i < lbl_1_bss_6D84A; i++, car++) {
+        if (car->unk_484 != 0) {
+            t = OSSetCurrentHeap(((CarUnk484 *)car->unk_484)->heap);
+            fn_1_46B4(__OSCurrHeap, (void *)car->unk_484, (const char *)lbl_1_data_1FFF0, 0xdd2);
+            car->unk_484 = 0;
+            OSSetCurrentHeap(t);
+        }
+        for (j = 0; j < 4; j++) {
+            if (car->unk_488[j] != 0) {
+                fn_1_46B4(__OSCurrHeap, car->unk_488[j], (const char *)lbl_1_data_1FFF0, 0xdd9);
+                car->unk_488[j] = 0;
+            }
+        }
+        if (car->unk_498 != 0) {
+            fn_1_46B4(__OSCurrHeap, car->unk_498, (const char *)lbl_1_data_1FFF0, 0xddf);
+            car->unk_498 = 0;
+        }
+        if (car->unk_49C != 0) {
+            fn_1_46B4(__OSCurrHeap, car->unk_49C, (const char *)lbl_1_data_1FFF0, 0xde4);
+            car->unk_49C = 0;
+        }
+    }
+    get_line_clear();
+    fn_1_46B4(__OSCurrHeap, lbl_1_bss_6D838, (const char *)lbl_1_data_1FFF0, 0xdeb);
+    lbl_1_bss_6D838 = 0;
+    lbl_1_bss_6D84A = 0;
+    lbl_1_bss_6D96C = 0;
+}
+/* fzgx:end fn_1_854D4 */
+
+/* fzgx:begin fn_1_85688 */
+void fn_1_85688(void) {
+    Fn80294Item *q;
+    s8 j;
+    s16 i;
+    u8 *cars;
+    u32 t_2;
+    s32 cnt;
+    u32 t;
+
+    shadowmap_free((void *)lbl_1_bss_6D844, lbl_1_bss_6D84A);
+    fn_1_46B4(__OSCurrHeap, lbl_1_bss_6D844, lbl_1_data_1FFF0, 0xdfa);
+
+    i = 0;
+    goto loop1_test; /* Keep the verified branch to loop1_test. */
+loop1_body:
+    if ((*((lbl_1_bss_6D83C) + i)).unk_324 != -1) {
+        fn_1_12A734((*((lbl_1_bss_6D83C) + i)).unk_324);
+        (*((lbl_1_bss_6D83C) + i)).unk_324 = -1;
+    }
+    i++;
+loop1_test:
+    cnt = (s8)lbl_1_bss_6D84A;
+    if (i < cnt) goto loop1_body; /* Keep the verified branch to loop1_body. */
+
+    cars = (u8 *)lbl_1_bss_6D83C;
+    for (j = 0; j < cnt; j++) {
+        fn_1_7F658((void *)(cars + j * 0x440));
+    }
+    fn_1_46B4(__OSCurrHeap, cars, lbl_1_data_1FFF0, 0x2b3);
+
+    t = (u32)lbl_1_bss_6D82C;
+    if (t) {
+        fn_80071718((void *)t);
+        lbl_1_bss_6D82C = 0;
+    }
+    t = (u32)lbl_1_bss_6D840;
+    if (t) {
+        fn_1_46B4(__OSCurrHeap, (void *)t, lbl_1_data_1FFF0, 0xdff);
+        lbl_1_bss_6D840 = 0;
+    }
+    lbl_1_bss_6D848 = 0;
+    fn_1_591A0(1);
+    q = &lbl_1_bss_6D85C;
+    lbl_1_bss_6D844 = 0;
+    lbl_1_bss_6D83C = 0;
+    if (q->unk_4) {
+        fn_80071718((void *)q->unk_4);
+        fn_800711A8((void *)lbl_1_bss_6D85C.unk_0);
+        q->unk_4 = 0;
+        lbl_1_bss_6D85C.unk_0 = 0;
+    }
+    if (lbl_1_bss_6D858 != 0) {
+        fn_1_8E1E8();
+    }
+    if (lbl_1_bss_960 == 14 || lbl_1_bss_960 == 2 || lbl_1_bss_960 == 12) {
+        fn_1_FDFF4();
+        t_2 = (u32)lbl_1_bss_6D828;
+        if (t_2) {
+            fn_1_46B4(__OSCurrHeap, (void *)t_2, lbl_1_data_1FFF0, 0xe1b);
+            lbl_1_bss_6D828 = 0;
+        }
+    }
+}
+/* fzgx:end fn_1_85688 */
+
+/* fzgx:begin fn_1_85878 */
+void fn_1_85878(void) {
+    fn_1_85688();
+    fn_1_854D4();
+}
+/* fzgx:end fn_1_85878 */
+
+/* fzgx:begin fn_1_8589C */
+void fn_1_8589C(Fn858A8Data *value) {
+    lbl_1_bss_6D864 = value;
+}
+/* fzgx:end fn_1_8589C */
+
+/* fzgx:begin fn_1_858A8 */
+s32 fn_1_858A8(s16 *a, s16 *b) {
+    Fn858A8Data *obj;
+    CarBody *entry_a;
+    CarBody *entry_b;
+    s16 ia = *a;
+    s16 ib = *b;
+
+    entry_a = &lbl_1_bss_6D838[ia];
+    obj = lbl_1_bss_6D864;
+    entry_b = &lbl_1_bss_6D838[ib];
+
+    if (((0) != obj) && obj->unk_A7 != 0) {
+        u16 index = obj->unk_A7 - 1;
+        u8 *data = obj->unk_E2;
+
+        return (data + entry_b->index * 0xA0)[index] -
+               (data + entry_a->index * 0xA0)[index];
+    }
+    return (s8)entry_a->unk_474 - (s8)entry_b->unk_474;
+}
+/* fzgx:end fn_1_858A8 */
+
+/* fzgx:begin fn_1_85934 */
+void fn_1_85934(f32 arg) {
+    s16 order[48];
+    Fn14F04Result *result;
+    CarBody *car;
+    s32 count;
+    s32 i;
+    f32 value;
+
+    value = 0.0f;
+    if (lbl_1_bss_960 == 12) {
+        for (i = 0; i < lbl_1_bss_6D84A; i++) {
+            order[i] = lbl_1_bss_26B80[i].unk_4;
+        }
+    } else {
+        for (i = 0; i < lbl_1_bss_6D84A; i++) {
+            order[i] = i;
+        }
+        qsort(order, lbl_1_bss_6D84A, 2, fn_1_858A8);
+    }
+
+    if (lbl_1_bss_3BE0 != 0) {
+        result = (Fn14F04Result *)fn_1_14F04();
+        count = lbl_1_bss_3BE0->unk_8;
+        if (count > 0) {
+            count--;
+        } else {
+            count = 0;
+        }
+        fn_1_17920(1.0f, count, 0);
+        value = result->value;
+    }
+
+    for (i = 0; i < lbl_1_bss_6D84A; i++) {
+        car = &lbl_1_bss_6D838[order[i]];
+        if (lbl_1_bss_6D83C != 0) {
+            lbl_1_bss_6D83C[order[i]].unk_390 &= ~0x200000;
+            lbl_1_bss_6D83C[order[i]].unk_390 &= ~0x1000000;
+        }
+        if (lbl_1_bss_6D864 != 0) {
+            lbl_1_bss_6D864->unk_E[order[i]] = i;
+        }
+        lbl_1_bss_6DA3C[i] = order[i];
+        lbl_1_bss_6DA5C[order[i]] = i;
+        fn_1_85C58(i, value);
+        fn_1_85F70(car, arg);
+    }
+    fn_1_8B880();
+}
+/* fzgx:end fn_1_85934 */
+
+typedef struct {
+    u8 pad_0[0x68];
+    f32 unk_68;
+} Fn185C58State;
+
+/* fzgx:begin fn_1_85C58 */
+void fn_1_85C58(s32 index, f32 arg1) {
+    f32 *px;
+    f32 base[5] = {19.0f, 15.0f, 19.0f, 19.0f, 19.0f};
+    f32 step[5] = {12.9f, 13.0f, 13.0f, 13.0f, 13.0f};
+    u8 count[5] = {6, 1, 4, 6, 2};
+    f32 scale[5] = {0.5f, 0.5f, 0.5f, 0.5f, 0.2f};
+    f32 sign[5] = {1.0f, 1.0f, -1.0f, -1.0f, 1.0f};
+    u8 kind;
+    u8 *p;
+    int hit;
+    f32 z;
+    u8 n;
+    Vec3 pos;
+    f32 height;
+    f32 k;
+    f32 offset;
+    f32 start;
+
+    /* course 37, 39 or 43 in story mode (mode 9), or course 45, picks its own table entry */
+    if (lbl_1_bss_960 == 9 && fn_1_7B054() == 37) {
+        kind = 1;
+    } else if (lbl_1_bss_960 == 9 && fn_1_7B054() == 39) {
+        kind = 2;
+    } else if (lbl_1_bss_960 == 9 && fn_1_7B054() == 43) {
+        kind = 3;
+    } else if (fn_1_7B054() == 45) {
+        kind = 4;
+    } else {
+        kind = 0;
+    }
+
+    if (lbl_1_bss_3BE0 != NULL) {
+        p = ((u8 *)fn_1_14F04()) + 0x400;
+        k = 0.0f;
+        px = (f32 *)&pos;
+        px[0] = 0.0f;
+        px[1] = 0.0f;
+        start = base[kind];
+        offset = index * step[kind];
+        px[2] = z = start + offset;
+        hit = fn_1_20994(&pos, &height);
+        fn_1_17920(height, hit, 0);
+        lbl_8006DBAC((void *)((Vec3 *)p));
+        if (lbl_1_bss_3BE0->unk_7D != 0 && hit == 0 && height < 0.0f) {
+            lbl_8006E0B4(0.0f, 0.0f, z);
+        }
+        n = count[kind];
+        if (n > 1) {
+            f32 drift = k * (((Fn185C58State *)p)->unk_68 - arg1);
+            f32 spread = sign[kind] * (scale[kind] * (arg1 * (0.5f - (f32)(index % n) / (n - 1))));
+            lbl_8006E0B4(drift + spread, 0.1f, 0.0f);
+        } else {
+            lbl_8006E0B4(0.0f, 0.1f, 0.0f);
+        }
+    } else {
+        lbl_8006D758();
+    }
+}
+/* fzgx:end fn_1_85C58 */
+
+/* fzgx:begin fn_1_85F70 */
+void fn_1_85F70(void *car, f32 arg) {
+    fn_1_23500();
+}
+/* fzgx:end fn_1_85F70 */
+
+typedef struct {
+    u8 pad_0[0x49C];
+    FzgxChild *unk_49C;
+} Fn185F90Obj;
+
+/* fzgx:begin fn_1_85F90 */
+void fn_1_85F90(void *obj, f32 a, f32 b, f32 c, f32 d, int mode) {
+    f32 *pos;
+    int active;
+    int result;
+    f32 value;
+    f32 *base;
+    f32 dd;
+    u8 *p;
+    FzgxChild *child;
+
+    child = ((Fn185F90Obj *)obj)->unk_49C;
+    if (((0) == lbl_1_bss_3BE0) || ((0) == child)) {
+        lbl_8006D7F4(0.0f, 1.0f, -0.1f);
+        active = 1;
+    } else {
+        pos = &child->unk_148;
+        dd = d;
+        *pos = b;
+        pos[1] = c;
+        pos[2] = dd;
+        base = &child->unk_148;
+        if (mode < 0) {
+            result = fn_1_20A5C(base, &value);
+        } else {
+            result = (int)fn_1_21644( base, &value, (void *)(mode));
+        }
+        child->unk_140 = result;
+        child->unk_144 = value;
+        if (lbl_1_bss_3BE0->unk_7D != 0 && ((0) == result) && value < 0.0f) {
+            p = ((u8 *)fn_1_14F04()) + 0x400;
+            fn_1_17920(0.0f, 0, 0);
+            lbl_8006DBAC( (void *)((Vec3 *)(p)));
+            lbl_8006E0A4(p + 0x70);
+            lbl_8006E0B4(b, (lbl_1_bss_960 == 9 && !(*(u32 *)obj & (1 << 10))) ? 0.1f : 1.0f, d);
+            active = 0;
+        } else {
+            fn_1_892FC((void *)obj, (void *)((int)(&b)), (void *)((int)(&d)));
+            if (0 != lbl_1_bss_3BE0->unk_7D) {
+                active = 1;
+            } else {
+                active = 0;
+            }
+        }
+    }
+    fn_1_23500(obj, a);
+    if (child != 0 && active) {
+        (child->unk_11c = (0));
+        child->unk_118 = 0;
+    }
+}
+/* fzgx:end fn_1_85F90 */
+
+/* fzgx:begin fn_1_8616C */
+// Passes the default handling value to the car update routine.
+
+void fn_1_8616C(void) {
+    fn_1_85934(0.0f);
+}
+/* fzgx:end fn_1_8616C */
+
+/* fzgx:begin fn_1_86194 */
+// fn_1_86194: main_rel .text:0x00086194 size 0x20
+
+// Wrapper that calls fn_1_85934.
+
+void fn_1_86194(f32 arg) {
+    fn_1_85934(arg);
+}
+/* fzgx:end fn_1_86194 */
+
+/* fzgx:begin fn_1_861B4 */
+// Processes active car entries before finalizing the car table.
+
+void fn_1_861B4(void) {
+    u32 i;
+    CarBody *car;
+
+    i = 0;
+    car = lbl_1_bss_6D838;
+    while (i < (s8)lbl_1_bss_6D84A) {
+        if (car->unk_0 & 0x04000000) {
+            enemy_ctrl_reset_ai(car);
+        }
+        i++;
+        car++;
+    }
+    enemy_ctrl_setup_racers(lbl_1_bss_6D838);
+}
+/* fzgx:end fn_1_861B4 */
+
+/* fzgx:begin fn_1_8623C */
+// fn_1_8623C: returns a constant.
+
+int fn_1_8623C(void) {
+    return 0;
+}
+/* fzgx:end fn_1_8623C */
+
+/* fzgx:begin fn_1_86244 */
+#if VERSION != VERSION_JPN
+u32 fn_1_86244(void) {
+    return (u32)lbl_1_bss_6D838;
+}
+#endif
+/* fzgx:end fn_1_86244 */
+
+/* fzgx:begin fn_1_86254 */
+void *fn_1_86254(int index) {
+    if (lbl_1_bss_6D838 != 0) {
+        return &lbl_1_bss_6D838[index];
+    }
+    return 0;
+}
+/* fzgx:end fn_1_86254 */
+
+/* fzgx:begin fn_1_8627C */
+u32 fn_1_8627C(s32 index) {
+    CarBody *cars;
+
+    cars = lbl_1_bss_6D838;
+    if (cars != 0) {
+        return (u32)cars[index].unk_49C;
+    }
+    return 0;
+}
+/* fzgx:end fn_1_8627C */
+
+/* fzgx:begin fn_1_862A8 */
+u32 fn_1_862A8(u32 arg0, struct fn_1_862A8_Arg1 *arg1) {
+    CarBody *v0;
+    u32 v1;
+    u32 v2;
+    v0 = &lbl_1_bss_6D838[arg0];
+    v1 = v0->unk_1BC;
+    v2 = v0->unk_1C0;
+    arg1->unk_0 = v1;
+    arg1->unk_4 = v2;
+    arg1->unk_8 = v0->unk_1C4;
+    return v1;
+}
+/* fzgx:end fn_1_862A8 */
+
+/* fzgx:begin fn_1_862D4 */
+void fn_1_862D4(int index, Vec3 *out) {
+    if ((int)fn_80007CDC((f32 *)&lbl_1_bss_6D838[index].pos) != 0) {
+        Vec3 zero = {0.0f, 0.0f, 0.0f};
+
+        *out = zero;
+    } else {
+        *out = lbl_1_bss_6D838[index].pos;
+    }
+}
+/* fzgx:end fn_1_862D4 */
+
+/* fzgx:begin fn_1_8636C */
+// Dispatches the argument based on the indexed car entry's state.
+
+void fn_1_8636C(int index, void *arg) {
+
+    if ((int)fn_80007D58( lbl_1_bss_6D838[index].unk_EC[0]) != 0) {
+        lbl_8006D784(arg);
+    } else {
+        lbl_8006DD14(lbl_1_bss_6D838[index].unk_EC, arg);
+    }
+}
+/* fzgx:end fn_1_8636C */
+
+/* fzgx:begin fn_1_863E4 */
+// Dispatches the indexed car record to the appropriate handler.
+
+void fn_1_863E4(int index, void *arg) {
+
+    if ((int)fn_80007D58( lbl_1_bss_6D838[index].unk_5E0[0]) != 0) {
+        lbl_8006D784(arg);
+    } else {
+        lbl_8006DD14(lbl_1_bss_6D838[index].unk_5E0, arg);
+    }
+}
+/* fzgx:end fn_1_863E4 */
+
+/* fzgx:begin fn_1_8645C */
+void fn_1_8645C(int index, void *arg) {
+    f32 (*mtx)[4] = (f32 (*)[4])arg;
+    f32 v;
+
+    if ((int)fn_80007D58( lbl_1_bss_6D838[index].mtx[0]) != 0) {
+        lbl_8006D784(arg);
+        v = 0.0f;
+        mtx[0][3] = v;
+        mtx[1][3] = v;
+        mtx[2][3] = v;
+    } else {
+        lbl_8006DD14(lbl_1_bss_6D838[index].mtx, arg);
+    }
+}
+/* fzgx:end fn_1_8645C */
+
+/* fzgx:begin fn_1_864E8 */
+// Returns the indexed car record from the shared car table.
+
+u32 fn_1_864E8(int index) {
+    return lbl_1_bss_6D838[index].unk_0;
+}
+/* fzgx:end fn_1_864E8 */
+
+/* fzgx:begin fn_1_864FC */
+u32 fn_1_864FC(u32 index) {
+    return lbl_1_bss_6D838[index].unk_58C;
+}
+/* fzgx:end fn_1_864FC */
+
+/* fzgx:begin fn_1_86514 */
+u32 fn_1_86514(int index) {
+    return lbl_1_bss_6D838[index].unk_218;
+}
+/* fzgx:end fn_1_86514 */
+
+/* fzgx:begin fn_1_8652C */
+f32 fn_1_8652C(int index) {
+    u32 offset;
+
+    offset = index * 0x620;
+    return lbl_1_bss_6D838[index].unk_17C;
+}
+/* fzgx:end fn_1_8652C */
+
+/* fzgx:begin fn_1_86544 */
+f32 fn_1_86544(s32 index) {
+    CarBody *array;
+
+    array = lbl_1_bss_6D838;
+    return array[index].unk_224;
+}
+/* fzgx:end fn_1_86544 */
+
+/* fzgx:begin fn_1_8655C */
+// Returns the requested car record's stored value.
+
+f32 fn_1_8655C(int index) {
+    return lbl_1_bss_6D838[index].unk_34;
+}
+/* fzgx:end fn_1_8655C */
+
+/* fzgx:begin fn_1_86574 */
+f32 fn_1_86574(int index) {
+    return lbl_1_bss_6D838[index].unk_38;
+}
+/* fzgx:end fn_1_86574 */
+
+/* fzgx:begin fn_1_8658C */
+void fn_1_8658C(int index, Vec3 *out) {
+    if ((int)fn_80007CDC((f32 *)&lbl_1_bss_6D838[index].unk_88) != 0) {
+        Vec3 zero = {0.0f, 0.0f, 0.0f};
+
+        *out = zero;
+    } else {
+        *out = lbl_1_bss_6D838[index].unk_88;
+    }
+}
+/* fzgx:end fn_1_8658C */
+
+/* fzgx:begin fn_1_86624 */
+u8 fn_1_86624(void) {
+    return lbl_1_bss_6D84A;
+}
+/* fzgx:end fn_1_86624 */
+
+/* fzgx:begin fn_1_86634 */
+u8 fn_1_86634(int index) {
+    return lbl_1_bss_6D838[index].unk_475;
+}
+/* fzgx:end fn_1_86634 */
+
+/* fzgx:begin fn_1_8664C */
+u16 fn_1_8664C(int index) {
+    if (lbl_1_bss_6D838 != 0) {
+        return lbl_1_bss_6D838[index].unk_214;
+    }
+    return 0;
+}
+/* fzgx:end fn_1_8664C */
+
+/* fzgx:begin fn_1_86678 */
+u8 fn_1_86678(int index) {
+    return lbl_1_bss_6D838[index].unk_474;
+}
+/* fzgx:end fn_1_86678 */
+
+/* fzgx:begin fn_1_86690 */
+s8 fn_1_86690(s8 index) {
+    return lbl_1_bss_6D838[index].unk_6;
+}
+/* fzgx:end fn_1_86690 */
+
+/* fzgx:begin fn_1_866B4 */
+s32 fn_1_866B4(u32 arg0) {
+    s16 i;
+
+    for (i = 0; i < lbl_1_bss_6D84A; i++) {
+        if ((s8)arg0 == lbl_1_bss_6D83C[i].body->unk_474) {
+            Car *cars = lbl_1_bss_6D83C;
+            return (s8)cars[i].body->index;
+        }
+    }
+    for (i = 0; i < lbl_1_bss_6D84A; i++) {
+        if (lbl_1_bss_6D868[(s8)arg0] == lbl_1_bss_6D83C[i].body->index) {
+            Car *cars = lbl_1_bss_6D83C;
+            return (s8)cars[i].body->index;
+        }
+    }
+    return -1;
+}
+/* fzgx:end fn_1_866B4 */
+
+/* fzgx:begin fn_1_8677C */
+u32 fn_1_8677C(u32 arg0) {
+    CarBody *v0;
+    u8 v1;
+
+    v0 = &lbl_1_bss_6D838[arg0];
+    v1 = 0;
+    while (v1 < 4) {
+        if ((v0->unk_244[v1].unk_0 & 0x4) != 0) {
+            return 1;
+        }
+        v1++;
+    }
+    return 0;
+}
+/* fzgx:end fn_1_8677C */
+
+/* fzgx:begin fn_1_867CC */
+u32 fn_1_867CC(u32 arg0, struct fn_1_867CC_Arg1 *arg1) {
+    CarBody *v0;
+    u32 v1;
+    u32 v2;
+    v0 = &lbl_1_bss_6D838[arg0];
+    v1 = v0->unk_4A0;
+    v2 = v0->unk_4A4;
+    arg1->unk_0 = v1;
+    arg1->unk_4 = v2;
+    arg1->unk_8 = v0->unk_4A8;
+    return v1;
+}
+/* fzgx:end fn_1_867CC */
+
+/* fzgx:begin fn_1_867F8 */
+// Return the indexed car's stored float value.
+
+f32 fn_1_867F8(int index) {
+    return lbl_1_bss_6D838[index].unk_184;
+}
+/* fzgx:end fn_1_867F8 */
+
+/* fzgx:begin fn_1_86810 */
+// Return the indexed car object's status byte.
+
+u8 fn_1_86810(int index) {
+    return lbl_1_bss_6D838[index].unk_49C->unk_115;
+}
+/* fzgx:end fn_1_86810 */
+
+/* fzgx:begin fn_1_8682C */
+u8 fn_1_8682C(int index) {
+    return lbl_1_bss_6DA5C[index];
+}
+/* fzgx:end fn_1_8682C */
+
+/* fzgx:begin fn_1_8683C */
+// Return the indexed car object's stored halfword value.
+
+s16 fn_1_8683C(int index) {
+    return lbl_1_bss_6D838[index].unk_188;
+}
+/* fzgx:end fn_1_8683C */
+
+/* fzgx:begin fn_1_86854 */
+Car *fn_1_86854(int id) {
+    Car *base = lbl_1_bss_6D83C;
+    s8 count = lbl_1_bss_6D84A;
+    s8 i;
+
+    for (i = 0; i < count; i++) {
+        Car *entry = &base[i];
+
+        if (entry == 0) {
+            break;
+        }
+        if ((s8)id == entry->kind) {
+            return &base[i];
+        }
+    }
+    return 0;
+}
+/* fzgx:end fn_1_86854 */
+
+/* fzgx:begin fn_1_868C0 */
+void *fn_1_868C0(s8 index) {
+    if (index < lbl_1_bss_6D84A) {
+        if (lbl_1_bss_6D83C != 0) {
+            return &lbl_1_bss_6D83C[index];
+        }
+    }
+    return 0;
+}
+/* fzgx:end fn_1_868C0 */
+
+/* fzgx:begin fn_1_86900 */
+void *fn_1_86900(s32 arg0) {
+
+    s8 i;
+    u8 *base = (u8 *)lbl_1_bss_6D83C;
+    s16 count = lbl_1_bss_6D84A;
+    {
+        s16 j;
+        for (j = 0; j < count; j++) {
+            if ((s8)arg0 == ((Car *)(base + j * 0x440))->body->unk_474) {
+                return base + j * 0x440;
+            }
+        }
+        i = j;
+    }
+    {
+        s32 id;
+        s16 k;
+        id = ((s8)arg0);
+        for (k = 0; k < count; k++) {
+            if (lbl_1_bss_6D868[id] == ((Car *)(base + k * 0x440))->body->index) {
+                return base + k * 0x440;
+            }
+        }
+        i = k;
+    }
+    return 0;
+}
+/* fzgx:end fn_1_86900 */
+
+/* fzgx:begin fn_1_869B0 */
+void fn_1_869B0(int index, u32 *out) {
+    CarProgress *data = lbl_1_bss_6D838[index].unk_49C;
+    *(Vec3 *)out = data->unk_50;
+}
+/* fzgx:end fn_1_869B0 */
+
+/* fzgx:begin fn_1_869E0 */
+void fn_1_869E0(int index, u32 *out) {
+    CarProgress *data = lbl_1_bss_6D838[index].unk_49C;
+    *(Vec3 *)out = data->unk_5C;
+}
+/* fzgx:end fn_1_869E0 */
+
+/* fzgx:begin fn_1_86A10 */
+u8 fn_1_86A10(u32 arg0) {
+    return ((u8 *)lbl_1_bss_6D838)[arg0 * 0x620 + 0x482];
+}
+/* fzgx:end fn_1_86A10 */
+
+/* fzgx:begin fn_1_86A2C */
+#include "mathutil_lc.h"
+#define CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
+
+
+typedef struct Fn1_86A2CObj {
+    u8 pad_0[0x118];
+    f32 unk_118;
+    f32 unk_11C;
+} Fn1_86A2CObj;
+
+f32 fn_1_86A2C(CarBody *car) {
+    f32 result;
+    s8 slot;
+    Car *entry;
+    Fn1_86A2CObj *obj;
+    f32 dz;
+    f32 dy;
+    f32 dx;
+    f32 dist;
+    f32 z;
+    f32 y;
+    f32 x;
+    u16 timer;
+    s32 camera;
+    f32 cam[3];
+    f32 target[3];
+    f32 ofs[3];
+
+    result = 1.0f;
+    camera = car->unk_475;
+    if ((s32)fn_1_6EC0(camera) != 0) {
+        if (car->unk_0 & 0x10000) {
+            result = 1.0f;
+        } else if ((u32)fn_1_5910() == (s8)car->unk_475) {
+            if (camera_get_entry_field_0xa4(car->unk_475) != 0 && camera_get_entry_field_0xa4(car->unk_475) != 1) {
+                result = 1.0f;
+            } else {
+                slot = car->index;
+                if (slot < (s8)lbl_1_bss_6D84A && lbl_1_bss_6D83C != NULL) {
+                    entry = &lbl_1_bss_6D83C[slot];
+                } else {
+                    entry = NULL;
+                }
+                obj = (Fn1_86A2CObj *)entry->unk_394;
+                if (obj == NULL) {
+                    fn_1_681C(car->unk_475, (void *)((u32 *)target));
+                    dx = target[0] - car->pos.x;
+                    dy = target[1];
+                    dy -= car->pos.y;
+                    dz = target[2];
+                    dz = dz - car->pos.z;
+                    dist = dx * dx;
+                    dist += dy * dy;
+                    dist += dz * dz;
+                    result = CLAMP(CLAMP(dist - 2.3f, 0.0f, 17.0f) / 14.7f, 0.0f, 1.0f);
+                } else {
+                    f32 dz2;
+                    f32 dy2;
+                    f32 dist2;
+                    ofs[0] = 0.0f;
+                    ofs[1] = 0.3f + obj->unk_118;
+                    ofs[2] = obj->unk_11C;
+                    lbl_8006DC6C(car->unk_EC);
+                    x = car->pos.x;
+                    y = car->pos.y;
+                    z = car->pos.z;
+                    /* translation column of the locked-cache current matrix */
+                    mathutilData->mtxA[0][3] = x;
+                    mathutilData->mtxA[1][3] = y;
+                    mathutilData->mtxA[2][3] = z;
+                    lbl_8006E1B0((void *)((Vec3 *)ofs), (void *)((Vec3 *)ofs));
+                    fn_1_681C(car->unk_475, (void *)((u32 *)cam));
+                    x = cam[0] - ofs[0];
+                    dy2 = cam[1];
+                    dy2 = dy2 - ofs[1];
+                    dz2 = cam[2];
+                    dz2 = dz2 - ofs[2];
+                    dist2 = x * x;
+                    dist2 += dy2 * dy2;
+                    dist2 += dz2 * dz2;
+                    result = CLAMP(CLAMP(dist2 - 2.3f, 0.0f, 10.0f) / 7.7f, 0.0f, 1.0f);
+                }
+            }
+        }
+    }
+    timer = car->unk_214;
+    if (timer != 0 && timer < 160.0f) {
+        if (timer > 160.0f) {
+            result = (timer - 160.0f) / 100.0f;
+        } else if (timer <= 20) {
+            result = 1.0f - timer / 30.0f;
+        } else {
+            result = 0.0f;
+        }
+    }
+    return result;
+}
+
+
+#undef CLAMP
+/* fzgx:end fn_1_86A2C */
+
+/* fzgx:begin fn_1_86E08 */
+void fn_1_86E08(CarBody *car) {
+
+    Car *machine;
+    s32 *timer;
+    s32 idx;
+    s32 period;
+    f32 t;
+    f32 v;
+    f64 d;
+    u32 frame;
+
+    if (car != NULL && !(car->unk_0 & 0x20000000)) {
+        idx = (s8)car->index;
+        if (idx < lbl_1_bss_6D84A && lbl_1_bss_6D83C != NULL) {
+            machine = &lbl_1_bss_6D83C[idx];
+        } else {
+            machine = NULL;
+        }
+        if (!(machine->unk_390 & 0x200000)) {
+            if (car->unk_184 < 25.0f) {
+                period = 30;
+                if (car->unk_184 < 15.0f) {
+                    period = 20;
+                }
+                t = (s32)(lbl_801A66A0 % period) / (f32)period;
+                fn_1_56298(t < 0.1f ? 0.1f : (t > 0.3f ? 0.3f : t), 0.0f, 0.0f, 0.0f);
+            }
+            if (car->unk_0 & 0x2800000) {
+                timer = (s32 *)lbl_1_bss_6D8F4;
+                timer[car->index] = 18;
+            }
+            timer = (s32 *)lbl_1_bss_6D8F4;
+            if (timer[car->index] != 0) {
+                d = car->unk_4AC < 0.2 ? 0.2 : (car->unk_4AC > 0.4f ? 0.4f : car->unk_4AC);
+                v = d;
+                frame = lbl_801A66A0;
+                if (frame % 3 == 0) {
+                    fn_1_56298(v, v, v, 0.0f);
+                } else if (car->unk_184 < 25.0f) {
+                    t = (frame % 15) / 15.0f;
+                    fn_1_56298(t < 0.1f ? 0.1f : (t > 0.3f ? 0.3f : t), 0.0f, 0.0f, 0.0f);
+                } else {
+                    fn_1_56298(0.1f, 0.1f, 0.1f, 0.0f);
+                }
+            }
+        }
+    }
+}
+/* fzgx:end fn_1_86E08 */
+
+/* fzgx:begin fn_1_87074 */
+void fn_1_87074(void) {
+    u32 zero;
+    u8 i;
+
+    zero = 0;
+    for (i = 0; i < 30; i += 6) {
+        *(u32 *)((u8 *)lbl_1_bss_6D8F4 + ((i & 0xFF) << 2)) = zero;
+        *(u32 *)((u8 *)lbl_1_bss_6D8F4 + ((i & 0xFF) << 2) + 4) = zero;
+        *(u32 *)((u8 *)lbl_1_bss_6D8F4 + ((i & 0xFF) << 2) + 8) = zero;
+        *(u32 *)((u8 *)lbl_1_bss_6D8F4 + ((i & 0xFF) << 2) + 12) = zero;
+        *(u32 *)((u8 *)lbl_1_bss_6D8F4 + ((i & 0xFF) << 2) + 16) = zero;
+        *(u32 *)((u8 *)lbl_1_bss_6D8F4 + ((i & 0xFF) << 2) + 20) = zero;
+    }
+}
+/* fzgx:end fn_1_87074 */
+
+/* fzgx:begin fn_1_870BC */
+void fn_1_870BC(Car *car, s8 a, s32 b, s16 c, u8 d, f32 x)
+{
+    s32 i;
+    s8 signed_a = a;
+    car->lod = signed_a;
+    if (car->unk_390 & 0x04000000) {
+        fn_1_14E2DC((u32)car->unk_3A0, signed_a, x);
+        return;
+    }
+    i = d;
+    if (car->cv != i) {
+        u32 v = (u32)car->tex[i % 4];
+        if (v != 0) {
+            u32 s;
+            fn_800713E0((u32)car->lods[signed_a].info, v);
+            s = (u32)car->lods[signed_a].info;
+            {
+                CarTexRemapTable remap = car_tex_remap;
+                fn_800712E4((void *)s, lbl_1_bss_6D82C, remap.entries);
+            }
+        }
+        car->cv = d;
+    }
+    lbl_8006DAEC();
+    fn_1_8E450((u32)car);
+    if (c != 0) {
+        lbl_1_data_1F5A0[car->kind](car);
+    } else {
+        fn_1_87610(car, (Car *)b);
+    }
+    fn_1_875B4(car, (Fn1_87448_Arg1 *)b, a, x);
+    lbl_8006DBE4();
+    fn_1_87238(car, a, x);
+    fn_1_8E480();
+    lbl_8006DB30();
+}
+/* fzgx:end fn_1_870BC */
+
+/* fzgx:begin fn_1_87238 */
+void fn_1_87238(Car *car, s8 index, f32 f1) {
+    CarModelItem *item;
+    int i;
+    int field_0x328;
+    u32 flag;
+    int is_one;
+    CarModel *model;
+
+    if (f1 == 0.0f) {
+        return;
+    }
+
+    is_one = (f1 == 1.0f);
+    model = *car->lods[index].models;
+    if (model == NULL) {
+        return;
+    }
+
+    field_0x328 = car->kind;
+    item = model->items;
+    flag = car->unk_390 & 0x00100000;
+
+    for (i = 0; i < model->ntex; i++, item++) {
+        if (!(item->unk_0 & 0x00020000)) {
+            continue;
+        }
+
+        if (field_0x328 == 0x26) {
+            fn_1_56018(1);
+            lbl_8006D784(lbl_801A6D00->unk_60);
+            lbl_801A6D00->unk_60[0][3] = (u8)lbl_801A66A0 / 255.0f;
+            fn_1_560F0(0, (void *)(lbl_801A6D00->unk_60));
+        } else if (flag) {
+            fn_1_56018(1);
+            lbl_8006D784(lbl_801A6D00->unk_60);
+            lbl_801A6D00->unk_60[1][3] = lbl_8006D188(((int)((lbl_801A66A0 % 180) * 182.04445f) + 0x4000));
+            fn_1_560F0(0, (void *)(lbl_801A6D00->unk_60));
+        }
+    }
+
+    fn_80072558();
+    if (is_one) {
+        fn_1_556B8((void *)model);
+    } else {
+        fn_1_55FF0(f1);
+        fn_1_55210((void *)model);
+    }
+    fn_1_56018(0);
+}
+/* fzgx:end fn_1_87238 */
+
+/* fzgx:begin fn_1_87448 */
+void fn_1_87448(Car *self, Fn1_87448_Arg1 *arg1, s8 arg2, int flag, f32 f) {
+    s32 k;
+    CarModel **row;
+    s32 n;
+    CarModelInfo *tab;
+    s32 below;
+    CarModel *p;
+    s16 lim;
+
+    lim = 0;
+    tab = self->lods[arg2].info;
+    if (f <= 0.0f) {
+        return;
+    }
+    below = f < 1.0f;
+    if (arg1 != 0) {
+        lim = arg1->unk_02;
+    }
+    k = 1;
+    n = 0;
+    for (; k < tab->count; k++) {
+        if (n > lim - 1) {
+            break;
+        }
+        if (((u8 *)strstr((void *)((*((k) + tab->entries)).name), (void *)((u8 *)"pos_"))) != (u8 *)tab->entries[k].name) {
+            row = self->lods[arg2].models;
+            p = row[k];
+            if (p == 0) {
+                n += 1;
+                continue;
+            }
+            if (below != 0) {
+                fn_1_55FF0(f);
+            }
+            lbl_8006DBE4();
+            lbl_8006DFC4((void *)(self->parts + n * 0x30));
+            fn_80072558();
+            if (flag != 0) {
+                fn_1_556B8(p);
+            } else {
+                fn_1_55628((Sig_fn_1_55628_Fn1_55628Object *)p);
+            }
+            n += 1;
+        }
+    }
+}
+/* fzgx:end fn_1_87448 */
+
+/* fzgx:begin fn_1_875B4 */
+/* Unknown retail objects: .data 208B0..2090B, debug format strings no retail function reads (after fn_1_87448's "pos_") */
+static char lbl_1_data_208B0[16] = "SECT:%4d [%d]\n";
+static char lbl_1_data_208C0[16] = "C   :%4d %f\n";
+static char lbl_1_data_208D0[16] = "A   :%4d %f\n";
+static char lbl_1_data_208E0[16] = "R   :%4d %f\n";
+static char lbl_1_data_208F0[16] = "%d   :%4d %f\n";
+static char lbl_1_data_20900[12] = "TRIP:%f\n";
+
+/* Unknown retail object: .rodata 3C28, no retail function reads it (between fn_1_86E08's and fn_1_87750's literals) */
+const f32 lbl_1_rodata_3C28 = 0.25f;
+
+void fn_1_875B4(Car *self, Fn1_87448_Arg1 *arg1, s8 arg2, f32 value) {
+    fn_1_87448(self, arg1, arg2, value >= 1.0f, value);
+}
+/* fzgx:end fn_1_875B4 */
+
+/* fzgx:begin fn_1_875EC */
+void fn_1_875EC(Car *self, Fn1_87448_Arg1 *arg1, s8 arg2, f32 value) {
+    fn_1_87448(self, arg1, arg2, 1, value);
+}
+/* fzgx:end fn_1_875EC */
+
+/* fzgx:begin fn_1_87610 */
+void fn_1_87610(Car *object, Car *data) {
+    u8 value[12];
+    int i;
+    s16 result;
+
+    if (data != 0) {
+        for (i = 0; i < data->limit; i++) {
+            switch (object->kind) {
+            case 40:
+                switch (object->lod) {
+                case 0:
+                    switch (i) {
+                    case 0:
+                        result = 1;
+                        break;
+                    case 1:
+                        result = 2;
+                        break;
+                    case 2:
+                        result = 0;
+                        break;
+                    default:
+                        result = 0;
+                        break;
+                    }
+                    break;
+                case 1:
+                case 2:
+                case 3:
+                    switch (i) {
+                    case 0:
+                        result = 0;
+                        break;
+                    case 1:
+                        result = 1;
+                        break;
+                    case 2:
+                        result = 2;
+                        break;
+                    default:
+                        result = 0;
+                        break;
+                    }
+                    break;
+                }
+                break;
+            default:
+                result = i;
+                break;
+            }
+
+            fn_80008BA8(value, &data->unk_208[i], 12);
+            lbl_8006D7DC((void *)value);
+            lbl_8006DB74((void *)(object->parts + result * 0x30));
+        }
+    }
+}
+/* fzgx:end fn_1_87610 */
+
+/* fzgx:begin fn_1_87750 */
+void fn_1_87750(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87750 */
+
+/* fzgx:begin fn_1_877E8 */
+void fn_1_877E8(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_877E8 */
+
+/* fzgx:begin fn_1_87880 */
+void fn_1_87880(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87880 */
+
+/* fzgx:begin fn_1_87918 */
+void fn_1_87918(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87918 */
+
+/* fzgx:begin fn_1_879B0 */
+#define CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
+
+void fn_1_879B0(Car *object) {
+    u8 value1[12];
+    u8 value2[12];
+
+    fn_80008BA8(value1, (u8 *)object + 0x208, 12);
+    lbl_8006D7DC((void *)value1);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_y(182.04445f * CLAMP(-30.0f * object->body->unk_A4 / 256.0f, -30.0f, 30.0f));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+
+    if (object != 0 && object->lod == 0 && object->limit - 1 >= 1) {
+        fn_80008BA8(value2, (u8 *)object + 0x21c, 12);
+        lbl_8006D7DC((void *)value2);
+        if (object->body != 0) {
+            mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+        }
+        lbl_8006DB74((void *)(object->parts + 0x30));
+    }
+}
+/* fzgx:end fn_1_879B0 */
+
+/* fzgx:begin fn_1_87AD8 */
+#undef CLAMP
+
+void fn_1_87AD8(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87AD8 */
+
+/* fzgx:begin fn_1_87B70 */
+void fn_1_87B70(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87B70 */
+
+/* fzgx:begin fn_1_87C08 */
+void fn_1_87C08(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87C08 */
+
+/* fzgx:begin fn_1_87CA0 */
+void fn_1_87CA0(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87CA0 */
+
+/* fzgx:begin fn_1_87D38 */
+void fn_1_87D38(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87D38 */
+
+/* fzgx:begin fn_1_87DD0 */
+void fn_1_87DD0(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87DD0 */
+
+/* fzgx:begin fn_1_87E68 */
+void fn_1_87E68(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87E68 */
+
+/* fzgx:begin fn_1_87F00 */
+void fn_1_87F00(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87F00 */
+
+/* fzgx:begin fn_1_87F98 */
+void fn_1_87F98(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_87F98 */
+
+/* fzgx:begin fn_1_88030 */
+void fn_1_88030(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88030 */
+
+/* fzgx:begin fn_1_880C8 */
+void fn_1_880C8(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_880C8 */
+
+/* fzgx:begin fn_1_88160 */
+void fn_1_88160(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88160 */
+
+/* fzgx:begin fn_1_881F8 */
+void fn_1_881F8(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_881F8 */
+
+/* fzgx:begin fn_1_88290 */
+void fn_1_88290(Car *object) {
+    s8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88290 */
+
+/* fzgx:begin fn_1_88328 */
+void fn_1_88328(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88328 */
+
+/* fzgx:begin fn_1_883C0 */
+void fn_1_883C0(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_883C0 */
+
+/* fzgx:begin fn_1_88458 */
+void fn_1_88458(Car *object) {
+    u8 value_1[12];
+    u8 value_2[12];
+
+    if (object != 0 && object->lod == 0 && object->limit - 1 >= 0) {
+        fn_80008BA8(value_1, &object->unk_208[0], 12);
+        lbl_8006D7DC((void *)value_1);
+
+        if (object->body != 0) {
+            mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+        }
+
+        lbl_8006DB74((void *)object->parts);
+    }
+
+    if (object != 0 && object->lod == 0 && object->limit - 1 >= 1) {
+        fn_80008BA8(value_2, &object->unk_208[1], 12);
+        lbl_8006D7DC((void *)value_2);
+
+        if (object->body != 0) {
+            mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+        }
+
+        lbl_8006DB74((void *)(object->parts + 0x30));
+    }
+}
+/* fzgx:end fn_1_88458 */
+
+/* fzgx:begin fn_1_8856C */
+void fn_1_8856C(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_8856C */
+
+/* fzgx:begin fn_1_88604 */
+void fn_1_88604(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88604 */
+
+/* fzgx:begin fn_1_8869C */
+void fn_1_8869C(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_8869C */
+
+/* fzgx:begin fn_1_88734 */
+void fn_1_88734(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88734 */
+
+/* fzgx:begin fn_1_887CC */
+void fn_1_887CC(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_887CC */
+
+/* fzgx:begin fn_1_88864 */
+void fn_1_88864(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88864 */
+
+/* fzgx:begin fn_1_888FC */
+void fn_1_888FC(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_888FC */
+
+/* fzgx:begin fn_1_88994 */
+void fn_1_88994(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88994 */
+
+/* fzgx:begin fn_1_88A2C */
+void fn_1_88A2C(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88A2C */
+
+/* fzgx:begin fn_1_88AC4 */
+void fn_1_88AC4(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88AC4 */
+
+/* fzgx:begin fn_1_88B5C */
+void fn_1_88B5C(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88B5C */
+
+/* fzgx:begin fn_1_88BF4 */
+void fn_1_88BF4(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88BF4 */
+
+/* fzgx:begin fn_1_88C8C */
+void fn_1_88C8C(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88C8C */
+
+/* fzgx:begin fn_1_88D24 */
+void fn_1_88D24(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88D24 */
+
+/* fzgx:begin fn_1_88DBC */
+void fn_1_88DBC(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88DBC */
+
+/* fzgx:begin fn_1_88E54 */
+void fn_1_88E54(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88E54 */
+
+/* fzgx:begin fn_1_88EEC */
+void fn_1_88EEC(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88EEC */
+
+/* fzgx:begin fn_1_88F84 */
+void fn_1_88F84(Car *object) {
+    u8 value[12];
+
+    if (object == 0) {
+        return;
+    }
+    if (object->lod != 0) {
+        return;
+    }
+    if (object->limit - 1 < 0) {
+        return;
+    }
+
+    fn_80008BA8(value, &object->unk_208[0], 12);
+    lbl_8006D7DC((void *)value);
+
+    if (object->body != 0) {
+        mathutil_mtxA_rotate_z((8192.0f * -object->body->unk_1FC));
+    }
+
+    lbl_8006DB74((void *)object->parts);
+}
+/* fzgx:end fn_1_88F84 */
+
+/* fzgx:begin fn_1_8901C */
+/* degrees to binary angle units (65536 / 360) */
+
+#define CLAMP(x, lo, hi) (((x) < (lo)) ? (lo) : (((x) > (hi)) ? (hi) : (x)))
+
+#define DEG_TO_S16(deg) (182.04445f * (s16)(deg))
+
+void fn_1_8901C(Car *car) {
+    s16 a;
+    s16 b;
+    s16 c;
+    f32 angle;
+    Vec3 v;
+
+    angle = 0.0f;
+    if (car->body != NULL && (car->body->unk_0 & 0x60)) {
+        CarBody *d = car->body;
+        f32 r;
+        f32 scale;
+
+        scale = (d->unk_0 & 0x600000) ? 44.0f : 89.0f;
+        r = CLAMP((180.0f / scale) * d->unk_18A, 0.0f, 180.0f);
+        angle = lbl_8006D188(DEG_TO_S16(r));
+    }
+    switch (car->lod) {
+    case 0:
+        a = 1;
+        b = 2;
+        c = 0;
+        break;
+    case 1:
+    case 2:
+    case 3:
+        a = 0;
+        b = 1;
+        c = 2;
+        break;
+    }
+    fn_80008BA8((void *)&v, (void *)&car->unk_208[0], 12);
+    lbl_8006D7DC((void *)&v);
+    mathutil_mtxA_rotate_y(DEG_TO_S16(360.0f - 60.0f * angle));
+    lbl_8006DB74(car->parts + a * 0x30);
+    fn_80008BA8((void *)&v, (void *)&car->unk_208[1], 12);
+    lbl_8006D7DC((void *)&v);
+    mathutil_mtxA_rotate_y(DEG_TO_S16(60.0f * angle));
+    lbl_8006DB74(car->parts + b * 0x30);
+    if (car->body != NULL && car->lod == 0 && car->limit - 1 >= 2) {
+        fn_80008BA8((void *)&v, (void *)&car->unk_208[2], 12);
+        lbl_8006D7DC((void *)&v);
+        mathutil_mtxA_rotate_z((8192.0f * -car->body->unk_1FC));
+        lbl_8006DB74(car->parts + c * 0x30);
+    }
+}
+#undef CLAMP
+#undef DEG_TO_S16
+/* fzgx:end fn_1_8901C */
+
+/* fzgx:begin fn_1_892CC */
+/* Original assembly (CodeWarrior asm function): copies three words. a and b are scratch
+ * registers that every caller passes as 0 (retail fn_1_8A1B4 loads r5/r6 = 0 before each call). */
+#ifdef __MWERKS__
+asm void fn_1_892CC(register V3 *dst, register V3 *src, register u32 a, register u32 b) {
+    nofralloc
+    lwz a, 0(src)
+    lwz b, 4(src)
+    stw a, 0(dst)
+    lwz a, 8(src)
+    stw b, 4(dst)
+    stw a, 8(dst)
+    blr
+}
+#else
+void fn_1_892CC(V3 *dst, V3 *src, u32 a, u32 b) {
+    (void)a;
+    (void)b;
+    dst->a = src->a;
+    dst->b = src->b;
+    dst->c = src->c;
+}
+#endif
+/* fzgx:end fn_1_892CC */
+
+/* fzgx:begin fn_1_892E8 */
+/* Original assembly (CodeWarrior asm function): clears three words. val is a scratch register
+ * that every caller passes as 0; the zero is made with subf, an idiom compiled code in this game
+ * never emits (it appears only here; SMB1's asm mathutil zeroes by self-subtraction too). */
+#ifdef __MWERKS__
+asm void fn_1_892E8(register u32 *p, register u32 val) {
+    nofralloc
+    subf val, val, val
+    stw val, 0(p)
+    stw val, 4(p)
+    stw val, 8(p)
+    blr
+}
+#else
+void fn_1_892E8(u32 *p, u32 val) {
+    (void)val;
+    p[0] = 0;
+    p[1] = 0;
+    p[2] = 0;
+}
+#endif
+/* fzgx:end fn_1_892E8 */
+
+/* fzgx:begin fn_1_892FC */
+#include "mathutil_lc.h"
+#include "mathutil_dot_3.h"
+#include "mathutil_mtxA_get_translate_vec.h"
+#include "mathutil_mtxA_set_translate_at.h"
+#include "mathutil_vec_distance_sq.h"
+#include "mathutil_vec_dot_prod.h"
+static inline Entry8A1B4 *fn_1_8A1B4_table(void) {
+    Entry8A1B4 *t;
+
+    t = (Entry8A1B4 *)lbl_1_bss_3BE0->unk_C;
+    return t;
+}
+
+/* the car is clear of every segment around checkpoint *cp */
+
+static s32 fn_1_8A1B4_clear(CarBody *car, s32 *cp, s32 count) {
+    s32 k;
+    s32 j;
+    Entry8A1B4 *e;
+    Seg8A1B4 *s;
+    Vec3 tmp;
+
+    for (k = -1; k <= 1; k++) {
+        e = &fn_1_8A1B4_table()[(count + (*cp - k)) % count];
+        for (j = 0; j < e->unk_0; j++) {
+            s = &e->unk_4[j];
+            if (k == -1) {
+                if (car->pos.y > s->unk_34.y - 200.0f) {
+                    return 0;
+                }
+                if (mathutil_vec_distance_sq(&car->pos, &s->unk_34) <= 40000.0f) {
+                    return 0;
+                }
+            } else if (k == 1) {
+                if (car->pos.y > s->unk_18.y - 200.0f) {
+                    return 0;
+                }
+                if (mathutil_vec_distance_sq(&car->pos, &s->unk_18) <= 40000.0f) {
+                    return 0;
+                }
+            } else {
+                if (car->pos.y > s->unk_34.y - 200.0f) {
+                    return 0;
+                }
+                if (car->pos.y > s->unk_18.y - 200.0f) {
+                    return 0;
+                }
+                if (200.0f >= fn_1_1FDB0(&car->pos, &s->unk_18, &s->unk_34, &tmp)) {
+                    return 0;
+                }
+            }
+        }
+    }
+    return 1;
+}
+
+/* one 0x50-byte segment of a checkpoint (course data) */
+
+/* one 0xC-byte checkpoint entry of the course table */
+
+/* one hover corner (0x5C bytes) */
+
+/* exponent all ones (inf or NaN); the negated != keeps a value-context result in its own register (retail r20) */
+
+static inline s32 fn_1_892FC_nonfinite(f32 x) {
+    return !((*(s32 *)&x & 0x7F800000) != 0x7F800000);
+}
+
+void fn_1_892FC(CarBody *car, f32 *out_c, f32 *out_2c) {
+    CarProgress *p;
+    Frame892FC *frame;
+    Seg892FC *sa;
+    Seg892FC *sb;
+    Seg892FC *s0;
+    Vec3 *pv;
+    f32 *m;
+    s32 bad;
+    s32 corner;
+    s32 count;
+    s32 cp0;
+    s32 cp1;
+    s32 cp;
+    u32 mask;
+    u32 k;
+    s32 hit;
+    u32 j;
+    s32 next;
+    s32 n;
+    u32 tb;
+    s32 i;
+    register f32 n1x;
+    register f32 n1y;
+    register f32 n1z;
+    register f32 py;
+    register f32 px;
+    register f32 pz;
+    register f32 n2x;
+    register f32 n2y;
+    register f32 n2z;
+    register f32 dot1;
+    register f32 dot2;
+    u32 bits;
+    s32 branch;
+    u8 *q;
+    CarCorner *c;
+    f32 dist;
+    f32 x;
+    f32 len;
+    f32 da;
+    f32 db;
+    f32 t;
+    Vec3 up;
+    Vec3 out60;
+    Vec3 nrm;
+    Vec3 e2;
+    Vec3 w;
+    Vec3 u;
+    f32 frac;
+    f32 tmp;
+    f32 out1c;
+    s32 a;
+
+    p = car->unk_49C;
+    if (lbl_1_bss_3BE0 == NULL || p == NULL || p->unk_140 < 0) {
+        lbl_8006D7F4(0.0f, 1.0f, -0.1f);
+        return;
+    }
+    count = lbl_1_bss_3BE0->unk_8;
+    cp = p->unk_140;
+    frac = p->unk_144;
+    sa = *(Seg892FC **)(lbl_1_bss_3BE0->unk_C + 4 + cp * 0xC);
+    dist = sa->unk_40 + (f32)(frac * (sa->unk_44 - sa->unk_40));
+    if (p->unk_118 > p->unk_154 || p->unk_11C > p->unk_158) {
+        dist = 5.0f;
+        cp = fn_1_214C4(&frac, cp, dist);
+    } else {
+        p->unk_118 = p->unk_154;
+        p->unk_11C = p->unk_158;
+    }
+
+    if (lbl_1_bss_3BE0->unk_7D != 0) {
+        if (5.0f > dist) {
+            dist = 5.0f;
+            cp = fn_1_214C4(&frac, cp, dist);
+        } else if (5.0f > *(f32 *)lbl_1_bss_3BE0->unk_90 - dist) {
+            dist = *(f32 *)lbl_1_bss_3BE0->unk_90 - 5.0f;
+            cp = fn_1_214C4(&frac, cp, dist);
+        }
+    } else if (5.0f > dist || 5.0f > *(f32 *)lbl_1_bss_3BE0->unk_90 - dist) {
+        if (p->unk_148.z < 0.0f) {
+            dist = 5.0f;
+            cp = fn_1_214C4(&frac, cp, dist);
+        } else {
+            dist = *(f32 *)lbl_1_bss_3BE0->unk_90 - 5.0f;
+            cp = fn_1_214C4(&frac, cp, dist);
+        }
+    }
+
+    n = fn_1_214C4(&tmp, cp, 20.0f + dist);
+    if (n != cp && fn_1_17FCC(n, cp, count) == 0) {
+        dist -= 20.0f;
+        cp = fn_1_214C4(&frac, cp, dist);
+    }
+    n = fn_1_214C4(&tmp, cp, dist - 20.0f);
+    if (n != cp && fn_1_17FCC(n, cp, count) == 0) {
+        dist = 20.0f + dist;
+        cp = fn_1_214C4(&frac, cp, dist);
+    }
+    if (fn_1_7B054() == 0x10 || fn_1_7B054() == 0x1C) {
+        n = fn_1_214C4(&tmp, cp, 40.0f + dist);
+        if (n != cp && fn_1_181CC(n, cp, count) == 0) {
+            dist -= 40.0f;
+            cp = fn_1_214C4(&frac, cp, dist);
+        }
+        n = fn_1_214C4(&tmp, cp, dist - 20.0f);
+        if (n != cp && fn_1_181F0(n, cp, count) == 0) {
+            dist = 20.0f + dist;
+            cp = fn_1_214C4(&frac, cp, dist);
+        }
+    }
+    n = fn_1_214C4(&tmp, cp, 100.0f + dist);
+    if (n != cp && fn_1_17C6C(n, cp, count) == 0) {
+        for (i = 0; i < count; i++) {
+            a = (cp + i + count) % count;
+            sa = ((Entry892FC *)lbl_1_bss_3BE0->unk_C)[a].unk_4;
+            next = (a + 1) % count;
+            if (next == 0) {
+                break;
+            }
+            if (sa->unk_4D == 0
+#if VERSION != VERSION_JPN
+                || (next == 0x8C && fn_1_7B054() == 3)
+#endif
+            ) {
+                frac = 0.0f;
+                cp = next;
+                sa = *(Seg892FC **)(lbl_1_bss_3BE0->unk_C + 4 + cp * 0xC);
+                dist = sa->unk_40 + (f32)(frac * (sa->unk_44 - sa->unk_40));
+                break;
+            }
+        }
+    }
+    n = fn_1_214C4(&tmp, cp, dist - 5.0f);
+    if (n != cp && fn_1_17C6C(n, cp, count) == 0) {
+        dist = 5.0f + dist;
+        cp = fn_1_214C4(&frac, cp, dist);
+    }
+
+    if (fn_1_7B054() == 3 && (cp == 0x3F || cp == 0x3E)) {
+        frac = 0.0f;
+        cp = 0x40;
+        sa = ((Entry892FC *)lbl_1_bss_3BE0->unk_C)[0x40].unk_4;
+        dist = sa->unk_40 + (f32)(frac * (sa->unk_44 - sa->unk_40));
+    }
+    if (fn_1_7B054() == 0x23 && (cp == 0x90 || (cp == 0x91 && frac < 0.1f))) {
+        frac = 0.1f;
+        cp = 0x91;
+        sa = ((Entry892FC *)lbl_1_bss_3BE0->unk_C)[0x91].unk_4;
+        dist = sa->unk_40 + (f32)(frac * (sa->unk_44 - sa->unk_40));
+    }
+    if (fn_1_7B054() == 9) {
+        f32 tbl[4][2] = {{16361.0f, 16361.0f}, {16661.0f, 16661.0f}, {16961.0f, 16961.0f}, {17261.0f, 17261.0f}};
+
+        for (j = 0; j < 4; j++) {
+            if (tbl[j][0] - 10.0f < dist && 10.0f + tbl[j][1] > dist) {
+                cp = fn_1_214C4(&frac, cp, 10.0f + tbl[j][1]);
+                sa = ((Entry892FC *)lbl_1_bss_3BE0->unk_C)[cp].unk_4;
+                dist = sa->unk_40 + (f32)(frac * (sa->unk_44 - sa->unk_40));
+            }
+        }
+    }
+    if (fn_1_7B054() == 0xD) {
+        f32 tbl[7][2] = {{6459.0f, 6496.0f}, {7259.0f, 7296.0f}, {8059.0f, 8096.0f}, {13407.0f, 13425.0f},
+                         {13534.0f, 13552.0f}, {13661.0f, 13679.0f}, {14137.0f, 14152.0f}};
+
+        for (k = 0; k < 7; k++) {
+            if (tbl[k][0] - 10.0f < dist && 10.0f + tbl[k][1] > dist) {
+                cp = fn_1_214C4(&frac, cp, 10.0f + tbl[k][1]);
+                sa = ((Entry892FC *)lbl_1_bss_3BE0->unk_C)[cp].unk_4;
+                dist = sa->unk_40 + (f32)(frac * (sa->unk_44 - sa->unk_40));
+            }
+        }
+    }
+    if (fn_1_7B054() == 0xF) {
+        f32 tbl[2] = {16954.0f, 16970.0f};
+
+        if (tbl[0] - 10.0f < dist && 10.0f + tbl[1] > dist) {
+            cp = fn_1_214C4(&frac, cp, 10.0f + tbl[1]);
+        }
+    }
+
+    frame = ((Frame892FC *)fn_1_14F04());
+    fn_1_17920(frac, cp, 0);
+    branch = fn_1_17A9C(&p->unk_148);
+    if (fn_1_7B054() == 0x1B && branch == 2) {
+        branch = 1;
+    }
+    lbl_8006DBAC(frame->unk_400[branch]);
+    if (out_c != NULL) {
+        lbl_801A6D00->mtxA[0][3] = *out_c;
+    }
+    if (out_2c != NULL) {
+        lbl_801A6D00->mtxA[2][3] = *out_2c;
+    }
+    for (i = 0; i < frame->unk_1C; i++) {
+        p->unk_120[i] = cp;
+        p->unk_130[i] = frac;
+    }
+
+    {
+        Vec3 v[4];
+
+        lbl_8006E1D8(&up, 0.0f, 1000.0f, 0.0f);
+        lbl_8006E1D8(&v[0], 0.0f, -1000.0f, 0.0f);
+        mask = 0x880001;
+        if (branch < 4) {
+            mask |= 0x80000000 >> branch;
+        }
+        lbl_8006DAEC();
+        hit = fn_1_15578(&v[0], &up, &out1c, &out60, mask, p->unk_120, frame->unk_1C, 0, 0, car);
+        lbl_8006DBE4();
+        if (hit == 0) {
+            hit = fn_1_15578(&v[0], &up, &out1c, &out60, mask & 0x07FFFFFF, p->unk_120, frame->unk_1C, 0, 0, car);
+        }
+        lbl_8006DB30();
+
+        if (hit != 0) {
+            lbl_8006DC6C(frame->unk_400[frame->unk_10C]);
+            mathutil_mtxA_set_translate_at(&mathutilData->mtxA[0][0], v[0].z, v[0].y, v[0].x);
+            p->unk_140 = frame->unk_110;
+            p->unk_144 = frame->unk_114;
+            {
+                u8 tbl[5][4] = {{2, 1, 0, 3}, {2, 3, 1, 3}, {0, 2, 3, 2}, {3, 1, 0, 1}, {1, 0, 2, 0}};
+
+                bits = 0;
+                q = NULL;
+                /* pointer, counter and corner in their own locals: retail r22, r25, r26 */
+                for (corner = 0, pv = v, c = car->unk_244; corner < 4; corner++, pv++, c++) {
+                    lbl_8006E1D8(pv, c->unk_8.x, c->unk_8.y - 100.0f, c->unk_8.z);
+                    lbl_8006E1D8(&up, c->unk_8.x, 100.0f + c->unk_8.y, c->unk_8.z);
+                    lbl_8006DAEC();
+                    if (fn_1_15578(pv, &up, &out1c, &out60, 0x880001, p->unk_120, frame->unk_1C, 0, 0, car) != 0) {
+                        bits |= 1 << corner;
+                    }
+                    lbl_8006DB30();
+                }
+                if (bits == 0xF) {
+                    q = tbl[0];
+                } else if (bits == 0xE) {
+                    q = tbl[1];
+                } else if (bits == 0xD) {
+                    q = tbl[2];
+                } else if (bits == 0xB) {
+                    q = tbl[3];
+                } else if (bits == 7) {
+                    q = tbl[4];
+                }
+                if (q != NULL) {
+                    psvec_sub(&v[q[0]], &v[q[1]], &nrm);
+                    psvec_sub(&v[q[2]], &v[q[3]], &e2);
+                    mathutil_vec_cross_prod(&nrm, &e2, &nrm);
+                    len = lbl_8006D668(&nrm);
+                    if (!fn_1_892FC_nonfinite(len)) {
+                        u.x = lbl_801A6D00->mtxA[0][2];
+                        u.y = lbl_801A6D00->mtxA[1][2];
+                        u.z = lbl_801A6D00->mtxA[2][2];
+                        mathutil_vec_cross_prod(&nrm, &u, &w);
+                        bad = fn_1_892FC_nonfinite(lbl_8006D668(&w));
+                        mathutil_vec_cross_prod(&w, &nrm, &u);
+                        if (!(bad | fn_1_892FC_nonfinite(lbl_8006D668(&u)))) {
+                            m = lbl_801A6D00->mtxA[0];
+                            m[0] = w.x;
+                            m[1] = nrm.x;
+                            m[2] = u.x;
+                            m[4] = w.y;
+                            m[5] = nrm.y;
+                            m[6] = u.y;
+                            m[8] = w.z;
+                            m[9] = nrm.z;
+                            m[10] = u.z;
+                        }
+                    }
+                }
+            }
+        } else {
+            p->unk_140 = cp;
+            p->unk_144 = frac;
+        }
+    }
+
+    x = 0.0f;
+    if (fn_1_7B054() == 10) {
+        if (cp == 0x7F || cp == 0x80 || cp == 0x81) {
+            x = -35.0f;
+            cp0 = 0x7F;
+            cp1 = 0x81;
+        } else if (cp == 0x85 || cp == 0x86 || cp == 0x87) {
+            x = -35.0f;
+            cp0 = 0x85;
+            cp1 = 0x87;
+        } else if (cp == 0x8B || cp == 0x8C || cp == 0x8D) {
+            x = -35.0f;
+            cp0 = 0x8B;
+            cp1 = 0x8D;
+        } else if (cp == 0x82 || cp == 0x83 || cp == 0x84) {
+            x = 35.0f;
+            cp0 = 0x82;
+            cp1 = 0x84;
+        } else if (cp == 0x88 || cp == 0x89 || cp == 0x8A) {
+            x = 35.0f;
+            cp0 = 0x88;
+            cp1 = 0x8A;
+        }
+        if (0.0f != x) {
+            tb = lbl_1_bss_3BE0->unk_C + 4;
+            s0 = *(Seg892FC **)(tb + cp0 * 0xC);
+            sb = *(Seg892FC **)(tb + cp1 * 0xC);
+            mathutil_mtxA_get_translate_vec(&mathutilData->mtxA[0][0], &lbl_801A66CC->scratchVec);
+            px = lbl_801A66CC->scratchVec.x;
+            py = lbl_801A66CC->scratchVec.y;
+            pz = lbl_801A66CC->scratchVec.z;
+            n1x = s0->unk_C.x;
+            n1y = s0->unk_C.y;
+            n1z = s0->unk_C.z;
+            n2x = sb->unk_28.x;
+            n2y = sb->unk_28.y;
+            n2z = sb->unk_28.z;
+            /* distances of the point to the two planes */
+            MATHUTIL_DOT_3(dot1, px, py, pz, n1x, n1y, n1z);
+            MATHUTIL_DOT_3(dot2, px, py, pz, n2x, n2y, n2z);
+            da = s0->unk_8 + dot1;
+            db = sb->unk_24 + dot2;
+            t = da / (da + db);
+            if (t < 0.0f) {
+                t = 0.0f;
+            } else if (t > 1.0f) {
+                t = 1.0f;
+            }
+            x = x - (f64)(x * PPC_FABS((f32)(2.0f * t) - 1.0f));
+        }
+    }
+    lbl_8006E0B4(x, (lbl_1_bss_960 == 9 && !(car->unk_0 & 0x400)) ? 0.1f : 1.0f, 0.0f);
+}
+
+/* fzgx:end fn_1_892FC */
+
+/* fzgx:begin fn_1_8A168 */
+void fn_1_8A168(void *arg0) {
+    fn_1_892FC((void *)arg0, (void *)0, (void *)0);
+}
+/* fzgx:end fn_1_8A168 */
+
+/* fzgx:begin fn_1_8A190 */
+void fn_1_8A190(void *arg0, void *arg1) {
+    fn_1_8A1B4((void *)arg0, (s32)arg1, (void *)0);
+}
+/* fzgx:end fn_1_8A190 */
+
+/* fzgx:begin fn_1_8A1B4 */
+#include "mathutil_lc.h"
+/* lap time: frames, sub-frame fraction, minutes/seconds/milliseconds */
+
+/* one 0x50-byte segment of a checkpoint (course data) */
+
+/* one 0xC-byte checkpoint entry of the course table */
+
+/* exponent all ones (inf or NaN) */
+
+static inline s32 fn_1_8A1B4_nonfinite(f32 x) {
+    return (*(s32 *)&x & 0x7F800000) == 0x7F800000;
+}
+
+static inline f32 fn_1_8A1B4_dist2(Vec3 *a, Vec3 *b) {
+    f32 dx;
+    f32 dy;
+    f32 dz;
+    f32 t;
+
+    dx = a->x;
+    dx -= b->x;
+    dy = a->y;
+    dy -= b->y;
+    dz = a->z;
+    t = b->z;
+    dz -= t;
+    t = dx * dx;
+    t += dy * dy;
+    t += dz * dz;
+    return t;
+}
+
+static inline s32 fn_1_8A1B4_changed(CarProgress *p) {
+    s32 changed;
+
+    changed = 1;
+    if (p->unk_154 == p->unk_118 && p->unk_158 == p->unk_11C) {
+        changed = 0;
+    }
+    return changed;
+}
+
+static inline void fn_1_8A1B4_set(Vec3 *v, f32 x, f32 y, f32 z) {
+    v->x = x;
+    v->y = y;
+    v->z = z;
+}
+
+/* frames -> minutes, seconds, milliseconds */
+
+static inline void fn_1_8A1B4_split(CarTime *t) {
+    u32 frames;
+    f32 frac;
+    u32 min;
+    u32 ms;
+
+    frames = t->frames;
+    if (frames >= 360000) {
+        t->min = 99;
+        t->sec = 59;
+        t->ms = 999;
+    } else {
+        frac = t->frac;
+        if (frac >= 1.0f) {
+            frac -= 1.0f;
+            frames++;
+        }
+        min = frames / 3600;
+        if (min >= 100) {
+            t->min = 99;
+            t->sec = 59;
+            t->ms = 999;
+        } else {
+            frames -= min * 3600;
+            t->min = min;
+            t->sec = frames / 60;
+            frames -= frames / 60 * 60;
+            frac = (frames + frac) / 60.0f;
+            ms = frac * 1000.0f;
+            if (ms > 999) {
+                ms = 999;
+            }
+            t->ms = ms;
+        }
+    }
+}
+
+static inline void fn_1_8A1B4_add(CarTime *dst, CarTime *a, CarTime *b) {
+    dst->frames = a->frames + b->frames;
+    dst->frac = a->frac + b->frac;
+    if (dst->frac >= 1.0f) {
+        dst->frac -= 1.0f;
+        dst->frames++;
+    }
+    dst->min = a->min + b->min;
+    dst->sec = a->sec + b->sec;
+    dst->ms = a->ms + b->ms;
+    while (dst->ms >= 1000) {
+        dst->ms -= 1000;
+        dst->sec++;
+    }
+    while (dst->sec >= 60) {
+        dst->sec -= 60;
+        dst->min++;
+    }
+    if (dst->min >= 100) {
+        dst->ms = 999;
+        dst->sec = 59;
+        dst->min = 99;
+    }
+}
+
+/* WARNING: compiler-diff device, not original code: the pragma and the unread `d = 0.0f` of the first distance below.
+ * Without them two instructions of that distance swap (the load of pt.z and the y subtraction); the registers are right.
+ * Measured cause: MWCC schedules a block a second time, after register colouring, only if an instruction of the block
+ * was deleted or inserted since the first schedule. Retail's order is the second schedule's (in the first, both pt.y and
+ * pt.z are loaded before the y subtraction, which is why they have different registers). The unread load of 0.0f is
+ * such an instruction: it survives to the back end only with the pragma and is deleted at colouring. Which statement
+ * of the original left a deleted instruction in this block is not known; the block of the second loop gives the same
+ * code scheduled once or twice, so it says nothing. See docs/MWCC_IDIOMS.md, "A block is scheduled twice only if".
+ * Also measured without effect (2 rows, or worse): the distance as an f64 local, with the compare written the other way
+ * round, `d` declared at function scope, a pointer local for &car->pos, a register local, and the compare folded.
+ * Round 4 (all 2 rows, or worse; the only block that matters has no narrow store, so a narrowing conversion cannot be
+ * the deleted instruction): `r`, `i` or `best` as s16/u8; `bestDist` or the compare operand as f64 (no `frsp` appears);
+ * the C helper fn_1_8A1B4_dist2 instead of the asm kernel (same 2 rows); a jump-to-join form of the if/else, the
+ * other arm order (22 rows), a `while` for the `for`, nested ifs for the `||` (467); a local copy of `r` or of pt;
+ * the stores and the distance in another statement order (10 to 30 rows; the current order is the closest). */
+#pragma opt_dead_assignments off
+
+void fn_1_8A1B4(CarBody *car, s32 reset, Racer8A1B4 *racer) {
+    f32 w;
+    CarProgress *p;
+    CarProgress *q;
+    s32 count;
+    s32 keep;
+    s8 dir;
+    s32 first;
+    s32 warp;
+    s32 i;
+    s32 idx;
+    s32 r;
+    s32 branch;
+    s32 best;
+    s32 changed;
+    s32 below;
+    s32 belowPrev;
+    Entry8A1B4 *tbl;
+    Entry8A1B4 *e;
+    Seg8A1B4 *sb;
+    Seg8A1B4 *sa;
+    Frame892FC *frame;
+    f32 *m;
+    f32 a;
+    f32 b;
+    f32 diff;
+    f32 bestDist;
+    f32 prev;
+    f32 cur;
+    f32 za;
+    f32 zb;
+    f32 t;
+    f32 fa;
+    f32 fb;
+    f32 dot;
+    f32 da;
+    f32 db;
+    f32 frac;
+    f32 frac2;
+    Vec3 pt;
+    Vec3 pt2;
+    f32 bestDist2;
+
+    p = car->unk_49C;
+    dir = 0;
+    if (p != NULL && lbl_1_bss_3BE0 != NULL && (count = lbl_1_bss_3BE0->unk_8) != 0) {
+    if (p->unk_80 != 0) {
+        p->unk_1F0 = car->pos;
+    }
+    if (reset != 0) {
+        keep = 0;
+        first = 1;
+    } else if (car->unk_58C & 8) {
+        keep = car->unk_0 & 2;
+        first = car->unk_1C8 > 0.0f;
+    } else {
+        keep = 1;
+        first = 0;
+    }
+    warp = 0;
+    if (reset == 0 && !(car->unk_0 & 0x10000) && p->unk_160[0].frames < 360000 && racer != NULL &&
+        racer->unk_1474 != 0) {
+        p->unk_160[0].frames++;
+    }
+
+    if (*p->unk_90 < 0) {
+        p->unk_AC = p->unk_148;
+        p->unk_B8[0] = p->unk_140;
+        p->unk_C8[0] = p->unk_144;
+        if (p->unk_B8[0] < 0) {
+            p->unk_B8[0] = 0;
+        }
+        if (p->unk_80 != 0) {
+            p->unk_AC = car->pos;
+            if (fn_1_7B054() == 0x2A) {
+                p->unk_B8[0] = ((s32)fn_1_20A5C((void *)&p->unk_AC, p->unk_C8));
+            } else {
+                p->unk_B8[0] = ((s32)fn_1_20994((void *)&p->unk_AC, (void *)p->unk_C8));
+            }
+        }
+        p->unk_80 = 0;
+        keep = 0;
+        first = 1;
+        reset = 1;
+    } else {
+        if (first != 0 && car->unk_1CC >= 0) {
+            p->unk_D8[0] = car->unk_1CC;
+            p->unk_E8[0] = car->unk_1D0;
+            if (!(car->unk_0 & 0x20000000) && p->unk_B8[0] < p->unk_D8[0]) {
+                sa = *(Seg8A1B4 **)(lbl_1_bss_3BE0->unk_C + 4 + p->unk_B8[0] * 0xC);
+                sb = *(Seg8A1B4 **)(lbl_1_bss_3BE0->unk_C + 4 + p->unk_D8[0] * 0xC);
+                a = sa->unk_40 + (f32)(p->unk_C8[0] * (sa->unk_44 - sa->unk_40));
+                b = sb->unk_40 + (f32)(p->unk_E8[0] * (sb->unk_44 - sb->unk_40));
+                diff = b - a - lbl_8006D0B4(fn_1_8A1B4_dist2(&p->unk_AC, &car->pos));
+                if (fn_1_7B054() == 3) {
+                    if (diff > 1500.0f) {
+                        warp = 1;
+                    }
+                } else if (diff > 1000.0f) {
+                    warp = 1;
+                }
+            }
+            p->unk_B8[0] = p->unk_D8[0];
+        }
+        p->unk_AC = car->pos;
+        p->unk_B8[0] = ((s32)fn_1_21644((void *)&p->unk_AC, (void *)p->unk_C8, (void *)p->unk_B8[0]));
+    }
+
+    if (first != 0) {
+        p->unk_90 = p->unk_B8;
+        p->unk_94 = p->unk_C8;
+        p->unk_D8[0] = -1;
+    } else {
+        if (fn_1_7B054() == 0x1D) {
+            p->unk_D8[0] = fn_1_216C0(&car->pos, p->unk_E8, *p->unk_90);
+            if (p->unk_D8[0] < 0) {
+                p->unk_D8[0] = ((s32)fn_1_20A5C((void *)&car->pos, p->unk_E8));
+            }
+        } else {
+            p->unk_D8[0] = ((s32)fn_1_20A5C((void *)&car->pos, p->unk_E8));
+        }
+        if (p->unk_D8[0] >= 0) {
+            p->unk_90 = p->unk_D8;
+            p->unk_94 = p->unk_E8;
+        } else {
+            p->unk_90 = p->unk_B8;
+            p->unk_94 = p->unk_C8;
+            p->unk_D8[0] = -1;
+        }
+    }
+
+    p->unk_9C[0] = fn_1_216F0(&car->pos, *p->unk_90, 0);
+    if ((idx = *p->unk_90) >= 0) {
+        bestDist = 0.0f;
+        tbl = fn_1_8A1B4_table();
+        best = 0;
+        for (i = 1; i < tbl[idx].unk_0; i++) {
+            r = fn_1_210A8(&car->pos, &frac, *p->unk_90, i, &pt);
+            if (r < 0) {
+                p->unk_90[i] = *p->unk_90;
+                p->unk_94[i] = *p->unk_94;
+            } else {
+                p->unk_90[i] = r;
+                p->unk_94[i] = frac;
+                {
+                    f32 d = 0.0f;
+
+                    d = mathutil_vec_distance_sq(&car->pos, &pt);
+                    if (best <= 0 || bestDist >= d) {
+                        best = i;
+                        bestDist = d;
+                    }
+                }
+            }
+            p->unk_9C[i] = fn_1_216F0(&car->pos, p->unk_90[i], i);
+        }
+        p->unk_98 = tbl[idx].unk_0;
+    } else {
+        p->unk_98 = 0;
+    }
+
+    if ((idx = p->unk_B8[0]) >= 0) {
+        bestDist2 = 0.0f;
+        tbl = fn_1_8A1B4_table();
+        best = 0;
+        for (i = 1; i < tbl[idx].unk_0; i++) {
+            r = fn_1_210A8(&car->pos, &frac2, p->unk_B8[0], i, &pt2);
+            if (r < 0) {
+                p->unk_B8[i] = p->unk_B8[0];
+                p->unk_C8[i] = p->unk_C8[0];
+            } else {
+                p->unk_B8[i] = r;
+                p->unk_C8[i] = frac2;
+                {
+                    f32 d = mathutil_vec_distance_sq(&car->pos, &pt2);
+
+                    if (best <= 0 || bestDist2 >= d) {
+                        best = i;
+                        bestDist2 = d;
+                    }
+                }
+            }
+        }
+    } else {
+        best = 0;
+    }
+
+    if ((p->unk_B8[0] < 0 || fn_1_8A1B4_clear(car, p->unk_B8, count)) &&
+        (p->unk_D8[0] < 0 || fn_1_8A1B4_clear(car, p->unk_D8, count))) {
+        car->unk_0 |= 0x800;
+    }
+
+    frame = ((Frame892FC *)fn_1_14F04());
+    if (p->unk_D8[0] < 0 || p->unk_D8[0] == p->unk_B8[0]) {
+        fn_1_17920(p->unk_94[best], p->unk_90[best], (void *)car->unk_498);
+    } else {
+        fn_1_17920(p->unk_C8[0], p->unk_B8[0], (void *)car->unk_498);
+    }
+    branch = fn_1_17A9C(&car->pos);
+    p->unk_88 = frame->unk_1C;
+    p->unk_8C = branch;
+    memcpy(p, frame->unk_400[branch], 0x80);
+
+    if (!(car->unk_0 & 0x20002)) {
+        lbl_8006DAEC();
+        lbl_8006DC6C(car->unk_EC);
+        m = &mathutilData->mtxA[0][0];
+        {
+            f32 z;
+            f32 y;
+            f32 x;
+
+            z = m[10];
+            z *= -1.0f;
+            y = m[6];
+            y *= -1.0f;
+            x = m[2];
+            x *= -1.0f;
+            fn_1_8A1B4_set(&lbl_801A66CC->scratchVec, x, y, z);
+        }
+        dot = mathutil_vec_dot_prod(&p->unk_50, &lbl_801A66CC->scratchVec);
+        if (0.0f > dot) {
+            p->unk_114++;
+        } else {
+            p->unk_114--;
+        }
+        lbl_8006DB30();
+    } else {
+        p->unk_114--;
+    }
+    p->unk_110 = 0;
+    if (p->unk_114 >= 30) {
+        if (p->unk_10C == 0) {
+            p->unk_10C = 1;
+            p->unk_110 = 1;
+        }
+        p->unk_114 = 30;
+    } else if (p->unk_114 <= 0) {
+        if (p->unk_10C != 0) {
+            p->unk_10C = 0;
+            p->unk_110 = 1;
+        }
+        p->unk_114 = 0;
+    }
+
+    if (!(car->unk_0 & 0x08000000)) {
+        prev = p->unk_100;
+        p->unk_FC = *(f32 *)lbl_1_bss_3BE0->unk_90;
+        if (p->unk_B8[0] < 0) {
+            p->unk_100 = 0.0f;
+            prev = 0.0f;
+        } else {
+            if (p->unk_B8[branch] < 0) {
+                branch = 0;
+            }
+            sa = &fn_1_8A1B4_table()[p->unk_B8[branch]].unk_4[branch];
+            p->unk_100 = sa->unk_40 + (f32)(p->unk_C8[branch] * (sa->unk_44 - sa->unk_40));
+        }
+        cur = p->unk_100;
+        changed = fn_1_8A1B4_changed(p);
+        if (lbl_1_bss_3BE0->unk_7D != 0) {
+            sa = fn_1_8A1B4_table()[0].unk_4;
+            if (changed != 0 || (PPC_FABS(cur) < 50.0 && PPC_FABS(prev) < 50.0)) {
+                za = car->pos.z;
+                zb = p->unk_1F0.z;
+                below = za < 0.0f;
+                belowPrev = zb < 0.0f;
+                if (below && !belowPrev) {
+                    if (-1.0f < car->pos.y - sa->unk_18.y || -1.0f < p->unk_1F0.y - sa->unk_18.y ||
+                        fn_1_7B054() == 0x21 || fn_1_7B054() == 0x29) {
+                        dir = 1;
+                    }
+                } else if (!below && belowPrev) {
+                    dir = -1;
+                }
+            }
+            if (dir == 0) {
+                e = fn_1_8A1B4_table();
+                sb = e[count - 1].unk_4;
+                if (changed != 0 || (PPC_FABS(p->unk_FC - cur) < 50.0 && PPC_FABS(p->unk_FC - prev) < 50.0)) {
+                    da = car->pos.x * sb->unk_28.x;
+                    w = p->unk_1F0.x;
+                    db = w * sb->unk_28.x;
+                    da += car->pos.y * sb->unk_28.y;
+                    db += p->unk_1F0.y * sb->unk_28.y;
+                    w = car->pos.z;
+                    da += w * sb->unk_28.z;
+                    w = p->unk_1F0.z;
+                    db += w * sb->unk_28.z;
+                    w = sb->unk_24;
+                    za = w + da;
+                    zb = w + db;
+                    below = za < 0.0f;
+                    belowPrev = zb < 0.0f;
+                    if (below && !belowPrev) {
+                        if (-1.0f < car->pos.y - sb->unk_34.y || -1.0f < p->unk_1F0.y - sb->unk_34.y ||
+                            fn_1_7B054() == 0x21 || fn_1_7B054() == 0x29) {
+                            dir = 1;
+                        }
+                    } else if (!below && belowPrev) {
+                        dir = -1;
+                    }
+                }
+            }
+        } else {
+            sa = fn_1_8A1B4_table()[0].unk_4;
+            if (changed != 0 || ((cur < 50.0f || p->unk_FC - cur < 50.0f) &&
+                                 (prev < 50.0f || p->unk_FC - prev < 50.0f))) {
+                za = car->pos.z;
+                zb = p->unk_1F0.z;
+                below = za < 0.0f;
+                belowPrev = zb < 0.0f;
+                if (below && !belowPrev) {
+                    if (-1.0f < car->pos.y - sa->unk_18.y || -1.0f < p->unk_1F0.y - sa->unk_18.y ||
+                        fn_1_7B054() == 0x21) {
+                        dir = 1;
+                    }
+                } else if (!below && belowPrev) {
+                    dir = -1;
+                }
+            }
+        }
+
+        if (dir != 0 && !(car->unk_0 & 0x10000) && (car->unk_58C & 8) && p->unk_140 >= 0) {
+            t = 0.0f;
+            if (dir > 0) {
+                p->unk_11C++;
+            } else {
+                p->unk_11C--;
+            }
+            if (p->unk_11C > 10000) {
+                p->unk_11C = 10000;
+            }
+            if (p->unk_11C < -1) {
+                p->unk_11C = -1;
+            }
+            if (p->unk_118 - p->unk_11C > 1) {
+                p->unk_11C = p->unk_118 - 1;
+            }
+            if (p->unk_118 < p->unk_11C) {
+                p->unk_118 = p->unk_11C;
+                if (p->unk_11C != 0) {
+                    fa = PPC_FABS(za);
+                    fb = PPC_FABS(zb);
+                    t = fb / (fa + fb);
+                    if (fn_1_8A1B4_nonfinite(t)) {
+                        t = 0.0f;
+                    } else if (t < 0.0f) {
+                        t = 0.0f;
+                    } else if (t > 1.0f) {
+                        t = 1.0f;
+                    }
+                    if (p->unk_160[0].frames < 360000) {
+                        p->unk_160[0].frames--;
+                        p->unk_160[0].frac += t;
+                    } else {
+                        p->unk_160[0].frames = 360000;
+                        p->unk_160[0].frac = 0.0f;
+                    }
+                    if (p->unk_160[0].frac >= 1.0f) {
+                        p->unk_160[0].frac -= 1.0f;
+                        p->unk_160[0].frames++;
+                    }
+                    fn_1_8A1B4_split(&p->unk_160[0]);
+                }
+                fn_1_892CC((void *)&p->unk_160[8], (void *)&p->unk_160[7], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[7], (void *)&p->unk_160[6], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[6], (void *)&p->unk_160[5], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[5], (void *)&p->unk_160[4], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[4], (void *)&p->unk_160[3], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[3], (void *)&p->unk_160[2], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[2], (void *)&p->unk_160[1], 0, 0);
+                fn_1_892CC((void *)&p->unk_160[1], (void *)&p->unk_160[0], 0, 0);
+                if ((p->unk_1CC.frames == 0 && 0.0f == p->unk_1CC.frac) ||
+                    p->unk_160[0].frames < p->unk_1CC.frames ||
+                    (p->unk_160[0].frames == p->unk_1CC.frames && p->unk_160[0].frac < p->unk_1CC.frac)) {
+                    fn_1_892CC((void *)&p->unk_1CC, (void *)&p->unk_160[0], 0, 0);
+                    p->unk_117 = p->unk_118 > 0 ? p->unk_118 - 1 : 0;
+                }
+                fn_1_8A1B4_add(&p->unk_1D8, &p->unk_1D8, &p->unk_160[0]);
+                fn_1_892E8((void *)&p->unk_160[0], 0);
+                p->unk_160[0].frac = 1.0f - t;
+                if (p->unk_160[0].frac >= 1.0f) {
+                    p->unk_160[0].frac -= 1.0f;
+                    p->unk_160[0].frames++;
+                }
+                p->unk_15C = -1;
+                car->unk_0 |= 0x40000;
+            }
+        }
+        if (p->unk_118 == p->unk_11C) {
+            fn_1_224F8(&car->pos, &car->unk_88, &p->unk_15C);
+        }
+        fn_1_8A1B4_split(&p->unk_160[0]);
+        fn_1_8A1B4_add(&p->unk_1E4, &p->unk_1D8, &p->unk_160[0]);
+        if (lbl_1_bss_3BE0->unk_7D != 0) {
+            p->unk_F8 = p->unk_100;
+        } else {
+            p->unk_F8 = p->unk_100 + (f32)(p->unk_FC * p->unk_11C);
+        }
+    }
+
+    if (warp != 0 && dir >= 0) {
+        fn_1_25004((void *)car);
+    }
+    if (car->unk_58C & 8) {
+        p->unk_1F0 = car->pos;
+    }
+    if (!(car->unk_0 & 0x800) && warp == 0 && keep == 0 && (q = car->unk_49C) != NULL) {
+        for (i = 0; i < 4; i++) {
+            q->unk_120[i] = q->unk_90[i];
+            q->unk_130[i] = q->unk_94[i];
+        }
+        q->unk_140 = car->unk_1CC;
+        q->unk_144 = car->unk_1D0;
+        q->unk_148 = car->pos;
+        q->unk_154 = q->unk_118;
+        q->unk_158 = q->unk_11C;
+    }
+    if (reset != 0) {
+        p->unk_140 = -1;
+    }
+    }
+}
+
+#pragma opt_dead_assignments reset
+/* fzgx:end fn_1_8A1B4 */
+
+/* fzgx:begin fn_1_8B880 */
+#if VERSION == VERSION_JPN
+/* Only the Japanese version has this function, and nothing there calls it (named by its address there). */
+u8 fn_1_8AD6C(void) {
+    return lbl_1_bss_6D96C;
+}
+#endif
+
+/* TU A .bss 6DA7A..6DA7D: defined here, after the objects of fn_1_85934 and before fn_1_8B8A4 (retail .bss order) */
+static u8 lbl_1_bss_6DA7A = 0;
+static u8 lbl_1_bss_6DA7B = 0;
+static u8 lbl_1_bss_6DA7C = 0;
+static u8 lbl_1_bss_6DA7D = 0;
+
+/* Unknown retail objects: .rodata 3CDC..3CEF, no retail function reads them (after fn_1_8A1B4's literals) */
+static const GXColor lbl_1_rodata_3CDC[3] = {{0xC0, 0x00, 0x00, 0xFF}, {0x00, 0x00, 0xC0, 0xFF}, {0x00, 0x00, 0x00, 0x00}};
+const f64 lbl_1_rodata_3CE8 = 640.0;
+void fn_1_8B880(void) {
+    fn_1_8B8A4( (0));
+}
+/* fzgx:end fn_1_8B880 */
+
+/* fzgx:begin fn_1_8B8A4 */
+void fn_1_8B8A4(void *arg) {
+    s32 i;
+
+    for (i = 0; i < 30; i++) {
+        lbl_1_bss_6DA5C[i] = i;
+        lbl_1_bss_6DA3C[i] = i;
+    }
+    fn_800793D4( lbl_1_bss_6DA80, 0, 0x6CC);
+    fn_800793D4( lbl_1_bss_6E160, 0, 0x6CC);
+    lbl_1_bss_6DA7C = 0;
+    lbl_1_bss_6DA7D = 0;
+    lbl_1_bss_6DA7A = 1;
+    lbl_1_bss_6DA7B = 1;
+    if (lbl_1_bss_6D838 != NULL && lbl_1_bss_6D838->unk_49C != NULL) {
+        lbl_1_bss_6DA7A = lbl_1_bss_6D838->unk_49C->unk_115;
+        lbl_1_bss_6DA7B = lbl_1_bss_6D838->unk_49C->unk_115;
+    }
+    fn_1_8B9B8((void *)arg);
+}
+/* fzgx:end fn_1_8B8A4 */
+
+/* fzgx:begin fn_1_8B9B8 */
+#include "mathutil_lc.h"
+static f64 sign_of(f32 x) {
+    return (x < 0.0f) ? -1.0 : 1.0;
+}
+
+/* mathutilData: matrix A in the locked cache (LC_BASE, mathutil_lc.h) */
+
+
+static inline CarProgress *fn_1_8B9B8_progress(s32 seat) {
+    return (lbl_1_bss_6D838 != NULL) ? lbl_1_bss_6D838[seat].unk_49C : NULL;
+}
+
+static inline void fn_1_8B9B8_ports(CarBody *racers) {
+    s32 i;
+    s8 seat;
+    u8 rank;
+    s8 *port;
+
+    port = (s8 *)&lbl_1_data_20664;
+    for (i = 0; i < 4; port++, i++) {
+        seat = *port;
+        if (seat != -1) {
+            rank = racers[seat].unk_49C->unk_115;
+            if (rank < lbl_1_bss_6DA7A) {
+                lbl_1_bss_6DA7A = rank;
+                lbl_1_bss_6DA7C = seat;
+            }
+            if (rank > lbl_1_bss_6DA7B) {
+                lbl_1_bss_6DA7B = rank;
+                lbl_1_bss_6DA7D = *port;
+            }
+        }
+    }
+}
+
+void fn_1_8B9B8(struct Race8B9B8 *race) {
+    s8 start[4];
+    s8 end[4];
+    s16 seats[30];
+    s32 group[30];
+    f32 keys[30];
+    CarBody *racers;
+    CarProgress *p;
+    s32 i;
+    s32 g;
+    s8 best;
+    s32 j;
+    s8 k;
+    f32 ratio;
+    CarProgress *q;
+    s32 m;
+
+    /* retail tests the course word signed (cmpwi), though globals.h types it u32 */
+    if (lbl_1_bss_3BE0 != NULL && (s32)lbl_1_bss_3BE0->unk_8 != 0) {
+        lbl_1_bss_6D84B = 0;
+        lbl_1_bss_6D84C = 0;
+        for (i = 0; i < lbl_1_bss_6D84A; i++) {
+            u32 flags = lbl_1_bss_6D838[lbl_1_bss_6DA5C[i]].unk_0;
+            if (flags & 0x20000000) {
+                group[i] = 3;
+            } else if (flags & 0x10000) {
+                group[i] = 0;
+                lbl_1_bss_6D84B++;
+                lbl_1_bss_6D84C++;
+            } else if ((race != NULL && (race->flags & 0x8000)) || !(flags & 0x08000000)) {
+                group[i] = 1;
+                lbl_1_bss_6D84B++;
+            } else {
+                group[i] = 2;
+            }
+        }
+        if (race != NULL) {
+            race->unk_A = lbl_1_bss_6D84B;
+            race->unk_B = lbl_1_bss_6D84C;
+        }
+
+        k = 0;
+        for (g = 0; g < 4; g++) {
+            start[g] = k;
+            for (i = 0; i < lbl_1_bss_6D84A; i++) {
+                if (group[i] == g) {
+                    s8 seat = lbl_1_bss_6DA5C[i];
+                    p = lbl_1_bss_6D838[seat].unk_49C;
+                    if (g == 0) {
+                        keys[k] = p->unk_1D8.frames + p->unk_1D8.frac;
+                    } else {
+                        keys[k] = p->unk_F8;
+                    }
+                    seats[k++] = seat;
+                }
+            }
+            end[g] = k;
+        }
+
+        for (g = 0; g < 4; g++) {
+            for (i = start[g]; i < end[g]; i++) {
+                f32 bestKey = keys[i];
+                best = i;
+                for (j = i + 1; j < end[g]; j++) {
+                    if (g == 0) {
+                        if (bestKey > keys[j]) {
+                            bestKey = keys[j];
+                            best = j;
+                        }
+                    } else if (bestKey < keys[j]) {
+                        best = j;
+                        bestKey = keys[j];
+                    }
+                }
+                if (best != i) {
+                    s16 seat = seats[i];
+                    f32 key;
+                    seats[i] = seats[best];
+                    seats[best] = seat;
+                    key = keys[i];
+                    keys[i] = keys[best];
+                    keys[best] = key;
+                }
+                lbl_1_bss_6DA5C[i] = seats[i];
+            }
+        }
+
+        for (i = 0; i < lbl_1_bss_6D84A; i++) {
+            s8 seat = lbl_1_bss_6DA5C[i];
+            racers = &lbl_1_bss_6D838[seat];
+            p = racers->unk_49C;
+            p->unk_115 = i;
+            lbl_1_bss_6DA3C[seat] = i;
+            if (race != NULL) {
+                race->unk_E[i] = seat;
+                race->unk_2C[i] = p;
+            }
+        }
+
+        lbl_1_bss_6DA7A = 0xFF;
+        lbl_1_bss_6DA7B = 0;
+        racers = lbl_1_bss_6D838;
+        fn_1_8B9B8_ports(racers);
+        if (lbl_1_bss_6DA7A == 0xFF) {
+            lbl_1_bss_6DA7C = 0;
+            lbl_1_bss_6DA7D = 0;
+            lbl_1_bss_6DA7A = 1;
+            lbl_1_bss_6DA7B = 1;
+            if (racers != NULL && racers->unk_49C != NULL) {
+                lbl_1_bss_6DA7A = racers->unk_49C->unk_115;
+                lbl_1_bss_6DA7B = racers->unk_49C->unk_115;
+            }
+        }
+
+        for (m = 0; m < lbl_1_bss_6D84A; m++, racers++) {
+            q = racers->unk_49C;
+            lbl_8006DC6C(racers->unk_EC);
+            mathutil_mtxA_set_translate(&racers->pos);
+            lbl_8006DB74(lbl_801A6D00->unk_60);
+            lbl_8006DBAC(q);
+            lbl_8006DF44();
+            if (q->unk_7C & 0x02200000) {
+                ratio = 1.0f;
+            } else {
+                ratio = q->unk_34 / q->unk_30;
+                if (ratio < 0.05) {
+                    ratio = 0.0f;
+                }
+            }
+            lbl_8006DFC4(lbl_801A6D00->unk_60);
+            q->unk_104 = fn_8006F394();
+            if ((q->unk_7C & 0x02200000) || ratio == 0.0f) {
+                q->unk_84 = q->unk_68;
+                q->unk_108 = lbl_801A6D00->mtxA[0][3];
+            } else if (q->unk_7C & 0x01800000) {
+                Vec3 b;
+                Vec3 a;
+                f32 ang;
+
+                q->unk_84 = 1.5707963705062866 * (q->unk_6C * (q->unk_30 + q->unk_34));
+                {
+                    f32 y = -0.5f * q->unk_34;
+                    a.x = 0.0f;
+                    a.z = 0.0f;
+                    a.y = y;
+                }
+                psvec_set(&b, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+                {
+                    f64 s = sign_of(b.x);
+                    lbl_8006D6FC(&a, &b);
+                    ang = s * lbl_8006D46C();
+                    if (q->unk_7C & 1) {
+                        ang = sign_of(ang) * (32768.0 - PPC_FABS(ang));
+                    }
+                }
+                q->unk_108 = q->unk_84 * (ang / (65536.0f * q->unk_6C));
+            } else {
+                Vec3 b;
+                Vec3 a;
+                f32 half;
+                f32 dist;
+                f32 ang;
+                f32 scale;
+                f32 width;
+                f32 edge;
+
+                scale = 2.1415927410125732f * ratio;
+                q->unk_84 = (1.0f + scale) * (q->unk_68 - q->unk_3C);
+                {
+                    f32 y = -0.5f * q->unk_40;
+                    a.x = 0.0f;
+                    a.z = 0.0f;
+                    a.y = y;
+                }
+                psvec_set(&b, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
+                dist = PPC_FABS(b.x);
+                half = 0.5f * q->unk_3C;
+                if (dist <= half) {
+                    width = 2.0f * q->unk_3C;
+                    q->unk_84 = q->unk_84 + width;
+                    if ((b.y >= 0.0f) ^ (q->unk_7C & 1)) {
+                        edge = 0.5f * q->unk_84;
+                        dist = edge - dist;
+                    }
+                    if (b.x < 0.0f) {
+                        dist = -dist;
+                    }
+                    q->unk_108 = dist;
+                } else {
+                    b.x = (b.x < 0.0f) ? b.x + half : b.x - half;
+                    {
+                        f64 s = sign_of(b.x);
+                        lbl_8006D6FC(&a, &b);
+                        ang = s * lbl_8006D46C();
+                        if (q->unk_7C & 1) {
+                            ang = sign_of(ang) * (32768.0 - PPC_FABS(ang));
+                        }
+                    }
+                    q->unk_108 = 0.5 * ((ang / 32768.0f) * q->unk_84);
+                    if (q->unk_108 < 0.0f) {
+                        q->unk_108 -= half;
+                    } else {
+                        q->unk_108 += half;
+                    }
+                    width = 2.0f * q->unk_3C;
+                    q->unk_84 = q->unk_84 + width;
+                }
+            }
+        }
+
+        {
+            f32 lap;
+            f32 wrap;
+            u32 j;
+            u32 pair;
+
+            lap = fn_1_8B9B8_progress(0)->unk_FC;
+            wrap = 0.5 * lap;
+            for (i = 0; i < lbl_1_bss_6D84A; i++) {
+                CarProgress *a = fn_1_8B9B8_progress(i);
+                f32 dist0;
+                f32 lat0;
+                dist0 = a->unk_100;
+                lat0 = a->unk_108;
+                pair = i * 29U - (i * (i + 1U)) / 2 - 1;
+                j = i + 1;
+                pair += j;
+                for (; j < lbl_1_bss_6D84A; j++, pair++) {
+                    CarProgress *b = fn_1_8B9B8_progress(j);
+                    f32 d = b->unk_100 - dist0;
+                    if (d > wrap) {
+                        d -= lap;
+                    } else if (d < -wrap) {
+                        d += lap;
+                    }
+                    lbl_1_bss_6DA80[pair] = d;
+                    lbl_1_bss_6E160[pair] = b->unk_108 - lat0;
+                }
+            }
+        }
+    }
+}
+
+/* fzgx:end fn_1_8B9B8 */
+
+/* fzgx:begin fn_1_8C3EC */
+u8 fn_1_8C3EC(void) {
+    return lbl_1_bss_6DA7A;
+}
+/* fzgx:end fn_1_8C3EC */
+
+/* fzgx:begin fn_1_8C3FC */
+// fn_1_8C3FC: Load byte from BSS and return
+
+u8 fn_1_8C3FC(void) {
+    return lbl_1_bss_6DA7B;
+}
+/* fzgx:end fn_1_8C3FC */
+
+/* fzgx:begin fn_1_8C40C */
+f32 fn_1_8C40C(void) {
+    if (lbl_1_bss_6DA7C >= lbl_1_bss_6D84A) {
+        return 0.0f;
+    }
+    return lbl_1_bss_6D838[lbl_1_bss_6DA7C].unk_49C->unk_F8;
+}
+/* fzgx:end fn_1_8C40C */
+
+/* fzgx:begin fn_1_8C44C */
+f32 fn_1_8C44C(void) {
+    if (lbl_1_bss_6DA7D >= lbl_1_bss_6D84A) {
+        return 0.0f;
+    }
+    return lbl_1_bss_6D838[lbl_1_bss_6DA7D].unk_49C->unk_F8;
+}
+/* fzgx:end fn_1_8C44C */
+
+/* fzgx:begin fn_1_8C48C */
+// Return the selected car's handling value, or zero object's value when unavailable.
+
+f32 fn_1_8C48C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_50.x;
+}
+/* fzgx:end fn_1_8C48C */
+
+/* fzgx:begin fn_1_8C4BC */
+f32 fn_1_8C4BC(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_50.y;
+}
+/* fzgx:end fn_1_8C4BC */
+
+/* fzgx:begin fn_1_8C4EC */
+f32 fn_1_8C4EC(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_50.z;
+}
+/* fzgx:end fn_1_8C4EC */
+
+/* fzgx:begin fn_1_8C51C */
+// Return the indexed car's float field, or zero-base fallback when the car table is absent.
+
+f32 fn_1_8C51C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_5C.x;
+}
+/* fzgx:end fn_1_8C51C */
+
+/* fzgx:begin fn_1_8C54C */
+f32 fn_1_8C54C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_5C.y;
+}
+/* fzgx:end fn_1_8C54C */
+
+/* fzgx:begin fn_1_8C57C */
+f32 fn_1_8C57C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_5C.z;
+}
+/* fzgx:end fn_1_8C57C */
+
+/* fzgx:begin fn_1_8C5AC */
+// Return the indexed car's float value.
+
+f32 fn_1_8C5AC(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_68;
+}
+/* fzgx:end fn_1_8C5AC */
+
+/* fzgx:begin fn_1_8C5DC */
+u32 fn_1_8C5DC(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_118;
+}
+/* fzgx:end fn_1_8C5DC */
+
+/* fzgx:begin fn_1_8C60C */
+u32 fn_1_8C60C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_88;
+}
+/* fzgx:end fn_1_8C60C */
+
+/* fzgx:begin fn_1_8C63C */
+u32 fn_1_8C63C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_8C;
+}
+/* fzgx:end fn_1_8C63C */
+
+/* fzgx:begin fn_1_8C66C */
+// Return the value stored in the indexed car's nested state object.
+
+u32 fn_1_8C66C(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return *addr->unk_49C->unk_90;
+}
+/* fzgx:end fn_1_8C66C */
+
+/* fzgx:begin fn_1_8C6A0 */
+f32 fn_1_8C6A0(u32 index) {
+    CarBody *base;
+    CarBody *car;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        car = &base[index];
+    } else {
+        car = 0;
+    }
+
+    return *car->unk_49C->unk_94;
+}
+/* fzgx:end fn_1_8C6A0 */
+
+/* fzgx:begin fn_1_8C6D4 */
+u32 fn_1_8C6D4(u32 index) {
+    CarBody *base;
+    CarBody *car;
+
+    // Return the requested car's value from its state block.
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        car = &base[index];
+    } else {
+        car = 0;
+    }
+
+    return car->unk_49C->unk_B8[0];
+}
+/* fzgx:end fn_1_8C6D4 */
+
+/* fzgx:begin fn_1_8C704 */
+// Returns the selected car's value at offset 0xd8.
+
+u32 fn_1_8C704(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_D8[0];
+}
+/* fzgx:end fn_1_8C704 */
+
+/* fzgx:begin fn_1_8C734 */
+// Return the selected car's float field, or the null object's field when unavailable.
+
+f32 fn_1_8C734(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_F8;
+}
+/* fzgx:end fn_1_8C734 */
+
+/* fzgx:begin fn_1_8C764 */
+f32 fn_1_8C764(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_FC;
+}
+/* fzgx:end fn_1_8C764 */
+
+/* fzgx:begin fn_1_8C794 */
+f32 fn_1_8C794(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_100;
+}
+/* fzgx:end fn_1_8C794 */
+
+/* fzgx:begin fn_1_8C7C4 */
+// Return the selected car's status byte, or the null-entry status when unavailable.
+
+u8 fn_1_8C7C4(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_115;
+}
+/* fzgx:end fn_1_8C7C4 */
+
+/* fzgx:begin fn_1_8C7F4 */
+u8 fn_1_8C7F4(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_116;
+}
+/* fzgx:end fn_1_8C7F4 */
+
+/* fzgx:begin fn_1_8C824 */
+u16 fn_1_8C824(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_104;
+}
+/* fzgx:end fn_1_8C824 */
+
+/* fzgx:begin fn_1_8C854 */
+f32 fn_1_8C854(u32 index) {
+    CarBody *base;
+    CarBody *addr;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        addr = &base[index];
+    } else {
+        addr = 0;
+    }
+
+    return addr->unk_49C->unk_108;
+}
+/* fzgx:end fn_1_8C854 */
+
+/* fzgx:begin fn_1_8C884 */
+u32 fn_1_8C884(u32 arg0) {
+    CarBody *base;
+    CarProgress *p;
+
+    base = lbl_1_bss_6D838;
+    if (base != 0) {
+        p = base[arg0].unk_49C;
+    } else {
+        p = 0;
+    }
+    return (p->unk_118 << 2) + PPC_CNTLZW(p->unk_15C);
+}
+/* fzgx:end fn_1_8C884 */
+
+/* fzgx:begin fn_1_8C8C4 */
+f32 fn_1_8C8C4(u32 index) {
+    return lbl_1_bss_6D838[index].unk_1F4;
+}
+/* fzgx:end fn_1_8C8C4 */
+
+/* fzgx:begin fn_1_8C8DC */
+f32 fn_1_8C8DC(u32 index) {
+    return lbl_1_bss_6D838[index].unk_1F8;
+}
+/* fzgx:end fn_1_8C8DC */
+
+/* fzgx:begin fn_1_8C8F4 */
+f32 fn_1_8C8F4(u32 index) {
+    return lbl_1_bss_6D838[index].unk_1FC;
+}
+/* fzgx:end fn_1_8C8F4 */
+
+/* fzgx:begin fn_1_8C90C */
+f32 fn_1_8C90C(s32 index) {
+    return lbl_1_bss_6D838[index].unk_200;
+}
+/* fzgx:end fn_1_8C90C */
+
+/* fzgx:begin fn_1_8C924 */
+f32 fn_1_8C924(s32 index) {
+    return lbl_1_bss_6D838[index].unk_204;
+}
+/* fzgx:end fn_1_8C924 */
+
+/* fzgx:begin fn_1_8C93C */
+s32 fn_1_8C93C(s32 index) {
+    u32 ref = lbl_1_bss_6D838[index].unk_484;
+    if (ref != 0) {
+        return ((fn_1_95238_lbl_801A6D00 *)ref)->unk_0;
+    }
+    return -1;
+}
+/* fzgx:end fn_1_8C93C */
+
+/* fzgx:begin fn_1_8C968 */
+s32 fn_1_8C968(s32 index) {
+    u8 *data;
+
+    data = (u8 *)lbl_1_bss_6D838[index].unk_484;
+    if (data != 0) {
+        return data[0x32];
+    }
+    return -1;
+}
+/* fzgx:end fn_1_8C968 */
+
+/* fzgx:begin fn_1_8C994 */
+// Return the shared car-state object.
+
+CarBody *fn_1_8C994(void) {
+    return lbl_1_bss_6D838;
+}
+/* fzgx:end fn_1_8C994 */
+
+/* fzgx:begin fn_1_8C9A4 */
+// Returns the address of the object's field at offset 0x6.
+
+void *fn_1_8C9A4(void) {
+    return &lbl_1_bss_6D838->unk_6;
+}
+/* fzgx:end fn_1_8C9A4 */
+
+/* fzgx:begin fn_1_8C9B8 */
+// Return the address of the object's field at offset 0x7c.
+
+void *fn_1_8C9B8(void) {
+    return &lbl_1_bss_6D838->pos;
+}
+/* fzgx:end fn_1_8C9B8 */
+
+/* fzgx:begin fn_1_8C9CC */
+// Return the address of the vehicle's field at offset 0x80.
+
+f32 *fn_1_8C9CC(void) {
+    return &lbl_1_bss_6D838->pos.y;
+}
+/* fzgx:end fn_1_8C9CC */
+
+/* fzgx:begin fn_1_8C9E0 */
+f32 *fn_1_8C9E0(void) {
+    return &lbl_1_bss_6D838->pos.z;
+}
+/* fzgx:end fn_1_8C9E0 */
+
+/* fzgx:begin fn_1_8C9F4 */
+s8 *fn_1_8C9F4(void) {
+    return &lbl_1_bss_6D84A;
+}
+/* fzgx:end fn_1_8C9F4 */
+
+/* fzgx:begin fn_1_8CA00 */
+u32 *fn_1_8CA00(void) {
+    return (void *)&lbl_1_data_1FFDC;
+}
+/* fzgx:end fn_1_8CA00 */
+
+/* fzgx:begin fn_1_8CA0C */
+void *fn_1_8CA0C(void) {
+    return &lbl_1_bss_6D83C->kind;
+}
+/* fzgx:end fn_1_8CA0C */
+
+/* fzgx:begin fn_1_8CA20 */
+// Return the car object's data pointer adjusted to this function's subobject.
+
+void *fn_1_8CA20(void) {
+    return &lbl_1_bss_6D83C->unk_3A8;
+}
+/* fzgx:end fn_1_8CA20 */
+
+/* fzgx:begin fn_1_8CA34 */
+// Return the car object address adjusted to this function's field.
+
+void *fn_1_8CA34(void) {
+    return &lbl_1_bss_6D83C->unk_3AC;
+}
+/* fzgx:end fn_1_8CA34 */
+
+/* fzgx:begin fn_1_8CA48 */
+void *fn_1_8CA48(void) {
+    return &lbl_1_bss_6D83C->unk_3B0;
+}
+/* fzgx:end fn_1_8CA48 */
+
+/* fzgx:begin fn_1_8CA5C */
+void *fn_1_8CA5C(void) {
+    return &lbl_1_bss_6D83C->unk_3B4;
+}
+/* fzgx:end fn_1_8CA5C */
+
+/* fzgx:begin fn_1_8CA70 */
+f32 fn_1_8CA70(u32 a, s32 b) {
+    f32 value;
+    u32 total;
+    u32 half;
+    u32 span;
+    u32 index;
+    int swapped = 0;
+    if (a == b) {
+        return 0.0f;
+    }
+    if (a > b) {
+        u32 temp = a;
+        a = b;
+        b = temp;
+        swapped = 1;
+    }
+    total = a * 30;
+    half = (a * (a + 1)) >> 1;
+    span = b - a;
+    index = (total - half) + (span - 1);
+    value = lbl_1_bss_6E160[index];
+    if (!swapped) {
+        return value;
+    }
+    if (0.0 == value) {
+        return value;
+    }
+    value *= -1.0;
+    return value;
+}
+/* fzgx:end fn_1_8CA70 */
+
+/* fzgx:begin fn_1_8CAF4 */
+f32 fn_1_8CAF4(u32 a, s32 b) {
+    f32 value;
+    u32 total;
+    u32 half;
+    u32 span;
+    u32 index;
+    int swapped = 0;
+    if (a == b) {
+        return 0.0f;
+    }
+    if (a > b) {
+        u32 temp = a;
+        a = b;
+        b = temp;
+        swapped = 1;
+    }
+    total = a * 30;
+    half = (a * (a + 1)) >> 1;
+    span = b - a;
+    index = (total - half) + (span - 1);
+    value = lbl_1_bss_6DA80[index];
+    if (!swapped) {
+        return value;
+    }
+    if (0.0 == value) {
+        return value;
+    }
+    value *= -1.0;
+    return value;
+}
+/* fzgx:end fn_1_8CAF4 */
+
+/* fzgx:begin fn_1_8CB78 */
+void fn_1_8CB78(EntryTable *table) {
+    u32 offset;
+    s8 index;
+
+    offset = 0;
+    index = 0;
+    while (index < table->count) {
+        fn_1_8CB78_Entry *entry = (fn_1_8CB78_Entry *)(table->data + offset);
+        fn_1_A8DD4("%2d:%3uX%3u %u\n", index, entry->value8,
+                   entry->valueA, entry->pointer);
+        offset += 0x10;
+        index++;
+    }
+}
+/* fzgx:end fn_1_8CB78 */
+
+/* fzgx:begin fn_1_8CC04 */
+void fn_1_8CC04(CarDbgObj *obj, s8 sel, s16 x, s16 y, u32 value, f32 scale) {
+    CarDbgEntry *entries;
+    CarDbgEntry *e;
+    s8 i;
+    f32 cx;
+    f32 cy;
+    f32 t;
+    CarDbgRect rect;
+    u32 w20;
+    u16 width;
+    u16 height;
+    u32 w1C;
+    u32 w18;
+    u32 w14;
+    u8 b0C;
+
+    entries = obj->entries;
+    cx = (x - 320.0f) / 320.0f;
+    cy = (y - 240.0f) / 240.0f;
+
+    rect.flag = (lbl_1_bss_D58.held.buttons >> 11) & 1;
+    fn_80008BEC((void *)&rect, 0, sizeof(rect));
+    fn_80008BA8(&rect.value, &value, 4);
+    sel = (sel < obj->count - 1) ? sel : obj->count - 1;
+    fn_1_A8EF8(x, y);
+    if (obj != NULL && entries != NULL) {
+        fn_1_A8DD4("%2d/%2d\n", sel + 1, obj->count);
+    }
+    e = entries;
+    for (i = 0; i < obj->count; e++, i++) {
+        if (i != sel) {
+            continue;
+        }
+        if (e != NULL) {
+            fn_1_A8DD4("texno[%2d]\n", e->id);
+        }
+        if (e == NULL || e->data == NULL) {
+            fn_1_A8DD4("NULL\n");
+        } else if (e->flags & 0x200000) {
+            fn_1_A8DD4("CmnTex\n");
+        } else {
+            GXGetTexObjAll(e->data, &w20, &width, &height, &w1C, &w18, &w14, &b0C);
+            rect.x0 = cx;
+            rect.y0 = cy;
+            t = scale * ((f32)width / height);
+            rect.x1 = cx + ((t < scale) ? t : scale);
+            t = scale * ((f32)height / width);
+            rect.y1 = cy + ((t < scale) ? t : scale);
+            rect.z = -1.0f;
+            fn_1_A8DD4("%3dX%3d\n", width, height);
+            fn_800084E8(e->data, &rect);
+        }
+    }
+}
+/* fzgx:end fn_1_8CC04 */
+
+/* fzgx:begin fn_1_8CED0 */
+void fn_1_8CED0(Fn1_8CED0State *state, u16 arg1, u16 arg2) {
+    u16 h = arg2;
+    u32 w = arg1;
+
+    state->unk_00 = 0.0f;
+    state->unk_04 = 0.0f;
+    state->unk_08 = w;
+    state->unk_0C = h;
+    state->unk_10 = 0.0f;
+    state->unk_14 = 1.0f;
+    state->unk_18 = 0.0f;
+    state->unk_1C = 0.0f;
+    state->unk_20 = w;
+    state->unk_24 = h;
+    state->unk_28 = 0;
+    state->unk_2A = 0;
+    state->unk_2C = arg1;
+    state->unk_2E = arg2;
+    if (lbl_1_bss_8CA28 != 0) {
+        state->unk_34 = 5;
+    } else {
+        state->unk_34 = 6;
+    }
+    state->unk_38 = 1;
+    if (lbl_1_bss_8CA28 != 0) {
+        state->unk_39 = 1;
+    } else {
+        state->unk_39 = 0;
+    }
+    w = state->unk_39;
+    if ((w) != 0) {
+        state->unk_30 = state->unk_2C >> 1;
+        state->unk_32 = state->unk_2E >> 1;
+    } else {
+        state->unk_30 = state->unk_2C;
+        state->unk_32 = state->unk_2E;
+    }
+    state->unk_3A = 1;
+    state->unk_3C = 7;
+    state->unk_40 = 0;
+    state->unk_44 = 55.0f;
+    state->unk_48 = (0.9333333373069763f * arg1) / arg2;
+    state->unk_4C = 0.10000000149011612f;
+    state->unk_50 = 90000.0f;    state->unk_54 = 1;
+    fn_80008BEC((void *)state->unk_5C, 0, 4);
+    state->unk_58 = 1;
+}
+/* fzgx:end fn_1_8CED0 */
+
+/* fzgx:begin fn_1_8D0A4 */
+static inline u32 abs_value(u32 value) {
+    u32 sign = value >> 31;
+    u32 low = value & 1;
+    return (low ^ sign) - sign;
+}
+
+void fn_1_8D0A4(Fn1_8D0A4State *state) {
+    if (state->width == 0 && state->height == 0) {
+        state->result = 0;
+    } else {
+        if (abs_value(state->width) != 0 || abs_value(state->height) != 0) {
+            state->width = 0x280;
+            state->height = 0x1e0;
+        }
+        state->result = ((u32)fn_1_4630(
+            __OSCurrHeap,
+            (u32)(GXGetTexBufferSize(state->width, state->height, state->arg34, 0, 0)),
+            (const char *)&lbl_1_data_1FFF0,
+            (u32)VERSION_SELECT(0x1bfc, 0x1bfc, 0x1bf8)));
+    }
+}
+/* fzgx:end fn_1_8D0A4 */
+
+/* fzgx:begin fn_1_8D168 */
+void fn_1_8D168(Fn1_8D168State *state) {
+    fn_8006FDEC();
+    fn_8006FEFC();
+    if (state->field_60 != 0) {
+        fn_1_46B4(__OSCurrHeap, (void *)state->field_60, (const char *)(lbl_1_data_1FFF0), VERSION_SELECT(0x1c04, 0x1c04, 0x1c00));
+        state->field_60 = 0;
+    }
+}
+/* fzgx:end fn_1_8D168 */
+
+/* fzgx:begin fn_1_8D1C8 */
+/* Unknown retail objects: .data 20950..20993, debug format strings no retail function reads (after fn_1_8CC04's literals) */
+static char lbl_1_data_20950[24] = "%2d %7s %0x (%2.1f%)\n";
+static char lbl_1_data_20968[24] = "----------------------\n";
+static char lbl_1_data_20980[20] = "Total %0x (%2.1f%)";
+
+void fn_1_8D1C8(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg) {
+    fn_1_8D210(car, callback, arg, 1);
+}
+/* fzgx:end fn_1_8D1C8 */
+
+/* fzgx:begin fn_1_8D1EC */
+void fn_1_8D1EC(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg) {
+    fn_1_8D210(car, callback, arg, 0);
+}
+/* fzgx:end fn_1_8D1EC */
+
+/* fzgx:begin fn_1_8D210 */
+/* rodata tables shared by the functions of this unit and the next ones */
+const u32 lbl_1_rodata_3D34[41] = {0x60000000, 0x60000000, 0xC0000000, 0x60000000, 0xC0000000, 0xC0000000, 0xC0000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x60000000, 0x00000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000, 0x10000000};  /* fzgx-allow: A1 bit masks, not addresses */
+static const u16 lbl_1_rodata_3DD8[42] = {0x000A, 0x0008, 0x0063, 0x0007, 0x0063, 0x0063, 0x0063, 0x0008, 0x0007, 0x000C, 0x0008, 0x000A, 0x0008, 0x0008, 0x0008, 0x000A, 0x0007, 0x000A, 0x0007, 0x000C, 0x000C, 0x000C, 0x000A, 0x0007, 0x000A, 0x0008, 0x000A, 0x000A, 0x0007, 0x000A, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0014, 0x0000};
+s32 fn_1_8D210(fn_1_8D210_car *car, fn_1_8D210_callback callback, u32 arg, s32 enable) {
+    u8 local_34[24];
+    u8 local_14[4];
+    u8 local_10[4];
+    u8 local_c[4];
+    u8 local_8[4];
+    u8 local_18[0x1c];
+    u8 local_8c[52];
+    u8 local_4c[64];
+    s32 result;
+
+    lbl_8006DD14(lbl_801A6D00->mtxB, local_8c);
+    GXGetViewportv( (f32*)(local_34));
+    GXGetScissor( (u32 *)(local_14), (u32 *)(local_10), (u32 *)(local_c), (u32 *)(local_8));
+    GXGetProjectionv( (f32*)(local_18));
+    frustum_save();
+    C_MTXPerspective( (f32 *)(local_4c), car->field_44, car->field_48, car->field_4c, car->field_50);
+    fn_800737E4(local_4c, 0);
+    GXSetViewport(car->position[0], car->position[1], car->position[2], car->position[3], car->position[4], car->position[5]);
+    fn_80074188(__cvt_fp2unsigned(car->scale_z), __cvt_fp2unsigned(car->scale_y),
+                __cvt_fp2unsigned(car->scale_x), __cvt_fp2unsigned(car->field_24));
+    lbl_8006D758();
+    fn_80074918(car->field_3a, car->field_3c, car->field_40);
+    if (car->field_58 != 0)
+        fn_80008204(&car->field_5c);
+    result = callback(arg);
+    if (car->field_54 != 0)
+        DrawOrdSys();
+    if (enable != 0) {
+        fn_80074300(car->field_28, car->field_2a, car->field_2c, car->field_2e);
+        fn_80074438(car->field_30, car->field_32, car->field_34, car->field_39);
+        GXCopyTex(car->field_60, car->field_38);
+        GXInvalidateTexAll();
+    }
+    fn_80074918(1, 3, 0);
+    frustum_restore();
+    lbl_8006DD14(local_8c, lbl_801A6D00->mtxB);
+    GXSetViewport(*(f32 *)&local_34[0], *(f32 *)&local_34[4], *(f32 *)&local_34[8], *(f32 *)&local_34[12],
+                *(f32 *)&local_34[16], *(f32 *)&local_34[20]);
+    fn_80074188(*(s32 *)&local_14[0], *(s32 *)&local_10[0], *(s32 *)&local_c[0], *(s32 *)&local_8[0]);
+    fn_80072270(local_18);
+    return result;
+}
+/* fzgx:end fn_1_8D210 */
+
+/* fzgx:begin fn_1_8D3F8 */
+u32 fn_1_8D3F8(Fn1_8D3F8Car *car, u32 arg1, u32 (*callback)(u32), u32 arg3) {
+    u32 local_14;
+    u32 local_10;
+    u32 local_0c;
+    u32 local_08;
+    u8 local_30[0x1c];
+    f32 local_18[6];
+    u8 local_7c[0x40];
+    u8 local_4c[0x30];
+    u32 result;
+
+    lbl_8006DD14(lbl_801A6D00->mtxB, local_4c);
+    GXGetViewportv(local_18);
+    GXGetScissor( &local_08, &local_0c, &local_10, &local_14);
+    GXGetProjectionv((f32 *)local_30);
+    frustum_save();
+    C_MTXPerspective( (f32 *)(local_7c), car->field_44, car->field_48, car->field_4c, car->field_50);
+    fn_800737E4(local_7c, 0);
+    GXSetViewport(car->field_00, car->field_04, car->field_08, car->field_0c, car->field_10, car->field_14);
+    fn_80074188(__cvt_fp2unsigned(car->field_18), __cvt_fp2unsigned(car->field_1c),
+                __cvt_fp2unsigned(car->field_20), __cvt_fp2unsigned(car->field_24));
+    lbl_8006D758();
+    fn_80074918(car->field_3a, car->field_3c, car->field_40[0]);
+    if (car->field_58 != 0) {
+        fn_80008204(&car->field_5c);
+    }
+    result = callback(arg3);
+    if (car->field_54 != 0) {
+        DrawOrdSys();
+    }
+    fn_80074300(car->field_28, car->field_2a, car->field_2c, car->field_2e);
+    fn_80074438(car->field_30, car->field_32, car->field_34, car->field_39);
+    GXCopyTex(car->field_60, car->field_38);
+    GXInvalidateTexAll();
+    fn_80074918(1, 3, 0);
+    frustum_restore();
+    lbl_8006DD14(local_4c, lbl_801A6D00->mtxB);
+    GXSetViewport(local_18[0], local_18[1], local_18[2], local_18[3], local_18[4], local_18[5]);
+    fn_80074188(local_08, local_0c, local_10, local_14);
+    fn_80072270(local_30);
+    fn_1_4FC50(arg1, car->field_34, car->field_30, car->field_32, car->field_60);
+    return result;
+}
+/* fzgx:end fn_1_8D3F8 */
+
+/* fzgx:begin fn_1_8D5F0 */
+u32 fn_1_8D5F0(s16 index) {
+    Table table;
+
+    table = *(Table *)lbl_1_rodata_3D34;
+    return table.data[index];
+}
+/* fzgx:end fn_1_8D5F0 */
+
+/* fzgx:begin fn_1_8D640 */
+s16 fn_1_8D640(s16 index) {
+    Fn1_8D640Table table = *(Fn1_8D640Table *)lbl_1_rodata_3DD8;
+    return table.values[index];
+}
+/* fzgx:end fn_1_8D640 */
+
+/* fzgx:begin fn_1_8D690 */
+// Return whether the indexed flag remains enabled after the preliminary check.
+
+u32 fn_1_8D690(s16 arg0) {
+    FnTable table;
+    u32 valid;
+
+    valid = 1;
+    if (!fn_1_F7BE4(arg0)) {
+        table = *(const FnTable *)lbl_1_rodata_3D34;
+        if ((table.entries[arg0] & ~0x7fffffff) == 0) {
+            valid = 0;
+        }
+    }
+    return valid != 0;
+}
+/* fzgx:end fn_1_8D690 */
+
+/* fzgx:begin fn_1_8D72C */
+u32 fn_1_8D72C(s16 index) {
+    Table164 table;
+    s32 result;
+
+    result = 1;
+    if (fn_1_F7BE4(index) == 0) {
+        table = *(const Table164 *)lbl_1_rodata_3D34;
+        if ((table.w[index] & 0x40000000) == 0) {
+            result = 0;
+        }
+    }
+    return result != 0;
+}
+/* fzgx:end fn_1_8D72C */
+
+/* fzgx:begin fn_1_8D7C8 */
+s16 fn_1_8D7C8(void) {
+    int enabled;
+    u32 *value;
+    s16 index;
+    s16 count;
+    Fn1_8D7C8Data data;
+
+    count = 0;
+    index = 0;
+    value = data.values;
+    while (index < 41) {
+        enabled = 1;
+        if (fn_1_F7BE4(index) == 0) {
+            data = *(Fn1_8D7C8Data *)lbl_1_rodata_3D34;
+            if ((*value & 0x40000000) == 0) {
+                enabled = 0;
+            }
+        }
+        if (enabled != 0) {
+            count = (count + 1);
+        }
+        value++;
+        index++;
+    }
+    return count;
+}
+/* fzgx:end fn_1_8D7C8 */
+
+/* fzgx:begin fn_1_8D894 */
+void fn_1_8D894(CarBody *car) {
+    u32 value;
+    u32 obj;
+
+    // Initialize the car resource and register it when allocation succeeds.
+    value = car->unk_0;
+    car->unk_0 = value | 0x04000000;
+    obj = ((s32)fn_1_45D0(__OSCurrHeap, (s32)0x88, (const char *)lbl_1_data_1FFF0, (s32)VERSION_SELECT(0x1CB0, 0x1CB0, 0x1CAC)));
+    car->unk_484 = obj;
+    obj = car->unk_484;
+    if (obj == 0) {
+        value = car->unk_0;
+        car->unk_0 = value & 0xFBFFFFFF;
+    } else {
+        ((CarUnk484 *)obj)->heap = __OSCurrHeap;
+        *((u8 *)car + 0x50E) = 1;
+        enemy_ctrl_reset_ai_wrapper((void *)car);
+        fn_1_43E8(1);
+        obj = (u32)fn_1_3F8C(lbl_1_data_20700, enemy_ctrl_update_ai, car, 3);
+        lbl_1_bss_6D86C[(s8)car->unk_474] = obj;
+        fn_1_43F4();
+        lbl_1_bss_6D868[(s8)car->unk_474] = car->index;
+        *((s8 *)car + 0x474) = -1;
+    }
+}
+/* fzgx:end fn_1_8D894 */
+
+/* fzgx:begin fn_1_8D988 */
+void fn_1_8D988(void) {
+    u32 i;
+    CarBody *car;
+
+    car = lbl_1_bss_6D838;
+    for (i = 0; i < lbl_1_bss_6D84A; i++, car++) {
+        if (car->unk_0 & 0x04000000) {
+            continue;
+        }
+        car->unk_0 |= 0x04000000;
+        car->unk_484 = (u32)fn_1_45D0(__OSCurrHeap, 0x88, (const char *)lbl_1_data_1FFF0, VERSION_SELECT(0x1cb0, 0x1cb0, 0x1cac));
+        if (car->unk_484 == 0) {
+            car->unk_0 &= ~0x04000000;
+            continue;
+        }
+        ((CarUnk484 *)car->unk_484)->heap = __OSCurrHeap;
+        car->unk_50E = 1;
+        enemy_ctrl_reset_ai_wrapper(car);
+        fn_1_43E8(1);
+        lbl_1_bss_6D86C[car->unk_474] = (u32)fn_1_3F8C(lbl_1_data_20700, enemy_ctrl_update_ai, car, 3);
+        fn_1_43F4();
+        lbl_1_bss_6D868[car->unk_474] = car->index;
+        car->unk_474 = -1;
+    }
+}
+/* fzgx:end fn_1_8D988 */
+
+/* fzgx:begin fn_1_8DAB4 */
+void fn_1_8DAB4(void) {
+    u8 *pending;
+    s32 *handles;
+    u32 i;
+    CarBody *object;
+    u32 flags;
+    void *value;
+
+    pending = lbl_1_bss_6D868;
+    handles = (s32 *)lbl_1_bss_6D86C;
+    for (i = 0; i < 4; i++, pending++, handles++) {
+        if (*pending != 0xff) {
+            object = &lbl_1_bss_6D838[*pending];
+            flags = object->unk_0;
+            flags &= 0xfbffffff;
+            object->unk_0 = flags;
+            object->unk_474 = i;
+            if (object->unk_484 != 0) {
+                value = (void *)OSSetCurrentHeap(((CarUnk484 *)object->unk_484)->heap);
+                fn_1_46B4(__OSCurrHeap, (void *)object->unk_484, (const char *)lbl_1_data_1FFF0, VERSION_SELECT(0x1ced, 0x1ced, 0x1ce9));
+                object->unk_484 = 0;
+                OSSetCurrentHeap( (u32)(value));
+            }
+            if (*handles != -1) {
+                fn_1_426C(*handles);
+            }
+            *pending = 0xff;
+        }
+    }
+}
+/* fzgx:end fn_1_8DAB4 */
+
+/* fzgx:begin fn_1_8DB94 */
+u8 fn_1_8DB94(void) {
+    return lbl_1_bss_6D820;
+}
+/* fzgx:end fn_1_8DB94 */
+
+/* fzgx:begin fn_1_8DBA4 */
+void fn_1_8DBA4(u8 value) {
+    lbl_1_bss_6D820 = value;
+}
+/* fzgx:end fn_1_8DBA4 */
+
+/* fzgx:begin fn_1_8DBB0 */
+static inline Car *get_car(s8 index) {
+    if (index < lbl_1_bss_6D84A && lbl_1_bss_6D83C != NULL) {
+        return &lbl_1_bss_6D83C[index];
+    }
+    return NULL;
+}
+
+static inline s8 next_lod(Car *car, s8 lod) {
+    s8 i = lod;
+
+    if (i == 5) {
+        return i;
+    }
+    if (lod < 0 || i > 5) {
+        return (lod < 0) ? 0 : ((lod > 5) ? 5 : lod);
+    }
+    for (; i < 5; i++) {
+        if (car->lod_mask & (1 << i)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void fn_1_8DBB0(void) {
+    s16 *row;
+    fn_1_8DBB0_Setup setup;
+    s32 i;
+    Car *car;
+    s32 lod;
+    s8 got;
+    s16 level;
+
+    fn_1_3EF14(&setup);
+    fn_80008BEC(lbl_1_bss_6E82C, 0, sizeof(lbl_1_bss_6E82C));
+    lbl_1_bss_6DA38 = 1;
+    row = (s16 *)lbl_1_bss_6E82C[0];
+    for (i = 0; i < setup.unk_9; i++) {
+        for (lod = 0; lod < 5; lod++) {
+            car = get_car(i);
+            lbl_8006DCA4();
+            lbl_8006DD7C();
+            lbl_8006E0B4(0.0f, 0.0f, -10.0f);
+            lbl_8006DB74(car->body->mtx);
+            got = next_lod(car, lod);
+            if (got == -1) {
+                break;
+            }
+            /* REVIEW NOTE: inferred. Retail keeps the helper's s8 result (r26) and its widened copy (r22) across the
+             * three timing calls, and widens the result again for the loop counter after them. So the level that is
+             * stored and used as the row index is one variable, and the counter is set from the result afterwards.
+             * The level is s16 like Car.lod and like `state` in SetAllCarLOD, which indexes the same table; with an
+             * s32 level MWCC takes the counter from it and the result dies before the calls (62 lines). */
+            level = got;
+            car->lod = level;
+            timer_slot_start(0);
+            fn_1_84860((void *)car);
+            row[level] = timer_slot_elapsed_us(0);
+            lod = got;
+        }
+        row += 5;
+    }
+    lbl_1_bss_6DA38 = 0;
+}
+/* fzgx:end fn_1_8DBB0 */
+
+/* fzgx:begin SetAllCarLOD */
+static inline Car *get_car_8DD54(s32 index) {
+if ((s8)index < lbl_1_bss_6D84A && lbl_1_bss_6D83C != NULL) {
+return &lbl_1_bss_6D83C[(s8)index];
+}
+return NULL;
+}
+
+void SetAllCarLOD(void) {
+s32 i;
+u32 limit;
+Car *car;
+s16 state;
+CarTestInfo info;
+u32 total;
+fn_1_3EF14( (void *)((CarTestInfo *)(&info)));
+total = 0;
+switch (fn_1_58C4()) {
+case 1:
+state = fn_1_7B054();
+if (state == 40) {
+limit = 2100;
+} else if (state == 25) {
+limit = 1300;
+} else {
+limit = 1600;
+}
+break;
+case 2:
+limit = 1600;
+break;
+case 3:
+limit = 600;
+break;
+case 4:
+default:
+limit = 600;
+break;
+}
+if ((info.flags & 0x4000) && (fn_1_3F0C8() == 40 || fn_1_3FC18() > 0)) {
+lbl_1_data_1FFE0 = 8.0f;
+} else {
+lbl_1_data_1FFE0 = 5.0f;
+}
+for (i = 0; i < info.count; i++) {
+car = get_car_8DD54(i);
+car->lod = fn_1_84408((void *)car);
+state = car->lod;
+if (state != 5 && lbl_1_bss_6D838[i].unk_50D >= 0xf0) {
+car->lod = 3;
+total += 50;
+} else if (state != 5) {
+total += lbl_1_bss_6E82C[i][state];
+}
+}
+if (total > limit || lbl_1_bss_6D854) {
+for (i = 0; i < info.count; i++) {
+car = get_car_8DD54(i);
+if (lbl_1_bss_6D980[i]) {
+total -= lbl_1_bss_6E82C[i][car->lod];
+car->lod = 5;
+}
+}
+if (total > limit) {
+for (i = 0; i < info.count; i++) {
+car = get_car_8DD54(i);
+if (car->lod > 0 && car->lod < 3) {
+fn_1_8E084((void *)car, (void *)&total, i);
+}
+}
+if (total > limit) {
+for (i = 0; i < info.count; i++) {
+car = get_car_8DD54(i);
+if (car->lod == 0) {
+fn_1_8E084((void *)car, (void *)&total, i);
+}
+}
+}
+}
+}
+}
+/* fzgx:end SetAllCarLOD */
+
+/* fzgx:begin fn_1_8E084 */
+#define CLAMP(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
+
+// Slot to move to from `n` (the slot after the current one): 5 stays 5, out of
+
+// range clamps, otherwise the first usable slot at or after n, -1 when none.
+
+static inline s8 advance_slot(Car *car, s32 n) {
+    s8 next;
+
+    if ((s8)n == 5) {
+        return n;
+    }
+    if ((s8)n < 0 || (s8)n > 5) {
+        return CLAMP((s8)n, 0, 5);
+    }
+    for (next = n; next < 5; next++) {
+        if (car->lod_mask & (1 << next)) {
+            return next;
+        }
+    }
+    return -1;
+}
+
+void fn_1_8E084(Car *car, s32 *value, s32 row) {
+    s8 cur = car->lod;
+    s32 slot;
+
+    car->lod = advance_slot(car, cur + 1);
+
+    slot = car->lod;
+    if (slot == -1) {
+        car->lod = 5;
+        *value -= lbl_1_bss_6E82C[row][cur];
+    } else {
+        *value = *value - lbl_1_bss_6E82C[row][cur] + lbl_1_bss_6E82C[row][slot];
+    }
+}
+/* fzgx:end fn_1_8E084 */
+
+/* fzgx:begin fn_1_8E188 */
+void fn_1_8E188(void) {
+    if (lbl_1_bss_6E958.texture == 0) {
+        lbl_1_bss_6E958.texture = (u32)fn_1_12AC00((u8 *)"init/storymdl.tpl");
+        lbl_1_bss_6E958.list = (CarList *)fn_1_12ADA0("init/storymdl.gma", (void *)lbl_1_bss_6E958.texture);
+    }
+}
+/* fzgx:end fn_1_8E188 */
+
+/* fzgx:begin fn_1_8E1E8 */
+// Releases both pending resource handles when the secondary handle is active.
+
+void fn_1_8E1E8(void) {
+    if (lbl_1_bss_6E958.texture != 0) {
+        fn_80071718((void *)lbl_1_bss_6E958.texture);
+        fn_800711A8(lbl_1_bss_6E958.list);
+        lbl_1_bss_6E958.texture = 0;
+        lbl_1_bss_6E958.list = 0;
+    }
+}
+/* fzgx:end fn_1_8E1E8 */
+
+/* fzgx:begin fn_1_8E244 */
+void fn_1_8E244(void *arg0) {
+    Vec3 v = {0.0f, 1.5f, 1.0f};
+    f32 s;
+
+    if (lbl_1_bss_6E958.texture != 0) {
+        lbl_8006DFE8(arg0);
+        s = 0.5215686559677124f;
+        psvec_scale(&v.x, s, &v.x);
+        lbl_8006E0A4(&v);
+        lbl_8006DAEC();
+        {
+            s16 i;
+            for (i = 0; i < lbl_1_bss_6E958.list->count; i++) {
+                lbl_8006DBE4();
+                if (i) {
+                    u32 *q = &lbl_801A66A0;
+                    mathutil_mtxA_rotate_y((182.04444885253906f * (*q % 360)));
+                }
+                fn_80072558();
+                fn_1_55210(lbl_1_bss_6E958.list->items[i].ptr);
+            }
+        }
+        lbl_8006DC20();
+    }
+}
+/* fzgx:end fn_1_8E244 */
+
+/* fzgx:begin fn_1_8E3A4 */
+void fn_1_8E3A4(fn_1_8E3A4_Object *obj) {
+    u32 value;
+    s8 color[4];
+
+    if (lbl_1_bss_6D824 != 0) {
+        value = lbl_1_bss_6D824->unk_3BC;
+        if (value != 0xffffffff) {
+            if (obj->state->code == (u8)value) {
+                u32 b0 = value >> 24;
+                u32 b1 = (value >> 16) & 0xff;
+                u32 b2 = (value >> 8) & 0xff;
+
+                color[0] = b0;
+                color[1] = b1;
+                color[2] = b2;
+                ((u8 *)color)[3] = 0xff;
+                fn_80008BA8((u8 *)obj->state + 8, color, 4);
+                fn_80008BA8((u8 *)obj->state + 4, color, 4);
+            }
+        }
+    }
+}
+/* fzgx:end fn_1_8E3A4 */
+
+/* fzgx:begin fn_1_8E448 */
+void fn_1_8E448(Car *obj, u32 value) {
+    obj->unk_3BC = value;
+}
+#undef CLAMP
+/* fzgx:end fn_1_8E448 */
+
+/* fzgx:begin fn_1_8E450 */
+void fn_1_8E450(u32 value) {
+    lbl_1_bss_6D824 = (Car *)value;
+    fn_80074A7C((u32)fn_1_8E3A4);
+}
+/* fzgx:end fn_1_8E450 */
+
+/* fzgx:begin fn_1_8E480 */
+void fn_1_8E480(void) {
+    fn_80074A7C(0);
+}
+/* fzgx:end fn_1_8E480 */

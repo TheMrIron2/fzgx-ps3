@@ -1,0 +1,219 @@
+{
+ "module": "title",
+ "unassigned_prefix": [
+  "fn_8_0",
+  "fn_8_4D8",
+  "fn_8_6FC",
+  "fn_8_704",
+  "fn_8_754",
+  "fn_8_784"
+ ],
+ "tus": [
+  {
+   "file": "title.c",
+   "text": [
+    2092,
+    26616
+   ],
+   "data_sec": 5,
+   "data": [
+    1076,
+    35540
+   ],
+   "anchor_refs": [
+    2092,
+    20112,
+    20844,
+    21780
+   ],
+   "functions": [
+    "_prolog",
+    "fn_8_954",
+    "fn_8_AA8",
+    "_epilog",
+    "fn_8_B7C",
+    "fn_8_BD8",
+    "fn_8_BDC",
+    "fn_8_BE0",
+    "fn_8_BE4",
+    "fn_8_EC4",
+    "fn_8_1304",
+    "fn_8_1344",
+    "fn_8_1394",
+    "fn_8_1C08",
+    "fn_8_1C0C",
+    "fn_8_1C10",
+    "fn_8_1C14",
+    "fn_8_1C18",
+    "fn_8_1C90",
+    "fn_8_1F64",
+    "fn_8_1F74",
+    "fn_8_1FB0",
+    "fn_8_2120",
+    "fn_8_2124",
+    "fn_8_23AC",
+    "fn_8_25F8",
+    "fn_8_2660",
+    "fn_8_4E8C",
+    "fn_8_4E90",
+    "fn_8_4F64",
+    "fn_8_516C",
+    "fn_8_520C",
+    "fn_8_5210",
+    "fn_8_5214",
+    "fn_8_5218",
+    "fn_8_530C",
+    "fn_8_5514",
+    "fn_8_55CC",
+    "fn_8_5608",
+    "fn_8_5810",
+    "fn_8_5840",
+    "fn_8_5B44",
+    "fn_8_5C4C",
+    "fn_8_5C50",
+    "fn_8_5C54",
+    "fn_8_5FD4",
+    "fn_8_6558",
+    "fn_8_6560",
+    "fn_8_6568",
+    "fn_8_6570",
+    "fn_8_6594",
+    "fn_8_663C",
+    "fn_8_67B0"
+   ],
+   "confidence": {
+    "text+data": 6,
+    "text-range": 47,
+    "data-vote": 5
+   }
+  },
+  {
+   "file": "operation.c",
+   "text": [
+    26616,
+    53080
+   ],
+   "data_sec": 5,
+   "data": [
+    35540,
+    41608
+   ],
+   "anchor_refs": [
+    26616,
+    26868,
+    27096,
+    35968
+   ],
+   "functions": [
+    "fn_8_67F8",
+    "fn_8_68D8",
+    "fn_8_68F4",
+    "fn_8_69D8",
+    "fn_8_6A50",
+    "fn_8_6A70",
+    "fn_8_6C50",
+    "fn_8_6C90",
+    "fn_8_6F1C",
+    "fn_8_71A8",
+    "fn_8_7484",
+    "fn_8_7734",
+    "fn_8_79C0",
+    "fn_8_7C4C",
+    "fn_8_7EFC",
+    "fn_8_81AC",
+    "fn_8_8440",
+    "fn_8_86FC",
+    "fn_8_89B8",
+    "fn_8_8C44",
+    "fn_8_8C48",
+    "fn_8_8C80",
+    "fn_8_8E00",
+    "fn_8_988C",
+    "fn_8_9B04",
+    "fn_8_9B40",
+    "fn_8_9B44",
+    "fn_8_9FB4",
+    "fn_8_A3A4",
+    "fn_8_A954",
+    "fn_8_ABBC",
+    "fn_8_ADF4",
+    "fn_8_B138",
+    "fn_8_B380",
+    "fn_8_B840",
+    "fn_8_BAEC",
+    "fn_8_BC04",
+    "fn_8_BD08",
+    "OperationCardDisp",
+    "fn_8_C7B0",
+    "fn_8_C9A8",
+    "fn_8_CC2C",
+    "fn_8_CC4C"
+   ],
+   "confidence": {
+    "text+data": 8,
+    "text-range": 44,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "operation_b.c",
+   "text": [
+    53080,
+    54832
+   ],
+   "data_sec": 5,
+   "data": [
+    41152,
+    41448
+   ],
+   "anchor_refs": [],
+   "functions": [
+    "title_operation_task_a8_cb",
+    "title_operation_task_cc_cb",
+    "title_operation_task_c4_cb",
+    "title_operation_task_ac_cb",
+    "title_operation_setup_task",
+    "title_operation_task_noop",
+    "title_operation_init",
+    "title_operation_update",
+    "title_operation_cleanup"
+   ],
+   "confidence": {
+    "text+data": 9,
+    "text-range": 0,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "name_entry.c",
+   "text": [
+    54832,
+    65732
+   ],
+   "data_sec": 5,
+   "data": [
+    41448,
+    41808
+   ],
+   "anchor_refs": [
+    65436
+   ],
+   "functions": [
+    "title_name_entry_fixed_letter_task",
+    "title_name_entry_line_task",
+    "title_name_entry_main_task",
+    "title_name_entry_disp_task",
+    "title_name_entry_init",
+    "title_name_entry_update",
+    "title_name_entry_cleanup",
+    "title_name_entry_get_name",
+    "title_name_entry_cancel"
+   ],
+   "confidence": {
+    "text+data": 9,
+    "text-range": 0,
+    "data-vote": 0
+   }
+  }
+ ]
+}

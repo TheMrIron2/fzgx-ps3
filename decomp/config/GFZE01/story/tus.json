@@ -1,0 +1,118 @@
+{
+ "module": "story",
+ "unassigned_prefix": [],
+ "tus": [
+  {
+   "file": "story_mode.c",
+   "text": [
+    0,
+    16648
+   ],
+   "data_sec": 5,
+   "data": [
+    80444,
+    81888
+   ],
+   "anchor_refs": [
+    0,
+    792,
+    16532
+   ],
+   "functions": [
+    "_prolog",
+    "fn_7_244",
+    "fn_7_25C",
+    "_epilog",
+    "fn_7_388",
+    "fn_7_3E4",
+    "fn_7_50C",
+    "fn_7_51C",
+    "fn_7_520",
+    "fn_7_72C",
+    "fn_7_D20",
+    "fn_7_E50",
+    "fn_7_E84",
+    "fn_7_FB0",
+    "fn_7_FB4",
+    "fn_7_1134",
+    "fn_7_12FC",
+    "fn_7_1398",
+    "fn_7_13CC",
+    "fn_7_13FC",
+    "fn_7_1400",
+    "fn_7_1538",
+    "fn_7_153C",
+    "fn_7_1540",
+    "fn_7_1544",
+    "fn_7_15B8",
+    "fn_7_15BC",
+    "fn_7_16FC",
+    "fn_7_170C",
+    "fn_7_1710",
+    "fn_7_1BA8",
+    "fn_7_1C0C",
+    "fn_7_1C30",
+    "fn_7_1DB4",
+    "fn_7_1DB8",
+    "fn_7_1DBC",
+    "fn_7_20DC",
+    "fn_7_20E0",
+    "fn_7_20E4",
+    "fn_7_20F4",
+    "fn_7_20F8",
+    "fn_7_20FC",
+    "fn_7_2100",
+    "fn_7_2110",
+    "fn_7_2114",
+    "fn_7_2170",
+    "fn_7_21C8",
+    "fn_7_2324",
+    "fn_7_232C",
+    "fn_7_235C",
+    "fn_7_2384",
+    "fn_7_23A8",
+    "fn_7_24D8",
+    "fn_7_2514",
+    "fn_7_2538",
+    "fn_7_31F4",
+    "fn_7_33F0",
+    "disp_pause_menu",
+    "fn_7_3FCC",
+    "fn_7_4050",
+    "fn_7_4094"
+   ],
+   "confidence": {
+    "text+data": 16,
+    "text-range": 52,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "story_mode_b.c",
+   "text": [
+    16648,
+    26084
+   ],
+   "data_sec": 5,
+   "data": [
+    81888,
+    82212
+   ],
+   "anchor_refs": [],
+   "functions": [
+    "Scenario_Init",
+    "Scenario_Main",
+    "Scenario_Disp",
+    "Scenario_EvalTrigger",
+    "Scenario_CompareS32",
+    "Scenario_CompareF32",
+    "Scenario_RunAction"
+   ],
+   "confidence": {
+    "text+data": 7,
+    "text-range": 0,
+    "data-vote": 0
+   }
+  }
+ ]
+}

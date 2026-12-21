@@ -1,0 +1,6057 @@
+{
+  "version": "GFZE01",
+  "module": "main",
+  "note": "Draft DOL ownership evidence used by the consolidation tools. Unassigned entries and conflicts are not confirmed boundaries.",
+  "summary": {
+    "functions": 2230,
+    "assigned": 2230,
+    "bytes": 567556,
+    "assigned_bytes": 567556,
+    "tus": 270,
+    "conflicts": 0,
+    "string_anchored": 13
+  },
+  "tus": [
+    {
+      "file": "game_main.c",
+      "text": [
+        "800055E0",
+        "80005A08"
+      ],
+      "functions": [
+        "main",
+        "fn_80005660",
+        "fn_80005738",
+        "fn_800057CC",
+        "fn_800057F8",
+        "fn_80005858",
+        "fn_800058D8",
+        "fn_8000591C"
+      ],
+      "how": {
+        "data-evidence": 8
+      },
+      "lib": "av",
+      "notes": "First .sbss of the DOL (0x801A66A0..0x801A66D0, shared with the RELs), .sdata 0x801A63C0..0x801A63CB, .sdata2 0x801A6E40..0x801A6E58 and .sbss2 0x801A7900. The next pool repeats 480.0f and 0.0f, .sdata leaves a 4-byte gap at 0x801A63CC, and PAL inserts other functions at this boundary."
+    },
+    {
+      "file": "boot_picture.c",
+      "text": [
+        "80005A08",
+        "80005EDC"
+      ],
+      "functions": [
+        "fn_80005A08",
+        "fn_80005AD0",
+        "fn_80005B10",
+        "fn_80005E0C"
+      ],
+      "how": {
+        "data-evidence": 4
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A6E58..0x801A6E98, .bss 0x8015B920, .sbss 0x801A66D0, .sdata 0x801A63D0 (pointer to the picture at .data 0x80095EC0); the next pool repeats the key colour, 0.0f, 100.0f, 480.0f and 640.0f. The file name is a placeholder."
+    },
+    {
+      "file": "game_main_disc.c",
+      "text": [
+        "80005EDC",
+        "80006AFC"
+      ],
+      "functions": [
+        "fn_80005EDC",
+        "fn_800060D8",
+        "fn_80006334",
+        "fn_80006340",
+        "fn_80006354",
+        "fn_800063AC",
+        "fn_8000659C",
+        "fn_800068F4",
+        "fn_80006904",
+        "fn_80006914",
+        "fn_8000691C",
+        "fn_80006AEC",
+        "fn_80006AF4"
+      ],
+      "how": {
+        "data-evidence": 13
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A6E98..0x801A6F00, the disc messages and their tables at .data 0x80121EC0..0x801220C0 and .sdata 0x801A63D8..0x801A63F8, .bss 0x8015B940, .sbss 0x801A66D8..0x801A66F8. Built with -fp_contract off. The file name is a placeholder."
+    },
+    {
+      "file": "avfile.c",
+      "text": [
+        "80006AFC",
+        "800071B8"
+      ],
+      "functions": [
+        "fn_80006AFC",
+        "fn_80006B30",
+        "fn_80006B4C",
+        "fn_80006B70",
+        "fn_80006BDC",
+        "fn_80006C2C",
+        "fn_80006C4C",
+        "fn_80006CE4",
+        "fn_80006D1C",
+        "fn_80006DAC",
+        "fn_80006DE8",
+        "fn_80006DFC",
+        "fn_80006E10",
+        "fn_80006FE0",
+        "fn_8000700C"
+      ],
+      "how": {
+        "string": 15
+      },
+      "lib": "av",
+      "notes": "fn_80006AFC and fn_80006B30 use this file's directory buffer (0x8015BD40), \"/\" literal (0x801A63F8) and read callback (0x801A6708). .data 0x801220C0..0x801221A0 holds \"avfile.c\" and a message of a removed function (FileReadAsync)."
+    },
+    {
+      "file": "mmu.c",
+      "text": [
+        "800071B8",
+        "80007A44"
+      ],
+      "functions": [
+        "fn_800071B8",
+        "fn_8000740C",
+        "fn_800074C4",
+        "fn_800075AC",
+        "fn_80007654",
+        "fn_80007664",
+        "fn_80007700",
+        "fn_80007730",
+        "fn_800077E0",
+        "fn_800079A0",
+        "fn_800079C4",
+        "fn_80007A00"
+      ],
+      "how": {
+        "string": 2,
+        "string-range": 1,
+        "retail-call-graph": 9
+      },
+      "lib": "",
+      "notes": "GFZE01 .sdata 0x801A6400 gives the mmu.c filename. The page-table setup and update paths call the lookup at 0x800077E0, slot allocation at 0x80007730, segment-register read at 0x80007654 and PTE/TLB helpers at 0x80007664 and 0x80007700. Both lookup and allocation use the SDR1 helper at 0x800079A0 and the primary/secondary hash helpers at 0x800079C4 and 0x80007A00. The next routine, 0x80007A44, instead initializes a color value at 0x801A6408 and calls rendering routines 0x800744F8 and 0x80008204. The end of mmu.c is inferred from this subsystem break; the next TU is not named here."
+    },
+    {
+      "file": "render_clear.c",
+      "text": [
+        "80007A44",
+        "80007CDC"
+      ],
+      "functions": [
+        "fn_80007A44",
+        "fn_80007AB4",
+        "fn_80007B68",
+        "fn_80007C2C",
+        "fn_80007C60"
+      ],
+      "how": {
+        "data-evidence": 5
+      },
+      "lib": "game",
+      "notes": "0x80007A44..0x80007CDC: no donor: these five functions share the clear color at .sdata 0x801A6408 and the flag at .sbss 0x801A6728. Their three .sdata2 color initializers end at 0x801A6F0C and the next TU starts on the 8-byte boundary 0x801A6F10; one compile packs the next literal at 0x801A6F0C. The retail DOL has no render*.c filename anchor; the file name is a descriptive placeholder."
+    },
+    {
+      "file": "render_util.c",
+      "text": [
+        "80007CDC",
+        "80008E34"
+      ],
+      "functions": [
+        "fn_80007CDC",
+        "fn_80007D58",
+        "fn_80007F70",
+        "fn_800081C8",
+        "fn_80008204",
+        "fn_800084E8",
+        "fn_800087F4",
+        "fn_80008A4C",
+        "fn_80008BA8",
+        "fn_80008BEC",
+        "fn_80008C20",
+        "fn_80008DB4",
+        "fn_80008E30"
+      ],
+      "how": {
+        "data-evidence": 13
+      },
+      "lib": "game",
+      "notes": "0x80007CDC..0x80008E34: no donor: unnamed .sdata2 literals are per TU, and 0x801A6F14 is shared by 0x80007F70, 0x80008204 and 0x800084E8, 0x801A6F38 by 0x80008204 and 0x800084E8, 0x801A6F30 by 0x800084E8 and 0x80008C20. Only 0x800081C8 calls 0x80007F70 and only 0x800084E8 calls 0x800087F4 and 0x80008A4C. 0x80008E30 is empty in USA, absent in Japan and a real function in PAL that reads this TU's literal 0x801A6F20. 0x80007CDC, 0x80007D58, 0x80008BA8, 0x80008BEC and 0x80008DB4 have no data evidence and are placed by position. The retail DOL has no render*.c filename anchor; the file name is a descriptive placeholder."
+    },
+    {
+      "file": "heap.c",
+      "text": [
+        "80008E34",
+        "80009FBC"
+      ],
+      "functions": [
+        "OSAllocFromHeap",
+        "OSFreeToHeap",
+        "OSSetCurrentHeap",
+        "OSInitAlloc",
+        "OSCreateHeap",
+        "fn_80008F88",
+        "fn_80008FB0",
+        "OSDestroyHeap",
+        "OSCheckHeap",
+        "fn_80009468",
+        "fn_8000951C",
+        "fn_800095A4",
+        "fn_8000961C",
+        "fn_80009830",
+        "fn_80009AA8",
+        "fn_80009CAC",
+        "fn_80009CD4",
+        "fn_80009FA4",
+        "fn_80009FB4"
+      ],
+      "how": {
+        "donor-size": 19
+      },
+      "lib": "game",
+      "notes": "0x80008E34..0x80009FBC: no donor: a modified SDK OSAlloc with its OSCheckHeap failure strings, sharing the heap state at .sbss 0x801A6730..0x801A6748 and .sdata 0x801A6410/0x801A6414. It ends at PPCArch.c. The sizes are this build's. One GC/1.3.2 unit (dol/os/heap.c): HeapDesc/Cell as in the SDK, a HeapContext array of eight saved heap states, the context switch as two functions that later functions inline (-inline auto), and allocation entry points taking (heap, size, file, line) called with \"\" and 0."
+    },
+    {
+      "file": "PPCArch.c",
+      "text": [
+        "80009FBC",
+        "8000A0FC"
+      ],
+      "functions": [
+        "PPCMfmsr",
+        "PPCMtmsr",
+        "PPCMfhid0",
+        "PPCMthid0",
+        "PPCMfl2cr",
+        "PPCMtl2cr",
+        "PPCMtdec",
+        "PPCSync",
+        "PPCHalt",
+        "PPCMtmmcr0",
+        "PPCMtmmcr1",
+        "PPCMfpmc1",
+        "PPCMtpmc1",
+        "PPCMfpmc2",
+        "PPCMtpmc2",
+        "PPCMfpmc3",
+        "PPCMtpmc3",
+        "PPCMfpmc4",
+        "PPCMtpmc4",
+        "PPCMffpscr",
+        "PPCMtfpscr",
+        "PPCMfhid2",
+        "PPCMthid2",
+        "PPCMfwpar",
+        "PPCMtwpar",
+        "PPCDisableSpeculation",
+        "PPCSetFpNonIEEEMode"
+      ],
+      "how": {
+        "donor-name": 20,
+        "between": 7
+      },
+      "lib": "base"
+    },
+    {
+      "file": "OS.c",
+      "text": [
+        "8000A0FC",
+        "8000ABE8"
+      ],
+      "functions": [
+        "__OSFPRInit",
+        "OSGetConsoleType",
+        "ClearArena",
+        "InquiryCallback",
+        "OSInit",
+        "OSExceptionInit",
+        "__OSDBIntegrator",
+        "__OSDBJump",
+        "__OSSetExceptionHandler",
+        "__OSGetExceptionHandler",
+        "OSExceptionVector",
+        "OSDefaultExceptionHandler",
+        "__OSPSInit",
+        "__OSGetDIConfig",
+        "OSRegisterVersion"
+      ],
+      "how": {
+        "sdkimport": 7,
+        "donor-name": 6,
+        "between": 1,
+        "sdk-order": 1
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSAlarm.c",
+      "text": [
+        "8000ABE8",
+        "8000B314"
+      ],
+      "functions": [
+        "OSInitAlarm",
+        "OSCreateAlarm",
+        "InsertAlarm",
+        "OSSetAlarm",
+        "OSSetPeriodicAlarm",
+        "OSCancelAlarm",
+        "DecrementerExceptionCallback",
+        "DecrementerExceptionHandler"
+      ],
+      "how": {
+        "donor-name": 5,
+        "sdkimport": 3
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSArena.c",
+      "text": [
+        "8000B314",
+        "8000B380"
+      ],
+      "functions": [
+        "OSGetArenaHi",
+        "OSGetArenaLo",
+        "OSSetArenaHi",
+        "OSSetArenaLo",
+        "OSAllocFromArenaLo",
+        "OSAllocFromArenaHi"
+      ],
+      "how": {
+        "donor-name": 6
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSAudioSystem.c",
+      "text": [
+        "8000B380",
+        "8000B614"
+      ],
+      "functions": [
+        "__OSInitAudioSystem",
+        "__OSStopAudioSystem"
+      ],
+      "how": {
+        "sdkimport": 2
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSCache.c",
+      "text": [
+        "8000B614",
+        "8000BBAC"
+      ],
+      "functions": [
+        "DCEnable",
+        "DCInvalidateRange",
+        "DCFlushRange",
+        "DCStoreRange",
+        "DCFlushRangeNoSync",
+        "ICInvalidateRange",
+        "ICFlashInvalidate",
+        "ICEnable",
+        "__LCEnable",
+        "LCEnable",
+        "LCDisable",
+        "LCLoadBlocks",
+        "LCStoreBlocks",
+        "LCQueueWait",
+        "L2GlobalInvalidate",
+        "DMAErrorHandler",
+        "__OSCacheInit"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "sdk-order": 14
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSContext.c",
+      "text": [
+        "8000BBAC",
+        "8000C41C"
+      ],
+      "functions": [
+        "__OSLoadFPUContext",
+        "__OSSaveFPUContext",
+        "OSSaveFPUContext",
+        "OSSetCurrentContext",
+        "OSGetCurrentContext",
+        "OSSaveContext",
+        "OSLoadContext",
+        "OSGetStackPointer",
+        "OSClearContext",
+        "OSInitContext",
+        "OSDumpContext",
+        "OSSwitchFPUContext",
+        "__OSContextInit"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "donor-name": 2,
+        "sdk-order": 8
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSError.c",
+      "text": [
+        "8000C41C",
+        "8000CAC8"
+      ],
+      "functions": [
+        "OSReport",
+        "OSPanic",
+        "OSSetErrorHandler",
+        "__OSUnhandledException"
+      ],
+      "how": {
+        "donor-name": 2,
+        "sdkimport": 2
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSFont.c",
+      "text": [
+        "8000CAC8",
+        "8000D4F4"
+      ],
+      "functions": [
+        "GetFontCode",
+        "Decode",
+        "OSGetFontEncode",
+        "ReadROM",
+        "OSLoadFont",
+        "OSGetFontTexel"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "sdk-order": 3
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSInterrupt.c",
+      "text": [
+        "8000D4F4",
+        "8000DD60"
+      ],
+      "functions": [
+        "OSDisableInterrupts",
+        "OSEnableInterrupts",
+        "OSRestoreInterrupts",
+        "__OSSetInterruptHandler",
+        "__OSGetInterruptHandler",
+        "__OSInterruptInit",
+        "SetInterruptMask",
+        "__OSMaskInterrupts",
+        "__OSUnmaskInterrupts",
+        "__OSDispatchInterrupt",
+        "ExternalInterruptHandler"
+      ],
+      "how": {
+        "donor-name": 6,
+        "sdkimport": 5
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSLink.c",
+      "text": [
+        "8000DD60",
+        "8000E794"
+      ],
+      "functions": [
+        "OSNotifyLink",
+        "OSNotifyUnlink",
+        "OSSetStringTable",
+        "Relocate",
+        "Link",
+        "OSLink",
+        "OSLinkFixed",
+        "Undo",
+        "OSUnlink",
+        "__OSModuleInit"
+      ],
+      "how": {
+        "sdkimport": 5,
+        "donor-name": 2,
+        "sdk-order": 3
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSMemory.c",
+      "text": [
+        "8000E794",
+        "8000EA84"
+      ],
+      "functions": [
+        "OSGetPhysicalMemSize",
+        "OSGetConsoleSimulatedMemSize",
+        "OnReset",
+        "MEMIntrruptHandler",
+        "Config24MB",
+        "Config48MB",
+        "RealMode",
+        "__OSInitMemoryProtection"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "donor-name": 3,
+        "sdk-order": 2
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSMutex.c",
+      "text": [
+        "8000EA84",
+        "8000EAF4"
+      ],
+      "functions": [
+        "__OSUnlockAllMutex"
+      ],
+      "how": {
+        "donor-name": 1
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSReboot.c",
+      "text": [
+        "8000EAF4",
+        "8000EE70"
+      ],
+      "functions": [
+        "Run",
+        "Callback_OSReboot",
+        "__OSReboot",
+        "OSSetSaveRegion",
+        "OSGetSavedRegion"
+      ],
+      "how": {
+        "donor-name": 1,
+        "sdk-order": 4
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSReset.c",
+      "text": [
+        "8000EE70",
+        "8000F264"
+      ],
+      "functions": [
+        "OSRegisterResetFunction",
+        "Reset",
+        "__OSDoHotReset",
+        "OSResetSystem",
+        "OSGetResetCode"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "donor-name": 3
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSResetSW.c",
+      "text": [
+        "8000F264",
+        "8000F610"
+      ],
+      "functions": [
+        "__OSResetSWInterruptHandler",
+        "OSGetResetButtonState",
+        "OSGetResetSwitchState"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "sdk-order": 1
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSRtc.c",
+      "text": [
+        "8000F610",
+        "800100BC"
+      ],
+      "functions": [
+        "WriteSramCallback",
+        "WriteSram",
+        "__OSInitSram",
+        "__OSLockSram",
+        "__OSLockSramEx",
+        "UnlockSram",
+        "__OSUnlockSram",
+        "__OSUnlockSramEx",
+        "__OSSyncSram",
+        "__OSReadROM",
+        "OSGetSoundMode",
+        "OSGetProgressiveMode",
+        "OSSetProgressiveMode",
+        "OSGetWirelessID",
+        "OSSetWirelessID"
+      ],
+      "how": {
+        "sdkimport": 6,
+        "between": 5,
+        "donor-name": 3,
+        "sdk-order": 1
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSSync.c",
+      "text": [
+        "800100BC",
+        "80010140"
+      ],
+      "functions": [
+        "SystemCallVector",
+        "__OSInitSystemCall"
+      ],
+      "how": {
+        "donor-name": 1,
+        "sdkimport": 1,
+        "sdk-order": 1
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSThread.c",
+      "text": [
+        "80010140",
+        "8001140C"
+      ],
+      "functions": [
+        "DefaultSwitchThreadCallback",
+        "__OSThreadInit",
+        "OSInitThreadQueue",
+        "fn_800102AC",
+        "OSIsThreadTerminated",
+        "OSDisableScheduler",
+        "OSEnableScheduler",
+        "UnsetRun",
+        "__OSGetEffectivePriority",
+        "SetEffectivePriority",
+        "SelectThread",
+        "__OSReschedule",
+        "OSCreateThread",
+        "OSExitThread",
+        "OSCancelThread",
+        "OSResumeThread",
+        "OSSuspendThread",
+        "OSSleepThread",
+        "OSWakeupThread",
+        "OSSetThreadPriority",
+        "OSGetThreadPriority",
+        "OSClearStack"
+      ],
+      "how": {
+        "sdkimport": 9,
+        "donor-name": 8,
+        "between": 1,
+        "sdk-order": 3
+      },
+      "lib": "os"
+    },
+    {
+      "file": "OSTime.c",
+      "text": [
+        "8001140C",
+        "80011888"
+      ],
+      "functions": [
+        "OSGetTime",
+        "OSGetTick",
+        "__OSGetSystemTime",
+        "__OSTimeToSystemTime",
+        "GetDates",
+        "OSTicksToCalendarTime"
+      ],
+      "how": {
+        "donor-name": 2,
+        "sdkimport": 4
+      },
+      "lib": "os"
+    },
+    {
+      "file": "__ppc_eabi_init.c",
+      "text": [
+        "80011888",
+        "8001191C"
+      ],
+      "functions": [
+        "__init_user",
+        "__init_cpp",
+        "_ExitProcess"
+      ],
+      "how": {
+        "donor-name": 3
+      },
+      "lib": "Runtime.PPCEABI.H"
+    },
+    {
+      "file": "SIBios.c",
+      "text": [
+        "8001191C",
+        "800132D4"
+      ],
+      "functions": [
+        "SIBusy",
+        "SIIsChanBusy",
+        "CompleteTransfer",
+        "SIInterruptHandler",
+        "SIEnablePollingInterrupt",
+        "SIRegisterPollingHandler",
+        "SIUnregisterPollingHandler",
+        "SIInit",
+        "__SITransfer",
+        "SIGetStatus",
+        "SISetCommand",
+        "SITransferCommands",
+        "SISetXY",
+        "SIEnablePolling",
+        "SIDisablePolling",
+        "SIGetResponseRaw",
+        "SIGetResponse",
+        "AlarmHandler_SIBios",
+        "SITransfer",
+        "GetTypeCallback",
+        "SIGetType",
+        "SIGetTypeAsync",
+        "SIDecodeType",
+        "SIProbe",
+        "SIGetTypeString"
+      ],
+      "how": {
+        "donor-name": 8,
+        "sdkimport": 16,
+        "sdk-order": 1
+      },
+      "lib": "si"
+    },
+    {
+      "file": "SISamplingRate.c",
+      "text": [
+        "800132D4",
+        "800133DC"
+      ],
+      "functions": [
+        "SISetSamplingRate",
+        "SIRefreshSamplingRate"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "donor-name": 1
+      },
+      "lib": "si"
+    },
+    {
+      "file": "SISteering.c",
+      "text": [
+        "800133DC",
+        "800137C4"
+      ],
+      "functions": [
+        "DefaultCallback",
+        "ResetProc",
+        "SIResetSteeringAsync",
+        "__SISteeringHandler",
+        "TypeAndStatusCallback",
+        "__SISteeringTransfer",
+        "__SISteeringEnable"
+      ],
+      "how": {
+        "sdk-order": 7
+      },
+      "lib": "si"
+    },
+    {
+      "file": "SISteeringAuto.c",
+      "text": [
+        "800137C4",
+        "80013A88"
+      ],
+      "functions": [
+        "SIReadSteering",
+        "SamplingHandler",
+        "PADSetSamplingCallback",
+        "SIControlSteering"
+      ],
+      "how": {
+        "sdk-order": 4
+      },
+      "lib": "si"
+    },
+    {
+      "file": "EXIBios.c",
+      "text": [
+        "80013A88",
+        "80015464"
+      ],
+      "functions": [
+        "SetExiInterruptMask",
+        "EXIImm",
+        "EXIImmEx",
+        "EXIDma",
+        "EXISync",
+        "EXIClearInterrupts",
+        "EXISetExiCallback",
+        "__EXIProbe",
+        "EXIProbe",
+        "EXIProbeEx",
+        "EXIAttach",
+        "EXIDetach",
+        "EXISelect",
+        "EXIDeselect",
+        "EXIIntrruptHandler",
+        "TCIntrruptHandler",
+        "EXTIntrruptHandler",
+        "EXIInit",
+        "EXILock",
+        "EXIUnlock",
+        "EXIGetState",
+        "UnlockedHandler",
+        "EXIGetID"
+      ],
+      "how": {
+        "sdkimport": 23
+      },
+      "lib": "exi"
+    },
+    {
+      "file": "EXIUart.c",
+      "text": [
+        "80015464",
+        "80015A38"
+      ],
+      "functions": [
+        "ProbeBarnacle",
+        "__OSEnableBarnacle",
+        "InitializeUART",
+        "WriteUARTN"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "donor-name": 1
+      },
+      "lib": "exi"
+    },
+    {
+      "file": "db.c",
+      "text": [
+        "80015A38",
+        "80015B24"
+      ],
+      "functions": [
+        "DBInit",
+        "__DBExceptionDestinationAux",
+        "__DBExceptionDestination",
+        "__DBIsExceptionMarked",
+        "DBPrintf"
+      ],
+      "how": {
+        "donor-name": 5
+      },
+      "lib": "db"
+    },
+    {
+      "file": "mtx.c",
+      "text": [
+        "80015B24",
+        "80015D7C"
+      ],
+      "functions": [
+        "PSMTXIdentity",
+        "PSMTXScale",
+        "PSMTXQuat",
+        "C_MTXLightFrustum",
+        "C_MTXLightPerspective"
+      ],
+      "how": {
+        "donor-name": 4,
+        "pool-vote": 1
+      },
+      "lib": "mtx"
+    },
+    {
+      "file": "mtx44.c",
+      "text": [
+        "80015D7C",
+        "80015F80"
+      ],
+      "functions": [
+        "C_MTXFrustum",
+        "C_MTXPerspective",
+        "C_MTXOrtho"
+      ],
+      "how": {
+        "donor-name": 3
+      },
+      "lib": "mtx"
+    },
+    {
+      "file": "dvdlow.c",
+      "text": [
+        "80015F80",
+        "80016DC0"
+      ],
+      "functions": [
+        "__DVDInitWA",
+        "__DVDInterruptHandler",
+        "AlarmHandler_dvdlow",
+        "AlarmHandlerForTimeout",
+        "Read",
+        "SeekTwiceBeforeRead",
+        "DVDLowRead",
+        "DVDLowSeek",
+        "DVDLowWaitCoverClose",
+        "DVDLowReadDiskID",
+        "DVDLowStopMotor",
+        "DVDLowRequestError",
+        "DVDLowInquiry",
+        "DVDLowAudioStream",
+        "DVDLowRequestAudioStatus",
+        "DVDLowAudioBufferConfig",
+        "DVDLowReset",
+        "DVDLowBreak",
+        "DVDLowClearCallback",
+        "__DVDLowSetWAType"
+      ],
+      "how": {
+        "donor-name": 6,
+        "sdkimport": 13,
+        "between": 1
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "dvdfs.c",
+      "text": [
+        "80016DC0",
+        "80017768"
+      ],
+      "functions": [
+        "__DVDFSInit",
+        "DVDConvertPathToEntrynum",
+        "DVDFastOpen",
+        "DVDOpen",
+        "DVDClose",
+        "entryToPath",
+        "DVDGetCurrentDir",
+        "DVDChangeDir",
+        "DVDReadAsyncPrio",
+        "cbForReadAsync",
+        "DVDReadPrio",
+        "cbForReadSync",
+        "DVDGetTransferredSize"
+      ],
+      "how": {
+        "donor-name": 2,
+        "string": 3,
+        "sdkimport": 5,
+        "between": 1,
+        "sdk-order": 3
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "dvd.c",
+      "text": [
+        "80017768",
+        "80019E64"
+      ],
+      "functions": [
+        "defaultOptionalCommandChecker",
+        "DVDInit",
+        "stateReadingFST",
+        "cbForStateReadingFST",
+        "cbForStateError",
+        "stateTimeout",
+        "_epilog_rel_sample",
+        "CategorizeError",
+        "cbForStateGettingError",
+        "cbForUnrecoveredError",
+        "cbForUnrecoveredErrorRetry",
+        "stateGoToRetry",
+        "cbForStateGoToRetry",
+        "stateCheckID",
+        "stateCheckID3",
+        "stateCheckID2a",
+        "cbForStateCheckID2a",
+        "stateCheckID2",
+        "cbForStateCheckID1",
+        "cbForStateCheckID2",
+        "cbForStateCheckID3",
+        "AlarmHandler",
+        "stateCoverClosed",
+        "stateCoverClosed_CMD",
+        "cbForStateCoverClosed",
+        "stateMotorStopped",
+        "cbForStateMotorStopped",
+        "stateReady",
+        "stateBusy",
+        "cbForStateBusy",
+        "DVDReadAbsAsyncPrio",
+        "DVDReadAbsAsyncForBS",
+        "DVDReadDiskID",
+        "DVDCancelStreamAsync",
+        "DVDInquiryAsync",
+        "DVDReset",
+        "DVDGetCommandBlockStatus",
+        "DVDGetDriveStatus",
+        "DVDSetAutoInvalidation",
+        "DVDResume",
+        "DVDCancelAsync",
+        "DVDCancel",
+        "cbForCancelSync",
+        "DVDGetCurrentDiskID",
+        "DVDCheckDisk",
+        "__DVDPrepareResetAsync"
+      ],
+      "how": {
+        "sdkimport": 11,
+        "string": 2,
+        "donor-name": 23,
+        "between": 9
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "dvdqueue.c",
+      "text": [
+        "80019E64",
+        "8001A05C"
+      ],
+      "functions": [
+        "__DVDClearWaitingQueue",
+        "__DVDPushWaitingQueue",
+        "__DVDPopWaitingQueue",
+        "__DVDCheckWaitingQueue",
+        "__DVDDequeueWaitingQueue"
+      ],
+      "how": {
+        "donor-name": 4,
+        "sdkimport": 1
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "dvderror.c",
+      "text": [
+        "8001A05C",
+        "8001A1F4"
+      ],
+      "functions": [
+        "ErrorCode2Num",
+        "__DVDStoreErrorCode"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "donor-name": 1
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "dvdidutils.c",
+      "text": [
+        "8001A1F4",
+        "8001A2EC"
+      ],
+      "functions": [
+        "DVDCompareDiskID"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "dvdFatal.c",
+      "text": [
+        "8001A2EC",
+        "8001A31C"
+      ],
+      "functions": [
+        "__DVDPrintFatalMessage"
+      ],
+      "how": {
+        "donor-name": 1
+      },
+      "lib": "dvd"
+    },
+    {
+      "file": "fstload.c",
+      "text": [
+        "8001A31C",
+        "8001A55C"
+      ],
+      "functions": [
+        "cb",
+        "__fstLoad"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "donor-name": 1
+      },
+      "lib": "emu_level2"
+    },
+    {
+      "file": "vi.c",
+      "text": [
+        "8001A55C",
+        "8001C0C0"
+      ],
+      "functions": [
+        "__VIRetraceHandler",
+        "VISetPreRetraceCallback",
+        "VISetPostRetraceCallback",
+        "getTiming",
+        "__VIInit",
+        "VIInit",
+        "VIWaitForRetrace",
+        "setFbbRegs",
+        "setVerticalRegs",
+        "VIConfigure",
+        "VIFlush",
+        "VISetNextFrameBuffer",
+        "VISetBlack",
+        "VIGetRetraceCount",
+        "getCurrentFieldEvenOdd",
+        "VIGetNextField",
+        "VIGetCurrentLine",
+        "VIGetTvFormat",
+        "VIGetDTVStatus"
+      ],
+      "how": {
+        "donor-name": 8,
+        "sdkimport": 6,
+        "string": 1,
+        "between": 1,
+        "sdk-order": 3
+      },
+      "lib": "vi"
+    },
+    {
+      "file": "Padclamp.c",
+      "text": [
+        "8001C0C0",
+        "8001C304"
+      ],
+      "functions": [
+        "ClampStick",
+        "PADClamp"
+      ],
+      "how": {
+        "sdkimport": 2
+      },
+      "lib": "pad"
+    },
+    {
+      "file": "Pad.c",
+      "text": [
+        "8001C304",
+        "8001DF44"
+      ],
+      "functions": [
+        "UpdateOrigin",
+        "PADOriginCallback",
+        "PADOriginUpdateCallback",
+        "PADProbeCallback",
+        "PADTypeAndStatusCallback",
+        "PADReceiveCheckCallback",
+        "PADReset",
+        "PADRecalibrate",
+        "PADInit",
+        "PADRead",
+        "PADControlAllMotors",
+        "PADControlMotor",
+        "PADSetSpec",
+        "SPEC0_MakeStatus",
+        "SPEC1_MakeStatus",
+        "SPEC2_MakeStatus",
+        "PADSetAnalogMode",
+        "OnReset_Pad",
+        "SamplingHandler_Pad",
+        "PADSetSamplingCallback_Pad",
+        "__PADDisableRecalibration",
+        "AIRegisterDMACallback"
+      ],
+      "how": {
+        "sdkimport": 8,
+        "donor-name": 9,
+        "between": 4,
+        "sdk-order": 1
+      },
+      "lib": "pad"
+    },
+    {
+      "file": "ai.c",
+      "text": [
+        "8001DF44",
+        "8001E7E4"
+      ],
+      "functions": [
+        "AIInitDMA",
+        "AIStartDMA",
+        "AIStopDMA",
+        "AISetStreamPlayState",
+        "AIGetStreamPlayState",
+        "AISetDSPSampleRate",
+        "AIGetDSPSampleRate",
+        "__AI_set_stream_sample_rate",
+        "AIGetStreamSampleRate",
+        "AISetStreamVolLeft",
+        "AIGetStreamVolLeft",
+        "AISetStreamVolRight",
+        "AIGetStreamVolRight",
+        "AIInit",
+        "__AISHandler",
+        "__AIDHandler",
+        "__AICallbackStackSwitch",
+        "__AI_SRC_INIT"
+      ],
+      "how": {
+        "sdkimport": 11,
+        "donor-name": 7,
+        "sdk-order": 1
+      },
+      "lib": "ai"
+    },
+    {
+      "file": "ar.c",
+      "text": [
+        "8001E7E4",
+        "80020360"
+      ],
+      "functions": [
+        "ARRegisterDMACallback",
+        "ARGetDMAStatus",
+        "ARStartDMA",
+        "ARAlloc",
+        "ARFree",
+        "ARInit",
+        "__ARHandler",
+        "__ARChecksize"
+      ],
+      "how": {
+        "donor-name": 3,
+        "sdkimport": 4
+      },
+      "lib": "ar"
+    },
+    {
+      "file": "arq.c",
+      "text": [
+        "80020360",
+        "80020724"
+      ],
+      "functions": [
+        "__ARQServiceQueueLo",
+        "__ARQCallbackHack",
+        "__ARQInterruptServiceRoutine",
+        "ARQInit",
+        "ARQPostRequest",
+        "ARQSetChunkSize",
+        "ARQGetChunkSize"
+      ],
+      "how": {
+        "data-evidence": 7
+      },
+      "lib": "ar",
+      "notes": ".sbss 0x801A6A00..0x801A6A28: fn_800206FC and fn_8002071C set and return the chunk size at 0x801A6A20, which the queue service uses and ARQInit resets."
+    },
+    {
+      "file": "AX.c",
+      "text": [
+        "80020724",
+        "800207E8"
+      ],
+      "functions": [
+        "fn_80020724",
+        "AXInit",
+        "AXQuit"
+      ],
+      "how": {
+        "sdk-order": 5
+      },
+      "lib": "ar",
+      "notes": ".sbss restarts at 0x801A6A28."
+    },
+    {
+      "file": "AXAlloc.c",
+      "text": [
+        "800207E8",
+        "80020D58"
+      ],
+      "functions": [
+        "__AXGetStackHead",
+        "__AXServiceCallbackStack",
+        "__AXAllocInit",
+        "__AXAllocQuit",
+        "__AXPushFreeStack",
+        "__AXPushCallbackStack",
+        "__AXPopCallbackStack",
+        "__AXRemoveFromStack",
+        "AXFreeVoice",
+        "AXAcquireVoice",
+        "AXSetVoicePriority"
+      ],
+      "how": {
+        "sdk-order": 9
+      },
+      "lib": "ax"
+    },
+    {
+      "file": "AXAux.c",
+      "text": [
+        "80020D58",
+        "800211F8"
+      ],
+      "functions": [
+        "__AXAuxInit",
+        "__AXAuxQuit",
+        "__AXGetAuxAInput",
+        "__AXGetAuxAInputDpl2",
+        "__AXGetAuxAOutput",
+        "__AXGetAuxAOutputDpl2R",
+        "__AXGetAuxAOutputDpl2Ls",
+        "__AXGetAuxAOutputDpl2Rs",
+        "__AXGetAuxBInput",
+        "__AXGetAuxBOutput",
+        "__AXGetAuxBForDPL2",
+        "__AXGetAuxBOutputDPL2",
+        "__AXProcessAux",
+        "AXRegisterAuxACallback",
+        "AXRegisterAuxBCallback"
+      ],
+      "how": {
+        "sdk-order": 17
+      },
+      "lib": "ax"
+    },
+    {
+      "file": "AXCL.c",
+      "text": [
+        "800211F8",
+        "80021930"
+      ],
+      "functions": [
+        "__AXGetCommandListCycles",
+        "__AXGetCommandListAddress",
+        "__AXNextFrame",
+        "__AXClInit",
+        "__AXClQuit",
+        "AXSetMode",
+        "AXGetMode"
+      ],
+      "how": {
+        "sdk-order": 1,
+        "data-evidence": 6
+      },
+      "lib": "ax",
+      "notes": "fn_800211F8 and fn_80021200 read and advance the command-list state in .sbss 0x801A6AF8..0x801A6B10 and the 0x600-byte double buffer at .bss 0x8015FF00; fn_800218EC/fn_80021910/fn_80021914/fn_80021928 initialise and read the same words. Order follows the SDK AXCL.c: cycles, address, next frame, init, quit, set/get mode."
+    },
+    {
+      "file": "AXOut.c",
+      "text": [
+        "80021930",
+        "8002201C"
+      ],
+      "functions": [
+        "__AXOutNewFrame",
+        "__AXOutAiCallback",
+        "__AXDSPInitCallback",
+        "__AXDSPResumeCallback",
+        "cbForCancelAllSync",
+        "__AXOutInitDSP",
+        "__AXOutInit",
+        "__AXOutQuit",
+        "AXRegisterCallback"
+      ],
+      "how": {
+        "sdk-order": 7,
+        "data-evidence": 2
+      },
+      "lib": "ax",
+      "notes": "fn_80021FBC cancels the DSP task at .bss 0x80160C80, sleeps on the thread queue at .sbss 0x801A6B30 and clears the frame callback at .sbss 0x801A6B20; fn_80022014 sets that callback. Both use only AXOut data, so AXOut.c ends at 0x8002201C."
+    },
+    {
+      "file": "AXSPB.c",
+      "text": [
+        "8002201C",
+        "800224E4"
+      ],
+      "functions": [
+        "__AXGetStudio",
+        "__AXPrintStudio",
+        "__AXSPBInit",
+        "__AXSPBQuit",
+        "__AXDepopVoice"
+      ],
+      "how": {
+        "sdk-order": 7
+      },
+      "lib": "ax",
+      "notes": "Starts with fn_8002201C, which returns the studio block at .bss 0x80164D20 (SDK AXSPB.c begins with __AXGetStudio)."
+    },
+    {
+      "file": "AXVPB.c",
+      "text": [
+        "800224E4",
+        "800235D4"
+      ],
+      "functions": [
+        "__AXGetNumVoices",
+        "__AXServiceVPB",
+        "__AXSyncPBs",
+        "__AXGetPBs",
+        "__AXSetPBDefault",
+        "__AXVPBInit",
+        "__AXVPBQuit",
+        "AXSetVoiceSrcType",
+        "AXSetVoiceState",
+        "AXSetVoiceItdOn",
+        "AXSetVoiceItdTarget",
+        "AXSetVoiceAddr",
+        "AXSetVoiceAdpcm",
+        "AXSetVoiceSrc",
+        "AXSetVoiceSrcRatio",
+        "AXSetVoiceAdpcmLoop"
+      ],
+      "how": {
+        "sdk-order": 16
+      },
+      "lib": "ax"
+    },
+    {
+      "file": "AXProf.c",
+      "text": [
+        "800235D4",
+        "80023684"
+      ],
+      "functions": [
+        "__AXGetCurrentProfile",
+        "AXInitProfile",
+        "AXGetProfile"
+      ],
+      "how": {
+        "sdk-order": 3
+      },
+      "lib": "ax"
+    },
+    {
+      "file": "reverb_hi.c",
+      "text": [
+        "80023684",
+        "800244C8"
+      ],
+      "functions": [
+        "ReverbHICreate",
+        "DoCrossTalk",
+        "HandleReverb_reverb_hi",
+        "ReverbHIFree",
+        "AXFXReverbHiInit",
+        "AXFXReverbHiShutdown",
+        "AXFXReverbHiCallback"
+      ],
+      "how": {
+        "sdk-order": 7
+      },
+      "lib": "axfx"
+    },
+    {
+      "file": "reverb_std.c",
+      "text": [
+        "800244C8",
+        "80024E6C"
+      ],
+      "functions": [
+        "ReverbSTDCreate",
+        "HandleReverb_reverb_std",
+        "ReverbSTDFree",
+        "AXFXReverbStdInit",
+        "AXFXReverbStdShutdown",
+        "AXFXReverbStdCallback"
+      ],
+      "how": {
+        "sdk-order": 6
+      },
+      "lib": "axfx"
+    },
+    {
+      "file": "chorus.c",
+      "text": [
+        "80024E6C",
+        "80025854"
+      ],
+      "functions": [
+        "do_src1",
+        "do_src2",
+        "AXFXChorusInit",
+        "AXFXChorusShutdown",
+        "AXFXChorusSettings",
+        "AXFXChorusCallback"
+      ],
+      "how": {
+        "sdk-order": 6
+      },
+      "lib": "axfx"
+    },
+    {
+      "file": "delay.c",
+      "text": [
+        "80025854",
+        "80025D00"
+      ],
+      "functions": [
+        "AXFXDelayCallback",
+        "AXFXDelaySettings",
+        "AXFXDelayInit",
+        "AXFXDelayShutdown"
+      ],
+      "how": {
+        "sdk-order": 4
+      },
+      "lib": "axfx"
+    },
+    {
+      "file": "axfx.c",
+      "text": [
+        "80025D00",
+        "80025D5C"
+      ],
+      "functions": [
+        "__AXFXAllocFunction",
+        "__AXFXFreeFunction",
+        "AXFXSetHooks"
+      ],
+      "how": {
+        "sdk-order": 3
+      },
+      "lib": "axfx"
+    },
+    {
+      "file": "mix.c",
+      "text": [
+        "80025D5C",
+        "8002805C"
+      ],
+      "functions": [
+        "__MIXSetPan",
+        "MIXInit",
+        "MIXQuit",
+        "MIXSetSoundMode",
+        "MIXGetSoundMode",
+        "MIXInitChannel",
+        "MIXReleaseChannel",
+        "MIXSetInput",
+        "MIXGetInput",
+        "MIXAuxAPostFader",
+        "MIXAuxAPreFader",
+        "MIXSetAuxA",
+        "MIXAuxBPostFader",
+        "MIXAuxBPreFader",
+        "MIXSetAuxB",
+        "MIXSetPan",
+        "MIXSetSPan",
+        "MIXSetFader",
+        "MIXUpdateSettings"
+      ],
+      "how": {
+        "sdk-order": 19
+      },
+      "lib": "mix"
+    },
+    {
+      "file": "axart.c",
+      "text": [
+        "8002805C",
+        "800285DC"
+      ],
+      "functions": [
+        "AXARTInit",
+        "AXARTQuit",
+        "AXARTServiceSounds",
+        "AXARTInitSound",
+        "AXARTAddSound",
+        "AXARTRemoveSound",
+        "AXARTInitLfo",
+        "AXARTInitArtPanning",
+        "AXARTInitArtPitch",
+        "AXARTInitArtPitchMod",
+        "AXARTInitArtVolume",
+        "AXARTInitArtAuxAVolume",
+        "AXARTInitArtAuxBVolume",
+        "AXARTInitArtVolumeEnv",
+        "AXARTInitArtVolumeMod"
+      ],
+      "how": {
+        "sdk-order": 15,
+        "literal-dedupe": 1
+      },
+      "lib": "axart",
+      "notes": "Dolphin SDK axart.a. axartsound.c starts at AXARTServiceSound: it repeats axart.c's 32000.0f and int-to-float constants in .sdata2 (0x801A7028 vs 0x801A7010; per-TU literal dedupe) and owns its own jump table at .data 0x80129598. Function order and the articulator type switch follow the SDK's axart.c/axartsound.c (dolsdk2004, evidence only)."
+    },
+    {
+      "file": "axartsound.c",
+      "text": [
+        "800285DC",
+        "800288C4"
+      ],
+      "functions": [
+        "AXARTServiceSound",
+        "AXARTAddArticulator"
+      ],
+      "how": {
+        "literal-dedupe": 2
+      },
+      "lib": "axart",
+      "notes": "Dolphin SDK axart.a. axartsound.c starts at AXARTServiceSound: it repeats axart.c's 32000.0f and int-to-float constants in .sdata2 (0x801A7028 vs 0x801A7010; per-TU literal dedupe) and owns its own jump table at .data 0x80129598. Function order and the articulator type switch follow the SDK's axart.c/axartsound.c (dolsdk2004, evidence only)."
+    },
+    {
+      "file": "axartcents.c",
+      "text": [
+        "800288C4",
+        "800289C0"
+      ],
+      "functions": [
+        "AXARTCents"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "axart"
+    },
+    {
+      "file": "axartenv.c",
+      "text": [
+        "800289C0",
+        "80028A78"
+      ],
+      "functions": [
+        "AXARTPitchEnv",
+        "AXARTVolumeEnv"
+      ],
+      "how": {
+        "sdk-order": 2
+      },
+      "lib": "dsp",
+      "notes": "Dolphin SDK axart.a in its makefile order (axart, axartsound, axartcents, axartenv, axartlfo, axart3d) before dsp.c. 1.0f repeats in .sdata2 at 0x801A7038 (axartcents) and 0x801A7040 (axartlfo); axartlfo owns the six 64-entry LFO waveforms at .data 0x801299D0 (AXARTSine first, all referenced by the sound driver) and axart3d the five 360-entry angle tables and the source table at 0x80129FD0, then its two scale floats in .sbss 0x801A6B98."
+    },
+    {
+      "file": "axartlfo.c",
+      "text": [
+        "80028A78",
+        "80028B2C"
+      ],
+      "functions": [
+        "AXARTLfo"
+      ],
+      "how": {
+        "literal-dedupe": 1
+      },
+      "lib": "dsp",
+      "notes": "Dolphin SDK axart.a in its makefile order (axart, axartsound, axartcents, axartenv, axartlfo, axart3d) before dsp.c. 1.0f repeats in .sdata2 at 0x801A7038 (axartcents) and 0x801A7040 (axartlfo); axartlfo owns the six 64-entry LFO waveforms at .data 0x801299D0 (AXARTSine first, all referenced by the sound driver) and axart3d the five 360-entry angle tables and the source table at 0x80129FD0, then its two scale floats in .sbss 0x801A6B98."
+    },
+    {
+      "file": "axart3d.c",
+      "text": [
+        "80028B2C",
+        "80028CC0"
+      ],
+      "functions": [
+        "AXARTSet3DDopplerScale",
+        "AXARTSet3DDistanceScale",
+        "AXART3DSound"
+      ],
+      "how": {
+        "sdk-order": 3
+      },
+      "lib": "dsp",
+      "notes": "Dolphin SDK axart.a in its makefile order (axart, axartsound, axartcents, axartenv, axartlfo, axart3d) before dsp.c. 1.0f repeats in .sdata2 at 0x801A7038 (axartcents) and 0x801A7040 (axartlfo); axartlfo owns the six 64-entry LFO waveforms at .data 0x801299D0 (AXARTSine first, all referenced by the sound driver) and axart3d the five 360-entry angle tables and the source table at 0x80129FD0, then its two scale floats in .sbss 0x801A6B98."
+    },
+    {
+      "file": "dsp.c",
+      "text": [
+        "80028CC0",
+        "80028F50"
+      ],
+      "functions": [
+        "DSPCheckMailToDSP",
+        "DSPCheckMailFromDSP",
+        "DSPReadMailFromDSP",
+        "DSPSendMailToDSP",
+        "DSPInit",
+        "DSPCheckInit",
+        "DSPAddTask",
+        "DSPCancelTask",
+        "DSPAssertTask"
+      ],
+      "how": {
+        "donor-name": 2,
+        "sdkimport": 3,
+        "sdk-order": 10
+      },
+      "lib": "dsp"
+    },
+    {
+      "file": "dsp_debug.c",
+      "text": [
+        "80028F50",
+        "80028FA0"
+      ],
+      "functions": [
+        "__DSP_debug_printf"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "dsp"
+    },
+    {
+      "file": "dsp_task.c",
+      "text": [
+        "80028FA0",
+        "80029828"
+      ],
+      "functions": [
+        "__DSPHandler",
+        "__DSP_exec_task",
+        "__DSP_boot_task",
+        "__DSP_insert_task",
+        "__DSP_remove_task",
+        "__CARDDefaultApiCallback"
+      ],
+      "how": {
+        "sdkimport": 4,
+        "donor-name": 1,
+        "sdk-order": 1
+      },
+      "lib": "dsp"
+    },
+    {
+      "file": "CARDBios.c",
+      "text": [
+        "80029828",
+        "8002ABC0"
+      ],
+      "functions": [
+        "__CARDSyncCallback",
+        "__CARDExtHandler",
+        "__CARDExiHandler",
+        "__CARDTxHandler",
+        "__CARDUnlockedHandler",
+        "__CARDEnableInterrupt",
+        "__CARDReadStatus",
+        "__CARDClearStatus",
+        "TimeoutHandler",
+        "Retry",
+        "UnlockedCallback",
+        "__CARDStart",
+        "__CARDReadSegment",
+        "__CARDWritePage",
+        "__CARDEraseSector",
+        "CARDInit",
+        "__CARDGetFontEncode",
+        "__CARDSetFontEncode",
+        "__CARDSetDiskID",
+        "CARDGetDiskID",
+        "CARDSetDiskID",
+        "__CARDGetControlBlock",
+        "__CARDPutControlBlock",
+        "CARDGetResultCode",
+        "CARDFreeBlocks",
+        "__CARDSync",
+        "OnReset_CARDBios"
+      ],
+      "how": {
+        "donor-name": 9,
+        "sdkimport": 13,
+        "between": 4,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDUnlock.c",
+      "text": [
+        "8002ABC0",
+        "8002BE20"
+      ],
+      "functions": [
+        "bitrev",
+        "ReadArrayUnlock",
+        "DummyLen",
+        "__CARDUnlock",
+        "InitCallback",
+        "DoneCallback"
+      ],
+      "how": {
+        "sdkimport": 4,
+        "donor-name": 2
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDRdwr.c",
+      "text": [
+        "8002BE20",
+        "8002C0C0"
+      ],
+      "functions": [
+        "BlockReadCallback",
+        "__CARDRead",
+        "BlockWriteCallback",
+        "__CARDWrite",
+        "CARDGetXferredBytes",
+        "__CARDGetFatBlock"
+      ],
+      "how": {
+        "donor-name": 4,
+        "sdk-order": 2
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDBlock.c",
+      "text": [
+        "8002C0C0",
+        "8002C4C4"
+      ],
+      "functions": [
+        "WriteCallback",
+        "EraseCallback",
+        "__CARDAllocBlock",
+        "__CARDFreeBlock",
+        "__CARDUpdateFatBlock",
+        "fn_8002C4BC"
+      ],
+      "how": {
+        "sdkimport": 4,
+        "sdk-order": 2
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDDir.c",
+      "text": [
+        "8002C4C4",
+        "8002C720"
+      ],
+      "functions": [
+        "WriteCallback_CARDDir",
+        "EraseCallback_CARDDir",
+        "__CARDUpdateDir"
+      ],
+      "how": {
+        "sdkimport": 3
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDCheck.c",
+      "text": [
+        "8002C720",
+        "8002D6B0"
+      ],
+      "functions": [
+        "__CARDCheckSum",
+        "VerifyID",
+        "VerifyDir",
+        "VerifyFAT",
+        "__CARDVerify",
+        "CARDCheckExAsync",
+        "CARDCheckAsync",
+        "CARDCheck"
+      ],
+      "how": {
+        "sdkimport": 6,
+        "donor-name": 2
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDMount.c",
+      "text": [
+        "8002D6B0",
+        "8002E170"
+      ],
+      "functions": [
+        "IsCard",
+        "CARDProbeEx",
+        "DoMount",
+        "__CARDMountCallback",
+        "CARDMountAsync",
+        "CARDMount",
+        "DoUnmount",
+        "CARDUnmount"
+      ],
+      "how": {
+        "sdkimport": 6,
+        "between": 1,
+        "donor-name": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDFormat.c",
+      "text": [
+        "8002E170",
+        "8002E954"
+      ],
+      "functions": [
+        "FormatCallback",
+        "__CARDFormatRegionAsync",
+        "CARDFormatAsync"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "donor-name": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDOpen.c",
+      "text": [
+        "8002E954",
+        "8002EDA8"
+      ],
+      "functions": [
+        "__CARDCompareFileName",
+        "__CARDAccess",
+        "__CARDIsPublic",
+        "__CARDGetFileNo",
+        "CARDOpen",
+        "CARDClose",
+        "__CARDIsOpened"
+      ],
+      "how": {
+        "donor-name": 3,
+        "sdkimport": 3,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDCreate.c",
+      "text": [
+        "8002EDA8",
+        "8002F140"
+      ],
+      "functions": [
+        "CreateCallbackFat",
+        "CARDCreateAsync",
+        "CARDCreate"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "donor-name": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDRead.c",
+      "text": [
+        "8002F140",
+        "8002F5B8"
+      ],
+      "functions": [
+        "__CARDSeek",
+        "ReadCallback",
+        "CARDReadAsync",
+        "CARDRead"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDWrite.c",
+      "text": [
+        "8002F5B8",
+        "8002F934"
+      ],
+      "functions": [
+        "WriteCallback_CARDWrite",
+        "EraseCallback_CARDWrite",
+        "CARDWriteAsync",
+        "CARDWrite"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "between": 1,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDDelete.c",
+      "text": [
+        "8002F934",
+        "8002FC5C"
+      ],
+      "functions": [
+        "DeleteCallback",
+        "CARDFastDeleteAsync",
+        "CARDDeleteAsync",
+        "CARDDelete"
+      ],
+      "how": {
+        "donor-name": 1,
+        "sdkimport": 2,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDStat.c",
+      "text": [
+        "8002FC5C",
+        "8003013C"
+      ],
+      "functions": [
+        "UpdateIconOffsets",
+        "CARDGetStatus",
+        "CARDSetStatusAsync",
+        "CARDSetStatus"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDRename.c",
+      "text": [
+        "8003013C",
+        "80030380"
+      ],
+      "functions": [
+        "CARDRenameAsync",
+        "CARDRename"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "CARDStatEx.c",
+      "text": [
+        "80030380",
+        "80030690"
+      ],
+      "functions": [
+        "__CARDGetStatusEx",
+        "__CARDSetStatusExAsync"
+      ],
+      "how": {
+        "data-evidence": 2
+      },
+      "lib": "card",
+      "notes": "0x80030380..0x80030690: no donor with these sizes: GQNE5D links CARDStatEx.o between CARDRename.o and CARDNet.o with the same two functions, __CARDGetStatusEx and __CARDSetStatusExAsync, and both here use the card control block calls."
+    },
+    {
+      "file": "CARDNet.c",
+      "text": [
+        "80030690",
+        "800307CC"
+      ],
+      "functions": [
+        "CARDGetSerialNo",
+        "CARDSetAttributesAsync"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "sdk-order": 1
+      },
+      "lib": "card"
+    },
+    {
+      "file": "GXInit.c",
+      "text": [
+        "800307CC",
+        "80031B50"
+      ],
+      "functions": [
+        "__GXDefaultTexRegionCallback",
+        "__GXDefaultTlutRegionCallback",
+        "__GXShutdown",
+        "GXInit",
+        "__GXInitGX"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "sdk-order": 4
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXFifo.c",
+      "text": [
+        "80031B50",
+        "80032370"
+      ],
+      "functions": [
+        "GXCPInterruptHandler",
+        "GXInitFifoBase",
+        "GXInitFifoPtrs",
+        "GXInitFifoLimits",
+        "GXSetCPUFifo",
+        "GXSetGPFifo",
+        "GXSaveCPUFifo",
+        "__GXSaveCPUFifoAux",
+        "GXGetGPStatus",
+        "GXGetFifoPtrs",
+        "GXSetBreakPtCallback",
+        "__GXFifoInit",
+        "__GXFifoReadEnable",
+        "__GXFifoReadDisable",
+        "__GXFifoLink",
+        "__GXWriteFifoIntEnable",
+        "__GXWriteFifoIntReset",
+        "GXGetCPUFifo",
+        "GXGetGPFifo"
+      ],
+      "how": {
+        "sdkimport": 5,
+        "donor-name": 3,
+        "between": 2,
+        "sdk-order": 9
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXAttr.c",
+      "text": [
+        "80032370",
+        "80033D8C"
+      ],
+      "functions": [
+        "__GXXfVtxSpecs",
+        "GXSetVtxDesc",
+        "GXSetVtxDescv",
+        "__GXSetVCD",
+        "__GXCalculateVLim",
+        "GXGetVtxDesc",
+        "GXGetVtxDescv",
+        "GXClearVtxDesc",
+        "GXSetVtxAttrFmt",
+        "GXSetVtxAttrFmtv",
+        "__GXSetVAT",
+        "GXGetVtxAttrFmt",
+        "GXGetVtxAttrFmtv",
+        "GXSetArray",
+        "GXInvalidateVtxCache",
+        "GXSetTexCoordGen2",
+        "GXSetNumTexGens"
+      ],
+      "how": {
+        "sdkimport": 11,
+        "donor-name": 4,
+        "between": 2
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXMisc.c",
+      "text": [
+        "80033D8C",
+        "8003458C"
+      ],
+      "functions": [
+        "GXSetMisc",
+        "GXFlush",
+        "GXResetWriteGatherPipe",
+        "__GXAbort",
+        "GXSetDrawSync",
+        "GXSetDrawDone",
+        "GXDrawDone",
+        "GXPokeAlphaMode",
+        "GXPokeAlphaRead",
+        "GXPokeAlphaUpdate",
+        "GXPokeBlendMode",
+        "GXPokeColorUpdate",
+        "GXPokeDstAlpha",
+        "GXPokeDither",
+        "GXPokeZMode",
+        "GXPeekARGB",
+        "GXPeekZ",
+        "GXSetDrawSyncCallback",
+        "GXTokenInterruptHandler",
+        "GXSetDrawDoneCallback",
+        "GXFinishInterruptHandler",
+        "__GXPEInit"
+      ],
+      "how": {
+        "sdkimport": 4,
+        "between": 1,
+        "donor-name": 7,
+        "sdk-order": 10
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXGeometry.c",
+      "text": [
+        "8003458C",
+        "8003493C"
+      ],
+      "functions": [
+        "__GXSetDirtyState",
+        "GXBegin",
+        "__GXSendFlushPrim",
+        "GXSetLineWidth",
+        "GXSetPointSize",
+        "GXEnableTexOffsets",
+        "GXSetCullMode",
+        "GXSetCoPlanar",
+        "__GXSetGenMode"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "donor-name": 2,
+        "between": 2,
+        "sdk-order": 2
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXFrameBuf.c",
+      "text": [
+        "8003493C",
+        "80035420"
+      ],
+      "functions": [
+        "GXAdjustForOverscan",
+        "GXSetDispCopySrc",
+        "GXSetTexCopySrc",
+        "GXSetDispCopyDst",
+        "GXSetTexCopyDst",
+        "GXSetDispCopyFrame2Field",
+        "GXSetCopyClamp",
+        "GXSetDispCopyYScale",
+        "GXSetCopyClear",
+        "GXSetCopyFilter",
+        "GXSetDispCopyGamma",
+        "GXCopyDisp",
+        "GXCopyTex",
+        "GXClearBoundingBox"
+      ],
+      "how": {
+        "sdkimport": 7,
+        "between": 7
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXLight.c",
+      "text": [
+        "80035420",
+        "80035A2C"
+      ],
+      "functions": [
+        "GXInitLightSpot",
+        "GXInitLightDistAttn",
+        "GXInitLightPos",
+        "GXInitLightDir",
+        "GXInitLightColor",
+        "GXLoadLightObjImm",
+        "GXSetChanAmbColor",
+        "GXSetChanMatColor",
+        "GXSetNumChans",
+        "GXSetChanCtrl"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "sdk-order": 9
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXTexture.c",
+      "text": [
+        "80035A2C",
+        "80036A28"
+      ],
+      "functions": [
+        "GXGetTexBufferSize",
+        "__GetImageTileCount",
+        "GXInitTexObj",
+        "GXInitTexObjLOD",
+        "GXInitTexObjData",
+        "GXGetTexObjAll",
+        "GXGetTexObjData",
+        "GXGetTexObjWidth",
+        "GXGetTexObjHeight",
+        "GXGetTexObjFmt",
+        "GXGetTexObjLODAll",
+        "GXLoadTexObjPreLoaded",
+        "GXLoadTexObj",
+        "GXInitTexCacheRegion",
+        "GXInitTlutRegion",
+        "GXInvalidateTexAll",
+        "GXSetTexRegionCallback",
+        "GXSetTlutRegionCallback",
+        "__SetSURegs",
+        "__GXSetSUTexRegs",
+        "__GXSetTmemConfig"
+      ],
+      "how": {
+        "sdkimport": 6,
+        "between": 15
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXBump.c",
+      "text": [
+        "80036A28",
+        "80037014"
+      ],
+      "functions": [
+        "GXSetTevIndirect",
+        "GXSetIndTexMtx",
+        "GXSetIndTexCoordScale",
+        "GXSetIndTexOrder",
+        "GXSetNumIndStages",
+        "GXSetTevDirect",
+        "__GXUpdateBPMask",
+        "__GXFlushTextureState"
+      ],
+      "how": {
+        "sdkimport": 4,
+        "between": 3,
+        "donor-name": 1
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXTev.c",
+      "text": [
+        "80037014",
+        "800377F8"
+      ],
+      "functions": [
+        "GXSetTevOp",
+        "GXSetTevColorIn",
+        "GXSetTevAlphaIn",
+        "GXSetTevColorOp",
+        "GXSetTevAlphaOp",
+        "GXSetTevColor",
+        "GXSetTevColorS10",
+        "GXSetTevKColor",
+        "GXSetTevKColorSel",
+        "GXSetTevKAlphaSel",
+        "GXSetTevSwapMode",
+        "GXSetTevSwapModeTable",
+        "GXSetAlphaCompare",
+        "GXSetZTexture",
+        "GXSetTevOrder",
+        "GXSetNumTevStages"
+      ],
+      "how": {
+        "sdkimport": 8,
+        "between": 7,
+        "donor-name": 1
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXPixel.c",
+      "text": [
+        "800377F8",
+        "80037E30"
+      ],
+      "functions": [
+        "GXSetFog",
+        "GXSetFogRangeAdj",
+        "GXSetBlendMode",
+        "GXSetColorUpdate",
+        "GXSetAlphaUpdate",
+        "GXSetZMode",
+        "GXSetZCompLoc",
+        "GXSetPixelFmt",
+        "GXSetDither",
+        "GXSetDstAlpha",
+        "GXSetFieldMask",
+        "GXSetFieldMode"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "between": 8,
+        "donor-name": 1,
+        "sdk-order": 1
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXDraw.c",
+      "text": [
+        "80037E30",
+        "80038878"
+      ],
+      "functions": [
+        "GXDrawCylinder",
+        "GXDrawSphere"
+      ],
+      "how": {
+        "sdk-order": 2
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXStubs.c",
+      "text": [
+        "80038878",
+        "8003887C"
+      ],
+      "functions": [
+        "__GXSetRange"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXDisplayList.c",
+      "text": [
+        "8003887C",
+        "80038A88"
+      ],
+      "functions": [
+        "GXBeginDisplayList",
+        "GXEndDisplayList",
+        "GXCallDisplayList"
+      ],
+      "how": {
+        "donor-name": 1,
+        "sdk-order": 2
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXTransform.c",
+      "text": [
+        "80038A88",
+        "8003910C"
+      ],
+      "functions": [
+        "GXSetProjection",
+        "GXSetProjectionv",
+        "GXGetProjectionv",
+        "GXLoadPosMtxImm",
+        "GXLoadNrmMtxImm",
+        "GXSetCurrentMtx",
+        "GXLoadTexMtxImm",
+        "GXSetViewportJitter",
+        "GXSetViewport",
+        "GXGetViewportv",
+        "GXSetScissor",
+        "GXGetScissor",
+        "GXSetScissorBoxOffset",
+        "GXSetClipMode",
+        "__GXSetMatrixIndex"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "donor-name": 9,
+        "between": 3
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "GXPerf.c",
+      "text": [
+        "8003910C",
+        "80039C40"
+      ],
+      "functions": [
+        "GXSetGPMetric",
+        "GXReadGPMetric",
+        "GXClearGPMetric",
+        "GXReadGP1Metric",
+        "GXInitXfRasMetric",
+        "GXReadXfRasMetric"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "sdk-order": 5
+      },
+      "lib": "gx"
+    },
+    {
+      "file": "THPDec.c",
+      "text": [
+        "80039C40",
+        "8003BE1C"
+      ],
+      "functions": [
+        "fn_80039C40",
+        "fn_80039E48",
+        "fn_8003A1CC",
+        "fn_8003A3D4",
+        "fn_8003A4E8",
+        "fn_8003A680",
+        "fn_8003A760",
+        "fn_8003A91C",
+        "fn_8003AB08",
+        "fn_8003B010",
+        "fn_8003B63C",
+        "fn_8003B798",
+        "fn_8003B8A8",
+        "fn_8003B930",
+        "fn_8003B9AC",
+        "fn_8003BB30",
+        "fn_8003BCE4",
+        "fn_8003BD78"
+      ],
+      "how": {
+        "data-evidence": 18
+      },
+      "lib": "thp",
+      "notes": "One .sdata2 pool 0x801A7178..0x801A71B8: the header parser's 2^52 constant, the IDCT constants (fn_8003AB08/fn_8003B010), the MCU literals from 0x801A7194 and the colour-conversion constants from 0x801A71A4. MWCC aligns every .sdata2 section to 8, so the two 4-aligned starts continue this TU's pool. The MCU code reads the zigzag table in the header parser's .rodata. Under GC/1.2.5n a CodeWarrior asm function turns peephole off for the rest of the file, but the retail MCU code is peephole-optimised, so fn_8003AB08/fn_8003B010 are C functions with inline asm blocks (their prologues are MWCC frames); the frameless fn_8003BCE4/fn_8003BD78 end the TU."
+    },
+    {
+      "file": "THPDecDraw.c",
+      "text": [
+        "8003BE1C",
+        "8003D42C"
+      ],
+      "functions": [
+        "fn_8003BE1C",
+        "fn_8003C1A4",
+        "fn_8003C6D0",
+        "fn_8003CBB0",
+        "fn_8003CE74"
+      ],
+      "how": {
+        "data-evidence": 5
+      },
+      "lib": "thp",
+      "notes": "Follows the asm leaves fn_8003BCE4/fn_8003BD78 yet is peephole-optimised, so it is not in their TU (GC/1.2.5n leaks peephole off after an asm function). No .sdata2; .bss 0x801789C0..0x80178BF0 after THPDec.c's IDCT workspace at 0x801788C0. The file name is a placeholder."
+    },
+    {
+      "file": "THPBits.c",
+      "text": [
+        "8003D42C",
+        "8003D4C0"
+      ],
+      "functions": [
+        "fn_8003D42C"
+      ],
+      "how": {
+        "data-evidence": 1,
+        "sdk-order": 1
+      },
+      "lib": "thp",
+      "notes": "fn_8003D42C, the bit reader of the MCU decoder, matches only at -O2 while THPDec.c and THPDecDraw.c match at -O4,p, so it is another TU. fn_8003D4C0 (ECID read, asm) follows; no data decides whether it shares that TU. The file name is a placeholder."
+    },
+    {
+      "file": "fn_8003D4C0.c",
+      "text": [
+        "8003D4C0",
+        "8003D4E0"
+      ],
+      "functions": [
+        "fn_8003D4C0"
+      ],
+      "how": {
+        "unit": 1
+      },
+      "lib": "thp",
+      "notes": "The ECID read (assembly) after THPBits.c; nothing shows whether it shares that TU, and it is built as its own unit. The file name is a placeholder."
+    },
+    {
+      "file": "perf.c",
+      "text": [
+        "8003D4E0",
+        "8003E9EC"
+      ],
+      "functions": [
+        "PERFResetAllMemMetrics",
+        "PERFGetAllMemMetrics",
+        "PERFSetDrawSyncCallback",
+        "PERFTokenCallback",
+        "PERFInit",
+        "PERFSetEvent",
+        "PERFStartFrame",
+        "PERFEndFrame",
+        "PERFEventStart",
+        "PERFEventEnd",
+        "PERFStartAutoSample",
+        "PERFEndAutoSample",
+        "PERFTimerCallback",
+        "PERFStartAutoSampling",
+        "PERFStopAutoSampling"
+      ],
+      "how": {
+        "sdk-order": 16
+      },
+      "lib": "perf"
+    },
+    {
+      "file": "perfdraw.c",
+      "text": [
+        "8003E9EC",
+        "80041164"
+      ],
+      "functions": [
+        "__PERFDrawInit",
+        "PERFPreDraw",
+        "DrawBWBar",
+        "DrawKey",
+        "PERFDumpScreen",
+        "PERFPostDraw",
+        "PERFSetDrawBWBarKey"
+      ],
+      "how": {
+        "sdk-order": 6
+      },
+      "lib": "perf",
+      "notes": "0x8003E9EC reads .sdata2 0x801A71C8..0x801A71D8, which repeats the 2^52 conversion constant of perf.c at 0x801A71C0, so it is the first function of this TU."
+    },
+    {
+      "file": "adx_inis.c",
+      "text": [
+        "80041164",
+        "80041410"
+      ],
+      "functions": [
+        "ADXT_Finish",
+        "ADXT_Init",
+        "adxt_exec_fssvr",
+        "adxt_exec_tsvr",
+        "adxt_exec_main_nothrd",
+        "adxt_exec_main_thrd",
+        "adxini_lscerr_cbfn",
+        "adxini_rnaerr_cbfn"
+      ],
+      "how": {
+        "donor-size": 8
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_sjd.c",
+      "text": [
+        "80041410",
+        "8004251C"
+      ],
+      "functions": [
+        "ADXSJD_RestoreSnapshot",
+        "ADXSJD_TakeSnapshot",
+        "ADXSJD_GetSpsdInfo",
+        "ADXSJD_GetDefPan",
+        "ADXSJD_GetDefOutVol",
+        "ADXSJD_GetLpEndOfst",
+        "ADXSJD_GetLpEndPos",
+        "ADXSJD_GetLpStartOfst",
+        "ADXSJD_GetLpStartPos",
+        "ADXSJD_GetNumLoop",
+        "ADXSJD_GetTotalNumSmpl",
+        "ADXSJD_GetBlkSmpl",
+        "ADXSJD_GetOutBps",
+        "ADXSJD_GetNumChan",
+        "ADXSJD_GetSfreq",
+        "ADXSJD_GetFormat",
+        "ADXSJD_SetTrapDtLen",
+        "ADXSJD_SetTrapCnt",
+        "ADXSJD_SetTrapNumSmpl",
+        "ADXSJD_EntryTrapFunc",
+        "ADXSJD_SetLnkSw",
+        "ADXSJD_SetDecPos",
+        "ADXSJD_ExecServer",
+        "ADXSJD_ExecHndl",
+        "adxsjd_decexec_start",
+        "adxsjd_get_wr",
+        "adxsjd_decode_prep",
+        "ADXSJD_Stop",
+        "ADXSJD_Start",
+        "ADXSJD_TermSupply",
+        "ADXSJD_SetMaxDecSmpl",
+        "ADXSJD_SetInSj",
+        "ADXSJD_GetStat",
+        "ADXSJD_Destroy",
+        "ADXSJD_Create",
+        "ADXSJD_Finish",
+        "ADXSJD_Init"
+      ],
+      "how": {
+        "donor-size": 37
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_bwav.c",
+      "text": [
+        "8004251C",
+        "800433A4"
+      ],
+      "functions": [
+        "ADXB_ExecOneWav",
+        "ADXB_CheckWav",
+        "ADXB_ExecOneWav4",
+        "ADXB_ExecOneWav8",
+        "ADXB_ExecOneWav16",
+        "ADXB_DecodeHeaderWav",
+        "ADX_DecodeInfoWav"
+      ],
+      "how": {
+        "donor-size": 7
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_bahx.c",
+      "text": [
+        "800433A4",
+        "8004342C"
+      ],
+      "functions": [
+        "ADXB_ExecOneAhx",
+        "ADXB_SetAhxDecSmpl",
+        "ADXB_SetAhxInSj"
+      ],
+      "how": {
+        "donor-size": 3
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_baif.c",
+      "text": [
+        "8004342C",
+        "80043FA4"
+      ],
+      "functions": [
+        "ADXB_ExecOneAiff",
+        "ADXB_ExecOneAiff8",
+        "ADXB_ExecOneAiff16",
+        "ADXB_DecodeHeaderAiff",
+        "ADXB_CheckAiff",
+        "AIFF_GetInfo"
+      ],
+      "how": {
+        "donor-size": 6
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_bau.c",
+      "text": [
+        "80043FA4",
+        "80044E7C"
+      ],
+      "functions": [
+        "ADXB_ExecOneAu",
+        "ADXB_ExecOneAuUlaw",
+        "ADXB_ExecOneAu8",
+        "ADXB_ExecOneAu16",
+        "ADXB_DecodeHeaderAu",
+        "ADXB_CheckAu",
+        "AU_GetInfo"
+      ],
+      "how": {
+        "donor-size": 7
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_bsc.c",
+      "text": [
+        "80044E7C",
+        "80045FEC"
+      ],
+      "functions": [
+        "ADXB_ExecHndl",
+        "ADXB_ExecOneAdx",
+        "ADXB_GetDecNumSmpl",
+        "ADXB_GetDecDtLen",
+        "ADXB_Reset",
+        "ADXB_Stop",
+        "ADXB_Start",
+        "ADXB_EntryData",
+        "ADXB_GetStat",
+        "ADXB_RestoreSnapshot",
+        "ADXB_TakeSnapshot",
+        "ADXB_GetDefPan",
+        "ADXB_GetDefOutVol",
+        "ADXB_GetAinfLen",
+        "ADXB_GetLpEndOfst",
+        "ADXB_GetLpEndPos",
+        "ADXB_GetLpStartOfst",
+        "ADXB_GetLpStartPos",
+        "ADXB_GetNumLoop",
+        "ADXB_GetTotalNumSmpl",
+        "ADXB_GetBlkSmpl",
+        "ADXB_GetOutBps",
+        "ADXB_GetNumChan",
+        "ADXB_GetSfreq",
+        "ADXB_GetFormat",
+        "ADXB_GetPcmBuf",
+        "ADXB_EntryGetWrFunc",
+        "ADXB_DecodeHeader",
+        "ADXB_DecodeHeaderAdx",
+        "fn_80045D3C",
+        "ADXB_Create",
+        "adxb_DefAddWr",
+        "adxb_DefGetWr",
+        "ADXB_Init"
+      ],
+      "how": {
+        "donor-size": 34
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_bsps.c",
+      "text": [
+        "80045FEC",
+        "80046508"
+      ],
+      "functions": [
+        "ADXB_CheckSpsd",
+        "ADXB_ExecOneSpsd",
+        "ADXB_DecodeHeaderSpsd",
+        "ADX_DecodeInfoSpsd"
+      ],
+      "how": {
+        "donor-size": 4
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_amp.c",
+      "text": [
+        "80046508",
+        "80046718"
+      ],
+      "functions": [
+        "ADXAMP_SetSfreq",
+        "ADXAMP_Stop",
+        "ADXAMP_Start",
+        "ADXAMP_Destroy"
+      ],
+      "how": {
+        "donor-size": 4
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_crs.c",
+      "text": [
+        "80046718",
+        "80046768"
+      ],
+      "functions": [
+        "ADXCRS_Unlock",
+        "ADXCRS_Lock",
+        "ADXCRS_Init"
+      ],
+      "how": {
+        "donor-size": 3
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_dcd.c",
+      "text": [
+        "80046768",
+        "80046F88"
+      ],
+      "functions": [
+        "ADX_CalcHdrInfoLen",
+        "ADX_DecodeFooter",
+        "ADX_DecodeInfoAinf",
+        "ADX_DecodeInfoExLoop",
+        "ADX_DecodeInfoExIdly",
+        "ADX_DecodeInfoExVer",
+        "ADX_DecodeInfoExADPCM2",
+        "ADX_DecodeInfo",
+        "ADX_ScanInfoCode",
+        "ADX_GetCoefficient",
+        "fn_80046F7C"
+      ],
+      "how": {
+        "donor-size": 11
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_errs.c",
+      "text": [
+        "80046F88",
+        "80047608"
+      ],
+      "functions": [
+        "ADXERR_ItoA2",
+        "ADXERR_CallErrFunc2",
+        "ADXERR_CallErrFunc1",
+        "fn_80047548",
+        "ADXERR_Finish",
+        "ADXERR_Init"
+      ],
+      "how": {
+        "donor-size": 6
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_fsvr.c",
+      "text": [
+        "80047608",
+        "8004768C"
+      ],
+      "functions": [
+        "ADXT_ExecFsSvr"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_insh.c",
+      "text": [
+        "8004768C",
+        "80047834"
+      ],
+      "functions": [
+        "ADXT_InsertHdrSfa"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_sfa.c",
+      "text": [
+        "80047834",
+        "80047864"
+      ],
+      "functions": [
+        "SFA_Finish",
+        "SFA_Init"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_sje.c",
+      "text": [
+        "80047864",
+        "8004A530"
+      ],
+      "functions": [
+        "ADXSJE_ExecServer",
+        "ADXSJE_ExecHndl",
+        "adxsje_encode_exec",
+        "ADXSJE_SetConfigSfa",
+        "ADXSJE_Stop",
+        "ADXSJE_Start",
+        "ADXSJE_Destroy",
+        "ADXSJE_Create",
+        "ADXSJE_Finish",
+        "ADXSJE_Init",
+        "adxsje_output_header",
+        "adxsje_write_end_code",
+        "adxsje_encode_data",
+        "adxsje_output_sdata",
+        "adxsje_set_rsig",
+        "adxsje_calc_rsig"
+      ],
+      "how": {
+        "donor-size": 16
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_stmc.c",
+      "text": [
+        "8004A530",
+        "8004B7F4"
+      ],
+      "functions": [
+        "fn_8004A530",
+        "fn_8004A53C",
+        "fn_8004A544",
+        "ADXSTM_SetBufSize",
+        "fn_8004A560",
+        "ADXSTM_ExecServer",
+        "ADXSTMF_ExecHndl",
+        "adxstmf_stat_exec",
+        "ADXSTM_SetEos",
+        "ADXSTM_EntryEosFunc",
+        "ADXSTM_Stop",
+        "ADXSTM_StopNw",
+        "ADXSTM_Start",
+        "ADXSTM_Tell",
+        "ADXSTM_Seek",
+        "ADXSTM_GetStat",
+        "ADXSTM_ReleaseFile",
+        "ADXSTM_ReleaseFileNw",
+        "ADXSTM_BindFileNw",
+        "ADXSTM_Destroy",
+        "ADXSTM_Create",
+        "ADXSTM_Finish",
+        "ADXSTM_Init",
+        "fn_8004B7D4"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "string-range": 21,
+        "donor-order": 5
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_tlk.c",
+      "text": [
+        "8004B7F4",
+        "8004D18C"
+      ],
+      "functions": [
+        "ADXT_InsertSilence",
+        "ADXT_IsEndcode",
+        "ADXT_IsHeader",
+        "ADXT_SetTimeOfst",
+        "ADXT_DiscardSmpl",
+        "fn_8004BBA4",
+        "ADXT_GetTranspose",
+        "ADXT_SetTranspose",
+        "ADXT_GetStatPause",
+        "ADXT_Pause",
+        "ADXT_IsReadyPlayStart",
+        "ADXT_GetErrCode",
+        "ADXT_ExecServer",
+        "ADXT_SetAutoRcvr",
+        "ADXT_SetSvrFreq",
+        "ADXT_GetOutVol",
+        "ADXT_SetOutVol",
+        "ADXT_GetOutPan",
+        "ADXT_SetOutPan",
+        "ADXT_GetNumChan",
+        "ADXT_GetSfreq",
+        "ADXT_GetNumSmpl",
+        "ADXT_GetTime",
+        "ADXT_GetStat",
+        "ADXT_Stop",
+        "ADXT_StartSj",
+        "adxt_start_stm",
+        "ADXT_Destroy",
+        "ADXT_Create"
+      ],
+      "how": {
+        "pool-vote": 15,
+        "between": 7,
+        "sdkimport": 3,
+        "string-range": 2,
+        "donor-order": 3
+      },
+      "lib": "adxt",
+      "notes": "Starts at 0x8004B7F4 with ADXT_InsertSilence, ADXT_IsEndcode and ADXT_IsHeader, the first functions of the MK Deception (CC0) adx_tlk.c."
+    },
+    {
+      "file": "adx_tlk2.c",
+      "text": [
+        "8004D18C",
+        "8004D220"
+      ],
+      "functions": [
+        "ADXT_StartFname"
+      ],
+      "how": {
+        "unit": 1
+      },
+      "lib": "adxt",
+      "notes": "ADXT_StartFname calls ADXT_Stop, which every adx_tlk.c caller inlines under -inline auto, so it is its own TU after adx_tlk.c (e2b793fee)."
+    },
+    {
+      "file": "adx_tsvr.c",
+      "text": [
+        "8004D220",
+        "8004E098"
+      ],
+      "functions": [
+        "ADXT_ExecHndl",
+        "adxt_stat_decinfo",
+        "adxt_nlp_trap_entry",
+        "adxt_set_outpan",
+        "adxt_eos_entry",
+        "adxt_trap_entry",
+        "adxt_trap_entry_lps"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "string-range": 5
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_xpnd.c",
+      "text": [
+        "8004E098",
+        "8004E4DC"
+      ],
+      "functions": [
+        "ADXPD_ExecHndl",
+        "ADXPD_GetNumBlk",
+        "ADXPD_Reset",
+        "ADXPD_Stop",
+        "ADXPD_Start",
+        "ADXPD_EntrySte",
+        "ADXPD_EntryMono",
+        "ADXPD_GetStat",
+        "ADXPD_Destroy",
+        "ADXPD_GetExtPrm",
+        "ADXPD_SetExtPrm",
+        "ADXPD_GetDly",
+        "ADXPD_SetDly",
+        "ADXPD_SetCoef",
+        "ADXPD_Create",
+        "ADXPD_Init"
+      ],
+      "how": {
+        "donor-size": 16
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_mgc.c",
+      "text": [
+        "8004E4DC",
+        "8004EC34"
+      ],
+      "functions": [
+        "ADXM_ShutdownThrd",
+        "ADXM_IsSetupThrd",
+        "ADXM_SetupThrd",
+        "ADXM_SetCbErr",
+        "adxm_mwidle_proc",
+        "adxm_fs_proc",
+        "adxm_vsync_proc",
+        "adxm_safe_proc",
+        "adxm_goto_mwidle_border",
+        "adxm_unlock",
+        "adxm_lock",
+        "fn_8004EBB4",
+        "fn_8004EBD4",
+        "ADXM_ExecMain",
+        "ADXM_WaitVsync"
+      ],
+      "how": {
+        "donor-size": 15
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_sugc.c",
+      "text": [
+        "8004EC34",
+        "8004ED18"
+      ],
+      "functions": [
+        "ADXGC_SetupDvdFs",
+        "adxgc_err_dvd"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_gc.c",
+      "text": [
+        "8004ED18",
+        "8004ED3C"
+      ],
+      "functions": [
+        "ADXGC_SetAdjsfreqFlg"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_rnaa.c",
+      "text": [
+        "8004ED3C",
+        "8004EFA8"
+      ],
+      "functions": [
+        "ADXRNA_SetAdjsfreqFlg",
+        "ADXRNA_SetStmHdInfo",
+        "ADXRNA_SetTotalNumSmpl",
+        "ADXRNA_DiscardData",
+        "ADXRNA_SetBitPerSmpl",
+        "ADXRNA_SetOutPan",
+        "ADXRNA_SetOutVol",
+        "ADXRNA_SetSfreq",
+        "ADXRNA_SetNumChan",
+        "ADXRNA_ExecServer",
+        "ADXRNA_GetNumRoom",
+        "ADXRNA_GetNumData",
+        "ADXRNA_SetPlaySw",
+        "ADXRNA_SetTransSw",
+        "ADXRNA_Destroy",
+        "ADXRNA_Create",
+        "ADXRNA_EntryErrFunc",
+        "ADXRNA_Finish",
+        "ADXRNA_Init"
+      ],
+      "how": {
+        "donor-size": 19
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_dcd5.c",
+      "text": [
+        "8004EFA8",
+        "8004F6B0"
+      ],
+      "functions": [
+        "ADX_DecodeSte4",
+        "ADX_DecodeSte4AsSte",
+        "ADX_DecodeSte4AsMono",
+        "ADX_DecodeMono4"
+      ],
+      "how": {
+        "donor-size": 4
+      },
+      "lib": "adxt"
+    },
+    {
+      "file": "adx_fini.c",
+      "text": [
+        "8004F6B0",
+        "8004F7F8"
+      ],
+      "functions": [
+        "ADXF_Finish",
+        "ADXF_Init"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "adxf"
+    },
+    {
+      "file": "adx_fcch.c",
+      "text": [
+        "8004F7F8",
+        "8004F818"
+      ],
+      "functions": [
+        "ADXF_Ocbi"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "adxf",
+      "notes": "GFZE01 fn_8004F7F8 is a 0x20-byte DCInvalidateRange wrapper. GQNE5D libadxgca.a adx_fcch.o (mk-deception map 33b1e00) has the same-sized ADXF_Ocbi at 0x802D0D64 as its only function, immediately before adx_fs.o. This is comparative ownership evidence, not a GX linker map."
+    },
+    {
+      "file": "adx_fs.c",
+      "text": [
+        "8004F818",
+        "8004FF68"
+      ],
+      "functions": [
+        "fn_8004F818",
+        "ADXF_ExecServer",
+        "ADXF_CloseAll",
+        "ADXF_Close"
+      ],
+      "how": {
+        "retail-data": 1,
+        "donor-size": 2,
+        "donor-order": 1
+      },
+      "lib": "adxf",
+      "notes": "GX starts this range with partition/file-ID validation: fn_8004F818 references .rodata 0x80091258 and 0x8009127C. GFZE01 ADXF_ExecServer and the current symbol ADXT_DestroyAll both iterate the file table at .bss 0x80186B68 with stride 0x44; the latter calls fn_8004FC94, which references the ADXF_Stop diagnostic at .rodata 0x800912A0. GQNE5D libadxgca.a adx_fs.o (mk-deception map 33b1e00) holds ADXF_ExecServer (0x190), ADXF_CloseAll (0x5C), and ADXF_Close (0x2DC vs GX 0x2D4) in that order. The next GX function, fn_8004FF68, scans compressed-stream sync words via a bit reader and its own mask table. Text ownership is inferred; the shared table and literals are evidence, not section ownership transfers."
+    },
+    {
+      "file": "ahx_bits.c",
+      "text": [
+        "8004FF68",
+        "80050698"
+      ],
+      "functions": [
+        "fn_8004FF68",
+        "fn_80050180",
+        "fn_800501EC",
+        "fn_800501F4",
+        "fn_800502A0",
+        "fn_800504BC",
+        "fn_800504EC",
+        "fn_80050670"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 8
+      },
+      "lib": "ahx",
+      "notes": "The SJ bit reader. Its .bss 0x80186FA8..0x8018710C ends four bytes before the next TU on the 8-byte boundary 0x80187110; one compile would place the next object at 0x8018710C. 0x80050670 reads the table just before this TU's mask table in .data."
+    },
+    {
+      "file": "ahx_decode.c",
+      "text": [
+        "80050698",
+        "80051CC0"
+      ],
+      "functions": [
+        "fn_80050698",
+        "fn_80050BD4",
+        "fn_80050F64",
+        "fn_80050F6C",
+        "fn_80050F74",
+        "fn_80050F90",
+        "fn_800510C4",
+        "fn_800510D8",
+        "fn_80051448",
+        "fn_80051594",
+        "fn_80051678",
+        "fn_8005174C",
+        "fn_800517C0",
+        "fn_8005190C",
+        "fn_80051958",
+        "fn_800519B0"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 16
+      },
+      "lib": "ahx",
+      "notes": "Subband decoding. Uses .bss 0x80187110..0x80187370 and .rodata 0x800912F0..0x80091300. Its end is inferred from the change to the ADXT attach wrappers at 0x80051CC0."
+    },
+    {
+      "file": "ahx_adxt.c",
+      "text": [
+        "80051CC0",
+        "80051F38"
+      ],
+      "functions": [
+        "fn_80051CC0",
+        "fn_80051DC4",
+        "fn_80051E30",
+        "fn_80051E64"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 4
+      },
+      "lib": "ahx",
+      "notes": "ADXT attach and detach wrappers; 0x80051E64 owns the \"E1052501 ADXT_AttachAHX\" strings at .rodata 0x80091300."
+    },
+    {
+      "file": "ahx_transform.c",
+      "text": [
+        "80051F38",
+        "80052430"
+      ],
+      "functions": [
+        "fn_80051F38"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 1
+      },
+      "lib": "ahx",
+      "notes": "The 32-point transform. It reads its own 0.0f at .rodata 0x80091330; the next TU repeats that value at 0x80091338, so the two cannot be one compile."
+    },
+    {
+      "file": "ahx_synth.c",
+      "text": [
+        "80052430",
+        "80053A38"
+      ],
+      "functions": [
+        "fn_80052430",
+        "fn_80052590",
+        "fn_800526F0",
+        "fn_80052850",
+        "fn_800529B0",
+        "fn_80052B10",
+        "fn_80052C70",
+        "fn_80052DD0",
+        "fn_80052F30",
+        "fn_80053090",
+        "fn_800531F0",
+        "fn_80053350",
+        "fn_800534B0",
+        "fn_80053610",
+        "fn_80053770",
+        "fn_800538D0",
+        "fn_80053A30"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 17
+      },
+      "lib": "ahx",
+      "notes": "16 generated synthesis routines over .rodata 0x80091338..0x80091350, which repeats the 2^52 conversion constant of ahx_decode.c. The 8-byte 0x80053A30 has no data and stays with this run."
+    },
+    {
+      "file": "ahx_synthobj.c",
+      "text": [
+        "80053A38",
+        "80053EA0"
+      ],
+      "functions": [
+        "fn_80053A38",
+        "fn_80053A84",
+        "fn_80053BB4",
+        "fn_80053BFC",
+        "fn_80053DB4"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 5
+      },
+      "lib": "ahx",
+      "notes": "Creates and frees the synthesis objects. Uses .bss 0x80187370..0x801873D8 and the 2^31 literal at .rodata 0x80091350, which repeats a value of ahx_synth.c. Its .rodata ends at 0x80091354."
+    },
+    {
+      "file": "ahx_player.c",
+      "text": [
+        "80053EA0",
+        "8005466C"
+      ],
+      "functions": [
+        "fn_80053EA0",
+        "fn_80053EA8",
+        "fn_80053EB0",
+        "fn_80053F38",
+        "fn_800541EC",
+        "fn_80054224",
+        "fn_800542B4",
+        "fn_800542BC",
+        "fn_800542C8",
+        "fn_80054354",
+        "fn_800545B0",
+        "fn_80054608"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 12
+      },
+      "lib": "ahx",
+      "notes": "The AHX player. Its \"AHX/GC Ver.1.24\" string starts on the 8-byte TU boundary 0x80091358, and one compile with the literal above packs it at 0x80091354. Uses .bss 0x801873D8..0x80187430. The two getters at 0x80053EA0 and 0x80053EA8 read player fields."
+    },
+    {
+      "file": "cri_cvfs.c",
+      "text": [
+        "8005466C",
+        "800555C0"
+      ],
+      "functions": [
+        "cvFsEntryErrFunc",
+        "cvFsGetStat",
+        "cvFsExecServer",
+        "cvFsStopTr",
+        "cvFsReqRd",
+        "cvFsSeek",
+        "cvFsTell",
+        "cvFsClose",
+        "cvFsOpen",
+        "cvFsSetDefDev",
+        "cvFsAddDev",
+        "cvFsCallUsrErrFn"
+      ],
+      "how": {
+        "donor-size": 12
+      },
+      "lib": "cvfs",
+      "notes": "GX sizes from 0x8005466C equal GQNE5D cri_cvfs.o in order, without cvFsGetFileSize (0x4A4), which GX does not link. .bss 0x80187430 is first used at 0x8005466C."
+    },
+    {
+      "file": "gcci.c",
+      "text": [
+        "800555C0",
+        "800565F0"
+      ],
+      "functions": [
+        "gcci_rd_cbfn",
+        "gcCiGetNumTr",
+        "gcCiSetSctLen",
+        "gcCiGetSctLen",
+        "gcCiGetStat",
+        "gcCiStopTr",
+        "gcCiReqRd",
+        "gcCiTell",
+        "gcCiSeek",
+        "gcCiClose",
+        "gcCiOpen",
+        "gcCiGetFileSize",
+        "gcCiEntryErrFunc",
+        "gcCiExecServer",
+        "gcCiGetInterface"
+      ],
+      "how": {
+        "donor-size": 15
+      },
+      "lib": "gcci"
+    },
+    {
+      "file": "gcci_sub.c",
+      "text": [
+        "800565F0",
+        "800565FC"
+      ],
+      "functions": [
+        "gcCiSetRdMode"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "gcci"
+    },
+    {
+      "file": "lsc_err.c",
+      "text": [
+        "800565FC",
+        "800566F0"
+      ],
+      "functions": [
+        "LSC_CallErrFunc",
+        "LSC_EntryErrFunc"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "lsc"
+    },
+    {
+      "file": "lsc_crs.c",
+      "text": [
+        "800566F0",
+        "80056730"
+      ],
+      "functions": [
+        "LSC_UnlockCrs",
+        "LSC_LockCrs"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "lsc"
+    },
+    {
+      "file": "lsc.c",
+      "text": [
+        "80056730",
+        "80057378"
+      ],
+      "functions": [
+        "LSC_SetLpFlg",
+        "LSC_CallStatFunc",
+        "fn_800567AC",
+        "LSC_SetFlowLimit",
+        "fn_80056850",
+        "fn_80056950",
+        "fn_80056A50",
+        "fn_80056B50",
+        "LSC_GetNumStm",
+        "LSC_GetStat",
+        "LSC_ExecServer",
+        "fn_80056CD0",
+        "LSC_Start",
+        "LSC_EntryFileRange",
+        "LSC_EntryFname",
+        "LSC_SetStmHndl",
+        "LSC_Destroy",
+        "LSC_Create"
+      ],
+      "how": {
+        "donor-size": 18
+      },
+      "lib": "lsc"
+    },
+    {
+      "file": "lsc_ini.c",
+      "text": [
+        "80057378",
+        "80057494"
+      ],
+      "functions": [
+        "LSC_Finish",
+        "LSC_Init"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "lsc"
+    },
+    {
+      "file": "lsc_svr.c",
+      "text": [
+        "80057494",
+        "800576DC"
+      ],
+      "functions": [
+        "lsc_ExecHndl"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "lsc"
+    },
+    {
+      "file": "sj_crs.c",
+      "text": [
+        "800576DC",
+        "80057774"
+      ],
+      "functions": [
+        "SJCRS_Unlock",
+        "SJCRS_Lock"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "sj"
+    },
+    {
+      "file": "sj_mem.c",
+      "text": [
+        "80057774",
+        "80057D88"
+      ],
+      "functions": [
+        "SJMEM_IsGetChunk",
+        "SJMEM_UngetChunk",
+        "SJMEM_PutChunk",
+        "SJMEM_GetChunk",
+        "SJMEM_GetNumData",
+        "SJMEM_Reset",
+        "SJMEM_EntryErrFunc",
+        "SJMEM_GetUuid",
+        "SJMEM_Destroy",
+        "SJMEM_Create",
+        "SJMEM_Finish",
+        "SJMEM_Init",
+        "SJMEM_Error"
+      ],
+      "how": {
+        "donor-size": 13
+      },
+      "lib": "sj"
+    },
+    {
+      "file": "sj_rbf.c",
+      "text": [
+        "80057D88",
+        "8005870C"
+      ],
+      "functions": [
+        "SJRBF_GetFlowCnt",
+        "SJRBF_GetXtrSize",
+        "SJRBF_GetBufSize",
+        "SJRBF_GetBufPtr",
+        "SJRBF_IsGetChunk",
+        "SJRBF_UngetChunk",
+        "SJRBF_PutChunk",
+        "SJRBF_GetChunk",
+        "SJRBF_GetNumData",
+        "SJRBF_Reset",
+        "SJRBF_EntryErrFunc",
+        "SJRBF_GetUuid",
+        "SJRBF_Destroy",
+        "SJRBF_Create",
+        "SJRBF_Finish",
+        "SJRBF_Init",
+        "SJRBF_Error"
+      ],
+      "how": {
+        "donor-size": 17
+      },
+      "lib": "sj"
+    },
+    {
+      "file": "sj_uni.c",
+      "text": [
+        "8005870C",
+        "800587A8"
+      ],
+      "functions": [
+        "SJUNI_Finish",
+        "SJUNI_Init"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "sj"
+    },
+    {
+      "file": "sj_utl.c",
+      "text": [
+        "800587A8",
+        "80058A20"
+      ],
+      "functions": [
+        "SJ_SearchTag",
+        "SJ_SplitChunk"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "sj"
+    },
+    {
+      "file": "sj_err.c",
+      "text": [
+        "80058A20",
+        "80058A40"
+      ],
+      "functions": [
+        "SJERR_CallErr"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "sj"
+    },
+    {
+      "file": "svm.c",
+      "text": [
+        "80058A40",
+        "80059BAC"
+      ],
+      "functions": [
+        "SVM_TestAndSet",
+        "SVM_Finish",
+        "SVM_Init",
+        "SVM_ExecSvrMwIdle",
+        "SVM_ExecSvrMain",
+        "SVM_ExecSvrFs",
+        "SVM_ExecSvrVsync",
+        "SVM_SetCbUnlock",
+        "SVM_SetCbLock",
+        "SVM_SetCbErr",
+        "SVM_GotoSvrBorder",
+        "SVM_SetCbBdr",
+        "SVM_SetCbSvrId",
+        "SVM_DelCbSvr",
+        "SVM_SetCbSvr",
+        "SVM_CallErr1",
+        "SVM_CallErr",
+        "fn_800596D4",
+        "fn_80059764",
+        "fn_800597F4",
+        "fn_80059884",
+        "fn_80059914",
+        "fn_8005997C",
+        "fn_800599E4",
+        "fn_80059A4C",
+        "SVM_Unlock",
+        "SVM_Lock"
+      ],
+      "how": {
+        "donor-size": 27
+      },
+      "lib": "svm"
+    },
+    {
+      "file": "mfci.c",
+      "text": [
+        "80059BAC",
+        "8005A5BC"
+      ],
+      "functions": [
+        "mfCiGetNumTr",
+        "mfCiSetSctLen",
+        "mfCiGetSctLen",
+        "mfCiGetStat",
+        "fn_80059D68",
+        "mfCiReqRd",
+        "mfCiTell",
+        "mfCiSeek",
+        "mfCiClose",
+        "mfCiOpen",
+        "mfCiGetFileSize",
+        "mfCiEntryErrFunc",
+        "mfCiExecServer",
+        "mfCiGetInterface"
+      ],
+      "how": {
+        "donor-size": 14
+      },
+      "lib": "mfci"
+    },
+    {
+      "file": "rna_err.c",
+      "text": [
+        "8005A5BC",
+        "8005A628"
+      ],
+      "functions": [
+        "RNAERR_CallErrFunc",
+        "RNAERR_EntryErrFunc"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "axrna"
+    },
+    {
+      "file": "rna_crs.c",
+      "text": [
+        "8005A628",
+        "8005A668"
+      ],
+      "functions": [
+        "GCRNA_UnlockCs",
+        "GCRNA_LockCs"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "axrna"
+    },
+    {
+      "file": "ax_rna.c",
+      "text": [
+        "8005A668",
+        "8005BE68"
+      ],
+      "functions": [
+        "AXRNA_SetAdjsfreqFlg",
+        "AXRNA_DiscardData",
+        "AXRNA_SetStmHdInfo",
+        "AXRNA_SetBitPerSmpl",
+        "AXRNA_SetOutPan",
+        "AXRNA_SetOutVol",
+        "AXRNA_SetSfreq",
+        "AXRNA_SetNumChan",
+        "AXRNA_ExecServer",
+        "AXRNA_ExecHndl",
+        "axrna_end_flash",
+        "axrna_end_trans",
+        "axrna_update_play",
+        "AXRNA_GetNumRoom",
+        "AXRNA_GetNumData",
+        "AXRNA_SetPlaySw",
+        "AXRNA_SetTransSw",
+        "AXRNA_Destroy",
+        "AXRNA_Create",
+        "axrna_voice_drop",
+        "AXRNA_Finish",
+        "AXRNA_Init",
+        "AXRNA_EntryErrFunc"
+      ],
+      "how": {
+        "donor-size": 23
+      },
+      "lib": "axrna"
+    },
+    {
+      "file": "rna_res.c",
+      "text": [
+        "8005BE68",
+        "8005C298"
+      ],
+      "functions": [
+        "RNARES_GetBufSize",
+        "RNARES_GetBuf",
+        "RNARES_Destroy",
+        "RNARES_Create",
+        "RNARES_Finish",
+        "RNARES_Init"
+      ],
+      "how": {
+        "donor-size": 6
+      },
+      "lib": "axrna",
+      "notes": "All six GX functions have the same ordered sizes as GQNE5D libadxgca.a rna_res.o (0x802D9110..0x802D9540; mk-deception map 33b1e0082c7630ee4f20b828559966872ae670e1). The last two are the paired ARAM resource teardown/setup: both use the state at 0x80192BD0 and the adjacent 32-entry table at 0x80192BE4. The preceding wrapper 0x8005BE48 calls fn_8005A614 and belongs to ax_rna.c. This evidence bounds .text; data splits remain separate."
+    },
+    {
+      "file": "sasnd_voice.c",
+      "text": [
+        "8005C298",
+        "8006060C"
+      ],
+      "functions": [
+        "fn_8005C298",
+        "fn_8005C478",
+        "fn_8005C5C8",
+        "fn_8005C7C0",
+        "fn_8005C9D8",
+        "fn_8005CBF4",
+        "fn_8005D258",
+        "fn_8005D5A4",
+        "fn_8005DB68",
+        "fn_8005DCEC",
+        "fn_8005FBDC",
+        "fn_8005FCD8",
+        "fn_8005FDE0"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 13
+      },
+      "lib": "sasnd",
+      "notes": ".sdata2 0x801A7218..0x801A7280 and .rodata 0x800929D8..0x80092B38. The pitch table at 0x800929D8 is repeated at 0x80092B38 by the next TU. 0x8005FBDC..0x8006060C hold no literals: they are placed here because the next TU's track array is first used at 0x8006060C."
+    },
+    {
+      "file": "sasnd_track.c",
+      "text": [
+        "8006060C",
+        "8006331C"
+      ],
+      "functions": [
+        "fn_8006060C",
+        "fn_80060724",
+        "fn_80060950",
+        "fn_80060BDC",
+        "fn_80060C54",
+        "fn_800622B0",
+        "fn_80062360",
+        "fn_80062654",
+        "fn_80063094",
+        "fn_800631EC"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 10
+      },
+      "lib": "sasnd",
+      "notes": "Every user of the 0x540-byte track array 0x80192D68 lies in this range. .sdata2 0x801A7280..0x801A7318 repeats the previous TU's literals."
+    },
+    {
+      "file": "sasnd_fx.c",
+      "text": [
+        "8006331C",
+        "80063EF4"
+      ],
+      "functions": [
+        "fn_8006331C"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 1
+      },
+      "lib": "sasnd",
+      "notes": ".sdata2 0x801A7318..0x801A7328 repeats the 2^52 conversion constant. It addresses the effect work areas at .bss 0x801932A8..0x80193B08 one symbol at a time, as externs of sasnd_core.c. The end of the TU is not bounded by data."
+    },
+    {
+      "file": "sasnd_ctrl.c",
+      "text": [
+        "80063EF4",
+        "800658B4"
+      ],
+      "functions": [
+        "fn_80063EF4",
+        "fn_80063F38",
+        "fn_8006413C",
+        "fn_800641A8",
+        "fn_80064230",
+        "fn_800643F4",
+        "fn_800647B8",
+        "fn_800647F0",
+        "fn_8006496C",
+        "fn_80064A30",
+        "fn_80064D4C",
+        "fn_80064E84",
+        "fn_80064FDC",
+        "fn_80065390",
+        "fn_80065528",
+        "fn_800657F4",
+        "fn_80065890",
+        "fn_8006589C",
+        "fn_800658A8"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 19
+      },
+      "lib": "sasnd",
+      "notes": "MIDI-style control dispatch, voice lookup and the program-change loaders over the state at 0x801A6C80. The band has no literals or private data, so neither end is bounded by data: it follows the effect routine and stops at the loader of sasnd_core.c. All 19 functions build as one compile under one set of flags."
+    },
+    {
+      "file": "sasnd_core.c",
+      "text": [
+        "800658B4",
+        "80069B10"
+      ],
+      "functions": [
+        "fn_800658B4",
+        "fn_80065A7C",
+        "fn_80065AC4",
+        "fn_80065AD0",
+        "fn_80065B08",
+        "fn_80065D70",
+        "fn_80065F34",
+        "fn_80066C14",
+        "fn_800672E4",
+        "fn_80067344",
+        "fn_800674FC",
+        "fn_80067898",
+        "fn_80067974",
+        "fn_80067DE4",
+        "fn_80067F68",
+        "fn_80068BFC",
+        "fn_80068EB4",
+        "fn_800692A4",
+        "fn_8006953C",
+        "fn_80069AE0"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 20
+      },
+      "lib": "sasnd",
+      "notes": "Owns .bss 0x801932A8..0x80199670 and .sbss 0x801A6C78..0x801A6C88: 0x80067DE4 addresses the effect work areas off one section base, and 0x80068BFC initializes the state at 0x801A6C80 from .bss 0x80193B48. .rodata runs version string, loader strings, 0x80092C38 table (0x8006953C), wave table, so 0x80065F34..0x80069AE0 is one contribution. .sdata2 0x801A7328..0x801A7350."
+    },
+    {
+      "file": "sasnd_mix.c",
+      "text": [
+        "80069B10",
+        "8006A3DC"
+      ],
+      "functions": [
+        "fn_80069B10",
+        "fn_80069CE4",
+        "fn_80069FCC",
+        "fn_8006A1F8"
+      ],
+      "how": {
+        "literal-dedupe+section-order": 4
+      },
+      "lib": "sasnd",
+      "notes": ".sdata2 0x801A7350..0x801A7370 repeats 20.0, 255.0, -960.0, 127.0, 10.0 and 2^52 from the earlier TUs. 0x80069B10 and 0x80069FCC are called only by 0x80069CE4. Ends at arc.c."
+    },
+    {
+      "file": "arc.c",
+      "text": [
+        "8006A3DC",
+        "8006AA20"
+      ],
+      "functions": [
+        "ARCInitHandle",
+        "ARCOpen",
+        "ARCConvertPathToEntrynum",
+        "ARCEntryToPath",
+        "ARCGetCurrentDir",
+        "ARCGetStartAddrInMem",
+        "ARCGetLength",
+        "ARCChangeDir"
+      ],
+      "how": {
+        "string": 1,
+        "string-range": 7
+      },
+      "lib": ""
+    },
+    {
+      "file": "lg.c",
+      "text": [
+        "8006AA20",
+        "8006CCC8"
+      ],
+      "functions": [
+        "fn_8006AA20",
+        "fn_8006AA44",
+        "fn_8006AC44",
+        "fn_8006AE90",
+        "fn_8006AF94",
+        "fn_8006B048",
+        "fn_8006B188",
+        "fn_8006B224",
+        "fn_8006B294",
+        "fn_8006B3F0",
+        "fn_8006B470",
+        "fn_8006B55C",
+        "fn_8006B628",
+        "fn_8006B6F8",
+        "fn_8006B7B4",
+        "fn_8006B870",
+        "fn_8006B92C",
+        "fn_8006B99C",
+        "fn_8006BA74",
+        "fn_8006BB30",
+        "fn_8006BB74",
+        "fn_8006BB9C",
+        "fn_8006BBDC",
+        "fn_8006BC1C",
+        "fn_8006BC50",
+        "fn_8006BC84",
+        "fn_8006BCF8",
+        "fn_8006BE0C",
+        "fn_8006C134",
+        "fn_8006C17C",
+        "fn_8006C190",
+        "fn_8006C570",
+        "fn_8006C634",
+        "fn_8006C6E8",
+        "fn_8006C788",
+        "fn_8006C7E8",
+        "fn_8006C92C"
+      ],
+      "how": {
+        "sdk-order": 37
+      },
+      "lib": "lg"
+    },
+    {
+      "file": "lg_view.c",
+      "text": [
+        "8006CCC8",
+        "8006CFF8"
+      ],
+      "functions": [
+        "fn_8006CCC8",
+        "fn_8006CD20",
+        "fn_8006CD2C",
+        "fn_8006CD40",
+        "fn_8006CD50",
+        "fn_8006CDA8",
+        "fn_8006CDFC",
+        "fn_8006CE1C",
+        "fn_8006CE44"
+      ],
+      "how": {
+        "data-evidence": 9
+      },
+      "lib": "game",
+      "notes": "0x8006CCC8..0x8006CFF8: no donor: these nine functions share .sbss 0x801A6CA0..0x801A6CB0. Their .sdata2 run starts on the 8-byte TU boundary 0x801A7398 and ends where mathutil.c starts at 0x801A73D0, which repeats 0.0. The file name is a placeholder."
+    },
+    {
+      "file": "mathutil.c",
+      "text": [
+        "8006CFF8",
+        "8006E5FC"
+      ],
+      "functions": [
+        "mathutil_init",
+        "float_return_values",
+        "approx_rsqrt",
+        "lbl_8006D0B4",
+        "lbl_8006D0E8",
+        "lbl_8006D118",
+        "lbl_8006D188",
+        "lbl_8006D1B8",
+        "lbl_8006D21C",
+        "lbl_8006D24C",
+        "lbl_8006D3D0",
+        "lbl_8006D46C",
+        "lbl_8006D534",
+        "lbl_8006D5A4",
+        "lbl_8006D5F0",
+        "lbl_8006D668",
+        "lbl_8006D6FC",
+        "lbl_8006D758",
+        "lbl_8006D784",
+        "lbl_8006D7B0",
+        "lbl_8006D7DC",
+        "fn_8006D830",
+        "lbl_8006D890",
+        "lbl_8006D8D8",
+        "lbl_8006D91C",
+        "lbl_8006D95C",
+        "lbl_8006D998",
+        "lbl_8006D9D8",
+        "lbl_8006DA50",
+        "lbl_8006DAEC",
+        "lbl_8006DB30",
+        "lbl_8006DB74",
+        "lbl_8006DBAC",
+        "lbl_8006DBE4",
+        "lbl_8006DC20",
+        "lbl_8006DC34",
+        "lbl_8006DC6C",
+        "lbl_8006DCA4",
+        "lbl_8006DCDC",
+        "lbl_8006DD14",
+        "lbl_8006DD48",
+        "lbl_8006DD7C",
+        "lbl_8006DF44",
+        "lbl_8006DFC4",
+        "lbl_8006E0A4",
+        "lbl_8006E13C",
+        "lbl_8006E1B0",
+        "fn_8006E250",
+        "mathutil_mtxA_rotate_x",
+        "mathutil_mtxA_rotate_y",
+        "mathutil_mtxA_rotate_z",
+        "mathutil_mtxA_from_quat",
+        "mathutil_quat_mult",
+        "func_80008378"
+      ],
+      "how": {
+        "donor-name": 54
+      },
+      "lib": "av",
+      "notes": ".sdata2 0x801A73B8..0x801A73D0; the next pool repeats FLT_EPSILON and 1.0f, so the quaternion routines are another file."
+    },
+    {
+      "file": "mathutil_quat.c",
+      "text": [
+        "8006E5FC",
+        "8006ED0C"
+      ],
+      "functions": [
+        "fn_8006E5FC",
+        "fn_8006E7E4",
+        "fn_8006E8DC",
+        "fn_8006E978",
+        "fn_8006EB4C"
+      ],
+      "how": {
+        "data-evidence": 5
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A73D0..0x801A73F0 repeats FLT_EPSILON, 0.0f and 1.0f of neighbouring pools. The file name is a placeholder."
+    },
+    {
+      "file": "mathutil_vec.c",
+      "text": [
+        "8006ED0C",
+        "8006FCB4"
+      ],
+      "functions": [
+        "fn_8006ED0C",
+        "fn_8006EDBC",
+        "fn_8006EE70",
+        "fn_8006EF10",
+        "fn_8006EFB4",
+        "fn_8006F038",
+        "fn_8006F120",
+        "fn_8006F1F0",
+        "fn_8006F394",
+        "fn_8006F3E4",
+        "fn_8006F4E0",
+        "fn_8006F5C4",
+        "fn_8006F6A8",
+        "fn_8006F774",
+        "fn_8006F78C",
+        "fn_8006F828",
+        "fn_8006F900",
+        "fn_8006F9A4",
+        "fn_8006FA24",
+        "fn_8006FB20",
+        "fn_8006FC1C",
+        "fn_8006FC5C"
+      ],
+      "how": {
+        "data-evidence": 22
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A73F0..0x801A7410 restarts 0.0f, 1.0f, 0.5f. The boundary among the literal-free functions 0x8006ED0C..0x8006F1F0 follows their role (vector angles). The file name is a placeholder."
+    },
+    {
+      "file": "avframe.c",
+      "text": [
+        "8006FCB4",
+        "80070158"
+      ],
+      "functions": [
+        "fn_8006FCB4",
+        "fn_8006FD1C",
+        "fn_8006FDEC",
+        "fn_8006FEFC",
+        "fn_8006FF8C",
+        "fn_8006FFBC",
+        "fn_8006FFC4",
+        "fn_8006FFCC",
+        "fn_8006FFDC",
+        "fn_8007001C",
+        "fn_80070068",
+        "fn_800700B4",
+        "fn_800700F4",
+        "fn_80070100"
+      ],
+      "how": {
+        "data-evidence": 14
+      },
+      "lib": "",
+      "notes": ".sbss 0x801A6CB0..0x801A6CDC and .data 0x8015A860..0x8015AA72 (vertex formats and the GP time-out message) are used only here; both sections restart 8-aligned for the next file (0x801A6CE0, 0x8015AA78). The file name is a placeholder."
+    },
+    {
+      "file": "avsystem.c",
+      "text": [
+        "80070158",
+        "80070D60"
+      ],
+      "functions": [
+        "fn_80070158",
+        "fn_800702E4",
+        "fn_8007048C",
+        "fn_80070538",
+        "fn_80070620",
+        "fn_80070704",
+        "fn_8007075C",
+        "fn_80070774",
+        "fn_80070A58",
+        "fn_80070AC0",
+        "fn_80070CF8"
+      ],
+      "how": {
+        "string": 11
+      },
+      "lib": "",
+      "notes": "fn_800702E4, fn_80070620 and fn_80070AC0 use one \"avsystem.c\" literal (0x8015AA78). .data 0x8015AA78..0x8015AB70, .bss 0x8019E140..0x8019E20C, .sdata 0x801A6620, .sbss 0x801A6CE0..0x801A6D04, .sdata2 0x801A7410, .sbss2 0x801A7918."
+    },
+    {
+      "file": "avload.c",
+      "text": [
+        "80070D60",
+        "80071C04"
+      ],
+      "functions": [
+        "fn_80070D60",
+        "fn_80070D94",
+        "fn_80070DE0",
+        "fn_80070DF0",
+        "fn_80070E00",
+        "fn_80070E1C",
+        "fn_80070F44",
+        "fn_80071044",
+        "fn_80071100",
+        "fn_800711A8",
+        "fn_80071268",
+        "fn_800712E4",
+        "fn_800713E0",
+        "fn_80071470",
+        "fn_80071484",
+        "fn_800715A0",
+        "fn_80071678",
+        "fn_80071718",
+        "fn_8007174C",
+        "fn_80071794",
+        "fn_800717BC",
+        "fn_800718BC"
+      ],
+      "how": {
+        "string": 22
+      },
+      "lib": "",
+      "notes": "The callbacks at .sbss 0x801A6D08..0x801A6D28 are set by fn_80070D60..fn_80070E00 and called by the loaders; fn_80070E1C shares its string with three loaders; .data 0x8015AB70..0x8015AC68 holds \"avload.c\". The literal pool starts 0.0f, unsigned conversion constant, 10.0f; the surviving code gives 0.0f, 10.0f first."
+    },
+    {
+      "file": "avsupport.c",
+      "text": [
+        "80071C04",
+        "80071D30"
+      ],
+      "functions": [
+        "fn_80071C04",
+        "fn_80071C64",
+        "fn_80071C8C",
+        "fn_80071CB4",
+        "fn_80071CC0",
+        "fn_80071CE0",
+        "fn_80071CE8",
+        "fn_80071D0C",
+        "fn_80071D2C"
+      ],
+      "how": {
+        "data-evidence": 9
+      },
+      "lib": "av",
+      "notes": "Texture binding, heap and DVD wrappers. .bss holds one DVDFileInfo (0x3C bytes at 0x8019E210); the next object starts at 0x8019E250, not 0x8019E24C, so the GX helpers are another file. No data evidence separates these nine functions from the loader (avload.c); the start is the earlier draft boundary. The file name is a placeholder."
+    },
+    {
+      "file": "gxutil.c",
+      "text": [
+        "80071D30",
+        "80072778"
+      ],
+      "functions": [
+        "fn_80071D30",
+        "fn_80071ED4",
+        "fn_80072014",
+        "fn_800720B0",
+        "fn_80072168",
+        "fn_800721FC",
+        "fn_80072270",
+        "fn_80072344",
+        "fn_80072378",
+        "fn_800723B8",
+        "fn_800723D8",
+        "fn_800723F8",
+        "fn_80072404",
+        "fn_8007245C",
+        "fn_800724C8",
+        "u_gxutil_upload_some_mtx",
+        "fn_80072558",
+        "fn_800725DC",
+        "fn_80072614",
+        "fn_8007264C",
+        "fn_800726C0"
+      ],
+      "how": {
+        "data-evidence": 21
+      },
+      "lib": "av",
+      "notes": ".sdata2 0x801A7448..0x801A7464, .sbss2 0x801A7920, .data 0x8015AC68..0x8015AD10, .bss 0x8019E250..0x8019F040 (fn_800725DC, fn_80072614, fn_8007264C and fn_800726C0 use that state). The next pool repeats 0.0f. The word at .sbss 0x801A6D30, set by avsystem.c, lies between this file and the next and is not assigned. The file name is a placeholder."
+    },
+    {
+      "file": "gxcache.c",
+      "text": [
+        "80072778",
+        "800749B0"
+      ],
+      "functions": [
+        "fn_80072778",
+        "fn_80072808",
+        "fn_80072864",
+        "fn_800728A8",
+        "fn_800729B0",
+        "fn_80072A50",
+        "fn_80072AB0",
+        "fn_80072B28",
+        "fn_80072B7C",
+        "fn_80072BD0",
+        "fn_80072C24",
+        "fn_80072CC4",
+        "fn_80072D64",
+        "fn_80072E20",
+        "fn_80072EDC",
+        "fn_800734A8",
+        "fn_800735C8",
+        "fn_80073620",
+        "fn_80073678",
+        "fn_800736C0",
+        "fn_80073778",
+        "fn_800737E4",
+        "fn_80073898",
+        "fn_800738E0",
+        "fn_800739E0",
+        "fn_80073A58",
+        "fn_80073B50",
+        "fn_80073C6C",
+        "fn_80073D60",
+        "fn_80073E8C",
+        "fn_80074188",
+        "fn_8007423C",
+        "fn_80074300",
+        "fn_800743C4",
+        "fn_80074438",
+        "fn_800744F8",
+        "fn_800745A4",
+        "fn_80074660",
+        "fn_800746A8",
+        "fn_80074718",
+        "fn_80074788",
+        "fn_800747D0",
+        "fn_80074918"
+      ],
+      "how": {
+        "data-evidence": 43
+      },
+      "lib": "av",
+      "notes": "Setters over the GX state cache at 0x801A6D38 (0xCA0 bytes allocated in fn_80070158). Literal pool 0x801A7468..0x801A7480 repeats 0.0f of the previous pool; the next one repeats 0.0f and the unsigned conversion constant. Needs GC/2.5 or later (fn_800736C0, fn_800744F8). fn_80074918 is the last function that uses only the cache. The file name is a placeholder."
+    },
+    {
+      "file": "avmaterial.c",
+      "text": [
+        "800749B0",
+        "800777D4"
+      ],
+      "functions": [
+        "fn_800749B0",
+        "fn_80074A60",
+        "fn_80074A6C",
+        "fn_80074A7C",
+        "fn_80074A8C",
+        "fn_80074B40",
+        "fn_80074BC4",
+        "fn_80074C74",
+        "fn_80074CF4",
+        "fn_80074D08",
+        "fn_80074D18",
+        "fn_80074D28",
+        "fn_80074D68",
+        "fn_80074D78",
+        "fn_80074D88",
+        "fn_80075080",
+        "fn_80075240",
+        "fn_800756B0",
+        "fn_80075908",
+        "fn_80075C78",
+        "fn_80075D48",
+        "fn_80076134",
+        "fn_80076238",
+        "fn_800764A0",
+        "fn_80076790",
+        "fn_8007698C",
+        "fn_80076CD4",
+        "fn_80077240",
+        "fn_80077384",
+        "fn_80077488",
+        "fn_800775EC",
+        "fn_80077654",
+        "fn_80077714"
+      ],
+      "how": {
+        "data-evidence": 33
+      },
+      "lib": "av",
+      "notes": "Literal pool 0x801A7480..0x801A74A4, .sbss2 0x801A7928, .rodata 0x80094E20, .data 0x8015AD10..0x8015AD34, .bss 0x8019F040..0x801A327C addressed off its first object, .sbss 0x801A6D40..0x801A6D8C. .bss order and the pool's first values show functions the linker removed. fn_80077654 and fn_80077714 carry no data and are placed here because fn_80075908 calls them. The file name is a placeholder."
+    },
+    {
+      "file": "avdisp.c",
+      "text": [
+        "800777D4",
+        "800791A4"
+      ],
+      "functions": [
+        "fn_800777D4",
+        "fn_80077848",
+        "fn_8007785C",
+        "fn_80077A18",
+        "fn_80077A20",
+        "fn_80077AD0",
+        "fn_80077B04",
+        "fn_80077B14",
+        "fn_80077B64",
+        "fn_80077BAC",
+        "fn_80077BBC",
+        "fn_80077BD4",
+        "fn_80077D40",
+        "fn_80077E0C",
+        "fn_80077E7C",
+        "fn_80077F8C",
+        "fn_800780A4",
+        "fn_800781B8",
+        "fn_80078344",
+        "fn_80078360",
+        "fn_80078538",
+        "fn_800786B0",
+        "fn_80078768",
+        "fn_80078884",
+        "fn_80078944",
+        "fn_800789D8",
+        "fn_80078BC4",
+        "fn_80078C28",
+        "fn_80078CDC",
+        "func_8008D6BC",
+        "fn_80078D60",
+        "fn_80078DA8",
+        "fn_80078F0C"
+      ],
+      "how": {
+        "string": 33
+      },
+      "lib": "av",
+      "notes": "Its own .data holds the assert file name \"avdisp.c\" (0x8015ADE8). Literal pool 0x801A74A8..0x801A74B0 repeats 1.0f and 0.0f; .sdata 0x801A6628, .sbss 0x801A6D90..0x801A6DAC."
+    },
+    {
+      "file": "avcopy.c",
+      "text": [
+        "800791A4",
+        "80079654"
+      ],
+      "functions": [
+        "fn_800791A4",
+        "fn_800791E8",
+        "fn_800793D4",
+        "fn_800794F0"
+      ],
+      "how": {
+        "data-evidence": 4
+      },
+      "lib": "av",
+      "notes": "Locked-cache block copies. .sbss restarts on an 8-byte boundary at 0x801A6DB0 after avdisp.c ends at 0x801A6DAC (a compile of both files together packs the next word at 0x801A6DAC), and only these four functions use 0x801A6DB0..0x801A6DBC. The file name is a placeholder."
+    },
+    {
+      "file": "__va_arg.c",
+      "text": [
+        "80079654",
+        "8007971C"
+      ],
+      "functions": [
+        "__va_arg"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "global_destructor_chain.c",
+      "text": [
+        "8007971C",
+        "80079764"
+      ],
+      "functions": [
+        "__destroy_global_chain"
+      ],
+      "how": {
+        "donor-name": 1
+      },
+      "lib": "Runtime"
+    },
+    {
+      "file": "runtime.c",
+      "text": [
+        "80079764",
+        "80079EF0"
+      ],
+      "functions": [
+        "__cvt_fp2unsigned",
+        "__save_fpr",
+        "__restore_fpr",
+        "__save_gpr",
+        "__restore_gpr",
+        "__div2u",
+        "__div2i",
+        "__mod2u",
+        "__mod2i",
+        "__shl2i",
+        "__shr2u",
+        "__shr2i",
+        "__cvt_sll_dbl",
+        "__cvt_dbl_usll"
+      ],
+      "how": {
+        "donor-name": 13,
+        "between": 1
+      },
+      "lib": "Runtime"
+    },
+    {
+      "file": "GCN_Mem_Alloc.c",
+      "text": [
+        "80079EF0",
+        "8007A060"
+      ],
+      "functions": [
+        "__sys_free",
+        "__sys_alloc"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "runtime",
+      "notes": "0x80079EF0..0x8007A060: ordered sizes equal GQNE5D, G9SE8P."
+    },
+    {
+      "file": "abort_exit.c",
+      "text": [
+        "8007A060",
+        "8007A150"
+      ],
+      "functions": [
+        "exit"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "alloc.c",
+      "text": [
+        "8007A150",
+        "8007B028"
+      ],
+      "functions": [
+        "free",
+        "malloc",
+        "__pool_free",
+        "__pool_alloc",
+        "deallocate_from_fixed_pools",
+        "allocate_from_fixed_pools",
+        "deallocate_from_var_pools",
+        "soft_allocate_from_var_pools",
+        "allocate_from_var_pools",
+        "link_new_block",
+        "Block_subBlock",
+        "Block_construct"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "pool-vote": 1,
+        "donor-size": 10
+      },
+      "lib": "runtime",
+      "notes": "0x8007A150..0x8007A2E8: ordered sizes equal GQNE5D alloc.o has __pool_free (88) and __pool_alloc (84) immediately before deallocate_from_fixed_pools; the two functions before them are free and malloc, which call them and use the pool at .bss 0x801A3380. 0x8007A710..0x8007B028: the six sizes equal deallocate_from_var_pools through Block_construct of GQNE5D alloc.o."
+    },
+    {
+      "file": "ansi_files.c",
+      "text": [
+        "8007B028",
+        "8007B338"
+      ],
+      "functions": [
+        "__flush_line_buffered_output_files",
+        "__flush_all",
+        "__close_all",
+        "__init_file",
+        "__find_unopened_file"
+      ],
+      "how": {
+        "donor-name": 1,
+        "donor-size": 4
+      },
+      "lib": "runtime",
+      "notes": "0x8007B1CC..0x8007B338: ordered sizes equal GQNE5D, G9SE8P. 0x8007B028..0x8007B124: the two sizes equal __flush_line_buffered_output_files and __flush_all, the first functions of GQNE5D ansi_files.o."
+    },
+    {
+      "file": "ansi_fp.c",
+      "text": [
+        "8007B338",
+        "8007E914"
+      ],
+      "functions": [
+        "__dec2num",
+        "__num2dec",
+        "__num2dec_internal",
+        "__minus_dec",
+        "__equals_dec",
+        "__two_exp",
+        "__timesdec"
+      ],
+      "how": {
+        "pool-vote": 2,
+        "sdkimport": 3,
+        "between": 1,
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "GQNE5D MSL ansi_fp.o (mk-deception map 33b1e0082c7630ee4f20b828559966872ae670e1) has seven functions with exactly the same ordered sizes, ending in __timesdec (0x278 bytes). GX fn_8007E69C has that size and performs decimal significand multiplication with half-even rounding; the decimal exponent routine fn_8007CF18 calls it. The following GX routine, fn_8007E914, performs integer quotient/remainder rather than decimal arithmetic and is left unassigned. This is comparative .text evidence, not a transfer of pool or data ownership."
+    },
+    {
+      "file": "arith.c",
+      "text": [
+        "8007E914",
+        "8007E96C"
+      ],
+      "functions": [
+        "div"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x8007E914..0x8007E96C: ordered sizes equal G9SE8P arith.c: div."
+    },
+    {
+      "file": "bsearch.c",
+      "text": [
+        "8007E96C",
+        "8007EA58"
+      ],
+      "functions": [
+        "bsearch"
+      ],
+      "how": {
+        "data-evidence": 1
+      },
+      "lib": "runtime",
+      "notes": "0x8007E96C..0x8007EA58: no donor with this size: MarioClub_us links bsearch.c between arith.c and buffer_io.c, and this body is bsearch."
+    },
+    {
+      "file": "buffer_io.c",
+      "text": [
+        "8007EA58",
+        "8007ED84"
+      ],
+      "functions": [
+        "setvbuf",
+        "__flush_buffer",
+        "__load_buffer",
+        "__prep_buffer"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "sdk-order": 2
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "critical_regions.gamecube.c",
+      "text": [
+        "8007ED84",
+        "8007ED90"
+      ],
+      "functions": [
+        "__end_critical_region",
+        "__begin_critical_region",
+        "__kill_critical_regions"
+      ],
+      "how": {
+        "donor-name": 2,
+        "sdk-order": 1
+      },
+      "lib": "PPC_EABI"
+    },
+    {
+      "file": "ctype.c",
+      "text": [
+        "8007ED90",
+        "8007EDB4"
+      ],
+      "functions": [
+        "tolower"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x8007ED90..0x8007EDB4: ordered sizes equal GQNE5D; body indexes the 0x8015B200 table."
+    },
+    {
+      "file": "direct_io.c",
+      "text": [
+        "8007EDB4",
+        "8007F508"
+      ],
+      "functions": [
+        "__fwrite",
+        "fwrite",
+        "__fread",
+        "fread"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "donor-name": 1,
+        "donor-size": 2
+      },
+      "lib": "runtime",
+      "notes": "0x8007F13C..0x8007F508: ordered sizes equal GQNE5D."
+    },
+    {
+      "file": "file_io.c",
+      "text": [
+        "8007F508",
+        "8007FBC8"
+      ],
+      "functions": [
+        "__get_file_modes",
+        "fopen",
+        "fflush",
+        "fclose"
+      ],
+      "how": {
+        "sdkimport": 3,
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x8007F508..0x8007F684: ordered sizes equal GQNE5D."
+    },
+    {
+      "file": "FILE_POS.c",
+      "text": [
+        "8007FBC8",
+        "8007FF18"
+      ],
+      "functions": [
+        "fseek",
+        "_fseek",
+        "ftell"
+      ],
+      "how": {
+        "donor-name": 1,
+        "donor-size": 2
+      },
+      "lib": "MSL_C",
+      "notes": "0x8007FC34..0x8007FF18: ordered sizes equal G9SE8P FILE_POS.c has _fseek (572) after fseek; the next function is ftell."
+    },
+    {
+      "file": "mbstring.c",
+      "text": [
+        "8007FF18",
+        "8008023C"
+      ],
+      "functions": [
+        "wcstombs",
+        "mbtowc",
+        "is_utf8_complete"
+      ],
+      "how": {
+        "sdkimport": 3
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "mem.c",
+      "text": [
+        "8008023C",
+        "800803AC"
+      ],
+      "functions": [
+        "memcmp",
+        "__memrchr",
+        "memchr",
+        "memmove"
+      ],
+      "how": {
+        "donor-name": 2,
+        "sdkimport": 1,
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x8008023C..0x80080288: ordered sizes equal six donors."
+    },
+    {
+      "file": "mem_funcs.c",
+      "text": [
+        "800803AC",
+        "8008067C"
+      ],
+      "functions": [
+        "__copy_longs_rev_unaligned",
+        "__copy_longs_unaligned",
+        "__copy_longs_rev_aligned",
+        "__copy_longs_aligned"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "donor-size": 2
+      },
+      "lib": "runtime",
+      "notes": "0x80080518..0x8008067C: ordered sizes equal GQNE5D."
+    },
+    {
+      "file": "misc_io.c",
+      "text": [
+        "8008067C",
+        "8008069C"
+      ],
+      "functions": [
+        "__stdio_atexit",
+        "clearerr"
+      ],
+      "how": {
+        "donor-name": 1,
+        "donor-size": 1
+      },
+      "lib": "MSL_Common",
+      "notes": "0x8008068C..0x8008069C: ordered sizes equal seven donors."
+    },
+    {
+      "file": "printf.c",
+      "text": [
+        "8008069C",
+        "8008279C"
+      ],
+      "functions": [
+        "sprintf",
+        "vsprintf",
+        "vprintf",
+        "printf",
+        "__StringWrite",
+        "__FileWrite",
+        "__pformatter",
+        "float2str",
+        "round_decimal",
+        "double2hex",
+        "longlong2str",
+        "long2str",
+        "parse_format"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "between": 1,
+        "donor-name": 1,
+        "sdk-order": 9
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "qsort.c",
+      "text": [
+        "8008279C",
+        "80082908"
+      ],
+      "functions": [
+        "qsort"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "rand.c",
+      "text": [
+        "80082908",
+        "80082928"
+      ],
+      "functions": [
+        "rand"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime",
+      "notes": "MSL: rand.c (rand and its seed at .sdata 0x801A6638), scanf.c (default ScanFormat at .rodata 0x80094FE8, jump tables at .data 0x8015B668); string.c is emitted in reverse source order, so strstr and strtok come first."
+    },
+    {
+      "file": "scanf.c",
+      "text": [
+        "80082928",
+        "80083970"
+      ],
+      "functions": [
+        "sscanf",
+        "__StringRead",
+        "__sformatter",
+        "parse_format_scanf"
+      ],
+      "how": {
+        "sdk-order": 7
+      },
+      "lib": "runtime",
+      "notes": "MSL: rand.c (rand and its seed at .sdata 0x801A6638), scanf.c (default ScanFormat at .rodata 0x80094FE8, jump tables at .data 0x8015B668); string.c is emitted in reverse source order, so strstr and strtok come first."
+    },
+    {
+      "file": "string.c",
+      "text": [
+        "80083970",
+        "80083E84"
+      ],
+      "functions": [
+        "strstr",
+        "strtok",
+        "strrchr",
+        "strchr",
+        "strncmp",
+        "strcmp",
+        "strncat",
+        "strcat",
+        "strncpy",
+        "strcpy",
+        "strlen"
+      ],
+      "how": {
+        "donor-name": 6,
+        "between": 3
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "strtold.c",
+      "text": [
+        "80083E84",
+        "80084F1C"
+      ],
+      "functions": [
+        "atof",
+        "__strtold"
+      ],
+      "how": {
+        "pool-vote": 1,
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "strtoul.c",
+      "text": [
+        "80084F1C",
+        "8008580C"
+      ],
+      "functions": [
+        "atoi",
+        "strtoul",
+        "__strtoull",
+        "__strtoul"
+      ],
+      "how": {
+        "sdkimport": 4
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "uart_console_io.c",
+      "text": [
+        "8008580C",
+        "800858E4"
+      ],
+      "functions": [
+        "__close_console",
+        "__write_console"
+      ],
+      "how": {
+        "donor-size": 2
+      },
+      "lib": "runtime",
+      "notes": "0x8008580C..0x800858E4: ordered sizes equal GMSE01 links uart_console_io.c between strtoul.c and wchar_io.c, with __close_console (8) first. The second function calls InitializeUART and WriteUARTN."
+    },
+    {
+      "file": "wchar_io.c",
+      "text": [
+        "800858E4",
+        "8008596C"
+      ],
+      "functions": [
+        "fwide"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "Src"
+    },
+    {
+      "file": "e_acos.c",
+      "text": [
+        "8008596C",
+        "80085C7C"
+      ],
+      "functions": [
+        "__ieee754_acos"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x8008596C..0x80085C7C: ordered sizes equal GQNE5D."
+    },
+    {
+      "file": "e_log.c",
+      "text": [
+        "80085C7C",
+        "80085EF8"
+      ],
+      "functions": [
+        "__ieee754_log"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "e_log10.c",
+      "text": [
+        "80085EF8",
+        "80086008"
+      ],
+      "functions": [
+        "__ieee754_log10"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "e_pow.c",
+      "text": [
+        "80086008",
+        "800868BC"
+      ],
+      "functions": [
+        "__ieee754_pow"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "e_rem_pio2.c",
+      "text": [
+        "800868BC",
+        "80086C5C"
+      ],
+      "functions": [
+        "__ieee754_rem_pio2"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "k_cos.c",
+      "text": [
+        "80086C5C",
+        "80086D50"
+      ],
+      "functions": [
+        "__kernel_cos"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "k_rem_pio2.c",
+      "text": [
+        "80086D50",
+        "80087BA4"
+      ],
+      "functions": [
+        "__kernel_rem_pio2"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "k_sin.c",
+      "text": [
+        "80087BA4",
+        "80087C44"
+      ],
+      "functions": [
+        "__kernel_sin"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x80087BA4..0x80087C44: ordered sizes equal six donors."
+    },
+    {
+      "file": "k_tan.c",
+      "text": [
+        "80087C44",
+        "80087E58"
+      ],
+      "functions": [
+        "__kernel_tan"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x80087C44..0x80087E58: ordered sizes equal six donors."
+    },
+    {
+      "file": "s_copysign.c",
+      "text": [
+        "80087E58",
+        "80087E80"
+      ],
+      "functions": [
+        "copysign"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x80087E58..0x80087E80: ordered sizes equal six donors."
+    },
+    {
+      "file": "s_cos.c",
+      "text": [
+        "80087E80",
+        "80087F54"
+      ],
+      "functions": [
+        "fn_80087E80"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x80087E80..0x80087F54: ordered sizes equal six donors."
+    },
+    {
+      "file": "s_floor.c",
+      "text": [
+        "80087F54",
+        "8008809C"
+      ],
+      "functions": [
+        "floor"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "s_frexp.c",
+      "text": [
+        "8008809C",
+        "80088128"
+      ],
+      "functions": [
+        "frexp"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "s_ldexp.c",
+      "text": [
+        "80088128",
+        "800882EC"
+      ],
+      "functions": [
+        "ldexp"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "s_modf.c",
+      "text": [
+        "800882EC",
+        "800883E8"
+      ],
+      "functions": [
+        "modf"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "s_sin.c",
+      "text": [
+        "800883E8",
+        "800884C0"
+      ],
+      "functions": [
+        "sin"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "s_tan.c",
+      "text": [
+        "800884C0",
+        "80088538"
+      ],
+      "functions": [
+        "tan"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "w_acos.c",
+      "text": [
+        "80088538",
+        "80088558"
+      ],
+      "functions": [
+        "acos"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "w_log.c",
+      "text": [
+        "80088558",
+        "80088578"
+      ],
+      "functions": [
+        "log"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "w_log10.c",
+      "text": [
+        "80088578",
+        "80088598"
+      ],
+      "functions": [
+        "log10"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "w_pow.c",
+      "text": [
+        "80088598",
+        "800885B8"
+      ],
+      "functions": [
+        "pow"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "runtime"
+    },
+    {
+      "file": "math_ppc.c",
+      "text": [
+        "800885B8",
+        "80088648"
+      ],
+      "functions": [
+        "powf",
+        "tanf",
+        "sinf",
+        "cosf"
+      ],
+      "how": {
+        "sdk-order": 3,
+        "donor-size": 1
+      },
+      "lib": "runtime",
+      "notes": "0x80088624..0x80088648: ordered sizes equal five donors."
+    },
+    {
+      "file": "mainloop.c",
+      "text": [
+        "80088648",
+        "80088740"
+      ],
+      "functions": [
+        "TRKNubMainLoop"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "nubevent.c",
+      "text": [
+        "80088740",
+        "80088968"
+      ],
+      "functions": [
+        "TRKDestructEvent",
+        "TRKConstructEvent",
+        "TRKPostEvent",
+        "TRKGetNextEvent",
+        "TRKInitializeEventQueue"
+      ],
+      "how": {
+        "sdkimport": 2,
+        "donor-name": 1,
+        "sdk-order": 2
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "nubinit.c",
+      "text": [
+        "80088968",
+        "80088B00"
+      ],
+      "functions": [
+        "TRKNubWelcome",
+        "TRKTerminateNub",
+        "TRKInitializeNub"
+      ],
+      "how": {
+        "donor-name": 3
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "msg.c",
+      "text": [
+        "80088B00",
+        "80088B44"
+      ],
+      "functions": [
+        "TRKMessageSend"
+      ],
+      "how": {
+        "donor-size": 1
+      },
+      "lib": "trk",
+      "notes": "0x80088B00..0x80088B44: ordered sizes equal GQNE5D, MarioClub_us."
+    },
+    {
+      "file": "msgbuf.c",
+      "text": [
+        "80088B44",
+        "80089380"
+      ],
+      "functions": [
+        "TRKReadBuffer_ui32",
+        "TRKReadBuffer_ui8",
+        "TRKReadBuffer1_ui64",
+        "TRKAppendBuffer_ui32",
+        "TRKAppendBuffer_ui8",
+        "TRKAppendBuffer1_ui64",
+        "TRKReadBuffer",
+        "TRKAppendBuffer",
+        "TRKSetBufferPosition",
+        "TRKResetBuffer",
+        "TRKReleaseBuffer",
+        "TRKGetBuffer",
+        "TRKGetFreeBuffer",
+        "TRKInitializeMessageBuffers"
+      ],
+      "how": {
+        "sdkimport": 9,
+        "between": 5
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "serpoll.c",
+      "text": [
+        "80089380",
+        "80089638"
+      ],
+      "functions": [
+        "TRKTerminateSerialHandler",
+        "TRKInitializeSerialHandler",
+        "TRKProcessInput",
+        "TRKGetInput",
+        "TRKTestForPacket"
+      ],
+      "how": {
+        "donor-name": 2,
+        "between": 1,
+        "pool-vote": 1,
+        "donor-size": 1
+      },
+      "lib": "trk",
+      "notes": "0x80089380..0x80089388: ordered sizes equal seven donors; body is li r3, 0; blr."
+    },
+    {
+      "file": "usr_put.c",
+      "text": [
+        "80089638",
+        "800896C4"
+      ],
+      "functions": [
+        "usr_put_initialize",
+        "usr_puts_serial"
+      ],
+      "how": {
+        "donor-name": 1,
+        "donor-size": 1
+      },
+      "lib": "trk_minnow_dolphin",
+      "notes": "0x8008963C..0x800896C4: ordered sizes equal seven donors."
+    },
+    {
+      "file": "dispatch.c",
+      "text": [
+        "800896C4",
+        "8008983C"
+      ],
+      "functions": [
+        "TRKDispatchMessage",
+        "TRKInitializeDispatcher"
+      ],
+      "how": {
+        "donor-name": 2
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "msghndlr.c",
+      "text": [
+        "8008983C",
+        "8008A80C"
+      ],
+      "functions": [
+        "TRKDoSetOption",
+        "TRKDoStop",
+        "TRKDoStep",
+        "TRKDoContinue",
+        "TRKDoWriteRegisters",
+        "TRKDoReadRegisters",
+        "TRKDoWriteMemory",
+        "TRKDoReadMemory",
+        "TRKDoSupportMask",
+        "TRKDoVersions",
+        "TRKDoOverride",
+        "TRKDoReset",
+        "TRKDoDisconnect",
+        "TRKDoConnect",
+        "SetTRKConnected",
+        "GetTRKConnected",
+        "OutputData"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "between": 4,
+        "pool-vote": 3
+      },
+      "lib": "trk_minnow_dolphin"
+    },
+    {
+      "file": "support.c",
+      "text": [
+        "8008A80C",
+        "8008AF40"
+      ],
+      "functions": [
+        "HandlePositionFileSupportRequest",
+        "HandleCloseFileSupportRequest",
+        "HandleOpenFileSupportRequest",
+        "TRKRequestSend",
+        "TRKSuppAccessFile"
+      ],
+      "how": {
+        "sdk-order": 14
+      },
+      "lib": "trk"
+    },
+    {
+      "file": "mutex_TRK.c",
+      "text": [
+        "8008AF40",
+        "8008AF58"
+      ],
+      "functions": [
+        "TRKReleaseMutex",
+        "TRKAcquireMutex",
+        "TRKInitializeMutex"
+      ],
+      "how": {
+        "sdk-order": 3
+      },
+      "lib": "trk"
+    },
+    {
+      "file": "notify.c",
+      "text": [
+        "8008AF58",
+        "8008AFF0"
+      ],
+      "functions": [
+        "TRKDoNotifyStopped"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "trk"
+    },
+    {
+      "file": "flush_cache.c",
+      "text": [
+        "8008AFF0",
+        "8008B028"
+      ],
+      "functions": [
+        "TRK_flush_cache"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "trk"
+    },
+    {
+      "file": "mem_TRK.c",
+      "text": [
+        "8008B028",
+        "8008B0E0"
+      ],
+      "functions": [
+        "TRK_fill_mem"
+      ],
+      "how": {
+        "sdkimport": 1
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "targimpl.c",
+      "text": [
+        "8008B0E0",
+        "8008CB20"
+      ],
+      "functions": [
+        "__TRK_get_MSR",
+        "__TRK_set_MSR",
+        "TRK_ppc_memcpy",
+        "TRKInterruptHandler",
+        "TRKExceptionHandler",
+        "TRKSwapAndGo",
+        "TRKInterruptHandlerEnableInterrupts",
+        "TRKTargetSetInputPendingPtr",
+        "TRKTargetStop",
+        "TRKTargetSetStopped",
+        "TRKTargetStopped",
+        "TRKTargetSupportRequest",
+        "TRKTargetGetPC",
+        "TRKTargetStepOutOfRange",
+        "TRKTargetSingleStep",
+        "TRKTargetAddExceptionInfo",
+        "TRKTargetAddStopInfo",
+        "TRKTargetInterrupt",
+        "TRKPostInterruptEvent",
+        "TRKTargetAccessExtended2",
+        "TRKTargetAccessExtended1",
+        "TRKTargetAccessFP",
+        "TRKTargetAccessDefault",
+        "TRKTargetReadInstruction",
+        "TRKTargetAccessMemory",
+        "TRKValidMemory32"
+      ],
+      "how": {
+        "sdkimport": 1,
+        "sdk-order": 29
+      },
+      "lib": "TRK_MINNOW_DOLPHIN"
+    },
+    {
+      "file": "targsupp.c",
+      "text": [
+        "8008CB20",
+        "8008CB40"
+      ],
+      "functions": [
+        "TRKAccessFile",
+        "TRKOpenFile",
+        "TRKCloseFile",
+        "TRKPositionFile"
+      ],
+      "how": {
+        "unit": 4
+      },
+      "lib": "TRK_MINNOW_DOLPHIN",
+      "notes": "MetroTRK targsupp.s: the file-support stubs are original assembly (2999c2119); the map name follows the MetroTRK source tree."
+    },
+    {
+      "file": "mpc_7xx_603e.c",
+      "text": [
+        "8008CB40",
+        "8008CEB0"
+      ],
+      "functions": [
+        "TRKSaveExtended1Block",
+        "TRKRestoreExtended1Block"
+      ],
+      "how": {
+        "donor-name": 2
+      },
+      "lib": "Generic"
+    },
+    {
+      "file": "dolphin_trk.c",
+      "text": [
+        "8008CEB0",
+        "8008D1CC"
+      ],
+      "functions": [
+        "InitMetroTRK",
+        "InitMetroTRK_BBA",
+        "TRKInitializeTarget",
+        "__TRK_copy_vectors",
+        "fn_8008D154",
+        "EnableMetroTRKInterrupts"
+      ],
+      "how": {
+        "donor-name": 2,
+        "sdk-order": 4
+      },
+      "lib": "trk"
+    },
+    {
+      "file": "main_TRK.c",
+      "text": [
+        "8008D1CC",
+        "8008D224"
+      ],
+      "functions": [
+        "TRK_main"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "Portable"
+    },
+    {
+      "file": "dolphin_trk_glue.c",
+      "text": [
+        "8008D224",
+        "8008D77C"
+      ],
+      "functions": [
+        "TRKLoadContext",
+        "TRKUARTInterruptHandler",
+        "InitializeProgramEndTrap",
+        "TRK_board_display",
+        "UnreserveEXI2Port",
+        "ReserveEXI2Port",
+        "TRKWriteUARTN",
+        "TRKReadUARTN",
+        "TRKPollUART",
+        "EnableEXI2Interrupts",
+        "TRKInitializeIntDrivenUART",
+        "InitMetroTRKCommTable",
+        "TRKEXICallBack"
+      ],
+      "how": {
+        "donor-name": 2,
+        "between": 9,
+        "pool-vote": 1,
+        "sdk-order": 1
+      },
+      "lib": "trk_minnow_dolphin"
+    },
+    {
+      "file": "targcont.c",
+      "text": [
+        "8008D77C",
+        "8008D7B0"
+      ],
+      "functions": [
+        "TRKTargetContinue"
+      ],
+      "how": {
+        "donor-name": 1
+      },
+      "lib": "dolphin"
+    },
+    {
+      "file": "UDP_Stubs.c",
+      "text": [
+        "8008D7B0",
+        "8008DDD0"
+      ],
+      "functions": [
+        "GetUseSerialIO",
+        "SetUseSerialIO",
+        "__position_file",
+        "__close_file",
+        "__open_file",
+        "__write_file",
+        "__read_file",
+        "__TRK_write_console",
+        "__read_console",
+        "udp_cc_post_stop",
+        "udp_cc_pre_continue",
+        "udp_cc_peek",
+        "udp_cc_write",
+        "udp_cc_read",
+        "udp_cc_close",
+        "udp_cc_open",
+        "udp_cc_shutdown",
+        "udp_cc_initialize"
+      ],
+      "how": {
+        "sdk-order": 18
+      },
+      "lib": "trk_minnow_dolphin"
+    },
+    {
+      "file": "ddh/main.c",
+      "text": [
+        "8008DDD0",
+        "8008E114"
+      ],
+      "functions": [
+        "ddh_cc_initinterrupts",
+        "ddh_cc_peek",
+        "ddh_cc_post_stop",
+        "ddh_cc_pre_continue",
+        "ddh_cc_write",
+        "ddh_cc_read",
+        "ddh_cc_close",
+        "ddh_cc_open",
+        "ddh_cc_shutdown",
+        "ddh_cc_initialize"
+      ],
+      "how": {
+        "donor-name": 10
+      },
+      "lib": "trk_minnow_dolphin",
+      "notes": "MetroTRK ddh/main.c, utils/common/CircleBuffer.c and gdev/main.c (MetroTRK source layout); each of ddh and gdev owns its own copy of the cc_write/cc_read/EXI2_Init trace strings in .rodata (0x80095CD0 and 0x80095DB0), CircleBuffer has no data."
+    },
+    {
+      "file": "CircleBuffer.c",
+      "text": [
+        "8008E114",
+        "8008E37C"
+      ],
+      "functions": [
+        "CircleBufferReadBytes",
+        "CircleBufferWriteBytes",
+        "CircleBufferInitialize",
+        "CBGetBytesAvailableForRead"
+      ],
+      "how": {
+        "between": 4
+      },
+      "lib": "trk_minnow_dolphin",
+      "notes": "MetroTRK ddh/main.c, utils/common/CircleBuffer.c and gdev/main.c (MetroTRK source layout); each of ddh and gdev owns its own copy of the cc_write/cc_read/EXI2_Init trace strings in .rodata (0x80095CD0 and 0x80095DB0), CircleBuffer has no data."
+    },
+    {
+      "file": "gdev/main.c",
+      "text": [
+        "8008E37C",
+        "8008E6C8"
+      ],
+      "functions": [
+        "gdev_cc_initinterrupts",
+        "gdev_cc_peek",
+        "gdev_cc_post_stop",
+        "gdev_cc_pre_continue",
+        "gdev_cc_write",
+        "gdev_cc_read",
+        "gdev_cc_close",
+        "gdev_cc_open",
+        "gdev_cc_shutdown",
+        "gdev_cc_initialize"
+      ],
+      "how": {
+        "donor-name": 10
+      },
+      "lib": "trk_minnow_dolphin",
+      "notes": "MetroTRK ddh/main.c, utils/common/CircleBuffer.c and gdev/main.c (MetroTRK source layout); each of ddh and gdev owns its own copy of the cc_write/cc_read/EXI2_Init trace strings in .rodata (0x80095CD0 and 0x80095DB0), CircleBuffer has no data."
+    },
+    {
+      "file": "MWTrace.c",
+      "text": [
+        "8008E6C8",
+        "8008E718"
+      ],
+      "functions": [
+        "MWTRACE"
+      ],
+      "how": {
+        "donor-name": 1
+      },
+      "lib": "trk_minnow_dolphin"
+    },
+    {
+      "file": "MWCriticalSection_gc.cpp",
+      "text": [
+        "8008E718",
+        "8008E770"
+      ],
+      "functions": [
+        "MWExitCriticalSection",
+        "MWEnterCriticalSection",
+        "MWInitializeCriticalSection"
+      ],
+      "how": {
+        "sdk-order": 3
+      },
+      "lib": "trk"
+    },
+    {
+      "file": "exi2_driver.c",
+      "text": [
+        "8008E770",
+        "8008EDB0"
+      ],
+      "functions": [
+        "AmcEXIImm",
+        "AmcEXISync",
+        "AmcEXIClearInterrupts",
+        "AmcEXISetExiCallback",
+        "AmcEXISelect",
+        "AmcEXIDeselect",
+        "AmcDebugIntHandler",
+        "AmcEXIEnableInterrupts",
+        "AmcEXIInit"
+      ],
+      "how": {
+        "unit": 9
+      },
+      "lib": "odemuexi2",
+      "notes": "Split from exi2.c (2f029c064): the channel-2 EXIBios copy (AmcEXI*) owns its own .data/.bss ahead of the EXI2_* debugger API. The file name is a placeholder."
+    },
+    {
+      "file": "exi2.c",
+      "text": [
+        "8008EDB0",
+        "8008F454"
+      ],
+      "functions": [
+        "EXI2_CallBack",
+        "EXI2_Init",
+        "EXI2_EnableInterrupts",
+        "EXI2_Poll",
+        "EXI2_ReadN",
+        "EXI2_WriteN",
+        "EXI2_Reserve",
+        "EXI2_Unreserve"
+      ],
+      "how": {
+        "data-evidence": 17
+      },
+      "lib": "odemuexi2",
+      "notes": "0x8008E770..0x8008F454: no donor: the EXI2 debugger link used by the ddh callers, with the string \"Can't select EXI2 port!\" at .data 0x8015B900. It lies between MWCriticalSection_gc.cpp and DebuggerDriver.c. The two 4-byte stubs at the end are placed by position. The file name is a placeholder. One GC/1.2.5 -inline on,noauto unit: the channel-2 EXIBios copy (EXIImm, EXISync, EXIClearInterrupts, EXISetExiCallback, EXISelect, EXIDeselect, the interrupt handler) followed by the EXI2_* entry points."
+    },
+    {
+      "file": "DebuggerDriver.c",
+      "text": [
+        "8008F454",
+        "8008FED4"
+      ],
+      "functions": [
+        "DBClose",
+        "DBOpen",
+        "DBWrite",
+        "DBRead",
+        "DBQueryData",
+        "DBInitInterrupts",
+        "DBInitComm",
+        "DBGHandler",
+        "MWCallback",
+        "DBGReadStatus",
+        "DBGWrite",
+        "DBGRead",
+        "DBGReadMailbox",
+        "DBGEXIImm"
+      ],
+      "how": {
+        "sdkimport": 4,
+        "donor-size": 10
+      },
+      "lib": "odemuexi2",
+      "notes": "0x8008F454..0x8008F92C: ordered sizes equal GQNE5D, MarioClub_us, GZLE01, GMSE01. 0x8008FC3C..0x8008FED4: ordered sizes equal GQNE5D, MarioClub_us, GZLE01, GMSE01."
+    },
+    {
+      "file": "AmcExi2Stubs.c",
+      "text": [
+        "8008FED4",
+        "8008FEDC"
+      ],
+      "functions": [
+        "AMC_IsStub"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "amcstubs"
+    },
+    {
+      "file": "odenotstub.c",
+      "text": [
+        "8008FEDC",
+        "8008FEE4"
+      ],
+      "functions": [
+        "Hu_IsStub"
+      ],
+      "how": {
+        "sdk-order": 1
+      },
+      "lib": "odenotstub"
+    }
+  ],
+  "conflicts": [],
+  "unassigned": []
+}

@@ -1,0 +1,102 @@
+# dtk misses the atan table reference of lbl_8006D24C (see config/GFZE01/config.yml).
+add_relocations:
+- source: .text:0x8006E908
+  type: ha
+  target: lbl_80152860
+- source: .text:0x8006E90C
+  type: l
+  target: lbl_80152860
+detect_objects: true
+detect_strings: true
+extract:
+- symbol: lbl_80095EC0
+  header: assets/lbl_80095EC0.inc
+  header_type: raw
+hash: ab98630b653d009acd00699d2215dddb546d6b7f
+ldscript_template: config/GFZP01/ldscript.tpl
+modules:
+- hash: 1d3e1a00ce559c4b8257c088b79b49069794160a
+  name: main_rel
+  object: files/enemy_line/main.rel
+  splits: config/GFZP01/main_rel/splits.txt
+  symbols: config/GFZP01/main_rel/symbols.txt
+- hash: c7e32372568e9dd2f212ade4b325539012f6d159
+  name: sample
+  object: files/fzp.sample.rel
+  splits: config/GFZP01/sample/splits.txt
+  symbols: config/GFZP01/sample/symbols.txt
+- hash: 72032178cb4bafa2a3bb19e9acbf4f1d09ad6bb4
+  name: movie_module
+  object: files/fzp.movie_module.rel
+  splits: config/GFZP01/movie_module/splits.txt
+  symbols: config/GFZP01/movie_module/symbols.txt
+- hash: 3ed4171932b605f6e713c41c9fd0b492d0d86b47
+  name: customize
+  object: files/fzp.customize.rel
+  splits: config/GFZP01/customize/splits.txt
+  symbols: config/GFZP01/customize/symbols.txt
+- hash: 9bbd8b7078d33b5fe0cf603ffd0aae24e02e7780
+  name: sel
+  object: files/fzp.sel.rel
+  splits: config/GFZP01/sel/splits.txt
+  symbols: config/GFZP01/sel/symbols.txt
+- hash: 671cc31b88aaf1cfb019b20344c396485f479004
+  name: title
+  object: files/fzp.title.rel
+  splits: config/GFZP01/title/splits.txt
+  symbols: config/GFZP01/title/symbols.txt
+- hash: 5de5880a1cf699aae6b3592adb9a7eaa1e26281e
+  name: pilotpoint
+  object: files/fzp.pilotpoint.rel
+  splits: config/GFZP01/pilotpoint/splits.txt
+  symbols: config/GFZP01/pilotpoint/symbols.txt
+- hash: 27d859158b411368ebbcef7737d81ace48582c15
+  name: option
+  object: files/fzp.option.rel
+  splits: config/GFZP01/option/splits.txt
+  symbols: config/GFZP01/option/symbols.txt
+- hash: c735037627595f961c816bfeafa6732f66ce63d2
+  name: interview
+  object: files/fzp.interview.rel
+  splits: config/GFZP01/interview/splits.txt
+  symbols: config/GFZP01/interview/symbols.txt
+- hash: 685bd197fa6487f6485b5c5cf271f0bb046abfda
+  name: profile
+  object: files/fzp.profile.rel
+  splits: config/GFZP01/profile/splits.txt
+  symbols: config/GFZP01/profile/symbols.txt
+- hash: 92952be7454a253b3ca8fe40a1069cd511f45bdd
+  name: story
+  object: files/fzp.story.rel
+  splits: config/GFZP01/story/splits.txt
+  symbols: config/GFZP01/story/symbols.txt
+- hash: c0346060bc017d33b09aeef769fe0426cdd896ba
+  name: winning
+  object: files/fzp.winning.rel
+  splits: config/GFZP01/winning/splits.txt
+  symbols: config/GFZP01/winning/symbols.txt
+- hash: a440eee6449bb6cd6899894524a209ce5f519f83
+  name: movie
+  object: files/fzp.movie.rel
+  splits: config/GFZP01/movie/splits.txt
+  symbols: config/GFZP01/movie/symbols.txt
+- hash: e8a226eb192f4d630cccedd21a6a785877759464
+  name: car_colchg
+  object: files/fzp.car_colchg.rel
+  splits: config/GFZP01/car_colchg/splits.txt
+  symbols: config/GFZP01/car_colchg/symbols.txt
+- hash: 8264e604ce2d6ef96ce24e4b138230cd72f27c8a
+  name: replay
+  object: files/fzp.replay.rel
+  splits: config/GFZP01/replay/splits.txt
+  symbols: config/GFZP01/replay/symbols.txt
+mw_comment_version: 8
+object: sys/main.dol
+object_base: orig/GFZP01
+quick_analysis: false
+skip_cfa_ranges:
+- end: .text:0x8006F7EC
+  start: .text:0x8006E5EC
+splits: config/GFZP01/splits.txt
+symbols: config/GFZP01/symbols.txt
+write_asm: true

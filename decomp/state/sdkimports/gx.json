@@ -1,0 +1,922 @@
+{
+  "GXCPInterruptHandler": {
+    "absolutes": {},
+    "bindings": {
+      "BreakPointCB": "lbl_801A6C04",
+      "GXCPInterruptHandler": "GXCPInterruptHandler",
+      "GXOverflowSuspendInProgress": "lbl_801A6C00",
+      "OSClearContext": "OSClearContext",
+      "OSResumeThread": "fn_80010CB0",
+      "OSSetCurrentContext": "OSSetCurrentContext",
+      "OSSuspendThread": "OSSuspendThread",
+      "__GXCurrentThread": "lbl_801A6BF8",
+      "__GXOverflowCount": "lbl_801A6C08",
+      "__GXWriteFifoIntEnable": "fn_800322E8",
+      "__GXWriteFifoIntReset": "fn_80032324",
+      "__cpReg": "__cpReg",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80031B50",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXCPInterruptHandler",
+    "size": 308,
+    "source": "src/dolphin/gx/GXFifo.c",
+    "symbol": "GXCPInterruptHandler",
+    "variant": "aggregate"
+  },
+  "GXClearBoundingBox": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXClearBoundingBox": "GXClearBoundingBox",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800353E8",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXClearBoundingBox",
+    "size": 56,
+    "source": "src/dolphin/gx/GXFrameBuf.c",
+    "symbol": "GXClearBoundingBox",
+    "variant": "aggregate"
+  },
+  "GXClearVtxDesc": {
+    "absolutes": {},
+    "bindings": {
+      "GXClearVtxDesc": "GXClearVtxDesc",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80032F48",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXClearVtxDesc",
+    "size": 56,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXClearVtxDesc",
+    "variant": "aggregate"
+  },
+  "GXGetGPStatus": {
+    "absolutes": {},
+    "bindings": {
+      "GXGetGPStatus": "GXGetGPStatus",
+      "__cpReg": "__cpReg",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800320F0",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXGetGPStatus",
+    "size": 80,
+    "source": "src/dolphin/gx/GXFifo.c",
+    "symbol": "GXGetGPStatus",
+    "variant": "aggregate"
+  },
+  "GXGetTexBufferSize": {
+    "absolutes": {},
+    "bindings": {
+      "GXGetTexBufferSize": "GXGetTexBufferSize"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXGetTexBufferSize",
+    "size": 348,
+    "source": "src/dolphin/gx/GXTexture.c",
+    "symbol": "GXGetTexBufferSize",
+    "variant": "aggregate"
+  },
+  "GXGetVtxAttrFmt": {
+    "absolutes": {},
+    "bindings": {
+      "GXGetVtxAttrFmt": "GXGetVtxAttrFmt",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800336EC",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXGetVtxAttrFmt",
+    "size": 640,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXGetVtxAttrFmt",
+    "variant": "aggregate"
+  },
+  "GXGetVtxDesc": {
+    "absolutes": {},
+    "bindings": {
+      "GXGetVtxDesc": "GXGetVtxDesc",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80032D04",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXGetVtxDesc",
+    "size": 436,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXGetVtxDesc",
+    "variant": "aggregate"
+  },
+  "GXInitTexObjLOD": {
+    "absolutes": {},
+    "bindings": {
+      "GX2HWFiltConv": "lbl_801A6570",
+      "GXInitTexObjLOD": "GXInitTexObjLOD"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80035EC4",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXInitTexObjLOD",
+    "size": 404,
+    "source": "src/dolphin/gx/GXTexture.c",
+    "symbol": "GXInitTexObjLOD",
+    "variant": "aggregate"
+  },
+  "GXPokeBlendMode": {
+    "absolutes": {},
+    "bindings": {
+      "GXPokeBlendMode": "GXPokeBlendMode",
+      "__peReg": "__peReg"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034230",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXPokeBlendMode",
+    "size": 136,
+    "source": "src/dolphin/gx/GXMisc.c",
+    "symbol": "GXPokeBlendMode",
+    "variant": "aggregate"
+  },
+  "GXPokeDstAlpha": {
+    "absolutes": {},
+    "bindings": {
+      "GXPokeDstAlpha": "GXPokeDstAlpha",
+      "__peReg": "__peReg"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800342D4",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXPokeDstAlpha",
+    "size": 20,
+    "source": "src/dolphin/gx/GXMisc.c",
+    "symbol": "GXPokeDstAlpha",
+    "variant": "aggregate"
+  },
+  "GXReadXfRasMetric": {
+    "absolutes": {},
+    "bindings": {
+      "GXReadXfRasMetric": "GXReadXfRasMetric",
+      "__cpReg": "__cpReg"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80039B7C",
+    "pragmas": [
+      "#pragma scheduling off"
+    ],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXReadXfRasMetric",
+    "size": 196,
+    "source": "src/dolphin/gx/GXPerf.c",
+    "symbol": "GXReadXfRasMetric",
+    "variant": "aggregate"
+  },
+  "GXSetAlphaCompare": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetAlphaCompare": "GXSetAlphaCompare",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80037518",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetAlphaCompare",
+    "size": 84,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetAlphaCompare",
+    "variant": "aggregate"
+  },
+  "GXSetArray": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetArray": "GXSetArray",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800339E0",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetArray",
+    "size": 140,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXSetArray",
+    "variant": "aggregate"
+  },
+  "GXSetClipMode": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetClipMode": "GXSetClipMode",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80039060",
+    "pragmas": [
+      "#pragma peephole off"
+    ],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetClipMode",
+    "size": 40,
+    "source": "src/dolphin/gx/GXTransform.c",
+    "symbol": "GXSetClipMode",
+    "variant": "aggregate"
+  },
+  "GXSetCopyClear": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetCopyClear": "GXSetCopyClear",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034E64",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetCopyClear",
+    "size": 104,
+    "source": "src/dolphin/gx/GXFrameBuf.c",
+    "symbol": "GXSetCopyClear",
+    "variant": "aggregate"
+  },
+  "GXSetDispCopyFrame2Field": {
+    "absolutes": {},
+    "bindings": {
+      "GXSetDispCopyFrame2Field": "GXSetDispCopyFrame2Field",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034D0C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetDispCopyFrame2Field",
+    "size": 40,
+    "source": "src/dolphin/gx/GXFrameBuf.c",
+    "symbol": "GXSetDispCopyFrame2Field",
+    "variant": "aggregate"
+  },
+  "GXSetDispCopySrc": {
+    "absolutes": {},
+    "bindings": {
+      "GXSetDispCopySrc": "GXSetDispCopySrc",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034A5C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetDispCopySrc",
+    "size": 144,
+    "source": "src/dolphin/gx/GXFrameBuf.c",
+    "symbol": "GXSetDispCopySrc",
+    "variant": "aggregate"
+  },
+  "GXSetDispCopyYScale": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetDispCopyYScale": "GXSetDispCopyYScale",
+      "__cvt_fp2unsigned": "__cvt_fp2unsigned",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034D9C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetDispCopyYScale",
+    "size": 200,
+    "source": "src/dolphin/gx/GXFrameBuf.c",
+    "symbol": "GXSetDispCopyYScale",
+    "variant": "aggregate"
+  },
+  "GXSetDrawDone": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "DrawDone": "lbl_801A6C18",
+      "GXSetDrawDone": "GXSetDrawDone",
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "PPCSync": "PPCSync",
+      "__GXSetDirtyState": "__GXSetDirtyState",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800340D4",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetDrawDone",
+    "size": 152,
+    "source": "src/dolphin/gx/GXMisc.c",
+    "symbol": "GXSetDrawDone",
+    "variant": "aggregate"
+  },
+  "GXSetFieldMask": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetFieldMask": "GXSetFieldMask",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80037D7C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetFieldMask",
+    "size": 56,
+    "source": "src/dolphin/gx/GXPixel.c",
+    "symbol": "GXSetFieldMask",
+    "variant": "aggregate"
+  },
+  "GXSetFogRangeAdj": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetFogRangeAdj": "GXSetFogRangeAdj",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80037A14",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetFogRangeAdj",
+    "size": 256,
+    "source": "src/dolphin/gx/GXPixel.c",
+    "symbol": "GXSetFogRangeAdj",
+    "variant": "aggregate"
+  },
+  "GXSetGPFifo": {
+    "absolutes": {},
+    "bindings": {
+      "CPGPLinked": "lbl_801A6BFC",
+      "CPUFifo": "lbl_801A6BF0",
+      "GPFifo": "lbl_801A6BF4",
+      "GXSetGPFifo": "GXSetGPFifo",
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "PPCSync": "PPCSync",
+      "__GXFifoLink": "fn_800322AC",
+      "__GXFifoReadDisable": "fn_8003228C",
+      "__GXFifoReadEnable": "fn_80032268",
+      "__GXWriteFifoIntEnable": "fn_800322E8",
+      "__GXWriteFifoIntReset": "fn_80032324",
+      "__cpReg": "__cpReg"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetGPFifo",
+    "size": 376,
+    "source": "src/dolphin/gx/GXFifo.c",
+    "symbol": "GXSetGPFifo",
+    "variant": "aggregate"
+  },
+  "GXSetIndTexCoordScale": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetIndTexCoordScale": "GXSetIndTexCoordScale",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80036C24",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetIndTexCoordScale",
+    "size": 380,
+    "source": "src/dolphin/gx/GXBump.c",
+    "symbol": "GXSetIndTexCoordScale",
+    "variant": "aggregate"
+  },
+  "GXSetIndTexOrder": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetIndTexOrder": "GXSetIndTexOrder",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80036DA0",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetIndTexOrder",
+    "size": 276,
+    "source": "src/dolphin/gx/GXBump.c",
+    "symbol": "GXSetIndTexOrder",
+    "variant": "aggregate"
+  },
+  "GXSetLineWidth": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetLineWidth": "GXSetLineWidth",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800347A4",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetLineWidth",
+    "size": 72,
+    "source": "src/dolphin/gx/GXGeometry.c",
+    "symbol": "GXSetLineWidth",
+    "variant": "aggregate"
+  },
+  "GXSetProjection": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetProjection": "GXSetProjection",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80038A88",
+    "pragmas": [
+      "#pragma peephole off"
+    ],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetProjection",
+    "size": 180,
+    "source": "src/dolphin/gx/GXTransform.c",
+    "symbol": "GXSetProjection",
+    "variant": "aggregate"
+  },
+  "GXSetTevIndirect": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTevIndirect": "GXSetTevIndirect",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80036A28",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevIndirect",
+    "size": 156,
+    "source": "src/dolphin/gx/GXBump.c",
+    "symbol": "GXSetTevIndirect",
+    "variant": "aggregate"
+  },
+  "GXSetTevKAlphaSel": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTevKAlphaSel": "GXSetTevKAlphaSel",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800373C0",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevKAlphaSel",
+    "size": 108,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetTevKAlphaSel",
+    "variant": "aggregate"
+  },
+  "GXSetTevKColorSel": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTevKColorSel": "GXSetTevKColorSel",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80037354",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevKColorSel",
+    "size": 108,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetTevKColorSel",
+    "variant": "aggregate"
+  },
+  "GXSetTevOp": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "...data.0": "lbl_8012B368",
+      "GXSetTevOp": "GXSetTevOp",
+      "TEVAOpTableST0": "(sdk_storage____data_0->sdk_TEVAOpTableST0)",
+      "TEVAOpTableST1": "(sdk_storage____data_0->sdk_TEVAOpTableST1)",
+      "TEVCOpTableST0": "(sdk_storage____data_0->sdk_TEVCOpTableST0)",
+      "TEVCOpTableST1": "(sdk_storage____data_0->sdk_TEVCOpTableST1)",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80037014",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevOp",
+    "size": 140,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetTevOp",
+    "variant": "aggregate-array-base"
+  },
+  "GXSetTevOrder": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTevOrder": "GXSetTevOrder",
+      "c2r": "lbl_8012B3B8",
+      "c2r$118": "lbl_8012B3B8",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800375F0",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevOrder",
+    "size": 472,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetTevOrder",
+    "variant": "aggregate"
+  },
+  "GXSetTevSwapMode": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTevSwapMode": "GXSetTevSwapMode",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8003742C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevSwapMode",
+    "size": 84,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetTevSwapMode",
+    "variant": "aggregate"
+  },
+  "GXSetTevSwapModeTable": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTevSwapModeTable": "GXSetTevSwapModeTable",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80037480",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTevSwapModeTable",
+    "size": 152,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetTevSwapModeTable",
+    "variant": "aggregate"
+  },
+  "GXSetTexCoordGen2": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetTexCoordGen2": "GXSetTexCoordGen2",
+      "__GXSetMatrixIndex": "__GXSetMatrixIndex",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80033A7C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTexCoordGen2",
+    "size": 720,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXSetTexCoordGen2",
+    "variant": "aggregate"
+  },
+  "GXSetTexCopySrc": {
+    "absolutes": {},
+    "bindings": {
+      "GXSetTexCopySrc": "GXSetTexCopySrc",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034AEC",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetTexCopySrc",
+    "size": 144,
+    "source": "src/dolphin/gx/GXFrameBuf.c",
+    "symbol": "GXSetTexCopySrc",
+    "variant": "aggregate"
+  },
+  "GXSetVtxDesc": {
+    "absolutes": {},
+    "bindings": {
+      "GXSetVtxDesc": "GXSetVtxDesc",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800324C8",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetVtxDesc",
+    "size": 848,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXSetVtxDesc",
+    "variant": "aggregate"
+  },
+  "GXSetVtxDescv": {
+    "absolutes": {},
+    "bindings": {
+      "GXSetVtxDescv": "GXSetVtxDescv",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80032818",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetVtxDescv",
+    "size": 884,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "GXSetVtxDescv",
+    "variant": "aggregate"
+  },
+  "GXSetZTexture": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "GXSetZTexture": "GXSetZTexture",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8003756C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "GXSetZTexture",
+    "size": 132,
+    "source": "src/dolphin/gx/GXTev.c",
+    "symbol": "GXSetZTexture",
+    "variant": "aggregate"
+  },
+  "__GXFlushTextureState": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXFlushTextureState": "__GXFlushTextureState",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXFlushTextureState",
+    "size": 36,
+    "source": "src/dolphin/gx/GXBump.c",
+    "symbol": "__GXFlushTextureState",
+    "variant": "aggregate"
+  },
+  "__GXSaveCPUFifoAux": {
+    "absolutes": {},
+    "bindings": {
+      "CPGPLinked": "lbl_801A6BFC",
+      "GXFlush": "fn_80033E20",
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "__GXSaveCPUFifoAux": "__GXSaveCPUFifoAux",
+      "__cpReg": "__cpReg",
+      "__piReg": "__piReg"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80032014",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSaveCPUFifoAux",
+    "size": 220,
+    "source": "src/dolphin/gx/GXFifo.c",
+    "symbol": "__GXSaveCPUFifoAux",
+    "variant": "aggregate"
+  },
+  "__GXSendFlushPrim": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXSendFlushPrim": "__GXSendFlushPrim",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8003471C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSendFlushPrim",
+    "size": 136,
+    "source": "src/dolphin/gx/GXGeometry.c",
+    "symbol": "__GXSendFlushPrim",
+    "variant": "aggregate"
+  },
+  "__GXSetGenMode": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXSetGenMode": "__GXSetGenMode",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80034918",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSetGenMode",
+    "size": 36,
+    "source": "src/dolphin/gx/GXGeometry.c",
+    "symbol": "__GXSetGenMode",
+    "variant": "aggregate"
+  },
+  "__GXSetMatrixIndex": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXSetMatrixIndex": "__GXSetMatrixIndex",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80039088",
+    "pragmas": [
+      "#pragma peephole off"
+    ],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSetMatrixIndex",
+    "size": 132,
+    "source": "src/dolphin/gx/GXTransform.c",
+    "symbol": "__GXSetMatrixIndex",
+    "variant": "aggregate"
+  },
+  "__GXSetSUTexRegs": {
+    "absolutes": {},
+    "bindings": {
+      "__GXSetSUTexRegs": "__GXSetSUTexRegs",
+      "__SetSURegs": "__SetSURegs",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8003666C",
+    "pragmas": [
+      "#pragma dont_inline on"
+    ],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSetSUTexRegs",
+    "size": 380,
+    "source": "src/dolphin/gx/GXTexture.c",
+    "symbol": "__GXSetSUTexRegs",
+    "variant": "aggregate"
+  },
+  "__GXSetTmemConfig": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXSetTmemConfig": "__GXSetTmemConfig"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSetTmemConfig",
+    "size": 576,
+    "source": "src/dolphin/gx/GXTexture.c",
+    "symbol": "__GXSetTmemConfig",
+    "variant": "aggregate"
+  },
+  "__GXSetVCD": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXSetVCD": "__GXSetVCD",
+      "__GXXfVtxSpecs": "__GXXfVtxSpecs",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80032B8C",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXSetVCD",
+    "size": 84,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "__GXSetVCD",
+    "variant": "aggregate"
+  },
+  "__GXXfVtxSpecs": {
+    "absolutes": {
+      "GXFIFO": 3422584832
+    },
+    "bindings": {
+      "__GXXfVtxSpecs": "__GXXfVtxSpecs",
+      "gx": "gx"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80032370",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GXXfVtxSpecs",
+    "size": 344,
+    "source": "src/dolphin/gx/GXAttr.c",
+    "symbol": "__GXXfVtxSpecs",
+    "variant": "aggregate"
+  },
+  "__GetImageTileCount": {
+    "absolutes": {},
+    "bindings": {
+      "__GetImageTileCount": "__GetImageTileCount"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "__GetImageTileCount",
+    "size": 200,
+    "source": "src/dolphin/gx/GXTexture.c",
+    "symbol": "__GetImageTileCount",
+    "variant": "aggregate"
+  }
+}
