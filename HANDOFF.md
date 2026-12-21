@@ -134,6 +134,7 @@ questions that need a real PS3.
 > `docker build -t ppc64-qemu-test:3 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
 > layer, compile the game's files and run the host tests. ps3dev's GCC compiles the game's files for the host tests too,
 > because Ubuntu's GCC refuses the 4-byte pointers (`mode(SI)`).
+> `python3 tools/callcheck.py`, in `fzgx-ps3dev:1`, lists the calls that only work on the GameCube (GXP-49).
 
 ### The two images
 

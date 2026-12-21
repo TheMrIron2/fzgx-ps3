@@ -13,7 +13,7 @@ Handoff: [HANDOFF.md](../HANDOFF.md). Read it first.
 1. The work runs in **phases**. Each phase must pass its exit gate before the next phase starts.
 2. Each phase holds one or more **sprints**. The sprint dates and story points are placeholders, not a measured schedule.
 3. Each phase ends at a **milestone** (`M0` to `M10`). A milestone is a hard checkpoint.
-4. Work is cut into **tasks** (`GXP-1` to `GXP-48`). Every task has acceptance criteria (AC).
+4. Work is cut into **tasks** (`GXP-1` to `GXP-49`). Every task has acceptance criteria (AC).
 5. Story points use the scale 1, 2, 3, 5, 8, 13.
 6. If a gate fails, go back to the phase that caused the failure and add a task there.
 
@@ -162,11 +162,19 @@ The game ships as one DOL and 15 REL modules. The port links them as one program
 
 **GXP-12: Link the game** · S4 · 5 pts · Critical
 
-Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker. Depends on: GXP-8, GXP-9, GXP-10, GXP-11.
+Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker. Depends on: GXP-8, GXP-9, GXP-10, GXP-11, GXP-49.
 
 - AC1: The link has 0 undefined symbols and 0 unintended duplicates.
 - AC2: Each stub is in a list.
 - AC3: .got is below 64 KB with 0 r2off stubs.
+
+**GXP-49: Fix the calls that only work on the GameCube** · S4 · 5 pts · Critical
+
+Some game files call a function with missing arguments, use the result of a function that returns none, or declare its floats in another order. The GameCube's registers hid this; the PS3's calling convention does not. tools/callcheck.py lists the places. Proof: a check on the PC, in Docker. Depends on: GXP-5.
+
+- AC1: tools/callcheck.py reports no call with missing arguments and no floats in another order.
+- AC2: Each use of the result of a function that returns none is fixed, or is in a list with the reason that it is harmless.
+- AC3: The matching build still passes.
 
 ### P3: Data and pointers (M3)
 
@@ -459,3 +467,8 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-8 | Claude | Done: the platform layer of melee-ps3 401e6a2ac is adapted to F-Zero's SDK headers. All 34 objects of gx, os, dvd, pad, vi, audio and sdk (with 2 game files) compile with no undeclared functions, and both SPU programs build. Threads are new: the SDK's priorities and run queues, one thread at a time, each on its own PS3 thread. Host tests pass: threads with the game's own ADX manager, alarms, the game's heap, shaders, and 355 disc files (116 MB) equal to an independent reader. Each test fails when its code is broken on purpose. The matching build still gives 16 files OK. LICENSE and the notices are unchanged. Not yet adapted: the Melee tests of GX, audio and pads. Nothing here has run on a PS3 yet. |
 | 2026-12-21 | GXP-12 | Claude | Found for the link: 5 SDK files are left out because ps3/os replaces them (OSCache, OSContext, OSError, OSInterrupt, OSThread). The game still needs the locked cache calls (LCEnable, LCLoadBlocks, LCStoreBlocks, LCQueueWait) in avsystem.c and avcopy.c. Some game code calls functions without their arguments and relies on values left in registers: fixed in adx_mgc.c, still open for DVDOpen in avsupport.c. The THP functions fn_8003BCE4 and fn_8003BD78 are empty outside the original compiler. |
 | 2026-12-21 | GXP-36 | Claude | Risk: the Melee SPU program copies DSP program 4e8a8b21, but F-Zero USA uses 07f88145. The mixer settings and the filter may have another layout, so compare them before using the Melee mixer. Not checked yet. |
+| 2026-12-21 | GXP-24 | Claude | The game's GX library now draws through the PS3 renderer, in host tests only. All of its writes to the graphics pipe go through one hook, and the compiled game has no other write to the pipe's address. The test scene uses the game's NTSC mode, 640x448, and its picture is correct in the software renderer: colours, textures, a palette, lighting, skinning, blending, fog and an EFB copy. Three tests pass, and 8 deliberate faults are all found. The matching build still gives 16 files OK. Not run on a PS3 yet. |
+| 2026-12-21 | GXP-24 | Claude | Still open in the renderer: the copy filter that softens the interlaced picture has no effect, reads of single EFB pixels (GXPeekARGB, GXPeekZ in background_c.c and enemy_ctrl_c.c) give black and the far plane, and the software renderer of the tests always uses mip level 0. |
+| 2026-12-21 | GXP-13 | Claude | The GX library has pointers in its own objects too: the 8-byte user pointer in GXTexObj moved the fields after it and made GXInitTexObj write past the caller's 32 bytes, so palette textures were black. Fixed with PTR32 in types.h, a 4-byte pointer field, and size checks at compile time. So this list must cover structures that files declare in different ways, not only file formats. |
+| 2026-12-21 | GXP-10 | Claude | Larger than planned: mathutil.c has about 56 empty functions outside the original compiler, not 24. Others are in mathutil_vec.c (fn_8006FC1C, fn_8006FC5C), avdisp.c (fn_80078538, the 8-weight skinning), the reverb effects and the THP video code. Seven graphics functions of avdisp.c and gxutil.c are now in C, with tests. |
+| 2026-12-21 | GXP-49 | Claude | New task. tools/callcheck.py finds 135 calls with missing arguments (87 functions), 215 uses of a result that does not exist (62), 48 declarations with floats in another order (28) and 10 with a float result against an integer (4). Fixed so far: GXInitLightPos and GXInitLightDir. |
