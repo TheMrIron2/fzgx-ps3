@@ -13,7 +13,7 @@ supplies most of the platform layer.
 
 **State:** the study is finished. No port code exists yet. Nothing has been linked or run.
 
-**Next step:** tasks GXP-4 and GXP-6 on the board.
+**Next step:** task GXP-8 on the board.
 
 **Biggest unknown:** speed with 30 machines on screen. Phase 6 measures it before any polish work starts.
 
@@ -244,9 +244,11 @@ This is a good first exercise. It checks the GX sources and changes nothing in t
 | Strange errors in the middle of a run | You edited a script while a container used it. Wait for the end, then edit |
 | The build is very slow | Reading thousands of files from a Windows folder is slow. Copy the source into the container first, as `check.sh` does |
 
-## 7. Decisions to make first
+## 7. First decisions
 
-| Decision | Recommendation |
+The owner approved all of these on 2026-12-21, and the number limits in the plan with them.
+
+| Decision | Choice |
 |---|---|
 | Where the port lives | A new repository that starts from a fixed commit of the decompilation |
 | Where port code goes | A `ps3/` folder. Change game files only inside `#ifdef TARGET_PS3`, so the original build stays byte-exact |

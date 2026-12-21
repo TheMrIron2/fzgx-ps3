@@ -100,7 +100,7 @@ Record what can stop or slow the port. Proof: a written decision or file. Depend
 
 ### P1: Setup (M1)
 
-**GXP-4: Make the first decisions** · S2 · 2 pts · Critical
+**GXP-4: Make the first decisions** · S2 · 2 pts · Critical · **Done**
 
 Settle the decisions in section 7 of HANDOFF.md. Also review the number limits in this plan. They are proposals. Proof: a written decision or file. Depends on: GXP-3.
 
@@ -122,7 +122,7 @@ Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.
 - AC1: Both images run.
 - AC2: The compile check gives 503 OK and 2 FAIL for the whole tree.
 
-**GXP-7: Set up the PS3** · S2 · 3 pts · Critical · **In Progress**
+**GXP-7: Set up the PS3** · S2 · 3 pts · Critical · **Done**
 
 Prove the path from the PC to the console before any game code runs. Proof: a check on a real console. Depends on: GXP-6.
 
@@ -132,7 +132,7 @@ Prove the path from the PC to the console before any game code runs. Proof: a ch
 
 ### P2: Compile and link (M2)
 
-**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical
+**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical · **In Progress**
 
 Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. Proof: a check on the PC, in Docker. Depends on: GXP-5, GXP-6.
 
@@ -453,3 +453,5 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-7 | Claude | The owner confirms on a real PS3: the RSX test package (title ID FZGX00099, image fzgx-ps3dev:1) starts and draws the whole test frame correctly. AC1 and AC3 are met. Still open: AC2, the log on the PC. |
 | 2026-12-21 | GXP-5 | Claude | Done: decompilation 8da551c26 is merged into decomp/ with its history. A clean clone of this repository still builds 16 files OK in WSL. Game data and build output are ignored. |
 | 2026-12-21 | GXP-6 | Claude | Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it. |
+| 2026-12-21 | GXP-4 | Claude | Done: the owner approves USA only (GFZE01), single player and split screen without netplay, GPL-2.0-or-later for ps3/ (the root LICENSE is GPLv3, the decompilation is CC0), and the number limits of this plan, with the original 60 Hz target. |
+| 2026-12-21 | GXP-7 | Claude | Done: the logging build of the RSX test package ran on the owner's PS3 and its log reached the PC over UDP port 18194: 1920x1080, 0 dropped draws, 0 unknown opcodes, 60 presents a second for 42 seconds. |
