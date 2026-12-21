@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>F-Zero GX PS3 Board</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --surface-2: #eceef1;
+    --surface-3: #e3e6ea;
+    --ink: #1b1e26;
+    --ink-soft: #565d6b;
+    --ink-faint: #8b93a1;
+    --line: #d9dde3;
+    --line-strong: #c3c9d1;
+    --accent: #a8641a;
+    --accent-ink: #ffffff;
+    --accent-soft: #f1e4d3;
+
+    --st-backlog: #7b8494;
+    --st-todo: #3f6fd1;
+    --st-prog: #b9791a;
+    --st-review: #7a4fc0;
+    --st-blocked: #c23b3b;
+    --st-done: #2f8f5b;
+
+    --pr-critical: #c23b3b;
+    --pr-high: #cc7a1f;
+    --pr-medium: #3f6fd1;
+    --pr-low: #7b8494;
+
+    --shadow: 0 1px 2px rgba(20,24,32,.06), 0 4px 12px rgba(20,24,32,.06);
+    --radius: 8px;
+    --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #13151b;
+      --surface: #1b1e26;
+      --surface-2: #22262f;
+      --surface-3: #2b303b;
+      --ink: #e7e9ee;
+      --ink-soft: #9aa2b1;
+      --ink-faint: #6b7382;
+      --line: #2c313c;
+      --line-strong: #3a4150;
+      --accent: #d98a3d;
+      --accent-ink: #1b1e26;
+      --accent-soft: #37291b;
+      --st-backlog: #8b93a1;
+      --st-todo: #6f9bec;
+      --st-prog: #d99a3d;
+      --st-review: #a889df;
+      --st-blocked: #e2706f;
+      --st-done: #5cb98a;
+      --pr-critical: #e2706f;
+      --pr-high: #e0a05a;
+      --pr-medium: #6f9bec;
+      --pr-low: #8b93a1;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #13151b;
+    --surface: #1b1e26;
+    --surface-2: #22262f;
+    --surface-3: #2b303b;
+    --ink: #e7e9ee;
+    --ink-soft: #9aa2b1;
+    --ink-faint: #6b7382;
+    --line: #2c313c;
+    --line-strong: #3a4150;
+    --accent: #d98a3d;
+    --accent-ink: #1b1e26;
+    --accent-soft: #37291b;
+    --st-backlog: #8b93a1;
+    --st-todo: #6f9bec;
+    --st-prog: #d99a3d;
+    --st-review: #a889df;
+    --st-blocked: #e2706f;
+    --st-done: #5cb98a;
+    --pr-critical: #e2706f;
+    --pr-high: #e0a05a;
+    --pr-medium: #6f9bec;
+    --pr-low: #8b93a1;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 14px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { text-wrap: balance; margin: 0; font-weight: 600; }
+  button { font-family: inherit; }
+  a { color: var(--accent); }
+
+  .app { display: flex; flex-direction: column; min-height: 100%; }
+
+  /* Header */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 40;
+  }
+  .head-top {
+    display: flex; align-items: baseline; gap: 14px;
+    padding: 14px 20px 10px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; flex-direction: column; gap: 1px; }
+  .brand h1 { font-size: 16px; letter-spacing: -.01em; }
+  .brand .sub {
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint);
+    letter-spacing: .02em;
+  }
+  .head-spacer { flex: 1; }
+  .prog-wrap { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+  .prog-bar {
+    flex: 1; height: 6px; border-radius: 99px; background: var(--surface-3);
+    overflow: hidden;
+  }
+  .prog-fill { height: 100%; background: var(--st-done); width: 0%; transition: width .3s; }
+  .prog-txt { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); white-space: nowrap; }
+
+  .icon-btn {
+    background: var(--surface-2); border: 1px solid var(--line);
+    color: var(--ink-soft); border-radius: 6px; width: 30px; height: 30px;
+    cursor: pointer; font-size: 14px; line-height: 1;
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--line-strong); }
+
+  .tabs { display: flex; gap: 2px; padding: 0 16px; }
+  .tab {
+    background: none; border: none; border-bottom: 2px solid transparent;
+    color: var(--ink-soft); padding: 9px 14px; cursor: pointer;
+    font-size: 13px; font-weight: 500;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+  /* Filters */
+  .filters {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 10px 20px; background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .filters label {
+    font-family: var(--font-mono); font-size: 10px; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--ink-faint); display: block; margin-bottom: 3px;
+  }
+  .filters select, .filters input {
+    font-family: var(--font-sans); font-size: 13px;
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+  }
+  .filters input { min-width: 190px; }
+  .btn {
+    background: var(--surface); border: 1px solid var(--line-strong);
+    color: var(--ink); border-radius: 6px; padding: 6px 11px; cursor: pointer;
+    font-size: 12px; font-weight: 500;
+  }
+  .btn:hover { background: var(--surface-3); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover { filter: brightness(1.05); }
+
+  main { flex: 1; padding: 16px 20px 40px; }
+
+  /* Board */
+  .board {
+    display: flex; gap: 12px; align-items: flex-start;
+    overflow-x: auto; padding-bottom: 8px;
+  }
+  .col {
+    flex: 0 0 300px; background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: var(--radius);
+    display: flex; flex-direction: column; max-height: calc(100vh - 200px);
+  }
+  .col-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0;
+  }
+  .col-dot { width: 8px; height: 8px; border-radius: 99px; flex: none; }
+  .col-name { font-weight: 600; font-size: 12.5px; }
+  .col-count {
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint);
+    margin-left: auto;
+  }
+  .col-body {
+    padding: 10px; display: flex; flex-direction: column; gap: 9px;
+    overflow-y: auto; flex: 1; min-height: 60px;
+  }
+  .col-body.drag-over { background: var(--accent-soft); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-left: 3px solid var(--pr-medium);
+    border-radius: 6px; padding: 9px 10px; cursor: grab;
+    box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 7px;
+  }
+  .card:active { cursor: grabbing; }
+  .card.dragging { opacity: .4; }
+  .card-top { display: flex; align-items: center; gap: 6px; }
+  .card-key { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--ink-soft); }
+  .card-pts {
+    margin-left: auto; font-family: var(--font-mono); font-size: 10px;
+    background: var(--surface-3); color: var(--ink-soft);
+    padding: 1px 6px; border-radius: 99px;
+  }
+  .card-title { font-size: 12.5px; line-height: 1.35; }
+  .card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-family: var(--font-mono); font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: .04em; padding: 2px 6px; border-radius: 4px;
+    border: 1px solid var(--line); color: var(--ink-soft); white-space: nowrap;
+  }
+  .chip-epic { color: #fff; border: none; }
+  .chip-sprint { font-family: var(--font-mono); color: var(--ink-faint); }
+  .chip-dep::before { content: "\21D2  "; }
+  .chip-mile { background: var(--accent); color: var(--accent-ink); border: none; }
+
+  .pr-critical { border-left-color: var(--pr-critical) !important; }
+  .pr-high { border-left-color: var(--pr-high) !important; }
+  .pr-medium { border-left-color: var(--pr-medium) !important; }
+  .pr-low { border-left-color: var(--pr-low) !important; }
+
+  /* Sprint view */
+  .sprint-list { display: flex; flex-direction: column; gap: 14px; max-width: 1100px; }
+  .sprint {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); overflow: hidden;
+  }
+  .sprint-head {
+    display: flex; align-items: center; gap: 12px; padding: 11px 14px;
+    background: var(--surface-2); border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  .sprint-head h3 { font-family: var(--font-mono); font-size: 13px; }
+  .sprint-dates { font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); }
+  .sprint-cap {
+    margin-left: auto; font-family: var(--font-mono); font-size: 11px;
+    color: var(--ink-soft);
+  }
+  .mile-banner {
+    display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+    background: var(--accent-soft); color: var(--ink);
+    font-size: 12px; border-bottom: 1px solid var(--line);
+  }
+  .mile-banner b { font-family: var(--font-mono); }
+  .sprint-tasks { display: flex; flex-direction: column; }
+  .strow {
+    display: grid; grid-template-columns: 64px 1fr auto auto;
+    gap: 10px; align-items: center; padding: 8px 14px;
+    border-bottom: 1px solid var(--line); cursor: pointer;
+  }
+  .strow:last-child { border-bottom: none; }
+  .strow:hover { background: var(--surface-2); }
+  .strow .k { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); }
+  .strow .st-pill {
+    font-family: var(--font-mono); font-size: 9.5px; text-transform: uppercase;
+    letter-spacing: .04em; padding: 2px 7px; border-radius: 99px; color: #fff; white-space: nowrap;
+  }
+
+  /* Roadmap */
+  .roadmap { overflow-x: auto; padding-bottom: 12px; }
+  .rm-inner { min-width: 900px; }
+  .rm-axis {
+    display: grid; margin-left: 190px; border-bottom: 1px solid var(--line-strong);
+    margin-bottom: 6px;
+  }
+  .rm-tick {
+    font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-faint);
+    padding: 2px 0 4px; border-left: 1px solid var(--line); text-align: left; padding-left: 3px;
+  }
+  .rm-row { display: grid; grid-template-columns: 190px 1fr; gap: 0; align-items: center; margin-bottom: 5px; }
+  .rm-label { font-size: 11.5px; padding-right: 10px; }
+  .rm-label b { font-family: var(--font-mono); color: var(--ink-soft); }
+  .rm-track { position: relative; height: 24px; }
+  .rm-bar {
+    position: absolute; top: 3px; height: 18px; border-radius: 4px;
+    color: #fff; font-size: 10px; display: flex; align-items: center;
+    padding: 0 6px; overflow: hidden; white-space: nowrap;
+  }
+  .rm-mile {
+    position: absolute; top: 0; width: 0; height: 0;
+    transform: translateX(-6px);
+    border-left: 6px solid transparent; border-right: 6px solid transparent;
+    border-bottom: 10px solid var(--accent);
+  }
+  .rm-mile-row { height: 16px; }
+  .rm-mile-lbl {
+    position: absolute; font-family: var(--font-mono); font-size: 9px;
+    color: var(--accent); transform: translateX(-50%); top: 10px; white-space: nowrap;
+  }
+
+  /* Backlog table */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+  table { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 12.5px; }
+  th {
+    text-align: left; padding: 9px 12px; background: var(--surface-2);
+    border-bottom: 1px solid var(--line-strong); font-size: 10px;
+    text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint);
+    font-family: var(--font-mono); position: sticky; top: 0; cursor: pointer;
+  }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--surface-2); }
+  td.mono { font-family: var(--font-mono); font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+  /* Modal */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(10,12,16,.5);
+    display: none; align-items: flex-start; justify-content: center;
+    padding: 40px 16px; z-index: 60; overflow-y: auto;
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--line-strong);
+    border-radius: 10px; max-width: 640px; width: 100%;
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  }
+  .modal-head { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .modal-head .mk { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); }
+  .modal-head h2 { font-size: 17px; margin: 4px 0 10px; }
+  .modal-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .modal-body { padding: 14px 18px 18px; }
+  .modal-body h3 {
+    font-family: var(--font-mono); font-size: 10px; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--ink-faint); margin: 14px 0 7px;
+  }
+  .modal-body h3:first-child { margin-top: 0; }
+  .modal-body p { margin: 0; color: var(--ink-soft); }
+  .ac-item { display: flex; gap: 9px; align-items: flex-start; padding: 5px 0; }
+  .ac-item input { margin-top: 3px; flex: none; }
+  .ac-item.done span { color: var(--ink-faint); text-decoration: line-through; }
+  .dep-list { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dep-list button {
+    font-family: var(--font-mono); font-size: 11px; background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px;
+    color: var(--ink-soft); cursor: pointer;
+  }
+  .status-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .status-row button {
+    font-family: var(--font-mono); font-size: 11px; padding: 5px 10px;
+    border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2);
+    color: var(--ink-soft); cursor: pointer;
+  }
+  .status-row button[aria-pressed="true"] { color: #fff; border-color: transparent; }
+  .modal-close {
+    float: right; background: none; border: none; font-size: 20px; line-height: 1;
+    color: var(--ink-faint); cursor: pointer;
+  }
+  .empty { color: var(--ink-faint); font-size: 12px; padding: 20px; text-align: center; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app">
+  <header>
+    <div class="head-top">
+      <div class="brand">
+        <h1>F-Zero GX &mdash; PlayStation 3 Port</h1>
+        <span class="sub">GXP &middot; waterfall &middot; 21 sprints &middot; M0&ndash;M10</span>
+      </div>
+      <div class="head-spacer"></div>
+      <div class="prog-wrap">
+        <div class="prog-bar"><div class="prog-fill" id="progFill"></div></div>
+        <span class="prog-txt" id="progTxt">0 / 0 done</span>
+      </div>
+      <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">&#9681;</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" data-view="board" aria-selected="true">Board</button>
+      <button class="tab" role="tab" data-view="sprints" aria-selected="false">Sprints</button>
+      <button class="tab" role="tab" data-view="roadmap" aria-selected="false">Roadmap</button>
+      <button class="tab" role="tab" data-view="backlog" aria-selected="false">Backlog</button>
+      <button class="tab" role="tab" data-view="activity" aria-selected="false">Activity</button>
+    </div>
+    <div class="filters">
+      <div>
+        <label for="fEpic">Phase</label>
+        <select id="fEpic"><option value="">All phases</option></select>
+      </div>
+      <div>
+        <label for="fPrio">Priority</label>
+        <select id="fPrio">
+          <option value="">All</option>
+          <option>Critical</option><option>High</option><option>Medium</option><option>Low</option>
+        </select>
+      </div>
+      <div>
+        <label for="fSprint">Sprint</label>
+        <select id="fSprint"><option value="">All sprints</option></select>
+      </div>
+      <div>
+        <label for="fText">Search</label>
+        <input id="fText" type="search" placeholder="key, title, text&hellip;">
+      </div>
+      <div style="align-self:flex-end; display:flex; gap:6px;">
+        <button class="btn" id="clearFilters">Clear</button>
+        <button class="btn" id="resetBoard">Reset board</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main"></main>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <button class="modal-close" id="modalClose" aria-label="Close">&times;</button>
+      <span class="mk" id="modalKey"></span>
+      <h2 id="modalTitle"></h2>
+      <div class="modal-tags" id="modalTags"></div>
+      <div class="status-row" id="modalStatus"></div>
+    </div>
+    <div class="modal-body">
+      <h3>Description</h3>
+      <p id="modalDesc"></p>
+      <h3>Acceptance criteria</h3>
+      <div id="modalAc"></div>
+      <h3>Dependencies</h3>
+      <div class="dep-list" id="modalDeps"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- Static plan data ---------- */
+
+const ANCHOR = new Date(2026, 11, 21); // Mon 2026-12-21, sprint 1 start (nominal)
+const SPRINT_DAYS = 7;
+const TOTAL_SPRINTS = 21;
+
+const STATUSES = [
+  { id: "backlog",  name: "Backlog",     color: "var(--st-backlog)" },
+  { id: "todo",     name: "To Do",       color: "var(--st-todo)" },
+  { id: "prog",     name: "In Progress", color: "var(--st-prog)" },
+  { id: "review",   name: "In Review",   color: "var(--st-review)" },
+  { id: "blocked",  name: "Blocked",     color: "var(--st-blocked)" },
+  { id: "done",     name: "Done",        color: "var(--st-done)" },
+];
+
+const EPICS = [
+  {"id": "P0", "name": "Study", "color": "#5b6472", "s": [1, 1]},
+  {"id": "P1", "name": "Setup", "color": "#4f5bd5", "s": [2, 2]},
+  {"id": "P2", "name": "Compile and link", "color": "#a8641a", "s": [3, 4]},
+  {"id": "P3", "name": "Data and pointers", "color": "#2f6fbf", "s": [5, 7]},
+  {"id": "P4", "name": "Boot on the PC", "color": "#2f8f5b", "s": [8, 9]},
+  {"id": "P5", "name": "Boot on the PS3", "color": "#c23b3b", "s": [10, 10]},
+  {"id": "P6", "name": "First race and speed", "color": "#7a4fc0", "s": [11, 12]},
+  {"id": "P7", "name": "Graphics", "color": "#c13d6a", "s": [13, 15]},
+  {"id": "P8", "name": "Sound and movies", "color": "#1f8a8a", "s": [16, 17]},
+  {"id": "P9", "name": "Full game", "color": "#b8860b", "s": [18, 20]},
+  {"id": "P10", "name": "Release", "color": "#3d7a3a", "s": [21, 21]},
+];
+
+const MILESTONES = [
+  {"id": "M0", "sprint": 1, "label": "Study passed: the port is possible"},
+  {"id": "M1", "sprint": 2, "label": "Another person can follow the handoff and get the same compile result"},
+  {"id": "M2", "sprint": 4, "label": "The PS3 program and the PC host program both link from a clean container"},
+  {"id": "M3", "sprint": 7, "label": "A loader test reads all game files in one run with 0 faults"},
+  {"id": "M4", "sprint": 9, "label": "Three title-to-race runs in a row have no fault"},
+  {"id": "M5", "sprint": 10, "label": "The user goes from the PS3 menu to the title and back without a freeze"},
+  {"id": "M6", "sprint": 12, "label": "GO / NO-GO: a 30-machine race holds 60 FPS, or a measured plan shows how to reach it"},
+  {"id": "M7", "sprint": 15, "label": "0 unsupported features affect the picture, and the M6 speed is still met"},
+  {"id": "M8", "sprint": 17, "label": "A full race has complete sound, and the M6 speed is still met"},
+  {"id": "M9", "sprint": 20, "label": "Every mode is complete, with no known crash"},
+  {"id": "M10", "sprint": 21, "label": "The owner approves the release"},
+];
+
+const TASKS = [
+  {"id": "GXP-1", "epic": "P0", "sprint": 1, "pts": 3, "prio": "High", "deps": [], "title": "Study the Melee port", "desc": "Find what the Melee PS3 port gives this project. Proof: a written decision or file.", "ac": ["Each platform part has a reuse level."]},
+  {"id": "GXP-2", "epic": "P0", "sprint": 1, "pts": 3, "prio": "Critical", "deps": [], "title": "Compile GX with the PS3 compiler", "desc": "Compile each GX source file with ppu-gcc in Docker. Proof: a check on the PC, in Docker.", "ac": ["Each source file has an OK or FAIL result."]},
+  {"id": "GXP-3", "epic": "P0", "sprint": 1, "pts": 2, "prio": "High", "deps": ["GXP-1", "GXP-2"], "title": "Find the main risks", "desc": "Record what can stop or slow the port. Proof: a written decision or file.", "ac": ["Each risk names its cause and its code or data."]},
+  {"id": "GXP-4", "epic": "P1", "sprint": 2, "pts": 2, "prio": "Critical", "deps": ["GXP-3"], "title": "Make the first decisions", "desc": "Settle the decisions in section 7 of HANDOFF.md. Also review the number limits in this plan. They are proposals. Proof: a written decision or file.", "ac": ["Repository, licence, game version and first-release scope are written down.", "The number limits in this plan are approved or changed."]},
+  {"id": "GXP-5", "epic": "P1", "sprint": 2, "pts": 3, "prio": "Critical", "deps": ["GXP-4"], "title": "Create the port repository", "desc": "Start from a fixed commit of the decompilation. Port code goes in ps3/. Proof: a check on the PC, in Docker.", "ac": ["The repository starts from a recorded decompilation commit.", "It ignores game data and build output.", "The original build still ends with \"16 files OK\"."]},
+  {"id": "GXP-6", "epic": "P1", "sprint": 2, "pts": 2, "prio": "Critical", "deps": [], "title": "Set up Docker", "desc": "Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.", "ac": ["Both images run.", "The compile check gives 503 OK and 2 FAIL for the whole tree."]},
+  {"id": "GXP-7", "epic": "P1", "sprint": 2, "pts": 3, "prio": "Critical", "deps": ["GXP-6"], "title": "Set up the PS3", "desc": "Prove the path from the PC to the console before any game code runs. Proof: a check on a real console.", "ac": ["A PSL1GHT sample package starts on the console.", "Its log reaches the PC.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-8", "epic": "P2", "sprint": 3, "pts": 8, "prio": "Critical", "deps": ["GXP-5", "GXP-6"], "title": "Copy the Melee platform layer", "desc": "Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. Proof: a check on the PC, in Docker.", "ac": ["gx, os, dvd, pad, vi, audio and sdk compile with GX's SDK headers.", "Licence notices are kept."]},
+  {"id": "GXP-9", "epic": "P2", "sprint": 3, "pts": 2, "prio": "High", "deps": ["GXP-5"], "title": "Fix the last 2 source files", "desc": "boot_picture.c needs a boot image. dsp_task.c has a parameter with no name on line 31. Proof: a check on the PC, in Docker.", "ac": ["505 of 505 files compile.", "The boot image comes from the user's disc at build time."]},
+  {"id": "GXP-10", "epic": "P2", "sprint": 3, "pts": 8, "prio": "Critical", "deps": ["GXP-5"], "title": "Write the 24 maths functions in C", "desc": "They are extra entry points inside assembly in src/dol/av/mathutil.c. Proof: a check on the PC, in Docker.", "ac": ["Each function has a test against the behaviour of the original assembly, with normal and edge values.", "All tests pass."]},
+  {"id": "GXP-11", "epic": "P2", "sprint": 4, "pts": 3, "prio": "High", "deps": ["GXP-5"], "title": "Join the RELs into one program", "desc": "The game ships as one DOL and 15 REL modules. The port links them as one program. Proof: a check on the PC, in Docker.", "ac": ["Each module has its own _prolog and _epilog names.", "The loader calls them in the original order."]},
+  {"id": "GXP-12", "epic": "P2", "sprint": 4, "pts": 5, "prio": "Critical", "deps": ["GXP-8", "GXP-9", "GXP-10", "GXP-11"], "title": "Link the game", "desc": "Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker.", "ac": ["The link has 0 undefined symbols and 0 unintended duplicates.", "Each stub is in a list.", ".got is below 64 KB with 0 r2off stubs."]},
+  {"id": "GXP-13", "epic": "P3", "sprint": 5, "pts": 3, "prio": "Critical", "deps": ["GXP-12"], "title": "List every file format that holds pointers", "desc": "GameCube pointers use 4 bytes. PS3 pointers in this toolchain use 8. Proof: a written decision or file.", "ac": ["Models, textures, courses, skeletons, motion and tables are listed, each with its loader."]},
+  {"id": "GXP-14", "epic": "P3", "sprint": 5, "pts": 3, "prio": "Critical", "deps": ["GXP-13"], "title": "Test 4-byte pointers on one model struct", "desc": "Try __attribute__((mode(SI))) on a real game struct. If it fails, choose another method before GXP-15. Proof: a check on the PC, in Docker.", "ac": ["The struct has its GameCube size.", "A model file loads with correct values."]},
+  {"id": "GXP-15", "epic": "P3", "sprint": 6, "pts": 5, "prio": "Critical", "deps": ["GXP-14"], "title": "Convert models and textures", "desc": "Start with fn_80078DA8 in src/dol/av/avdisp.c. Proof: a check on the PC, in Docker.", "ac": ["Struct sizes have compile-time checks.", "Every model and texture file on the disc loads without a fault."]},
+  {"id": "GXP-16", "epic": "P3", "sprint": 6, "pts": 5, "prio": "Critical", "deps": ["GXP-14"], "title": "Convert courses", "desc": "Start with the OFFSET_TO_PTR code in src/rel/main_rel/stcoli.c. Proof: a check on the PC, in Docker.", "ac": ["Every course file loads.", "All converted pointers are inside the loaded file."]},
+  {"id": "GXP-17", "epic": "P3", "sprint": 7, "pts": 5, "prio": "Critical", "deps": ["GXP-14"], "title": "Convert skeletons, motion and tables", "desc": "The remaining file types from GXP-13. Proof: a check on the PC, in Docker.", "ac": ["Every file of these types loads without a fault."]},
+  {"id": "GXP-18", "epic": "P3", "sprint": 7, "pts": 8, "prio": "High", "deps": ["GXP-15", "GXP-16", "GXP-17"], "title": "Review the pointer casts", "desc": "ppu-gcc reports 3,689 pointer and integer cast warnings in 214 files. Proof: a check on the PC, in Docker.", "ac": ["Each warning is fixed or marked safe with a reason.", "No pointer passes through s32."]},
+  {"id": "GXP-19", "epic": "P4", "sprint": 8, "pts": 5, "prio": "Critical", "deps": ["GXP-18"], "title": "Start the main loop", "desc": "Run the host program in ppc64-qemu-test:2. Proof: a check on the PC, in Docker.", "ac": ["The game starts and makes its memory heaps.", "It runs 1,000 frames without a fault."]},
+  {"id": "GXP-20", "epic": "P4", "sprint": 8, "pts": 3, "prio": "Critical", "deps": ["GXP-19"], "title": "Read the disc", "desc": "Read files from the user's disc image. Proof: a check on the PC, in Docker.", "ac": ["The game opens files from the disc image.", "Compressed files unpack correctly."]},
+  {"id": "GXP-21", "epic": "P4", "sprint": 9, "pts": 5, "prio": "Critical", "deps": ["GXP-20"], "title": "Reach the title screen", "desc": "Use scripted input and the software renderer. Proof: a check on the PC, in Docker.", "ac": ["Scripted input passes the boot screens.", "A saved image shows the title."]},
+  {"id": "GXP-22", "epic": "P4", "sprint": 9, "pts": 8, "prio": "Critical", "deps": ["GXP-21"], "title": "Reach a race", "desc": "Use scripted input to start a race with one machine. Proof: a check on the PC, in Docker.", "ac": ["The race runs for 60 seconds without a fault."]},
+  {"id": "GXP-23", "epic": "P5", "sprint": 10, "pts": 3, "prio": "Critical", "deps": ["GXP-7", "GXP-22"], "title": "Install and start the package", "desc": "The first run of the game on the console. Proof: a check on a real console.", "ac": ["The package starts.", "The log shows the boot and the free memory.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-24", "epic": "P5", "sprint": 10, "pts": 5, "prio": "Critical", "deps": ["GXP-23"], "title": "Show the title screen", "desc": "The first picture from the RSX. Proof: a check on a real console.", "ac": ["The title is visible and stays stable for 5 minutes.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-25", "epic": "P5", "sprint": 10, "pts": 2, "prio": "High", "deps": ["GXP-24"], "title": "Use the controller", "desc": "Map the DualShock 3 to the GameCube controller. Proof: a check on a real console.", "ac": ["All GameCube buttons, sticks and analog triggers work in the menus.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-26", "epic": "P5", "sprint": 10, "pts": 2, "prio": "High", "deps": ["GXP-24"], "title": "Exit cleanly", "desc": "Return to the PS3 menu. Proof: a check on a real console.", "ac": ["The game returns to the PS3 menu 5 times in a row.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-27", "epic": "P6", "sprint": 11, "pts": 8, "prio": "Critical", "deps": ["GXP-25", "GXP-26"], "title": "Finish a race alone", "desc": "One machine, Time Attack, Mute City. Missing effects are allowed. Proof: a check on a real console.", "ac": ["The race runs from the start to the finish.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-28", "epic": "P6", "sprint": 11, "pts": 3, "prio": "Critical", "deps": ["GXP-27"], "title": "Measure a full race", "desc": "Log a race with 30 machines. Proof: a check on a real console.", "ac": ["The log shows frames per second.", "The log shows the time for game code, graphics thread, RSX and SPU.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-29", "epic": "P6", "sprint": 12, "pts": 13, "prio": "Critical", "deps": ["GXP-28"], "title": "Tune the largest costs", "desc": "Use the Melee tuning steps first: state tracking, draw batching, vertex cache, SPU work. Proof: a check on a real console.", "ac": ["Each change has a before and after measurement on the same course.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-30", "epic": "P6", "sprint": 12, "pts": 1, "prio": "Critical", "deps": ["GXP-29"], "title": "M6 gate: decide go or no-go", "desc": "If the speed is not met, accept a lower frame rate, reduce the scope, or end the project. Proof: a written decision or file.", "ac": ["A written decision is based on the measurements."]},
+  {"id": "GXP-31", "epic": "P7", "sprint": 13, "pts": 3, "prio": "Critical", "deps": ["GXP-30"], "title": "List the missing effects", "desc": "The Melee backend logs each GX feature that it does not draw. Proof: a check on a real console.", "ac": ["A run of all courses and menus logs each unsupported GX feature and where it occurs.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-32", "epic": "P7", "sprint": 13, "pts": 8, "prio": "Critical", "deps": ["GXP-31"], "title": "Add indirect textures", "desc": "GX uses them for distortion effects. Proof: a check on a real console.", "ac": ["Distortion effects match reference images from the original game.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-33", "epic": "P7", "sprint": 14, "pts": 5, "prio": "High", "deps": ["GXP-31"], "title": "Add logic operations and destination alpha", "desc": "The Melee backend does not draw them. Proof: a check on a real console.", "ac": ["Each case in the GXP-31 list matches its reference image.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-34", "epic": "P7", "sprint": 14, "pts": 8, "prio": "High", "deps": ["GXP-31"], "title": "Add screen reads and copies", "desc": "The game uses GXPeekZ, GXPeekARGB and GXCopyTex. Proof: a check on a real console.", "ac": ["Pixel and depth reads work.", "Shadows, reflections and screen effects are correct.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-35", "epic": "P7", "sprint": 15, "pts": 5, "prio": "High", "deps": ["GXP-32", "GXP-33", "GXP-34"], "title": "Check each course", "desc": "Compare the port with the original game. Proof: a check on a real console.", "ac": ["Each course is compared with the original.", "Each difference is fixed or accepted in writing.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-36", "epic": "P8", "sprint": 16, "pts": 5, "prio": "Critical", "deps": ["GXP-35"], "title": "Play sound effects", "desc": "Use the Melee AX program on an SPU. Proof: a check on a real console.", "ac": ["Engine, boost and menu sounds play with correct pitch and position.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-37", "epic": "P8", "sprint": 16, "pts": 3, "prio": "High", "deps": ["GXP-36"], "title": "Add the low-pass filter", "desc": "GX USA uses DSP program 07f88145. Its voices carry filter data that the Melee code does not use. Proof: a check on a real console.", "ac": ["A filter test passes on the PC.", "Filtered sounds match the original by ear.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-38", "epic": "P8", "sprint": 17, "pts": 5, "prio": "Critical", "deps": ["GXP-36"], "title": "Play streamed music and voices", "desc": "The game uses CRI ADX and AHX. Proof: a check on a real console.", "ac": ["Music loops correctly.", "A 30-minute session has no gaps.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-39", "epic": "P8", "sprint": 17, "pts": 5, "prio": "High", "deps": ["GXP-38"], "title": "Play movies", "desc": "The game uses CRI Sofdec. Its speed on the PS3 is unknown. Proof: a check on a real console.", "ac": ["All movies play to the end with sound in time with the picture.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-40", "epic": "P9", "sprint": 18, "pts": 5, "prio": "Critical", "deps": ["GXP-39"], "title": "Save and load", "desc": "Store the memory card on the PS3 disk. Proof: a check on a real console.", "ac": ["Progress, settings, ghosts and custom machines survive a restart.", "A failed write does not damage the old save.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-41", "epic": "P9", "sprint": 18, "pts": 5, "prio": "High", "deps": ["GXP-40"], "title": "Check replays", "desc": "A replay stores controller input, so small float differences can change it. Proof: a check on a real console.", "ac": ["20 replays over 5 courses end with the same time and rank as the race.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-42", "epic": "P9", "sprint": 19, "pts": 8, "prio": "High", "deps": ["GXP-41"], "title": "Check physics against the original", "desc": "Compare the port with the original game. Proof: a check on a real console.", "ac": ["The same recorded input gives the same race time on the port and on the original game.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-43", "epic": "P9", "sprint": 19, "pts": 5, "prio": "Critical", "deps": ["GXP-40"], "title": "Play every mode", "desc": "Check the whole game. Proof: a check on a real console.", "ac": ["Grand Prix, Story, Time Attack, Versus, Customize, Replay and Options each run from start to end.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-44", "epic": "P9", "sprint": 20, "pts": 3, "prio": "High", "deps": ["GXP-43"], "title": "Test long sessions", "desc": "Find freezes and memory loss. Proof: a check on a real console.", "ac": ["A 2-hour session has no freeze and no steady memory loss.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-45", "epic": "P10", "sprint": 21, "pts": 2, "prio": "Critical", "deps": ["GXP-42", "GXP-44"], "title": "Build from clean", "desc": "Prove that the written steps are complete. Proof: a check on the PC, in Docker.", "ac": ["A new clone builds the package in Docker with only the written steps."]},
+  {"id": "GXP-46", "epic": "P10", "sprint": 21, "pts": 2, "prio": "Critical", "deps": ["GXP-45"], "title": "Check the package", "desc": "Check what the release contains. Proof: a check on the PC, in Docker.", "ac": ["It has no game data.", "Licence files and credits are included."]},
+  {"id": "GXP-47", "epic": "P10", "sprint": 21, "pts": 5, "prio": "High", "deps": ["GXP-46"], "title": "Test with other people", "desc": "Use consoles that did not take part in the work. Proof: a check on a real console.", "ac": ["At least 3 people test it on their own consoles.", "No crash report is open.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-48", "epic": "P10", "sprint": 21, "pts": 2, "prio": "Medium", "deps": ["GXP-46"], "title": "Write the player guide", "desc": "Write for a new player. Proof: a written decision or file.", "ac": ["It covers installation, disc image, controls, saves and known problems.", "A new user can follow it."]},
+];
+
+/* ---------- State ---------- */
+
+// Baseline progress. Applied unless a viewer has moved the card.
+const SEED_STATUS = {
+  "GXP-1": "done",
+  "GXP-2": "done",
+  "GXP-3": "done",
+  "GXP-4": "todo",
+  "GXP-5": "todo",
+  "GXP-6": "todo",
+  "GXP-7": "todo"
+};
+const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true]};
+const ACTIVITY = [
+  {"date": "2026-12-21", "task": "GXP-1", "who": "Claude", "text": "Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4."},
+  {"date": "2026-12-21", "task": "GXP-2", "who": "Claude", "text": "Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3."},
+  {"date": "2026-12-21", "task": "GXP-3", "who": "Claude", "text": "Done: 6 risks recorded. See HANDOFF.md section 5."},
+];
+
+const LS_KEY = "gxp-board-v1";
+let state = { status: {}, ac: {} };
+try {
+  const raw = localStorage.getItem(LS_KEY);
+  if (raw) state = JSON.parse(raw);
+} catch (e) { /* private mode, ignore */ }
+if (!state.status) state.status = {};
+if (!state.ac) state.ac = {};
+
+function save() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
+}
+function statusOf(id) { return state.status[id] || SEED_STATUS[id] || "backlog"; }
+function setStatus(id, s) { state.status[id] = s; save(); renderAll(); }
+
+/* ---------- Helpers ---------- */
+
+const $ = (sel, root) => (root || document).querySelector(sel);
+const epicById = id => EPICS.find(e => e.id === id);
+const taskById = id => TASKS.find(t => t.id === id);
+const statusById = id => STATUSES.find(s => s.id === id);
+
+function sprintStart(n) {
+  const d = new Date(ANCHOR);
+  d.setDate(d.getDate() + (n - 1) * SPRINT_DAYS);
+  return d;
+}
+function sprintEnd(n) {
+  const d = sprintStart(n);
+  d.setDate(d.getDate() + SPRINT_DAYS - 1);
+  return d;
+}
+function fmtDate(d) {
+  const p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+function prioClass(p) { return "pr-" + p.toLowerCase(); }
+
+let filters = { epic: "", prio: "", sprint: "", text: "" };
+
+function visibleTasks() {
+  const q = filters.text.trim().toLowerCase();
+  return TASKS.filter(t => {
+    if (filters.epic && t.epic !== filters.epic) return false;
+    if (filters.prio && t.prio !== filters.prio) return false;
+    if (filters.sprint && String(t.sprint) !== filters.sprint) return false;
+    if (q) {
+      const hay = (t.id + " " + t.title + " " + t.desc + " " + t.ac.join(" ")).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+/* ---------- Card ---------- */
+
+function cardEl(t) {
+  const ep = epicById(t.epic);
+  const el = document.createElement("div");
+  el.className = "card " + prioClass(t.prio);
+  el.draggable = true;
+  el.dataset.id = t.id;
+  const mile = t.title.match(/M\d+ gate/);
+  el.innerHTML = `
+    <div class="card-top">
+      <span class="card-key">${t.id}</span>
+      <span class="card-pts">${t.pts}</span>
+    </div>
+    <div class="card-title">${escapeHtml(t.title)}</div>
+    <div class="card-meta">
+      <span class="chip chip-epic" style="background:${ep.color}">${t.epic}</span>
+      <span class="chip chip-sprint">S${t.sprint}</span>
+      ${t.deps.length ? `<span class="chip chip-dep">${t.deps.length}</span>` : ""}
+      ${mile ? `<span class="chip chip-mile">${mile[0]}</span>` : ""}
+    </div>`;
+  el.addEventListener("click", () => openModal(t.id));
+  el.addEventListener("dragstart", e => {
+    el.classList.add("dragging");
+    e.dataTransfer.setData("text/plain", t.id);
+    e.dataTransfer.effectAllowed = "move";
+  });
+  el.addEventListener("dragend", () => el.classList.remove("dragging"));
+  return el;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ---------- Views ---------- */
+
+let currentView = "board";
+
+function renderAll() {
+  renderProgress();
+  const main = $("#main");
+  main.innerHTML = "";
+  if (currentView === "board") renderBoard(main);
+  else if (currentView === "sprints") renderSprints(main);
+  else if (currentView === "roadmap") renderRoadmap(main);
+  else if (currentView === "activity") renderActivity(main);
+  else renderBacklog(main);
+}
+
+function renderProgress() {
+  const done = TASKS.filter(t => statusOf(t.id) === "done").length;
+  const pct = Math.round(done / TASKS.length * 100);
+  $("#progFill").style.width = pct + "%";
+  $("#progTxt").textContent = `${done} / ${TASKS.length} done  ·  ${pct}%`;
+}
+
+function renderBoard(main) {
+  const board = document.createElement("div");
+  board.className = "board";
+  const tasks = visibleTasks();
+  STATUSES.forEach(st => {
+    const col = document.createElement("div");
+    col.className = "col";
+    const inCol = tasks.filter(t => statusOf(t.id) === st.id);
+    col.innerHTML = `
+      <div class="col-head">
+        <span class="col-dot" style="background:${st.color}"></span>
+        <span class="col-name">${st.name}</span>
+        <span class="col-count">${inCol.length}</span>
+      </div>`;
+    const body = document.createElement("div");
+    body.className = "col-body";
+    body.dataset.status = st.id;
+    inCol.sort((a, b) => a.sprint - b.sprint || a.id.localeCompare(b.id, undefined, { numeric: true }));
+    inCol.forEach(t => body.appendChild(cardEl(t)));
+    body.addEventListener("dragover", e => { e.preventDefault(); body.classList.add("drag-over"); });
+    body.addEventListener("dragleave", () => body.classList.remove("drag-over"));
+    body.addEventListener("drop", e => {
+      e.preventDefault();
+      body.classList.remove("drag-over");
+      const id = e.dataTransfer.getData("text/plain");
+      if (id) setStatus(id, st.id);
+    });
+    col.appendChild(body);
+    board.appendChild(col);
+  });
+  main.appendChild(board);
+}
+
+function renderSprints(main) {
+  const wrap = document.createElement("div");
+  wrap.className = "sprint-list";
+  const tasks = visibleTasks();
+  const sprintNums = [...new Set(tasks.map(t => t.sprint))].sort((a, b) => a - b);
+  if (!sprintNums.length) { wrap.innerHTML = `<div class="empty">No tasks match the filters.</div>`; main.appendChild(wrap); return; }
+  sprintNums.forEach(n => {
+    const inSprint = tasks.filter(t => t.sprint === n)
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+    const cap = inSprint.reduce((s, t) => s + t.pts, 0);
+    const doneCap = inSprint.filter(t => statusOf(t.id) === "done").reduce((s, t) => s + t.pts, 0);
+    const ph = EPICS.find(e => e.id !== "XC" && n >= e.s[0] && n <= e.s[1]);
+    const s = document.createElement("div");
+    s.className = "sprint";
+    const mile = MILESTONES.find(m => m.sprint === n);
+    s.innerHTML = `
+      <div class="sprint-head">
+        <h3>Sprint ${n}</h3>
+        <span class="sprint-dates">${fmtDate(sprintStart(n))} → ${fmtDate(sprintEnd(n))}</span>
+        ${ph ? `<span class="chip chip-epic" style="background:${ph.color}">${ph.id} ${ph.name}</span>` : ""}
+        <span class="sprint-cap">${doneCap} / ${cap} pts done</span>
+      </div>
+      ${mile ? `<div class="mile-banner">◆ <b>${mile.id}</b> &mdash; ${escapeHtml(mile.label)}</div>` : ""}
+      <div class="sprint-tasks"></div>`;
+    const list = $(".sprint-tasks", s);
+    inSprint.forEach(t => {
+      const st = statusById(statusOf(t.id));
+      const row = document.createElement("div");
+      row.className = "strow";
+      row.innerHTML = `
+        <span class="k">${t.id}</span>
+        <span>${escapeHtml(t.title)}</span>
+        <span class="st-pill" style="background:${st.color}">${st.name}</span>
+        <span class="k">${t.pts}p</span>`;
+      row.addEventListener("click", () => openModal(t.id));
+      list.appendChild(row);
+    });
+    wrap.appendChild(s);
+  });
+  main.appendChild(wrap);
+}
+
+function renderRoadmap(main) {
+  const N = TOTAL_SPRINTS;
+  const wrap = document.createElement("div");
+  wrap.className = "roadmap";
+  const inner = document.createElement("div");
+  inner.className = "rm-inner";
+
+  // axis: one tick every 4 sprints
+  const axis = document.createElement("div");
+  axis.className = "rm-axis";
+  const ticks = Math.ceil(N / 4);
+  axis.style.gridTemplateColumns = `repeat(${ticks}, 1fr)`;
+  for (let i = 0; i < ticks; i++) {
+    const t = document.createElement("div");
+    t.className = "rm-tick";
+    const sp = i * 4 + 1;
+    t.textContent = "S" + sp + "  " + fmtDate(sprintStart(sp)).slice(0, 7);
+    axis.appendChild(t);
+  }
+  inner.appendChild(axis);
+
+  EPICS.filter(e => e.id !== "XC").forEach(e => {
+    const row = document.createElement("div");
+    row.className = "rm-row";
+    const left = (e.s[0] - 1) / N * 100;
+    const width = (e.s[1] - e.s[0] + 1) / N * 100;
+    row.innerHTML = `
+      <div class="rm-label"><b>${e.id}</b> ${escapeHtml(e.name)}</div>
+      <div class="rm-track">
+        <div class="rm-bar" style="left:${left}%;width:${width}%;background:${e.color}">S${e.s[0]}–S${e.s[1]}</div>
+      </div>`;
+    inner.appendChild(row);
+  });
+
+  // milestone row
+  const mrow = document.createElement("div");
+  mrow.className = "rm-row rm-mile-row";
+  mrow.innerHTML = `<div class="rm-label"><b>M</b> milestones</div><div class="rm-track" id="mileTrack"></div>`;
+  inner.appendChild(mrow);
+  wrap.appendChild(inner);
+  main.appendChild(wrap);
+
+  const mt = $("#mileTrack", inner);
+  MILESTONES.forEach(m => {
+    const pos = (m.sprint - 0.5) / N * 100;
+    const d = document.createElement("div");
+    d.className = "rm-mile";
+    d.style.left = pos + "%";
+    d.title = m.id + " — " + m.label;
+    mt.appendChild(d);
+    const l = document.createElement("div");
+    l.className = "rm-mile-lbl";
+    l.style.left = pos + "%";
+    l.textContent = m.id;
+    mt.appendChild(l);
+  });
+}
+
+function renderActivity(main) {
+  const wrap = document.createElement("div");
+  wrap.className = "sprint-list";
+  if (!ACTIVITY.length) {
+    wrap.innerHTML = `<div class="empty">No activity logged yet.</div>`;
+    main.appendChild(wrap); return;
+  }
+  ACTIVITY.slice().reverse().forEach(a => {
+    const t = taskById(a.task);
+    const s = document.createElement("div");
+    s.className = "sprint";
+    s.innerHTML = `
+      <div class="sprint-head">
+        <h3>${a.date}</h3>
+        <span class="chip">${a.who}</span>
+        ${t ? `<span class="chip chip-epic" style="background:${epicById(t.epic).color}">${a.task}</span>` : `<span class="chip">${a.task}</span>`}
+        ${t ? `<span class="sprint-dates">${escapeHtml(t.title)}</span>` : ""}
+      </div>
+      <div style="padding:10px 14px 12px;color:var(--ink-soft);font-size:13px;line-height:1.6">${escapeHtml(a.text)}</div>`;
+    if (t) s.querySelector(".sprint-head").addEventListener("click", () => openModal(t.id));
+    wrap.appendChild(s);
+  });
+  main.appendChild(wrap);
+}
+
+let sortKey = "id", sortDir = 1;
+
+function renderBacklog(main) {
+  const tasks = visibleTasks().slice();
+  const cols = [
+    ["id", "Key"], ["title", "Title"], ["epic", "Phase"],
+    ["sprint", "Sprint"], ["pts", "Pts"], ["prio", "Priority"], ["status", "Status"], ["deps", "Deps"]
+  ];
+  tasks.sort((a, b) => {
+    let va, vb;
+    if (sortKey === "status") { va = statusOf(a.id); vb = statusOf(b.id); }
+    else if (sortKey === "deps") { va = a.deps.length; vb = b.deps.length; }
+    else { va = a[sortKey]; vb = b[sortKey]; }
+    if (typeof va === "string") return va.localeCompare(vb, undefined, { numeric: true }) * sortDir;
+    return (va - vb) * sortDir;
+  });
+  const wrap = document.createElement("div");
+  wrap.className = "tbl-wrap";
+  const table = document.createElement("table");
+  table.innerHTML = `<thead><tr>${cols.map(c => `<th data-k="${c[0]}">${c[1]}</th>`).join("")}</tr></thead>`;
+  const tb = document.createElement("tbody");
+  tasks.forEach(t => {
+    const ep = epicById(t.epic);
+    const st = statusById(statusOf(t.id));
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="mono">${t.id}</td>
+      <td>${escapeHtml(t.title)}</td>
+      <td><span class="chip chip-epic" style="background:${ep.color}">${t.epic}</span></td>
+      <td class="mono">S${t.sprint}</td>
+      <td class="mono">${t.pts}</td>
+      <td class="mono" style="color:var(--pr-${t.prio.toLowerCase()})">${t.prio}</td>
+      <td><span class="st-pill" style="background:${st.color}">${st.name}</span></td>
+      <td class="mono">${t.deps.join(", ") || "—"}</td>`;
+    tr.addEventListener("click", () => openModal(t.id));
+    tb.appendChild(tr);
+  });
+  table.appendChild(tb);
+  wrap.appendChild(table);
+  main.appendChild(wrap);
+  table.querySelectorAll("th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k;
+    if (k === sortKey) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+    renderAll();
+  }));
+}
+
+/* ---------- Modal ---------- */
+
+function openModal(id) {
+  const t = taskById(id);
+  if (!t) return;
+  const ep = epicById(t.epic);
+  $("#modalKey").textContent = t.id + "  ·  " + ep.id + " " + ep.name + "  ·  Sprint " + t.sprint +
+    " (" + fmtDate(sprintStart(t.sprint)) + ")";
+  $("#modalTitle").textContent = t.title;
+  $("#modalTags").innerHTML = `
+    <span class="chip chip-epic" style="background:${ep.color}">${t.epic}</span>
+    <span class="chip">${t.pts} pts</span>
+    <span class="chip" style="color:var(--pr-${t.prio.toLowerCase()})">${t.prio}</span>`;
+  const sr = $("#modalStatus");
+  sr.innerHTML = "";
+  STATUSES.forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = s.name;
+    const on = statusOf(t.id) === s.id;
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    if (on) b.style.background = s.color;
+    b.addEventListener("click", () => { setStatus(t.id, s.id); openModal(t.id); });
+    sr.appendChild(b);
+  });
+  $("#modalDesc").textContent = t.desc;
+  const acWrap = $("#modalAc");
+  acWrap.innerHTML = "";
+  const acState = state.ac[t.id] || SEED_AC[t.id] || [];
+  t.ac.forEach((line, i) => {
+    const row = document.createElement("label");
+    row.className = "ac-item" + (acState[i] ? " done" : "");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!acState[i];
+    cb.addEventListener("change", () => {
+      if (!state.ac[t.id]) state.ac[t.id] = (SEED_AC[t.id] || []).slice();
+      state.ac[t.id][i] = cb.checked;
+      save();
+      row.classList.toggle("done", cb.checked);
+    });
+    const span = document.createElement("span");
+    span.textContent = line;
+    row.appendChild(cb);
+    row.appendChild(span);
+    acWrap.appendChild(row);
+  });
+  const dl = $("#modalDeps");
+  dl.innerHTML = "";
+  if (!t.deps.length) dl.innerHTML = `<span style="color:var(--ink-faint);font-size:12px">None</span>`;
+  t.deps.forEach(d => {
+    const b = document.createElement("button");
+    const dt = taskById(d);
+    b.textContent = d + (dt ? "  —  " + statusById(statusOf(d)).name : "");
+    b.addEventListener("click", () => openModal(d));
+    dl.appendChild(b);
+  });
+  $("#overlay").classList.add("open");
+}
+function closeModal() { $("#overlay").classList.remove("open"); }
+
+/* ---------- Wiring ---------- */
+
+function initFilters() {
+  const es = $("#fEpic");
+  EPICS.forEach(e => {
+    const o = document.createElement("option");
+    o.value = e.id; o.textContent = e.id + " — " + e.name;
+    es.appendChild(o);
+  });
+  const ss = $("#fSprint");
+  [...new Set(TASKS.map(t => t.sprint))].sort((a, b) => a - b).forEach(n => {
+    const o = document.createElement("option");
+    o.value = String(n); o.textContent = "Sprint " + n;
+    ss.appendChild(o);
+  });
+  es.addEventListener("change", () => { filters.epic = es.value; renderAll(); });
+  $("#fPrio").addEventListener("change", e => { filters.prio = e.target.value; renderAll(); });
+  ss.addEventListener("change", () => { filters.sprint = ss.value; renderAll(); });
+  $("#fText").addEventListener("input", e => { filters.text = e.target.value; renderAll(); });
+  $("#clearFilters").addEventListener("click", () => {
+    filters = { epic: "", prio: "", sprint: "", text: "" };
+    es.value = ""; $("#fPrio").value = ""; ss.value = ""; $("#fText").value = "";
+    renderAll();
+  });
+  $("#resetBoard").addEventListener("click", () => {
+    if (confirm("Discard your local changes and return to the saved baseline?")) {
+      state = { status: {}, ac: {} };
+      save();
+      renderAll();
+    }
+  });
+}
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.setAttribute("aria-selected", "false"));
+    tab.setAttribute("aria-selected", "true");
+    currentView = tab.dataset.view;
+    renderAll();
+  });
+});
+
+$("#modalClose").addEventListener("click", closeModal);
+$("#overlay").addEventListener("click", e => { if (e.target === $("#overlay")) closeModal(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
+
+// theme toggle
+const THEME_KEY = "gxp-board-theme";
+try {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved) document.documentElement.setAttribute("data-theme", saved);
+} catch (e) {}
+$("#themeBtn").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const next = cur ? (cur === "dark" ? "light" : "dark") : (dark ? "light" : "dark");
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+});
+
+initFilters();
+renderAll();
+</script>
+</html>

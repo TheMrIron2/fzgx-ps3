@@ -1,0 +1,449 @@
+# Project Plan: F-Zero GX on PlayStation 3
+
+Project code: **GXP**
+Plan date: 2026-12-21
+Method: **Waterfall**, nominal 1-week sprints
+Board tool: [board.html](board.html). Open it in a browser.
+Handoff: [HANDOFF.md](../HANDOFF.md). Read it first.
+
+---
+
+## 1. How this plan works
+
+1. The work runs in **phases**. Each phase must pass its exit gate before the next phase starts.
+2. Each phase holds one or more **sprints**. The sprint dates and story points are placeholders, not a measured schedule.
+3. Each phase ends at a **milestone** (`M0` to `M10`). A milestone is a hard checkpoint.
+4. Work is cut into **tasks** (`GXP-1` to `GXP-48`). Every task has acceptance criteria (AC).
+5. Story points use the scale 1, 2, 3, 5, 8, 13.
+6. If a gate fails, go back to the phase that caused the failure and add a task there.
+
+Status key: Backlog > To Do > In Progress > In Review > Done. **In Review** means that the work waits for its proof.
+Use **Blocked** when a dependency stalls a task.
+
+### Proof types
+
+| Proof | Meaning |
+|---|---|
+| Doc | A written decision or file. |
+| Host | A check on the PC, in Docker. |
+| PS3 | A check on a real console. A person must confirm it. |
+
+### How to use the board
+
+1. Drag a card to a column, or open the card and choose its status.
+2. Tick each criterion when it is true.
+3. **The browser saves your changes only on your PC.** Other people do not see them.
+4. To share progress, change this file. Then change `SEED_STATUS`, `SEED_AC` and `ACTIVITY` in `board.html`.
+5. **Reset board** removes your local changes.
+
+---
+
+## 2. Ground rules
+
+1. Target: PlayStation 3 homebrew, USA version of the game (`GFZE01`).
+2. SDK: PSL1GHT and other open-source tools. Never use Sony's SDK.
+3. All builds run in Docker. See section 6 of the handoff.
+4. Port code goes in `ps3/`. Game files change only inside `#ifdef TARGET_PS3`.
+5. Game data is never committed or shared. The player supplies the disc.
+6. Keep no more than two tasks in progress.
+7. Record a measured result for each finished task.
+
+### Source repositories
+
+| Repository | Use |
+|---|---|
+| <https://github.com/karamzov123/fzero-gx-decomp> | The game source |
+| <https://github.com/Mayo1970/melee-ps3> | The PS3 platform layer |
+
+---
+
+## 3. Roadmap
+
+| Phase | Name | Sprints | Milestone gate |
+|---|---|---|---|
+| P0 | Study | S1 | **M0**: Study passed: the port is possible |
+| P1 | Setup | S2 | **M1**: Another person can follow the handoff and get the same compile result |
+| P2 | Compile and link | S3–S4 | **M2**: The PS3 program and the PC host program both link from a clean container |
+| P3 | Data and pointers | S5–S7 | **M3**: A loader test reads all game files in one run with 0 faults |
+| P4 | Boot on the PC | S8–S9 | **M4**: Three title-to-race runs in a row have no fault |
+| P5 | Boot on the PS3 | S10 | **M5**: The user goes from the PS3 menu to the title and back without a freeze |
+| P6 | First race and speed | S11–S12 | **M6**: GO / NO-GO: a 30-machine race holds 60 FPS, or a measured plan shows how to reach it |
+| P7 | Graphics | S13–S15 | **M7**: 0 unsupported features affect the picture, and the M6 speed is still met |
+| P8 | Sound and movies | S16–S17 | **M8**: A full race has complete sound, and the M6 speed is still met |
+| P9 | Full game | S18–S20 | **M9**: Every mode is complete, with no known crash |
+| P10 | Release | S21 | **M10**: The owner approves the release |
+
+---
+
+## 4. Tasks and acceptance criteria
+
+### P0: Study (M0)
+
+**GXP-1: Study the Melee port** · S1 · 3 pts · High · **Done**
+
+Find what the Melee PS3 port gives this project. Proof: a written decision or file.
+
+- AC1: Each platform part has a reuse level.
+
+**GXP-2: Compile GX with the PS3 compiler** · S1 · 3 pts · Critical · **Done**
+
+Compile each GX source file with ppu-gcc in Docker. Proof: a check on the PC, in Docker.
+
+- AC1: Each source file has an OK or FAIL result.
+
+**GXP-3: Find the main risks** · S1 · 2 pts · High · **Done**
+
+Record what can stop or slow the port. Proof: a written decision or file. Depends on: GXP-1, GXP-2.
+
+- AC1: Each risk names its cause and its code or data.
+
+### P1: Setup (M1)
+
+**GXP-4: Make the first decisions** · S2 · 2 pts · Critical
+
+Settle the decisions in section 7 of HANDOFF.md. Also review the number limits in this plan. They are proposals. Proof: a written decision or file. Depends on: GXP-3.
+
+- AC1: Repository, licence, game version and first-release scope are written down.
+- AC2: The number limits in this plan are approved or changed.
+
+**GXP-5: Create the port repository** · S2 · 3 pts · Critical
+
+Start from a fixed commit of the decompilation. Port code goes in ps3/. Proof: a check on the PC, in Docker. Depends on: GXP-4.
+
+- AC1: The repository starts from a recorded decompilation commit.
+- AC2: It ignores game data and build output.
+- AC3: The original build still ends with "16 files OK".
+
+**GXP-6: Set up Docker** · S2 · 2 pts · Critical
+
+Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.
+
+- AC1: Both images run.
+- AC2: The compile check gives 503 OK and 2 FAIL for the whole tree.
+
+**GXP-7: Set up the PS3** · S2 · 3 pts · Critical
+
+Prove the path from the PC to the console before any game code runs. Proof: a check on a real console. Depends on: GXP-6.
+
+- AC1: A PSL1GHT sample package starts on the console.
+- AC2: Its log reaches the PC.
+- AC3: A person confirms it on a real PS3.
+
+### P2: Compile and link (M2)
+
+**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical
+
+Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. Proof: a check on the PC, in Docker. Depends on: GXP-5, GXP-6.
+
+- AC1: gx, os, dvd, pad, vi, audio and sdk compile with GX's SDK headers.
+- AC2: Licence notices are kept.
+
+**GXP-9: Fix the last 2 source files** · S3 · 2 pts · High
+
+boot_picture.c needs a boot image. dsp_task.c has a parameter with no name on line 31. Proof: a check on the PC, in Docker. Depends on: GXP-5.
+
+- AC1: 505 of 505 files compile.
+- AC2: The boot image comes from the user's disc at build time.
+
+**GXP-10: Write the 24 maths functions in C** · S3 · 8 pts · Critical
+
+They are extra entry points inside assembly in src/dol/av/mathutil.c. Proof: a check on the PC, in Docker. Depends on: GXP-5.
+
+- AC1: Each function has a test against the behaviour of the original assembly, with normal and edge values.
+- AC2: All tests pass.
+
+**GXP-11: Join the RELs into one program** · S4 · 3 pts · High
+
+The game ships as one DOL and 15 REL modules. The port links them as one program. Proof: a check on the PC, in Docker. Depends on: GXP-5.
+
+- AC1: Each module has its own _prolog and _epilog names.
+- AC2: The loader calls them in the original order.
+
+**GXP-12: Link the game** · S4 · 5 pts · Critical
+
+Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker. Depends on: GXP-8, GXP-9, GXP-10, GXP-11.
+
+- AC1: The link has 0 undefined symbols and 0 unintended duplicates.
+- AC2: Each stub is in a list.
+- AC3: .got is below 64 KB with 0 r2off stubs.
+
+### P3: Data and pointers (M3)
+
+**GXP-13: List every file format that holds pointers** · S5 · 3 pts · Critical
+
+GameCube pointers use 4 bytes. PS3 pointers in this toolchain use 8. Proof: a written decision or file. Depends on: GXP-12.
+
+- AC1: Models, textures, courses, skeletons, motion and tables are listed, each with its loader.
+
+**GXP-14: Test 4-byte pointers on one model struct** · S5 · 3 pts · Critical
+
+Try __attribute__((mode(SI))) on a real game struct. If it fails, choose another method before GXP-15. Proof: a check on the PC, in Docker. Depends on: GXP-13.
+
+- AC1: The struct has its GameCube size.
+- AC2: A model file loads with correct values.
+
+**GXP-15: Convert models and textures** · S6 · 5 pts · Critical
+
+Start with fn_80078DA8 in src/dol/av/avdisp.c. Proof: a check on the PC, in Docker. Depends on: GXP-14.
+
+- AC1: Struct sizes have compile-time checks.
+- AC2: Every model and texture file on the disc loads without a fault.
+
+**GXP-16: Convert courses** · S6 · 5 pts · Critical
+
+Start with the OFFSET_TO_PTR code in src/rel/main_rel/stcoli.c. Proof: a check on the PC, in Docker. Depends on: GXP-14.
+
+- AC1: Every course file loads.
+- AC2: All converted pointers are inside the loaded file.
+
+**GXP-17: Convert skeletons, motion and tables** · S7 · 5 pts · Critical
+
+The remaining file types from GXP-13. Proof: a check on the PC, in Docker. Depends on: GXP-14.
+
+- AC1: Every file of these types loads without a fault.
+
+**GXP-18: Review the pointer casts** · S7 · 8 pts · High
+
+ppu-gcc reports 3,689 pointer and integer cast warnings in 214 files. Proof: a check on the PC, in Docker. Depends on: GXP-15, GXP-16, GXP-17.
+
+- AC1: Each warning is fixed or marked safe with a reason.
+- AC2: No pointer passes through s32.
+
+### P4: Boot on the PC (M4)
+
+**GXP-19: Start the main loop** · S8 · 5 pts · Critical
+
+Run the host program in ppc64-qemu-test:2. Proof: a check on the PC, in Docker. Depends on: GXP-18.
+
+- AC1: The game starts and makes its memory heaps.
+- AC2: It runs 1,000 frames without a fault.
+
+**GXP-20: Read the disc** · S8 · 3 pts · Critical
+
+Read files from the user's disc image. Proof: a check on the PC, in Docker. Depends on: GXP-19.
+
+- AC1: The game opens files from the disc image.
+- AC2: Compressed files unpack correctly.
+
+**GXP-21: Reach the title screen** · S9 · 5 pts · Critical
+
+Use scripted input and the software renderer. Proof: a check on the PC, in Docker. Depends on: GXP-20.
+
+- AC1: Scripted input passes the boot screens.
+- AC2: A saved image shows the title.
+
+**GXP-22: Reach a race** · S9 · 8 pts · Critical
+
+Use scripted input to start a race with one machine. Proof: a check on the PC, in Docker. Depends on: GXP-21.
+
+- AC1: The race runs for 60 seconds without a fault.
+
+### P5: Boot on the PS3 (M5)
+
+**GXP-23: Install and start the package** · S10 · 3 pts · Critical
+
+The first run of the game on the console. Proof: a check on a real console. Depends on: GXP-7, GXP-22.
+
+- AC1: The package starts.
+- AC2: The log shows the boot and the free memory.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-24: Show the title screen** · S10 · 5 pts · Critical
+
+The first picture from the RSX. Proof: a check on a real console. Depends on: GXP-23.
+
+- AC1: The title is visible and stays stable for 5 minutes.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-25: Use the controller** · S10 · 2 pts · High
+
+Map the DualShock 3 to the GameCube controller. Proof: a check on a real console. Depends on: GXP-24.
+
+- AC1: All GameCube buttons, sticks and analog triggers work in the menus.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-26: Exit cleanly** · S10 · 2 pts · High
+
+Return to the PS3 menu. Proof: a check on a real console. Depends on: GXP-24.
+
+- AC1: The game returns to the PS3 menu 5 times in a row.
+- AC2: A person confirms it on a real PS3.
+
+### P6: First race and speed (M6)
+
+**GXP-27: Finish a race alone** · S11 · 8 pts · Critical
+
+One machine, Time Attack, Mute City. Missing effects are allowed. Proof: a check on a real console. Depends on: GXP-25, GXP-26.
+
+- AC1: The race runs from the start to the finish.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-28: Measure a full race** · S11 · 3 pts · Critical
+
+Log a race with 30 machines. Proof: a check on a real console. Depends on: GXP-27.
+
+- AC1: The log shows frames per second.
+- AC2: The log shows the time for game code, graphics thread, RSX and SPU.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-29: Tune the largest costs** · S12 · 13 pts · Critical
+
+Use the Melee tuning steps first: state tracking, draw batching, vertex cache, SPU work. Proof: a check on a real console. Depends on: GXP-28.
+
+- AC1: Each change has a before and after measurement on the same course.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-30: M6 gate: decide go or no-go** · S12 · 1 pts · Critical
+
+If the speed is not met, accept a lower frame rate, reduce the scope, or end the project. Proof: a written decision or file. Depends on: GXP-29.
+
+- AC1: A written decision is based on the measurements.
+
+### P7: Graphics (M7)
+
+**GXP-31: List the missing effects** · S13 · 3 pts · Critical
+
+The Melee backend logs each GX feature that it does not draw. Proof: a check on a real console. Depends on: GXP-30.
+
+- AC1: A run of all courses and menus logs each unsupported GX feature and where it occurs.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-32: Add indirect textures** · S13 · 8 pts · Critical
+
+GX uses them for distortion effects. Proof: a check on a real console. Depends on: GXP-31.
+
+- AC1: Distortion effects match reference images from the original game.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-33: Add logic operations and destination alpha** · S14 · 5 pts · High
+
+The Melee backend does not draw them. Proof: a check on a real console. Depends on: GXP-31.
+
+- AC1: Each case in the GXP-31 list matches its reference image.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-34: Add screen reads and copies** · S14 · 8 pts · High
+
+The game uses GXPeekZ, GXPeekARGB and GXCopyTex. Proof: a check on a real console. Depends on: GXP-31.
+
+- AC1: Pixel and depth reads work.
+- AC2: Shadows, reflections and screen effects are correct.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-35: Check each course** · S15 · 5 pts · High
+
+Compare the port with the original game. Proof: a check on a real console. Depends on: GXP-32, GXP-33, GXP-34.
+
+- AC1: Each course is compared with the original.
+- AC2: Each difference is fixed or accepted in writing.
+- AC3: A person confirms it on a real PS3.
+
+### P8: Sound and movies (M8)
+
+**GXP-36: Play sound effects** · S16 · 5 pts · Critical
+
+Use the Melee AX program on an SPU. Proof: a check on a real console. Depends on: GXP-35.
+
+- AC1: Engine, boost and menu sounds play with correct pitch and position.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-37: Add the low-pass filter** · S16 · 3 pts · High
+
+GX USA uses DSP program 07f88145. Its voices carry filter data that the Melee code does not use. Proof: a check on a real console. Depends on: GXP-36.
+
+- AC1: A filter test passes on the PC.
+- AC2: Filtered sounds match the original by ear.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-38: Play streamed music and voices** · S17 · 5 pts · Critical
+
+The game uses CRI ADX and AHX. Proof: a check on a real console. Depends on: GXP-36.
+
+- AC1: Music loops correctly.
+- AC2: A 30-minute session has no gaps.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-39: Play movies** · S17 · 5 pts · High
+
+The game uses CRI Sofdec. Its speed on the PS3 is unknown. Proof: a check on a real console. Depends on: GXP-38.
+
+- AC1: All movies play to the end with sound in time with the picture.
+- AC2: A person confirms it on a real PS3.
+
+### P9: Full game (M9)
+
+**GXP-40: Save and load** · S18 · 5 pts · Critical
+
+Store the memory card on the PS3 disk. Proof: a check on a real console. Depends on: GXP-39.
+
+- AC1: Progress, settings, ghosts and custom machines survive a restart.
+- AC2: A failed write does not damage the old save.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-41: Check replays** · S18 · 5 pts · High
+
+A replay stores controller input, so small float differences can change it. Proof: a check on a real console. Depends on: GXP-40.
+
+- AC1: 20 replays over 5 courses end with the same time and rank as the race.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-42: Check physics against the original** · S19 · 8 pts · High
+
+Compare the port with the original game. Proof: a check on a real console. Depends on: GXP-41.
+
+- AC1: The same recorded input gives the same race time on the port and on the original game.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-43: Play every mode** · S19 · 5 pts · Critical
+
+Check the whole game. Proof: a check on a real console. Depends on: GXP-40.
+
+- AC1: Grand Prix, Story, Time Attack, Versus, Customize, Replay and Options each run from start to end.
+- AC2: A person confirms it on a real PS3.
+
+**GXP-44: Test long sessions** · S20 · 3 pts · High
+
+Find freezes and memory loss. Proof: a check on a real console. Depends on: GXP-43.
+
+- AC1: A 2-hour session has no freeze and no steady memory loss.
+- AC2: A person confirms it on a real PS3.
+
+### P10: Release (M10)
+
+**GXP-45: Build from clean** · S21 · 2 pts · Critical
+
+Prove that the written steps are complete. Proof: a check on the PC, in Docker. Depends on: GXP-42, GXP-44.
+
+- AC1: A new clone builds the package in Docker with only the written steps.
+
+**GXP-46: Check the package** · S21 · 2 pts · Critical
+
+Check what the release contains. Proof: a check on the PC, in Docker. Depends on: GXP-45.
+
+- AC1: It has no game data.
+- AC2: Licence files and credits are included.
+
+**GXP-47: Test with other people** · S21 · 5 pts · High
+
+Use consoles that did not take part in the work. Proof: a check on a real console. Depends on: GXP-46.
+
+- AC1: At least 3 people test it on their own consoles.
+- AC2: No crash report is open.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-48: Write the player guide** · S21 · 2 pts · Medium
+
+Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
+
+- AC1: It covers installation, disc image, controls, saves and known problems.
+- AC2: A new user can follow it.
+
+---
+
+## 5. Activity
+
+| Date | Task | Who | Note |
+|---|---|---|---|
+| 2026-12-21 | GXP-1 | Claude | Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4. |
+| 2026-12-21 | GXP-2 | Claude | Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3. |
+| 2026-12-21 | GXP-3 | Claude | Done: 6 risks recorded. See HANDOFF.md section 5. |
