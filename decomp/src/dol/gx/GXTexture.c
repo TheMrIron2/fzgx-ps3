@@ -112,13 +112,14 @@ typedef struct __GXTexObjInt_struct {
     u32 mode1;
     u32 image0;
     u32 image3;
-    void *userData;
+    PTR32(void, userData);
     GXTexFmt fmt;
     u32 tlutName;
     u16 loadCnt;
     u8 loadFmt;
     u8 flags;
 } __GXTexObjInt;
+PS3_ASSERT_SIZE(__GXTexObjInt, 32);
 
 // GXTexRegion internal data
 typedef struct __GXTexRegionInt_struct {
@@ -129,6 +130,7 @@ typedef struct __GXTexRegionInt_struct {
     u8 is32bMipmap;
     u8 isCached;
 } __GXTexRegionInt;
+PS3_ASSERT_SIZE(__GXTexRegionInt, 16);
 
 // GXTlutObj internal data
 typedef struct __GXTlutObjInt_struct {
@@ -142,6 +144,7 @@ typedef struct __GXTlutRegionInt_struct {
     u32 loadTlut1;
     __GXTlutObjInt tlutObj;
 } __GXTlutRegionInt;
+PS3_ASSERT_SIZE(__GXTlutRegionInt, 16);
 
 void (*DVDLowClearCallback())(u32);
 
@@ -185,8 +188,12 @@ void GXInitTexObj(GXTexObj* obj, void* image_ptr, u16 width, u16 height, GXTexFm
     SET_REG_FIELD(t->image0, 10, 0, width - 1);
     SET_REG_FIELD(t->image0, 10, 10, height - 1);
     SET_REG_FIELD(t->image0, 4, 20, format & 0xF);
+#ifdef TARGET_PS3
+    imageBase = GX_PHYS_ADDR(image_ptr) >> 5;
+#else
     imageBase = (u32)((u32)image_ptr >> 5) & 0x01FFFFFF;
-    SET_REG_FIELD(t->image3, 21, 0, imageBase);
+#endif
+    SET_REG_FIELD(t->image3, GX_ADDR_BITS, 0, imageBase);
 
     switch (format & 0xF) {
     case GX_TF_I4:
@@ -275,13 +282,21 @@ void GXInitTexObjData(GXTexObj* obj, void* image_ptr) {
     u32 imageBase;
     __GXTexObjInt* t = (__GXTexObjInt*)obj;
 
+#ifdef TARGET_PS3
+    imageBase = GX_PHYS_ADDR(image_ptr) >> 5;
+#else
     imageBase = ((u32)image_ptr >> 5) & 0x01FFFFFF;
-    SET_REG_FIELD(t->image3, 21, 0, imageBase);
+#endif
+    SET_REG_FIELD(t->image3, GX_ADDR_BITS, 0, imageBase);
 }
 
 void GXGetTexObjAll(const Fn80036070Data *data, u32 *out_scaled, u16 *out_width, u16 *out_height,
                  u32 *out_value, u32 *out_flags_low, u32 *out_flags_high, u8 *out_enabled) {
+#ifdef TARGET_PS3
+    *out_scaled = (u32)OSPhysicalToCached((data->scaled_value & 0xFFFFFF) << 5);
+#else
     *out_scaled = (data->scaled_value & 0x001FFFFFu) << 5;
+#endif
     *out_width = (u16)((data->dimensions & 0x3FFu) + 1);
     *out_height = (u16)(((data->dimensions >> 10) & 0x3FFu) + 1);
     *out_value = data->value_14;
@@ -291,7 +306,12 @@ void GXGetTexObjAll(const Fn80036070Data *data, u32 *out_scaled, u16 *out_width,
 }
 
 u32 GXGetTexObjData(struct fn_800360D8_Arg0 *arg0) {
+#ifdef TARGET_PS3
+    /* The game gives the result to GXInitTexObj, which takes a pointer. */
+    return (u32)OSPhysicalToCached((arg0->unk_C & 0xFFFFFF) << 5);
+#else
     return ((arg0->unk_C & 0x1FFFFF) << 5);
+#endif
 }
 
 u32 GXGetTexObjWidth(struct GXGetTexObjWidth_Arg0 *arg0) {
@@ -444,11 +464,17 @@ void __GXFlushTextureState(void);
 void GXInvalidateTexAll(void) {
     u32 v0;
     __GXFlushTextureState();
+#ifdef TARGET_PS3
+    v0 = 0x66000000 + 4096;
+    GX_WRITE_RAS_REG(v0);
+    GX_WRITE_RAS_REG(0x66000000 + 4352);
+#else
     *(u8 *)((u8 *)0xCC010000 + -32768) = 97;  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
     v0 = (0x66000000 + 4096);
     *(u32 *)((u8 *)0xCC010000 + -32768) = v0;  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
     *(u8 *)((u8 *)0xCC010000 + -32768) = 97;  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
     *(u32 *)((u8 *)0xCC010000 + -32768) = (0x66000000 + 4352);  /* fzgx-allow: A1,A2 unnamed OS/hardware memory */
+#endif
     __GXFlushTextureState();
 }
 

@@ -15,6 +15,13 @@ void __GXPipeMakeRoom(void);
 // Publishes the stores to the GP, as a flush of the gather buffer does.
 void __GXPipeFlush(void);
 
+// GXBeginDisplayList and GXEndDisplayList: between them the stores go to [list, list + size). The end pads the list
+// as the SDK's flush does and returns its size, or 0 if it did not fit. The same thread does both.
+void __GXPipeRecordBegin(void* list, u32 size);
+u32 __GXPipeRecordEnd(void);
+// Publishes the stores and tells whether the GP has run all of them.
+int __GXPipeIdle(void);
+
 // Where the next command goes: store it through the returned pointer, then __GXPipeEnd. Each store may alias
 // __GXPipeWp itself, so a local pointer is what spares a reload of it after every store.
 static inline u8* __GXPipeBegin(void)
@@ -42,6 +49,25 @@ static inline void __GXPipeSt32(u8* p, u32 v) { __builtin_memcpy(p, &v, 4); }
         __builtin_memcpy(p_, &v_, sizeof(T));                                                           \
         __GXPipeEnd(p_ + sizeof(T));                                                                    \
     } while (0)
+
+// size bytes from src, at most GX_PIPE_CMD_MAX, with one reservation.
+static inline __attribute__((always_inline)) void __GXPipeCopy(const void* src, u32 size)
+{
+    u8* p = __GXPipeBegin();
+
+    __builtin_memcpy(p, src, size);
+    __GXPipeEnd(p + size);
+}
+
+// A command byte and a word.
+static inline void __GXPipeCmd32(u8 cmd, u32 v)
+{
+    u8* p = __GXPipeBegin();
+
+    __GXPipeSt8(p, cmd);
+    __GXPipeSt32(p + 1, v);
+    __GXPipeEnd(p + 5);
+}
 
 static inline void __GXPipe_u8(u8 x) { GX_PIPE_PUT(u8, x); }
 static inline void __GXPipe_s8(s8 x) { GX_PIPE_PUT(s8, x); }

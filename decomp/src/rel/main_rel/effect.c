@@ -5743,11 +5743,11 @@ center=0.0f;
 for(i=0;i<=20;i++){
  inneralpha=((u8)center);
  lbl_8006D1B8((i*65536/20),&sc);
-GXWGFifo.f32=center+(radius*sc.c);
+GX_PIPE_STORE(f32, center+(radius*sc.c));
 y1=center+(radius*sc.s);
 y2=center+(middle*sc.s);
-GXWGFifo.f32=y1;
-GXWGFifo.f32=0.0f;
+GX_PIPE_STORE(f32, y1);
+GX_PIPE_STORE(f32, 0.0f);
 GXColor4u8(0, 0, 0, inneralpha);
 GXPosition3f32(center+(middle*sc.c), y2, 0.0f);
 GXColor4u8(0, 0, 0, (alpha & 0xFF));
@@ -5757,11 +5757,11 @@ center=0.0f;
 
 for(i=0;i<=20;i++){
 lbl_8006D1B8((i*65536/20),&sc);
-GXWGFifo.f32=center+(middle*sc.c);
+GX_PIPE_STORE(f32, center+(middle*sc.c));
 y1=center+(middle*sc.s);
 y2=center+(outer*sc.s);
-GXWGFifo.f32=y1;
-GXWGFifo.f32=0.0f;
+GX_PIPE_STORE(f32, y1);
+GX_PIPE_STORE(f32, 0.0f);
 GXColor4u8(0, 0, 0, (alpha & 0xFF));
 GXPosition3f32(center+(outer*sc.c), y2, 0.0f);
 GXColor4u8(0, 0, 0, (endalpha & 0xFF));

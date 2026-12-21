@@ -2635,7 +2635,11 @@ void OperationCardDisp(void) {
 /* Game code writes the pipe through a pointer, which can alias other memory: retail reloads
    the z constant for every vertex, which the named GXWGFifo object would let the compiler skip. */
 #define GX_PIPE (*(volatile PPCWGPipe *)GX_FIFO_BASE)  /* volatile: hardware port */
+#ifdef TARGET_PS3
+#define GXPosition3f32(x, y, z) (GX_PIPE_STORE(f32, x), GX_PIPE_STORE(f32, y), GX_PIPE_STORE(f32, z))
+#else
 #define GXPosition3f32(x, y, z) (GX_PIPE.f32 = (x), GX_PIPE.f32 = (y), GX_PIPE.f32 = (z))
+#endif
 
 void fn_8_C7B0(OpColor *color, f32 top, f32 bottom, f32 left, f32 right) {
     OpColor c;

@@ -76,15 +76,23 @@ $(BUILD)/spu/%.elf:
 
 # The host tests.
 OS_SRCS := os/intr.c os/thread.c os/globals.c os/sync_host.c
-TESTS := thread_test os_test prog_test $(if $(DISC),dvd_test)
+TESTS := thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/thread_test: tests/thread_test.c $(OS_SRCS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: tests/os_test.c $(OS_SRCS) os/alarm.c os/ostime.c $(BUILD)/decomp/src/dol/os/heap.o
 $(BUILD)/dvd_test: tests/dvd_test.c $(OS_SRCS) dvd/dvd.c os/mem.c
 $(BUILD)/prog_test: tests/prog_test.c tests/rsx_interp.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c
+GX_SRCS := $(OS_SRCS) os/mem.c os/ppcarch.c os/ostime.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c
+GX_OBJS := $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.o,$(wildcard $(DECOMP)/src/dol/gx/*.c))
+$(BUILD)/gx_test: tests/gx_test.c $(GX_SRCS) $(GX_OBJS)
+# These two files call much of the game, which this test does not reach.
+$(BUILD)/gx_game_test: tests/gx_game_test.c $(GX_SRCS) $(GX_OBJS) $(addprefix $(BUILD)/decomp/src/dol/av/,avdisp.o gxutil.o)
+$(BUILD)/gx_game_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
+$(BUILD)/gx_scene_test: tests/gx_scene_test.c tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
+                        tests/vxspu_host.c $(GX_SRCS) $(GX_OBJS) $(filter-out %_cell.c gx/vxspu%.c gx/fifo.c gx/gp.c,$(wildcard gx/*.c)) gx/vxspu.c
 $(BUILD)/%_test: $(HEADERS)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -static -o $@ $(filter %.c %.o,$^) -lpthread -lm
+	$(CC) $(CFLAGS) $(LINK_FLAGS) -static -o $@ $(filter %.c %.o,$^) -lpthread -lm
 
 test: $(TESTS:%=run-%)
 run-%: $(BUILD)/%

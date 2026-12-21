@@ -7919,12 +7919,17 @@ void fn_1_2192C(void *self, void *arg, f32 t) {
 /* fzgx:end fn_1_2192C */
 
 /* fzgx:begin fn_1_21950 */
-#define GX_FIFO (*(volatile f32 *)((u8 *)0xCC010000 - 0x8000))  /* fzgx-allow: A1,A2 GX write-gather FIFO pipe */
+#ifdef TARGET_PS3
+#include "dolphin/gx.h"
+#define PIPE_F32(v) GX_PIPE_STORE(f32, (v))
+#else
+#define PIPE_F32(v) (*(volatile f32 *)((u8 *)0xCC010000 - 0x8000) = (v))  /* fzgx-allow: A1,A2 GX write-gather FIFO pipe */
+#endif
 
 static inline void gx_pos3(f32 x, f32 y, f32 z) {
-    GX_FIFO = x;
-    GX_FIFO = y;
-    GX_FIFO = z;
+    PIPE_F32(x);
+    PIPE_F32(y);
+    PIPE_F32(z);
 }
 
 void fn_1_21950(u32 arg0, f32 left, f32 right) {
@@ -7966,12 +7971,12 @@ void fn_1_21950(u32 arg0, f32 left, f32 right) {
     lbl_8006DCA4();
     fn_80072558();
     GXBegin(0xb0, 0, 2);
-    GX_FIFO = a.x;
-    GX_FIFO = a.y;
-    GX_FIFO = a.z;
-    GX_FIFO = b.x;
-    GX_FIFO = b.y;
-    GX_FIFO = b.z;
+    PIPE_F32(a.x);
+    PIPE_F32(a.y);
+    PIPE_F32(a.z);
+    PIPE_F32(b.x);
+    PIPE_F32(b.y);
+    PIPE_F32(b.z);
     if (hasLeft) {
         GXBegin(0xb0, 0, 2);
         gx_pos3(c.x, c.y, c.z);
@@ -7984,7 +7989,7 @@ void fn_1_21950(u32 arg0, f32 left, f32 right) {
     }
     lbl_8006DB30();
 }
-#undef GX_FIFO
+#undef PIPE_F32
 /* fzgx:end fn_1_21950 */
 
 /* fzgx:begin fn_1_21BE4 */

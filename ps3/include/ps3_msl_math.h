@@ -1,10 +1,8 @@
-// Forced into the game sources (Makefile): the C library calls whose GameCube MSL results differ from libm's.
+// The C library calls and conversions whose GameCube MSL results differ from libm's.
 #ifndef PS3_MSL_MATH_H
 #define PS3_MSL_MATH_H
 
 #include <math.h>
-
-#include <ps3_trig.h>
 
 // MSL's sqrtf (math_ppc.h) returns x for x <= 0; libm gives NaN for a negative x, as from rounding in 1 - x * x.
 static inline float ps3_msl_sqrtf(float x)

@@ -85,6 +85,12 @@ typedef union PerfWGPipe {
     u32 U32;
     f32 F32;
 } PerfWGPipe;
+#ifdef TARGET_PS3
+#include <gx_pipe.h>
+#define PERF_PIPE_F32(v) __GXPipe_f32(v)
+#else
+#define PERF_PIPE_F32(v) (__GXWGFifo.F32 = (v))
+#endif
 
 PerfLines lbl_8012B658 = {
     {0.0f, 0.0f, 0.0f}, 10.0f,
@@ -233,18 +239,18 @@ static inline f32 fn_8003EC44_Fabs(f32 x) {
     do {                                      \
         GXSetChanMatColor(4, color);                \
         GXBegin(128, 0, 4);               \
-        __GXWGFifo.F32 = (x1);                \
-        __GXWGFifo.F32 = (y1);                \
-        __GXWGFifo.F32 = -1.0f;        \
-        __GXWGFifo.F32 = (x1);                \
-        __GXWGFifo.F32 = (y2);                \
-        __GXWGFifo.F32 = -1.0f;        \
-        __GXWGFifo.F32 = (x2);                \
-        __GXWGFifo.F32 = (y2);                \
-        __GXWGFifo.F32 = -1.0f;        \
-        __GXWGFifo.F32 = (x2);                \
-        __GXWGFifo.F32 = (y1);                \
-        __GXWGFifo.F32 = -1.0f;        \
+        PERF_PIPE_F32((x1));                \
+        PERF_PIPE_F32((y1));                \
+        PERF_PIPE_F32(-1.0f);        \
+        PERF_PIPE_F32((x1));                \
+        PERF_PIPE_F32((y2));                \
+        PERF_PIPE_F32(-1.0f);        \
+        PERF_PIPE_F32((x2));                \
+        PERF_PIPE_F32((y2));                \
+        PERF_PIPE_F32(-1.0f);        \
+        PERF_PIPE_F32((x2));                \
+        PERF_PIPE_F32((y1));                \
+        PERF_PIPE_F32(-1.0f);        \
     } while (0)
 
 void DrawBWBar(PerfRecord *s) {
@@ -351,18 +357,18 @@ void DrawBWBar(PerfRecord *s) {
         GXSetChanMatColor(4, lbl_801A65A8);
         GXBegin(128, 0, 4);
         height = (50.0f * (f32)misses) / (f32)interval;
-        __GXWGFifo.F32 = x1;
-        __GXWGFifo.F32 = (50.0f + lastY) - height;
-        __GXWGFifo.F32 = -1.0f;
-        __GXWGFifo.F32 = x1;
-        __GXWGFifo.F32 = 50.0f + lastY;
-        __GXWGFifo.F32 = -1.0f;
-        __GXWGFifo.F32 = x2;
-        __GXWGFifo.F32 = 50.0f + lastY;
-        __GXWGFifo.F32 = -1.0f;
-        __GXWGFifo.F32 = x2;
-        __GXWGFifo.F32 = (50.0f + lastY) - height;
-        __GXWGFifo.F32 = -1.0f;
+        PERF_PIPE_F32(x1);
+        PERF_PIPE_F32((50.0f + lastY) - height);
+        PERF_PIPE_F32(-1.0f);
+        PERF_PIPE_F32(x1);
+        PERF_PIPE_F32(50.0f + lastY);
+        PERF_PIPE_F32(-1.0f);
+        PERF_PIPE_F32(x2);
+        PERF_PIPE_F32(50.0f + lastY);
+        PERF_PIPE_F32(-1.0f);
+        PERF_PIPE_F32(x2);
+        PERF_PIPE_F32((50.0f + lastY) - height);
+        PERF_PIPE_F32(-1.0f);
     }
 
     rasclocks = s->rasClocks[1] - s->rasClocks[0];
@@ -479,9 +485,9 @@ void DrawKey(void) {
 }
 
 static inline void position(f32 x, f32 y, f32 z) {
-    __GXWGFifo.F32 = x;
-    __GXWGFifo.F32 = y;
-    __GXWGFifo.F32 = z;
+    PERF_PIPE_F32(x);
+    PERF_PIPE_F32(y);
+    PERF_PIPE_F32(z);
 }
 
 #define DATA(n) (*(f32 *)(p_lbl_8012B658 + (n)))

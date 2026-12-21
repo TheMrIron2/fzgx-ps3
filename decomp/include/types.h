@@ -51,4 +51,19 @@ typedef __INTPTR_TYPE__ intptr_t;
 #define FZGX_WEAK
 #endif
 
+/* A pointer field of a structure whose GameCube layout matters: 4 bytes on the PS3 too. Only ps3dev's GCC has 4-byte
+   pointers; the PS3 port's host tests compile this header with another GCC, and get an integer. */
+#if !defined(TARGET_PS3)
+#define PTR32(T, name) T *name
+#elif defined(__lv2ppu__)
+#define PTR32(T, name) T *name __attribute__((mode(SI)))
+#else
+#define PTR32(T, name) u32 name
+#endif
+#ifdef TARGET_PS3
+#define PS3_ASSERT_SIZE(T, size) _Static_assert(sizeof(T) == (size), #T " has another size than on the GameCube")
+#else
+#define PS3_ASSERT_SIZE(T, size)
+#endif
+
 #endif

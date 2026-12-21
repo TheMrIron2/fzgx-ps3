@@ -96,6 +96,11 @@ ps3dev's GCC patch is what allows this (`TARGET_VALID_POINTER_MODE` and `POINTER
 for PPC64 Linux says "invalid pointer mode 'SI'", so the host tests compile the game's files with `ppu-gcc` and link them
 into the Linux program. Both compilers use the ELFv1 ABI.
 
+**What it costs a port:** in F-Zero GX's own copy of the GameCube graphics library, one `void *` in a 32-byte object made
+the object 40 bytes. The library wrote past the end of the caller's object, and textures with a palette were black. GCC
+gave no warning, because the caller sees the object as plain integers. Each such field must be found and marked by hand
+(`PTR32` in `decomp/include/types.h`, with size checks at compile time).
+
 **Upstream idea:** a 4-byte-pointer mode in the PPU GCC patch. PS3DK has one that can be read as a reference. It would be
 a large change: newlib, libgcc and every library would need a second build.
 

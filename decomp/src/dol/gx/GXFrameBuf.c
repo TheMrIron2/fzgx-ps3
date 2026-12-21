@@ -430,9 +430,9 @@ void GXCopyDisp(void* dest, GXBool clear) {
     GX_WRITE_RAS_REG(gx->cpDispSize);
     GX_WRITE_RAS_REG(gx->cpDispStride);
 
-    phyAddr = (u32)dest & 0x3FFFFFFF;
+    phyAddr = GX_PHYS_ADDR(dest);
     reg = 0;
-    SET_REG_FIELD(reg, 21, 0, phyAddr >> 5);
+    SET_REG_FIELD(reg, GX_ADDR_BITS, 0, phyAddr >> 5);
     SET_REG_FIELD(reg, 8, 24, 0x4B);
     GX_WRITE_RAS_REG(reg);
 
@@ -494,9 +494,9 @@ void GXCopyTex(void* dest, GXBool clear) {
     GX_WRITE_RAS_REG(gx->cpTexSize);
     GX_WRITE_RAS_REG(gx->cpTexStride);
 
-    phyAddr = (u32)dest & 0x3FFFFFFF;
+    phyAddr = GX_PHYS_ADDR(dest);
     reg = 0;
-    SET_REG_FIELD(reg, 21, 0, phyAddr >> 5);
+    SET_REG_FIELD(reg, GX_ADDR_BITS, 0, phyAddr >> 5);
     SET_REG_FIELD(reg, 8, 24, 0x4B);
     GX_WRITE_RAS_REG(reg);
 
@@ -520,9 +520,9 @@ void GXCopyTex(void* dest, GXBool clear) {
 static inline void set_x2(u16 value) { gx->bpSentNot = value; }
 
 void GXClearBoundingBox(void) {
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = 0x550003FF;
-    GXWGFifo.u8 = 0x61;
-    GXWGFifo.u32 = 0x560003FF;
+    GX_PIPE_STORE(u8, 0x61);
+    GX_PIPE_STORE(u32, 0x550003FF);
+    GX_PIPE_STORE(u8, 0x61);
+    GX_PIPE_STORE(u32, 0x560003FF);
     set_x2(((GXBool)0));
 }

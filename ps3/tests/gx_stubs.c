@@ -1,58 +1,11 @@
-// The OS and VI calls the GX library makes that no port layer has yet, for the GX test programs.
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-
-#include <dolphin/os.h>
-#include <dolphin/vi.h>
-
-#include "../os/udplog.h"
-
-void OSReport(char* fmt, ...)
-{
-    char buf[512];
-    va_list ap;
-
-    va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
-    va_end(ap);
-    ps3_log("%s", buf);
-}
-
-void OSPanic(const char* file, int line, const char* msg, ...)
-{
-    char buf[512];
-    va_list ap;
-
-    va_start(ap, msg);
-    vsnprintf(buf, sizeof(buf), msg, ap);
-    va_end(ap);
-    ps3_log("OSPanic %s:%d: %s\n", file, line, buf);
-    abort();
-}
+// The OS and VI calls of the game's GX library that the GX tests need no more of.
+#include <ps3_dolphin.h>
 
 u32 VIGetTvFormat(void)
 {
-    return VI_NTSC;
+    return 0;
 }
 
-// GX calls these only on FIFO overflow and in GXAbortFrame.
-OSThread* OSGetCurrentThread(void)
-{
-    return NULL;
-}
+void OSRegisterVersion(const char* id) {}
 
-s32 OSResumeThread(OSThread* thread)
-{
-    abort();
-}
-
-s32 OSSuspendThread(OSThread* thread)
-{
-    abort();
-}
-
-OSTime OSGetTime(void)
-{
-    abort();
-}
+void OSRegisterResetFunction(void* info) {}

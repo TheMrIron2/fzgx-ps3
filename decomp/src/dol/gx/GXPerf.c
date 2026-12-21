@@ -318,9 +318,9 @@ u32 GXReadGP1Metric(void) {
 
 void GXInitXfRasMetric(void) {
     GX_WRITE_RAS_REG(0x2402c022);
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = 0x1006;
-    GXWGFifo.u32 = 0x31000;
+    GX_PIPE_STORE(u8, 0x10);
+    GX_PIPE_STORE(u32, 0x1006);
+    GX_PIPE_STORE(u32, 0x31000);
     gx->bpSentNot = 1;
 }
 

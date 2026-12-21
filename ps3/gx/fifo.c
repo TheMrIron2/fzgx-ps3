@@ -10,6 +10,7 @@
 #include <gx_pipe.h>
 
 #include "../os/diag.h"
+#include "../os/mem.h"
 #include "../os/prof.h"
 #include "../os/sync.h"
 #include "../os/thread.h"
@@ -44,6 +45,14 @@ static int cons_waiting;
 static int prod_waiting;
 static int kicked;
 static void (*idle_work)(void);
+
+// Display list recording: the ring's write pointers are kept here meanwhile. Stores past the end go to the spill.
+static u8* list_start;
+static u32 list_size;
+static int list_full;
+static u8* saved_wp;
+static u8* saved_limit;
+static u8 list_spill[2 * SLACK];
 
 static u8* scratch;
 static u32 scratch_size;
@@ -156,6 +165,76 @@ static u64 wrap_and_publish(void)
     return pos;
 }
 
+// The last SLACK bytes of a list are written through the spill, as a command could run past the end from there.
+static void record_room(void)
+{
+    u32 used, kept = SLACK < list_size ? SLACK : list_size;
+
+    if (__GXPipeLimit != list_spill + SLACK) {
+        // First time here: the tail that ran past the limit moves to the spill.
+        used = (u32) (__GXPipeWp - (list_start + list_size - kept));
+        memcpy(list_spill, list_start + list_size - kept, used);
+        __GXPipeWp = list_spill + used;
+        __GXPipeLimit = list_spill + SLACK;
+    }
+    if (__GXPipeWp >= __GXPipeLimit) {
+        list_full = 1;
+        __GXPipeWp = list_spill;
+    }
+}
+
+void __GXPipeRecordBegin(void* list, u32 size)
+{
+    __GXPipeFlush();
+    if (list_start != NULL) {
+        OSReport("GXBeginDisplayList: already in a display list\n");
+        abort();
+    }
+    saved_wp = __GXPipeWp;
+    saved_limit = __GXPipeLimit;
+    list_start = list;
+    list_size = size;
+    list_full = 0;
+    __GXPipeWp = list;
+    __GXPipeLimit = size > SLACK ? (u8*) list + size - SLACK : list;
+}
+
+u32 __GXPipeRecordEnd(void)
+{
+    u32 kept = SLACK < list_size ? SLACK : list_size, size, padded;
+
+    if (__GXPipeLimit == list_spill + SLACK) {
+        u32 used = (u32) (__GXPipeWp - list_spill);
+
+        size = list_size - kept + used;
+        if (used > kept) {
+            list_full = 1;
+        } else if (!list_full) {
+            memcpy(list_start + list_size - kept, list_spill, used);
+        }
+    } else {
+        size = (u32) (__GXPipeWp - list_start);
+    }
+    // GXFlush writes 32 zeros, and only whole bursts of 32 bytes reach the memory.
+    padded = (size + 32) & ~31u;
+    if (list_full || padded > list_size) {
+        padded = 0;
+    } else {
+        memset(list_start + size, 0, padded - size);
+        ps3_mem_written(list_start, padded);
+    }
+    __GXPipeWp = saved_wp;
+    __GXPipeLimit = saved_limit;
+    list_start = NULL;
+    return padded;
+}
+
+int __GXPipeIdle(void)
+{
+    __GXPipeFlush();
+    return __atomic_load_n(&cons_waiting, __ATOMIC_SEQ_CST) && load(&consumed) >= load(&published);
+}
+
 void __GXPipeMakeRoom(void)
 {
     u64 pos;
@@ -163,6 +242,10 @@ void __GXPipeMakeRoom(void)
     if (ring == NULL) {
         OSReport("GX pipe used before gp_fifo_init\n");
         abort();
+    }
+    if (list_start != NULL) {
+        record_room();
+        return;
     }
     pos = wrap_and_publish();
     for (;;) {
@@ -185,7 +268,7 @@ void __GXPipeMakeRoom(void)
 
 void __GXPipeFlush(void)
 {
-    if (ring != NULL) {
+    if (ring != NULL && list_start == NULL) {
         wrap_and_publish();
     }
 }

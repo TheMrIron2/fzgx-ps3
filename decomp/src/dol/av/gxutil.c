@@ -72,7 +72,12 @@ void fn_80072614(GXStateColor color);
 extern void GXSetFog(s32, f32, f32, f32, f32, GXStateColor);
 extern void C_MTXPerspective(void *, f32, f32, f32, f32);
 extern void GXSetProjectionv();
+#ifdef TARGET_PS3
+/* The original wrappers below leave their arguments in the registers for the callee. */
+extern void GXBeginDisplayList(void *list, u32 size);
+#else
 extern u32 GXBeginDisplayList(void);
+#endif
 extern u32 GXEndDisplayList(void);
 extern void GXClearVtxDesc(u32 value);
 extern void GXSetVtxDesc(u32 index, u32 value);
@@ -203,8 +208,8 @@ static inline void WriteBPReg(u32 value) {
     gx->bpSentNot = 0;
     WAIT_GATHER_PIPE();
     command = GX_FIFO_CMD_LOAD_BP_REG;
-    GXWGFifo.u8 = command;
-    GXWGFifo.u32 = value;
+    GX_PIPE_STORE(u8, command);
+    GX_PIPE_STORE(u32, value);
     WAIT_GATHER_PIPE();
 }
 
@@ -317,7 +322,11 @@ void fn_800721FC(f32 arg0, f32 arg1, f32 arg2, f32 arg3) {
     lbl_8019F008[4] = m[1][2];
     lbl_8019F008[5] = m[2][2];
     lbl_8019F008[6] = m[2][3];
+#ifdef TARGET_PS3
+    GXSetProjectionv(lbl_8019F008);
+#else
     GXSetProjectionv();
+#endif
 }
 
 void fn_80072270(AvDispProj *arg0, u32 arg1, f32 arg2, f32 arg3) {
@@ -348,6 +357,15 @@ void fn_80072378(void) {
     GXSetProjectionv(&lbl_8019F008);
 }
 
+#ifdef TARGET_PS3
+void fn_800723B8(void *list, u32 size) {
+    GXBeginDisplayList(list, size);
+}
+
+u32 fn_800723D8(void) {
+    return GXEndDisplayList();
+}
+#else
 void fn_800723B8(void) {
     GXBeginDisplayList();
 }
@@ -355,6 +373,7 @@ void fn_800723B8(void) {
 void fn_800723D8(void) {
     GXEndDisplayList();
 }
+#endif
 
 void fn_800723F8(void) {
     lbl_801A6D28 = 0;
@@ -462,7 +481,24 @@ wait3:
     blr
 }
 #else
-void u_gxutil_upload_some_mtx(void *matrix, s32 id) { (void)matrix; (void)id; }
+/* The matrix as position matrix id, and its 3x3 part as normal matrix id. */
+void u_gxutil_upload_some_mtx(void *matrix, s32 id) {
+    const f32 *m = matrix;
+    s32 row, col;
+
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(0xB0000 + 12 * id);
+    for (col = 0; col < 12; col++) {
+        GX_WRITE_F32(m[col]);
+    }
+    GX_WRITE_U8(0x10);
+    GX_WRITE_U32(0x80400 + 9 * id);
+    for (row = 0; row < 3; row++) {
+        for (col = 0; col < 3; col++) {
+            GX_WRITE_F32(m[row * 4 + col]);
+        }
+    }
+}
 #endif
 
 #ifdef __MWERKS__
@@ -524,7 +560,9 @@ wait3:
     blr
 }
 #else
-void fn_80072558(void) {}
+void fn_80072558(void) {
+    u_gxutil_upload_some_mtx((void *)LC_BASE, 0);
+}
 #endif
 
 void fn_800725DC(GXStateColor color) {
@@ -536,9 +574,9 @@ void fn_800725DC(GXStateColor color) {
     }
     *(u32 *)&lbl_8019E250.unk_30 = value;
     WAIT_GATHER_PIPE();
-    fifo->u8 = 0x10;
-    fifo->u32 = 0x100C;
-    fifo->u32 = value;
+    GX_PIPE_STORE_TO(fifo, u8, 0x10);
+    GX_PIPE_STORE_TO(fifo, u32, 0x100C);
+    GX_PIPE_STORE_TO(fifo, u32, value);
     WAIT_GATHER_PIPE();
 }
 
@@ -551,9 +589,9 @@ void fn_80072614(GXStateColor color) {
     }
     *(u32 *)&lbl_8019E250.unk_34 = value;
     WAIT_GATHER_PIPE();
-    fifo->u8 = 0x10;
-    fifo->u32 = 0x100A;
-    fifo->u32 = value;
+    GX_PIPE_STORE_TO(fifo, u8, 0x10);
+    GX_PIPE_STORE_TO(fifo, u32, 0x100A);
+    GX_PIPE_STORE_TO(fifo, u32, value);
     WAIT_GATHER_PIPE();
 }
 

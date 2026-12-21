@@ -11,6 +11,12 @@
 #include "dol/av_material.h"
 #include "dol/av_model_archive.h"
 #include "dol/gx_state_cache.h"
+#ifndef __MWERKS__
+#include "dolphin/gx.h"
+#endif
+#ifdef TARGET_PS3
+u32 OSCachedToPhysical(void *caddr);
+#endif
 
 #if VERSION == VERSION_PAL
 /* The PAL build waits for the write-gather pipe to drain around FIFO work. */
@@ -478,7 +484,16 @@ asm void fn_80078344(void *list, u32 size) {
     blr
 }
 #else
-void fn_80078344(void *list, u32 size) { (void)list; (void)size; }
+/* Calls a display list. */
+void fn_80078344(void *list, u32 size) {
+    GX_WRITE_U8(0x40);
+#ifdef TARGET_PS3
+    GX_WRITE_U32(OSCachedToPhysical(list));
+#else
+    GX_WRITE_U32(list);
+#endif
+    GX_WRITE_U32(size);
+}
 #endif
 
 u8 *fn_80078360(AvMaterial *material, AvTexture *textures, AvSkinList *skin, u8 *list, AvModel *model) {
@@ -734,7 +749,47 @@ L_80078934:
     blr
 }
 #else
-void fn_80078884(u32 attributes, void *vertices, void *list, u32 count) { (void)attributes; (void)vertices; (void)list; (void)count; }
+static inline void write_words(const void *src, s32 n) {
+#ifdef TARGET_PS3
+    __GXPipeCopy(src, n * 4);
+#else
+    s32 i;
+    for (i = 0; i < n; i++) {
+        GX_WRITE_U32(((const u32 *)src)[i]);
+    }
+#endif
+}
+
+/* Strips of float vertices. list: count words, each strip its number of vertices and then their byte offsets. */
+void fn_80078884(u32 attributes, void *vertices, void *list, u32 count) {
+    const u32 *p = list;
+    s32 left = count;
+    u32 n;
+
+    do {
+        n = *p++;
+        left -= n + 1;
+        GX_WRITE_U8(0x98);
+        GX_WRITE_U16(n);
+        for (; n != 0; n--) {
+            const u8 *vertex = (const u8 *)vertices + *p++;
+
+            write_words(vertex, 6);
+            if (attributes & (1 << 11)) {
+                write_words(vertex + 0x30, 1);
+            }
+            if (attributes & (1 << 13)) {
+                write_words(vertex + 0x18, 2);
+            }
+            if (attributes & (1 << 14)) {
+                write_words(vertex + 0x20, 2);
+            }
+            if (attributes & (1 << 15)) {
+                write_words(vertex + 0x28, 2);
+            }
+        }
+    } while (left > 0);
+}
 #endif
 
 #ifdef __MWERKS__
@@ -785,7 +840,36 @@ L_800789C4:
     blr
 }
 #else
-void fn_80078944(u32 attributes, void *vertices, void *list, u32 count) { (void)attributes; (void)vertices; (void)list; (void)count; }
+/* Strips of packed vertices. list: count half-words. The colour goes with attribute 12 here, and 11 above. */
+void fn_80078944(u32 attributes, void *vertices, void *list, u32 count) {
+    const u16 *p = list;
+    s32 left = count;
+    u32 n;
+
+    do {
+        n = *p++;
+        left -= n + 1;
+        GX_WRITE_U8(0x99);
+        GX_WRITE_U16(n);
+        for (; n != 0; n--) {
+            const u8 *vertex = (const u8 *)vertices + *p++;
+
+            write_words(vertex, 3);
+            if (attributes & (1 << 12)) {
+                write_words(vertex + 0x30, 1);
+            }
+            if (attributes & (1 << 13)) {
+                write_words(vertex + 0xC, 1);
+            }
+            if (attributes & (1 << 14)) {
+                write_words(vertex + 0x10, 1);
+            }
+            if (attributes & (1 << 15)) {
+                write_words(vertex + 0x14, 1);
+            }
+        }
+    } while (left > 0);
+}
 #endif
 
 AvMaterial *fn_800789D8(AvModel *model, AvMaterial *material, AvTexture *textures) {
@@ -889,7 +973,9 @@ asm void func_8008D6BC(u32 value) {
     blr
 }
 #else
-void func_8008D6BC(u32 value) { (void)value; }
+void func_8008D6BC(u32 value) {
+    GX_WRITE_RAS_REG(value);
+}
 #endif
 
 void fn_80078D60(AvCullMode mode) {

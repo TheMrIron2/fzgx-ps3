@@ -5,11 +5,10 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include <dolphin/gx.h>
-#include <dolphin/os.h>
+#include "gx_api.h"
 
 #define CELL_W 200
-#define CELL_H 145
+#define CELL_H 135
 #define SPHERE_SEG 16
 
 const GxSceneCell gx_scene_cells[9] = {
@@ -152,8 +151,8 @@ static void make_textures(void)
             p += 8;
         }
     }
-    // RGB565 in whole 4x4 tiles: 148 lines for 145.
-    tex_copy = alloc(CELL_W * 148 * 2 + 64);
+    // RGB565 in whole 4x4 tiles: 136 lines for 135.
+    tex_copy = alloc(CELL_W * 136 * 2 + 64);
 }
 
 static void mtx_identity(f32 m[3][4])
@@ -189,7 +188,7 @@ static void perspective(f32 m[4][4], f32 fovy, f32 aspect, f32 n, f32 f)
 static void cell_rect(int i, u32* x, u32* y)
 {
     *x = 10 + (u32) (i % 3) * 210;
-    *y = 10 + (u32) (i / 3) * 155;
+    *y = 10 + (u32) (i / 3) * 145;
 }
 
 void gx_scene_cell_center(int i, u32* x, u32* y)
@@ -521,10 +520,14 @@ static void draw_copy_cull(void)
 
 void gx_scene_init(u8* a, u32 size)
 {
+    GXRenderModeObj mode;
+
     arena = a;
     arena_size = size;
     arena_used = 0;
-    xfb = alloc(640 * 480 * 2);
+    // The mode that the game sets for NTSC: 640x448.
+    GXAdjustForOverscan(&GXNtsc480IntDf, &mode, 0, 16);
+    xfb = alloc(mode.fbWidth * mode.xfbHeight * 2);
     make_textures();
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
@@ -534,9 +537,10 @@ void gx_scene_init(u8* a, u32 size)
     GXSetVtxAttrFmt(GX_VTXFMT2, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
     GXSetVtxAttrFmt(GX_VTXFMT2, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
     GXSetCopyClear((GXColor) { 24, 24, 48, 255 }, 0xFFFFFF);
-    GXSetDispCopySrc(0, 0, 640, 480);
-    GXSetDispCopyDst(640, 480);
-    GXSetDispCopyYScale(1.0f);
+    GXSetDispCopySrc(0, 0, mode.fbWidth, mode.efbHeight);
+    GXSetDispCopyDst(mode.fbWidth, mode.xfbHeight);
+    GXSetDispCopyYScale((f32) mode.xfbHeight / mode.efbHeight);
+    GXSetCopyFilter(mode.aa, mode.sample_pattern, GX_TRUE, mode.vfilter);
     // Clears the EFB.
     GXCopyDisp(xfb, GX_TRUE);
 }

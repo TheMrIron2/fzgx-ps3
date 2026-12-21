@@ -37,6 +37,7 @@ typedef struct _GXTexObj {
     u8 texture_tile_type;
     u8 texture_flags;
 } GXTexObj;
+PS3_ASSERT_SIZE(GXTexObj, 32);
 
 struct fn_80036058_Arg0 {
     u8 pad_0[0xC];
@@ -237,11 +238,13 @@ typedef struct _GXTexRegion {
     u8 enable;
     u8 is_32bit;
 } GXTexRegion;
+PS3_ASSERT_SIZE(GXTexRegion, 16);
 
 typedef struct _GXTlutRegion {
     u32 unk0;
     GXTlutObj tlutObj;
 } GXTlutRegion;
+PS3_ASSERT_SIZE(GXTlutRegion, 16);
 
 typedef GXTexRegion *(*GXTexRegionCallback)(const GXTexObj *t_obj, GXTexMapID id);
 
@@ -825,19 +828,20 @@ typedef enum _GXBPFogRangeK {
 } GXBPFogRangeK;
 
 typedef struct _GXFifoObj {
-    void *base;
-    void *end;
+    PTR32(void, base);
+    PTR32(void, end);
     u32 size;
     u32 high_wtrmark;
     u32 low_wtrmark;
-    void *read_ptr;
-    void *write_ptr;
+    PTR32(void, read_ptr);
+    PTR32(void, write_ptr);
     s32 rw_dst;
     u8 fifo_wrap;
     u8 cpu_fifo_ready;
     u8 gp_fifo_ready;
     u8 field_0x23[93];
 } GXFifoObj;
+PS3_ASSERT_SIZE(GXFifoObj, 128);
 
 typedef volatile u16 vu16;
 
@@ -1241,17 +1245,18 @@ typedef struct {
 } GXFifoObj_u1;
 
 typedef struct __GXFifoObj {
-    u8 *base;
-    u8 *top;
+    PTR32(u8, base);
+    PTR32(u8, top);
     u32 size;
     u32 hiWatermark;
     u32 loWatermark;
-    void *rdPtr;
-    void *wrPtr;
+    PTR32(void, rdPtr);
+    PTR32(void, wrPtr);
     s32 count;
     u8 bind_cpu;
     u8 bind_gp;
 } __GXFifoObj;
+PS3_ASSERT_SIZE(__GXFifoObj, 36);
 
 typedef enum _GXCPRegs {
     GX_CP_REG_MTXIDXA = 0x30,
@@ -1592,9 +1597,22 @@ extern void *__piReg;
         GX_WRITE_U32(c); \
     } while (0)
 
+#ifdef TARGET_PS3
+/* The platform layer maps its memory to GameCube physical addresses (ps3/os/mem.h). They span 512 MB, so the
+   address fields, in 32-byte units, take the 24 bits that the registers have room for. */
+#define GX_ADDR_BITS 24
+#define GX_PHYS_ADDR(ptr) OSCachedToPhysical((void *)(ptr))
+u32 OSCachedToPhysical(void *caddr);
+u32 OSUncachedToPhysical(void *ucaddr);
+void *OSPhysicalToCached(u32 paddr);
+void *OSPhysicalToUncached(u32 paddr);
+#else
+#define GX_ADDR_BITS 21
+#define GX_PHYS_ADDR(ptr) ((u32)(ptr) & 0x3FFFFFFF)
 #define OSPhysicalToCached(paddr) ((void *)((u32)(paddr) + 0x80000000)) /* fzgx-allow: A1 the cached main-memory window */
 #define OSUncachedToPhysical(addr) ((u32)(addr) - 0xC0000000) /* fzgx-allow: A1 uncached window base */
 #define OSPhysicalToUncached(paddr) ((void *)(0xC0000000 + (u32)(paddr))) /* fzgx-allow: A1 uncached window base */
+#endif
 #define GXCOLOR_AS_U32(color) (*(u32 *)&(color))
 
 #define _GX_TF_ZTF 0x10 /* texture format flag: Z texture */

@@ -16,7 +16,7 @@
 // As on the PS3, a reservation ends at a segment end.
 #define RING_SEGMENT (RING_SIZE / 4)
 #define SCREEN_W 640
-#define SCREEN_H 480
+#define SCREEN_H 448
 #define MAX_BLOCKS 8192
 
 static u8* local;

@@ -2,20 +2,13 @@
 // the draws as written, display lists, EFB copies, textures, tokens and draw done.
 #include <malloc.h>
 #include <pthread.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
 
-#include <dolphin/gx.h>
-#include <dolphin/os.h>
-
-#include "../../libs/dolphin/src/dolphin/gx/__gx.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
+#include "gx_api.h"
+#include "test_host.h"
 
 #define ARENA_SIZE (16 << 20)
 // Small, so the stream test wraps it many times and some draws are larger than the ring.
@@ -24,7 +17,6 @@
 
 static u8* arena;
 static u32 arena_used;
-static int failures;
 
 static struct {
     u32 draws, vertices;
@@ -39,50 +31,6 @@ static struct {
 static volatile u32 token_seen;
 static volatile int token_calls;
 static volatile int draw_done_calls;
-
-void OSReport(char* fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    vfprintf(stderr, fmt, ap);
-    va_end(ap);
-}
-
-void OSPanic(const char* file, int line, const char* msg, ...)
-{
-    va_list ap;
-    fprintf(stderr, "OSPanic %s:%d: ", file, line);
-    va_start(ap, msg);
-    vfprintf(stderr, msg, ap);
-    va_end(ap);
-    abort();
-}
-
-u32 VIGetTvFormat(void)
-{
-    return VI_NTSC;
-}
-
-// The OS layer's, once it exists. GX calls them only on FIFO overflow and GXAbortFrame.
-OSThread* OSGetCurrentThread(void)
-{
-    return NULL;
-}
-
-s32 OSResumeThread(OSThread* thread)
-{
-    abort();
-}
-
-s32 OSSuspendThread(OSThread* thread)
-{
-    abort();
-}
-
-OSTime OSGetTime(void)
-{
-    abort();
-}
 
 static void check(int ok, const char* what, u32 got, u32 want)
 {

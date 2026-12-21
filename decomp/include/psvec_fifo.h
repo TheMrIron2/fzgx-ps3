@@ -99,25 +99,41 @@ static inline void WriteLightObjPS(const register void *src, register volatile v
 
 #else
 
+#ifdef TARGET_PS3
+#include <gx_pipe.h>
+#endif
+
 /* Other compilers (ports): the same words, in order, to the write-gather port at dest. */
-static inline void psvec_fifo_floats_(const f32 *s, int n, volatile void *dest) {
+static inline void psvec_fifo_floats_(const f32 *s, int n, const volatile void *dest) {
+#ifdef TARGET_PS3
+    (void)dest;
+    __GXPipeCopy(s, n * sizeof(f32));
+#else
     int i;
     for (i = 0; i < n; i++) *(volatile f32 *)dest = s[i];
+#endif
 }
-static inline void WriteMTXPS4x3(const void *mtx, volatile void *dest) { psvec_fifo_floats_((const f32 *)mtx, 12, dest); }
-static inline void WriteMTXPS4x2(const void *mtx, volatile void *dest) { psvec_fifo_floats_((const f32 *)mtx, 8, dest); }
-static inline void WriteMTXPS3x3from3x4(const void *mtx, volatile void *dest) {
+static inline void WriteMTXPS4x3(const void *mtx, const volatile void *dest) { psvec_fifo_floats_((const f32 *)mtx, 12, dest); }
+static inline void WriteMTXPS4x2(const void *mtx, const volatile void *dest) { psvec_fifo_floats_((const f32 *)mtx, 8, dest); }
+static inline void WriteMTXPS3x3from3x4(const void *mtx, const volatile void *dest) {
     const f32 *m = (const f32 *)mtx;
     psvec_fifo_floats_(m + 0, 3, dest);
     psvec_fifo_floats_(m + 4, 3, dest);
     psvec_fifo_floats_(m + 8, 3, dest);
 }
-static inline void WriteLightObjPS(const void *src, volatile void *dest) {
+static inline void WriteLightObjPS(const void *src, const volatile void *dest) {
     u32 color = *(const u32 *)((const u8 *)src + 12);
+#ifdef TARGET_PS3
+    __GXPipe_u32(0);
+    __GXPipe_u32(0);
+    __GXPipe_u32(0);
+    __GXPipe_u32(color);
+#else
     *(volatile u32 *)dest = 0;
     *(volatile u32 *)dest = 0;
     *(volatile u32 *)dest = 0;
     *(volatile u32 *)dest = color;
+#endif
     psvec_fifo_floats_((const f32 *)((const u8 *)src + 16), 12, dest);
 }
 

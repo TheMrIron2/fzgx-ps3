@@ -1,18 +1,15 @@
 // Host test (qemu-ppc64) of the RSX backend: the GX test frame through the GP thread, the backend and the software
 // RSX. Writes the presented frames as PPM files and checks a few pixels.
 #include <malloc.h>
-#include <stdio.h>
-#include <stdlib.h>
-
-#include <dolphin/gx.h>
-#include <dolphin/os.h>
 
 #include "../gx/backend.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
+#include "gx_api.h"
 #include "gx_scene.h"
+#include "test_host.h"
 
 #define ARENA_SIZE (24 << 20)
 #define FIFO_SIZE 0x40000
@@ -20,8 +17,6 @@
 void soft_set_dump(const char* prefix);
 const u32* soft_screen(void);
 extern u32 soft_draws, soft_pixels;
-
-static int failures;
 
 // Expects the screen pixel at (x, y) within tol of rgb.
 static void expect(const char* what, u32 x, u32 y, u32 rgb, int tol)
@@ -76,12 +71,21 @@ int main(int argc, char** argv)
     // Cell 1: the checker's top-left square is red.
     expect("checker", 228, 28, 0xFF0000, 8);
     // Cell 2: the right of the gradient is green only.
-    expect("I8 x konst", 600, 82, 0x00F0C0 & 0x00FF00, 40);
+    expect("I8 x konst", 600, 77, 0x00F0C0 & 0x00FF00, 40);
+    // Cell 3: the first, middle and last bars of the palette, then the CMPR texture.
+    expect("palette red", 25, 222, 0xFF0000, 8);
+    expect("palette cyan", 65, 222, 0x00FFFF, 8);
+    expect("palette white", 95, 222, 0xFFFFFF, 8);
+    expect("CMPR green", 180, 190, 0x00FF00, 8);
+    // Cell 4: the lit side of the sphere, its dark side, and beside it.
+    expect("sphere, lit", 305, 207, 0xffffff, 12);
+    expect("sphere, dark", 345, 250, 0x230202, 12);
+    expect("background", 230, 222, 0x181830, 4);
     // Cell 6: red at half alpha over blue.
-    expect("blend", 10 + 0.45 * 200, 320 + 0.3 * 145, 0x800080, 6);
+    expect("blend", 10 + 0.45 * 200, 300 + 0.3 * 135, 0x800080, 6);
     // Cell 8: the clockwise triangle shows, the other is culled.
-    expect("cull keeps", 430 + 0.12 * 200, 320 + 0.88 * 145, 0xFFFF00, 8);
-    expect("cull drops", 430 + 0.12 * 200, 320 + 0.14 * 145, 0x181830, 8);
+    expect("cull keeps", 430 + 0.12 * 200, 300 + 0.88 * 135, 0xFFFF00, 8);
+    expect("cull drops", 430 + 0.12 * 200, 300 + 0.14 * 135, 0x181830, 8);
     if (st.presents != 2 || st.dropped_draws != 0 || gs.unknown_opcodes != 0) {
         printf("FAIL: presents %u, dropped draws %u\n", st.presents, st.dropped_draws);
         failures++;

@@ -5,6 +5,9 @@
 #include <dolphin/os/OSInterrupt.h>
 #include <dolphin/os/OSThread.h>
 #include <dolphin/gx/GXPriv.h>
+#ifdef TARGET_PS3
+#include <gx_pipe.h>
+#endif
 
 
 u32 lbl_801A6C08;
@@ -111,7 +114,7 @@ void GXInitFifoLimits(GXFifoObj* fifo, u32 hiWatermark, u32 loWatermark) {
 #if VERSION == VERSION_PAL
 #define WRITE_PTR_LINE(ptr) ((u32)(ptr) >> 5)
 #else
-#define WRITE_PTR_LINE(ptr) (((u32)(ptr) & 0x3FFFFFFF) >> 5)
+#define WRITE_PTR_LINE(ptr) (GX_PHYS_ADDR(ptr) >> 5)
 #endif
 
 void GXSetCPUFifo(GXFifoObj* fifo) {
@@ -122,8 +125,8 @@ void GXSetCPUFifo(GXFifoObj* fifo) {
     if (lbl_801A6BF0 == lbl_801A6BF4) {
         u32 reg = 0;
 
-        GX_SET_PI_REG(3, (u32)realFifo->base & 0x3FFFFFFF);
-        GX_SET_PI_REG(4, (u32)realFifo->top & 0x3FFFFFFF);
+        GX_SET_PI_REG(3, GX_PHYS_ADDR(realFifo->base));
+        GX_SET_PI_REG(4, GX_PHYS_ADDR(realFifo->top));
 
         SET_REG_FIELD(reg, 21, 5, WRITE_PTR_LINE(realFifo->wrPtr));
         SET_REG_FIELD(reg, 1, 26, 0);
@@ -144,8 +147,8 @@ void GXSetCPUFifo(GXFifoObj* fifo) {
 
         __GXWriteFifoIntEnable(0, 0);
         reg = 0;
-        GX_SET_PI_REG(3, (u32)realFifo->base & 0x3FFFFFFF);
-        GX_SET_PI_REG(4, (u32)realFifo->top & 0x3FFFFFFF);
+        GX_SET_PI_REG(3, GX_PHYS_ADDR(realFifo->base));
+        GX_SET_PI_REG(4, GX_PHYS_ADDR(realFifo->top));
         SET_REG_FIELD(reg, 21, 5, WRITE_PTR_LINE(realFifo->wrPtr));
         SET_REG_FIELD(reg, 1, 26, 0);
         GX_SET_PI_REG(5, reg);
@@ -170,11 +173,11 @@ void GXSetGPFifo(GXFifoObj* fifo) {
     GX_SET_CP_REG(28, (u32)realFifo->rdPtr & 0xFFFF);
     GX_SET_CP_REG(20, (u32)realFifo->hiWatermark & 0xFFFF);
     GX_SET_CP_REG(22, (u32)realFifo->loWatermark & 0xFFFF);
-    GX_SET_CP_REG(17, ((u32)realFifo->base & 0x3FFFFFFF) >> 16);
-    GX_SET_CP_REG(19, ((u32)realFifo->top & 0x3FFFFFFF) >> 16);
+    GX_SET_CP_REG(17, (GX_PHYS_ADDR(realFifo->base)) >> 16);
+    GX_SET_CP_REG(19, (GX_PHYS_ADDR(realFifo->top)) >> 16);
     GX_SET_CP_REG(25, realFifo->count >> 16);
-    GX_SET_CP_REG(27, ((u32)realFifo->wrPtr & 0x3FFFFFFF) >> 16);
-    GX_SET_CP_REG(29, ((u32)realFifo->rdPtr & 0x3FFFFFFF) >> 16);
+    GX_SET_CP_REG(27, (GX_PHYS_ADDR(realFifo->wrPtr)) >> 16);
+    GX_SET_CP_REG(29, (GX_PHYS_ADDR(realFifo->rdPtr)) >> 16);
     GX_SET_CP_REG(21, (u32)realFifo->hiWatermark >> 16);
     GX_SET_CP_REG(23, (u32)realFifo->loWatermark >> 16);
 
@@ -213,6 +216,27 @@ void GXSaveCPUFifo(GXFifoObj* fifo) {
     __GXSaveCPUFifoAux(realFifo);
 }
 
+#ifdef TARGET_PS3
+/* The commands go through the port's own ring (ps3/gx/fifo.c), and nothing is ever left in the game's FIFOs. So they
+ * stay empty, with their pointers as set, and the registers that would move them are not read. Display lists do not
+ * come through here either (GXDisplayList.c). */
+void __GXSaveCPUFifoAux(__GXFifoObj *realFifo) {
+    GXFlush();
+}
+
+void GXGetGPStatus(GXBool* overhi, GXBool* underlow, GXBool* readIdle, GXBool* cmdIdle, GXBool* brkpt) {
+    *overhi = *underlow = *brkpt = 0;
+    *readIdle = *cmdIdle = __GXPipeIdle();
+}
+
+/* The caller has u32 variables for the pointers. */
+void GXGetFifoPtrs(GXFifoObj* fifo, u32* readPtr, u32* writePtr) {
+    __GXFifoObj* realFifo = (__GXFifoObj*)fifo;
+
+    *readPtr = (u32)realFifo->rdPtr;
+    *writePtr = (u32)realFifo->wrPtr;
+}
+#else
 void __GXSaveCPUFifoAux(__GXFifoObj *realFifo) {
     BOOL enabled = OSDisableInterrupts();
 
@@ -259,6 +283,8 @@ void GXGetFifoPtrs(GXFifoObj* fifo, void** readPtr, void** writePtr) {
     *readPtr = realFifo->rdPtr;
     *writePtr = realFifo->wrPtr;
 }
+
+#endif
 
 GXBreakPtCallback GXSetBreakPtCallback(GXBreakPtCallback callback) {
     GXBreakPtCallback old = lbl_801A6C04;

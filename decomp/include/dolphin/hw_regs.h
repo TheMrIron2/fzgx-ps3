@@ -6,7 +6,13 @@
 #include "sdk_addresses.h"
 
 /* Gekko locked-cache effective-address window. */
+#ifdef TARGET_PS3
+/* The PS3 has no locked cache: 16 KB of ordinary memory (ps3/os/mem.c), below 4 GB as all of the port's. */
+extern u8 __LCMemory[0x4000];
+#define LC_BASE ((u32)__LCMemory)
+#else
 #define LC_BASE 0xE0000000u
+#endif
 /* GX write-gather FIFO address. */
 #define GX_FIFO_BASE 0xCC008000u
 

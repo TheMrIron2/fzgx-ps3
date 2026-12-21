@@ -39,6 +39,10 @@ void GXBeginDisplayList(void *start, u32 size) {
     }
     InitFifoBase(&lbl_801783A0.fifo, start, size);
     gx->inDispList = 1;
+#ifdef TARGET_PS3
+    __GXPipeRecordBegin(start, size);
+    return;
+#endif
     GXSaveCPUFifo(token);
     lbl_801A6C28 = token;
     GXSetCPUFifo(&lbl_801783A0.fifo);
@@ -52,9 +56,14 @@ u32 GXEndDisplayList(void) {
     if (gx->dirtyState != 0) {
         __GXSetDirtyState();
     }
+#ifdef TARGET_PS3
+    lbl_801783A0.fifo.count = __GXPipeRecordEnd();
+    flag = lbl_801783A0.fifo.count == 0;
+#else
     flag = (GX_GET_PI_REG(5) >> 26) & 1;
     __GXSaveCPUFifoAux(&lbl_801783A0.fifo);
     GXSetCPUFifo(lbl_801A6C28);
+#endif
     if (gx->dlSaveContext != 0) {
         enabled = OSDisableInterrupts();
         saved = gx->cpEnable;
@@ -80,6 +89,10 @@ void GXCallDisplayList(void* list, u32 nbytes) {
     }
 
     GX_WRITE_U8(GX_CMD_CALL_DL);
+#ifdef TARGET_PS3
+    GX_WRITE_U32(GX_PHYS_ADDR(list));
+#else
     GX_WRITE_U32(list);
+#endif
     GX_WRITE_U32(nbytes);
 }

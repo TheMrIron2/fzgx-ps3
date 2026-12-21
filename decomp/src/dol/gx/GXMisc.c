@@ -26,6 +26,10 @@ void GXFlush(void);
 void GXSetMisc(GXMiscToken token, u32 val) {
     switch (token) {
     case GX_MT_XF_FLUSH:
+#ifdef TARGET_PS3
+        /* The port runs XF and BP writes in order: no strip without area has to follow the BP writes. */
+        val = 0;
+#endif
         gx->vNum = val;
         gx->vNumNot = !gx->vNum;
         gx->bpSentNot = 1;
@@ -251,6 +255,16 @@ void GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
     GX_SET_PE_REG(0, reg);
 }
 
+#ifdef TARGET_PS3
+/* TODO: read the pixel back from the RSX. For now, black at the far plane. */
+void GXPeekARGB(u16 x, u16 y, u32* color) {
+    *color = 0;
+}
+
+void GXPeekZ(u16 x, u16 y, u32* z) {
+    *z = 0xFFFFFF;
+}
+#else
 void GXPeekARGB(u16 x, u16 y, u32* color) {
     u32 addr = (u32)OSPhysicalToUncached(0x08000000);
 
@@ -268,6 +282,7 @@ void GXPeekZ(u16 x, u16 y, u32* z) {
     SET_REG_FIELD(addr, 2, 22, 1);
     *z = *(u32*)addr;
 }
+#endif
 
 
 GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback callback) {

@@ -1621,10 +1621,10 @@ void movie_mpeg_play_disp(void) {
             right = left + (sWidth * sScaleX);
             GXPosition3f32(right, top, FIFO_Z);
             GXTexCoord2u16(1, 0);
-            GXWGFifo.f32 = right;
+            GX_PIPE_STORE(f32, right);
             bottom = top + (f32)(h * sScaleY);
-            GXWGFifo.f32 = bottom;
-            GXWGFifo.f32 = FIFO_Z;
+            GX_PIPE_STORE(f32, bottom);
+            GX_PIPE_STORE(f32, FIFO_Z);
             GXTexCoord2u16(1, 1);
             GXPosition3f32(left, bottom, FIFO_Z);
             GXTexCoord2u16(0, 1);

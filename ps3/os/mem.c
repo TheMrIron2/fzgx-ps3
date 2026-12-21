@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <dolphin/os.h>
 
@@ -22,6 +23,9 @@ typedef struct Region {
     u32 size;
     u32 phys;
 } Region;
+
+// hw_regs.h: where the game's LC_BASE points.
+u8 __LCMemory[0x4000] __attribute__((aligned(128)));
 
 static Region regions[MAX_REGIONS];
 static int nregions;
@@ -184,3 +188,24 @@ void* OSUncachedToCached(void* ucaddr)
 {
     return ucaddr;
 }
+
+// The locked cache as ordinary memory: its DMA queue is a copy that is done at once. 0 blocks means 128, as in the
+// GameCube's register.
+void LCEnable(void) {}
+
+void LCDisable(void) {}
+
+void LCLoadBlocks(void* tag, void* src, u32 blocks)
+{
+    memcpy(tag, src, 32 * ((blocks & 127) != 0 ? blocks & 127 : 128));
+}
+
+void LCStoreBlocks(void* dst, void* tag, u32 blocks)
+{
+    u32 size = 32 * ((blocks & 127) != 0 ? blocks & 127 : 128);
+
+    memcpy(dst, tag, size);
+    ps3_mem_written(dst, size);
+}
+
+void LCQueueWait(u32 len) {}

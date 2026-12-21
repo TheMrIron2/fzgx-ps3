@@ -126,7 +126,11 @@ struct fn_80035680_Arg1 {
     f32 unk_30;
 };
 
+#ifdef TARGET_PS3 /* as the callers declare them: floats take the place of integers in this ABI */
+void GXInitLightPos(struct fn_80035680_Arg1 *arg1, f32 arg0, f32 arg2, f32 arg3) {
+#else
 void GXInitLightPos(f32 arg0, struct fn_80035680_Arg1 *arg1, f32 arg2, f32 arg3) {
+#endif
     arg1->unk_28 = arg0;
     arg1->unk_2C = arg2;
     arg1->unk_30 = arg3;
@@ -139,7 +143,11 @@ struct fn_80035690_Arg3 {
     f32 unk_3C;
 };
 
+#ifdef TARGET_PS3
+f32 GXInitLightDir(struct fn_80035690_Arg3 *arg3, f32 arg0, f32 arg1, f32 arg2) {
+#else
 f32 GXInitLightDir(f32 arg0, f32 arg1, f32 arg2, struct fn_80035690_Arg3 *arg3) {
+#endif
     arg3->unk_34 = (-arg0);
     arg3->unk_38 = (-arg1);
     arg3->unk_3C = (-arg2);
@@ -164,8 +172,8 @@ void GXLoadLightObjImm(void *light_obj, u32 light_id) {
 
     index = 31 - PPC_CNTLZW(light_id);
     addr = (index & 7) * 16 + 0x600;
-    GXWGFifo.u8 = 0x10;
-    GXWGFifo.u32 = addr | 0xF0000;
+    GX_PIPE_STORE(u8, 0x10);
+    GX_PIPE_STORE(u32, addr | 0xF0000);
     WriteLightObjPS(light_obj, &GXWGFifo);
     gx->bpSentNot = 1;
 }
