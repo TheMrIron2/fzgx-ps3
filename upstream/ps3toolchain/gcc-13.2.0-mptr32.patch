@@ -1,0 +1,78 @@
+--- a/gcc/config.gcc
++++ b/gcc/config.gcc
+@@ -2866,6 +2866,7 @@
+ powerpc64-ps3-elf)
+ 	tm_file="${tm_file} elfos.h gnu-user.h usegas.h freebsd-spec.h newlib-stdint.h rs6000/sysv4.h rs6000/default64.h"
+ 	tm_file="rs6000/biarch64.h ${tm_file} rs6000/cell64lv2.h"
++	extra_options="${extra_options} rs6000/cell64lv2.opt"
+ 	if test x${enable_secureplt} = xyes; then
+ 		tm_file="rs6000/secureplt.h ${tm_file}"
+ 	fi
+--- a/gcc/config/rs6000/cell64lv2.h
++++ b/gcc/config/rs6000/cell64lv2.h
+@@ -352,6 +352,8 @@
+ 	  builtin_define ("__PPC__");			\
+ 	  builtin_define ("__PPC64__");			\
+ 	  builtin_define ("__lv2ppu__");			\
++	  if (cell64lv2_ptr32)				\
++	    builtin_define ("__PTR32__");		\
+ 	  builtin_define ("__powerpc__");		\
+ 	  builtin_define ("__powerpc64__");		\
+ 	  if (!DOT_SYMBOLS)				\
+@@ -441,10 +443,10 @@
+ 
+ /* Must be at least as big as our pointer type.  */
+ #undef	SIZE_TYPE
+-#define	SIZE_TYPE (TARGET_64BIT ? "long unsigned int" : "unsigned int")
++#define	SIZE_TYPE (TARGET_64BIT && !cell64lv2_ptr32 ? "long unsigned int" : "unsigned int")
+ 
+ #undef	PTRDIFF_TYPE
+-#define	PTRDIFF_TYPE (TARGET_64BIT ? "long int" : "int")
++#define	PTRDIFF_TYPE (TARGET_64BIT && !cell64lv2_ptr32 ? "long int" : "int")
+ 
+ #undef	WCHAR_TYPE
+ #define	WCHAR_TYPE (TARGET_64BIT ? "int" : "long int")
+--- /dev/null
++++ b/gcc/config/rs6000/cell64lv2.opt
+@@ -0,0 +1,4 @@
++; Options for the PlayStation 3's PPU.
++mptr32
++Target Var(cell64lv2_ptr32) Init(0)
++Use 32-bit pointers and size_t, with 64-bit registers and the 64-bit calling convention.
+--- a/gcc/config/rs6000/rs6000.cc
++++ b/gcc/config/rs6000/rs6000.cc
+@@ -3642,6 +3642,10 @@
+     {
+       rs6000_pmode = DImode;
+       rs6000_pointer_size = 64;
++#ifdef POWERPC_CELL64LV2
++      if (cell64lv2_ptr32)
++	rs6000_pointer_size = 32;
++#endif
+     }
+   else
+     {
+@@ -10925,6 +10929,23 @@
+ 
+     case E_SImode:
+     case E_DImode:
++      /* Pointers narrower than Pmode: form a symbolic address in a whole
++	 register, as for any other pointer, and take its low part.  */
++      if (mode == ptr_mode
++	  && ptr_mode != Pmode
++	  && CONSTANT_P (operands[1])
++	  && !CONST_INT_P (operands[1])
++	  && GET_CODE (operands[1]) != HIGH
++	  && (can_create_pseudo_p () || REG_P (operands[0])))
++	{
++	  rtx addr = (can_create_pseudo_p ()
++		      ? gen_reg_rtx (Pmode)
++		      : gen_rtx_REG (Pmode, REGNO (operands[0])));
++	  emit_move_insn (addr, convert_memory_address (Pmode, operands[1]));
++	  emit_move_insn (operands[0], gen_lowpart (ptr_mode, addr));
++	  return;
++	}
++
+       /* Use default pattern for address of ELF small data */
+       if (TARGET_ELF
+ 	  && mode == Pmode

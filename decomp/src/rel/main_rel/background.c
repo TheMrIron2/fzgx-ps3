@@ -71,6 +71,9 @@ typedef struct {
 extern void fn_1_46DC4(char *path);
 extern u32 lbl_1_bss_384B4;
 extern u32 lbl_1_bss_384B8;
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(a, c, b)
+#endif
 extern void fn_1_17920(s32 index, s32 arg1, f32 t);
 extern void fn_1_4270C(void *skeleton, u32 arg1, u32 motion);
 extern void fn_1_D76F0(const f32 *pos, s32 index);

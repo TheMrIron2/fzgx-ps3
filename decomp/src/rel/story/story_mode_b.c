@@ -134,9 +134,15 @@ extern int fn_1_24F10(void *,f32);
 extern void *fn_1_868C0(s8);
 extern void fn_1_8E448(void *,u32);
 extern u32 fn_1_864E8(int);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_85F90(a, b, c, d, e, f) (fn_1_85F90)(a, c, d, e, f, b)
+#endif
 extern void fn_1_85F90(void *,void *,f32,f32,f32,f32);
 extern void fn_1_8B880(void);
 extern void *fn_1_214C4(void *,u32,f32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(a, c, b)
+#endif
 extern u32 fn_1_17920(void *,u32,f32);
 extern u8 *fn_1_14F04(void);
 extern void fn_1_207DC(void *,f32,void *);

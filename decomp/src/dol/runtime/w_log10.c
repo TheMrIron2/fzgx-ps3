@@ -19,8 +19,16 @@ extern u32 __ieee754_log(void);
 void log(void);
 
 /* --- dol/log10.c --- */
+#ifdef TARGET_PS3 /* the GameCube passes the registers through */
+extern f64 __ieee754_log10(f64 x);
+
+f64 log10(f64 x) {
+    return __ieee754_log10(x);
+}
+#else
 extern u32 __ieee754_log10(void);
 
 void log10(void) {
     __ieee754_log10();
 }
+#endif

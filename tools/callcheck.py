@@ -46,7 +46,22 @@ def split(args):
     return [] if out in ([""], ["void"]) else out
 
 
-def kind(t):
+def struct_names(text):
+    """The typedef names of structures and unions in preprocessed source."""
+    names, stack = set(), []
+    for m in re.finditer(r"[{}]", text):
+        if m.group(0) == "{":
+            head = text[max(0, m.start() - 160):m.start()]
+            stack.append(re.search(r"\btypedef\s+(struct|union)\b[^;{}]*$", head) is not None)
+        elif stack and stack.pop():
+            tail = re.match(r"[^;{}]*;", text[m.end():m.end() + 300])
+            if tail:
+                names.update(n.strip() for n in tail.group(0)[:-1].split(",") if re.fullmatch(r"\s*\w+\s*", n))
+    names.update(re.findall(r"\btypedef\s+(?:struct|union)\s+\w+\s+(\w+)\s*;", text))
+    return names
+
+
+def kind(t, structs=()):
     """How the ABI passes a type: Float, Pointer, Long, Struct, Integer, Void, or '.' for varargs."""
     if "..." in t:
         return "."
@@ -57,7 +72,7 @@ def kind(t):
         return "F"
     if t == "void":
         return "V"
-    if re.match(r"(struct|union)\b", t):
+    if re.match(r"(struct|union)\b", t) or t.split(" ")[0] in structs:
         return "S"
     return "L" if re.search(r"\blong\b|\b[su]64\b|\bOSTime\b|\bsize_t\b", t) else "I"
 
@@ -68,6 +83,9 @@ def compile_one(job):
     r = subprocess.run(["ppu-gcc", *FLAGS, *incs, "-aux-info", base + ".aux", "-fdump-tree-gimple=" + base + ".gimple",
                         "-S", "-o", "/dev/null", src], cwd=os.path.join(DECOMP, "src"), capture_output=True, text=True,
                        errors="replace")
+    pre = subprocess.run(["ppu-gcc", *FLAGS, *incs, "-E", "-P", src], cwd=os.path.join(DECOMP, "src"),
+                         capture_output=True, text=True, errors="replace").stdout
+    structs = struct_names(pre)
     undeclared = set(re.findall(r"implicit declaration of function .(\w+)", r.stderr))
 
     def read(ext):
@@ -81,8 +99,11 @@ def compile_one(job):
     for line in read(".aux"):
         m = re.match(r"/\* .*?:\d+:([NO])([CF]) \*/ (extern|static) (.*?)(\w+) \((.*?)\);", line)
         if m and m.group(3) == "extern" and (m.group(1) == "N" or m.group(2) == "F"):
-            sig = [kind(a) for a in split(m.group(6))]
-            (defs if m.group(2) == "F" else decls).append((m.group(5), kind(m.group(4)), sig))
+            sig = [kind(a, structs) for a in split(m.group(6))]
+            (defs if m.group(2) == "F" else decls).append((m.group(5), kind(m.group(4), structs), sig))
+    # A declaration that the file never uses does no harm.
+    used_names = set(re.findall(r"\w+", "\n".join(read(".gimple"))))
+    decls = [d for d in decls if d[0] in used_names]
     lines, cur = read(".gimple"), None
     local = {}
     for i, line in enumerate(lines[:-1]):
@@ -90,7 +111,7 @@ def compile_one(job):
             m = re.match(r"(?:__attribute__\(\(.*?\)\)\s*)?(.*?)\b(\w+) \((.*)\)$", line)
             if m:
                 cur = m.group(2)
-                local[cur] = (kind(m.group(1)), [kind(a) for a in split(m.group(3))])
+                local[cur] = (kind(m.group(1), structs), [kind(a, structs) for a in split(m.group(3))])
         elif cur:
             m = re.match(r"\s+(?:(\S.*?) = )?(\w+) \((.*)\);$", line)
             if m and m.group(2) not in ("if", "switch", "return"):
@@ -129,6 +150,8 @@ def main():
                 found["floats in another order"][name].add(src)
             elif any((a == "S") != (b == "S") for a, b in pairs):
                 found["structure against another kind"][name].add(src)
+            if "V" not in (ret, dret) and (ret == "S") != (dret == "S"):
+                found["structure result against another kind"][name].add(src)
             if "V" not in (ret, dret) and (ret == "F") != (dret == "F"):
                 found["float result against integer"][name].add(src)
         for cur, used, name, n in calls:

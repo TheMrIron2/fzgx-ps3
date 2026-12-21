@@ -2211,6 +2211,9 @@ extern void fn_1_1502BC(void *, void *, s16);
 extern void fn_1_150464(u32);
 extern void fn_1_151BDC(MachineRecord *);
 extern s32 fn_1_15578(Vec3 *, Vec3 *, f32 *, Vec3 *, u32, s32 *, s32, s32, s32, CarBody *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(b, a, c)
+#endif
 /* float first: fn_1_8A1B4 loads t before index */
 extern void fn_1_17920(f32 t, s32 index, void *arg1);
 extern s32 fn_1_17A9C(Vec3 *);

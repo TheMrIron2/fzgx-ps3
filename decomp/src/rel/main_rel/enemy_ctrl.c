@@ -208,10 +208,16 @@ typedef struct Fn1C6ED4Enemy {
 } Fn1C6ED4Enemy;
 
 
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(a, c, b)
+#endif
 extern void fn_1_17920(u32 a, s32 b, f32 c);
 extern void *stcoli_get_unk14(void);
 extern void *fn_1_14F04(void);
 extern void fn_1_207DC(struct Sig_fn_1_207DC_A *lane, f32 t, f32 *dst);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_214C4(a, b, c) (fn_1_214C4)(a, c, b)
+#endif
 extern u32 fn_1_214C4(f32 *out, f32 pos, u32 prev);
 extern s32 fn_1_3F164(void);
 extern u8 fn_1_3F1F8(void);

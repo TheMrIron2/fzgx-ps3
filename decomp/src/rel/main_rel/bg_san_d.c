@@ -17,6 +17,9 @@ extern void fn_1_103F58(void *arg);
 extern void fn_1_9AD88(void);
 extern void fn_1_9A508(void);
 extern void *fn_1_9D260();
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_103D28(a, b, c) (fn_1_103D28)(a, c, b)
+#endif
 extern void fn_1_103D28(void *arg0, u32 arg1, f32 arg2);
 extern void fn_1_72648(void);
 extern void fn_1_103090(void *);

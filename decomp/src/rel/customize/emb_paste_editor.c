@@ -151,6 +151,9 @@ extern s8 fn_1_A5DC4(void);
 extern s32 fn_1_4FC50(const FontDrawPacket *obj, u32 format, u16 width, u16 height, void *pixels);
 extern f32 lbl_8006D188(s32);
 extern void fn_1_50190(void *, f32, f32, f32, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_50164(a, b, c, d, e) (fn_1_50164)(e, a, b, c, d)
+#endif
 extern void fn_1_50164(f32, f32, f32, f32, void *);
 extern void fn_1_50A90(void *, s32, s32, s32, s32);
 extern void fn_1_49514(GXColor *);

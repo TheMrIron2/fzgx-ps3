@@ -788,6 +788,9 @@ extern s32 fn_1_B7CD4(void);
 extern void fn_1_B7F24(void);
 extern u32 SelSinglecheckDisp(u32 arg0, f32 arg1);
 extern u32 fn_1_535A0(void *, f32,f32,f32,f32,f32,f32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_14083C(a, b, c, d, e, f, g) (fn_1_14083C)(a, b, e, f, g, c, d)
+#endif
 extern void fn_1_14083C(s32, s32, f32, f32, s32, s32, s32);
 extern void fn_10_E034(RaceSelect *arg);
 extern void fn_10_E600(void);
@@ -804,6 +807,9 @@ extern void fn_1_133DBC(s32);
 extern void fn_1_13ABA8(u32);
 extern void fn_1_13D02C(void);
 extern void fn_1_13B328(u32 arg0, s32 arg1);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_50164(a, b, c, d, e) (fn_1_50164)(e, a, b, c, d)
+#endif
 extern void fn_1_50164(f32, f32, f32, f32, void *);
 extern void fn_1_50A90(void *,u32,u32,u32,u32);
 extern void fn_10_F050(s32 arg0, s32 arg1);
@@ -823,6 +829,9 @@ extern void fn_10_10DB0(void);
 extern void fn_10_18A50(const RaceSelect *arg0, s32 y);
 extern void fn_10_21DA8(void);
 extern void fn_1_134EE4(s32 arg0, s32 arg1, s32 arg2, f32 farg0);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_136174(a, b, c, d, e, f, g, h, i) (fn_1_136174)(a, b, h, i, c, d, e, f, g)
+#endif
 extern void fn_1_136174(s16 x, s16 y, s32 type, s16 glyph, s16 id, s16 slot, s32 unknown, f32 scale_x, f32 scale_y);
 extern void fn_1_1363F0(s16 arg0, s32 arg1, s32 arg2);
 extern void fn_1_1368A0(s16 arg0, s16 arg1, s32 arg2, f32 farg0, f32 farg1, f32 farg2, f32 farg3, f32 farg4);
@@ -969,6 +978,9 @@ extern s16 fn_1_12C930(s16);
 extern s32 fn_10_1A760(s16 *id);
 extern u32 lbl_10_bss_555FC;
 extern void fn_10_1A8B0(s16 x, s16 y);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_13A994(a, b, c, d, e, f, g, h) (fn_1_13A994)(a, b, g, h, c, d, e, f)
+#endif
 extern void fn_1_13A994(s32,s32,s32,s32,s16,s32,f32,f32);
 extern void fn_10_1BFC4(u32 arg0, u32 arg1, const struct fn_10_1BFC4_arg2 *arg2, ...);
 extern void fn_10_1E398(void);

@@ -204,8 +204,14 @@ extern u32 fn_1_12A734(u32);
 extern void fn_1_FE004(void);
 extern void fn_1_FDEC8(void);
 extern void fn_1_FDC00(void);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_14E5E4(a, b, c) (fn_1_14E5E4)(a, c, b)
+#endif
 extern void fn_1_14E5E4(void *, f32, s16);
 extern void fn_1_87610(void *, void *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_875B4(a, b, c, d) (fn_1_875B4)(a, c, d, b)
+#endif
 extern void fn_1_875B4(void *, f32, void *, s8);
 extern void fn_1_FCFA4(void *);
 extern void fn_1_14DBCC(void *);
@@ -218,8 +224,14 @@ extern void fn_1_5616C(s32, f32, f32);
 extern void light_load_spec(f32 *value);
 extern void GXInitLightPos(u8 *value, f32 a, f32 b, f32 c);
 extern void GXInitLightDir(u8 *value, f32 a, f32 b, f32 c);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define GXInitLightSpot(a, b, c) (GXInitLightSpot)(a, c, b)
+#endif
 extern void GXInitLightSpot(u8 *value, int index, f32 value2);
 extern void GXInitLightColor(u8 *value, u32 *data);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define GXInitLightDistAttn(a, b, c, d) (GXInitLightDistAttn)(a, c, d, b)
+#endif
 extern void GXInitLightDistAttn(u8 *value, int index, f32 a, f32 b);
 extern void light_load_obj(u8 *value, int index);
 extern void light_set_mask(int value);
@@ -96097,6 +96109,9 @@ void fn_17_7728(IvChild *child) {
 /* every .bss object above once, in order. Then retail .rodata 0x0-0x87, reusing the literals 1.0f (0x18),
  * 0.0f (0x20), 0.5f (0x3C), the int-to-float constants (0x60, 0x68) and 1.0 (0x80) in place */
 
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D5A4(a, b, c, d) (lbl_8006D5A4)(b, c, d, a)
+#endif
 extern void lbl_8006D5A4(f32, Vec3 *, Vec3 *, Vec3 *);
 extern void *camera_get_state_object(void);
 

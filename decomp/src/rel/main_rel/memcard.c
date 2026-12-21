@@ -1942,6 +1942,9 @@ typedef struct CARDFileInfo_L_C3378 {
     u16 padding;
 } CARDFileInfo_L_C3378;
 
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_50164(a, b, c, d, e) (fn_1_50164)(e, a, b, c, d)
+#endif
 extern void fn_1_50164(f32, f32, f32, f32, void *);
 extern void fn_1_49514(); /* font.c: callers pass a GXColor by value or a u32 pointer */
 extern void CARDFormatAsync(u8 byte, int value);
@@ -1960,6 +1963,9 @@ extern void fn_1_484CC(u32);
 extern s32 fn_1_485A8(s32);
 extern u16 fn_1_486C4(u32);
 extern void fn_1_49528(Color);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_4CE48(a, b) (fn_1_4CE48)(b, a)
+#endif
 extern void fn_1_4CE48(Obj_1_bss_4B9CC *, f32);
 extern void fn_1_4CF3C(f32, const char *, ...);
 extern void fn_1_4D0A0(void);

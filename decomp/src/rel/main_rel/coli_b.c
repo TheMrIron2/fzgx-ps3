@@ -2308,6 +2308,9 @@ s32 fn_1_163BC(Vec3 *arg0, Vec3 *arg1, s32 mask, s32 arg3);
 s32 fn_1_16BA0(Vec3 *pos, f32 *ratio, s32 idx, s32 *sub, s32 strict);
 f32 fn_1_16E68(Vec3 *pos, s32 idx, s32 sub);
 u32 fn_1_17098(void *arg0, u32 arg1, u32 v1, u32 arg3, u32 arg4, ColiContext *ctx, void *arg6);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(a, c, b)
+#endif
 void fn_1_17920(s32 index, void *arg1, f32 t);
 s32 fn_1_17A9C(Vec3 *pos);
 int fn_1_17B5C(int a, int b, int count, f32 threshold);

@@ -38,9 +38,16 @@ static const double one = 1.0;
 
 double modf(double x, double *iptr);
 
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define __kernel_sin(a, b, c) (__kernel_sin)(b, c, a)
+#endif
 /* --- dol/sin.c --- */
 extern f64 __kernel_sin(s32, f64, f64);
+#ifdef TARGET_PS3
+extern s32 __ieee754_rem_pio2(f64, f64 *);
+#else
 extern s32 __ieee754_rem_pio2(f64 *);
+#endif
 extern f64 __kernel_cos(f64, f64);
 
 f64 sin(f64 angle) {
@@ -62,7 +69,11 @@ f64 sin(f64 angle) {
         return angle - angle;
     }
 
+#ifdef TARGET_PS3 /* the GameCube has the angle in its register still */
+    quadrant = __ieee754_rem_pio2(angle, values);
+#else
     quadrant = __ieee754_rem_pio2(values);
+#endif
     switch (quadrant & 3) {
     case 0:
         return __kernel_sin(1, values[0], values[1]);

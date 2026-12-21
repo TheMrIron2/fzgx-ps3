@@ -27,12 +27,13 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
 | 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Read | No | Needs a patch |
 | 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Read | No | Needs a patch |
 | 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | Needs a check |
-| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | n/a | Known: ps3toolchain #129 |
+| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | n/a | Prototype patch; known as ps3toolchain #129 |
 | 7 | librsx | No call to set the line width | Read | n/a | Needs a patch |
 | 8 | librsx | Only two vertex data types have names | Read | n/a | Needs a patch |
 | 9 | net | `sendto` fails if `sin_len` is 0 | Reported | Reported by melee-ps3 | Needs a check |
 | 10 | librsx | Draws after a flip are lost until state is bound again | Reported | Reported by melee-ps3 | Needs a check |
 | 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Needs a note |
+| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | n/a | Patch ready |
 
 ## Details
 
@@ -101,8 +102,19 @@ the object 40 bytes. The library wrote past the end of the caller's object, and 
 gave no warning, because the caller sees the object as plain integers. Each such field must be found and marked by hand
 (`PTR32` in `decomp/include/types.h`, with size checks at compile time).
 
-**Upstream idea:** a 4-byte-pointer mode in the PPU GCC patch. PS3DK has one that can be read as a reference. It would be
-a large change: newlib, libgcc and every library would need a second build.
+**Prototype:** [gcc-13.2.0-mptr32.patch](../upstream/ps3toolchain/gcc-13.2.0-mptr32.patch) adds `-mptr32` to the PPU GCC.
+Pointers and `size_t` use 4 bytes; registers, `long`, function descriptors and the calling convention stay as they are. It
+applies after ps3dev's own GCC patch and is about 35 lines, because the PowerPC code already keeps the size of a pointer
+apart from the size of an address. The default does not change.
+
+**Test:** [mptr32.c](../upstream/ps3toolchain/tests/mptr32.c) passes in QEMU at `-O0`, `-O1`, `-O2`, `-O3` and `-Os`, linked with
+libraries that use 8-byte pointers. A plain pointer argument is the same in both modes; only pointers in memory differ. Of
+F-Zero GX's 500 files, 437 compile with it and the rest stop on declarations in the source that assume 8 bytes, or on a
+missing picture. Pointer cast warnings go from 3,942 to 62.
+
+**Still to do before it can go upstream:** C++ (thunks, exceptions), `__thread`, inline AltiVec addresses, a second build of
+newlib, libgcc and libstdc++, PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_opd32`), a way to stop
+mixed links, and a run on a PS3. PS3DK's patches show which faults to test for; no code comes from them.
 
 ### 7. Line width
 
@@ -131,6 +143,23 @@ run time no longer compiles. A table of old and new names would help: `num_insn`
 `fp_control` is now `program.fragment.flags`, and `texcoord3D` is now `program.fragment.texCoordsCentroid`.
 
 **In this port:** [melee-ps3-psl1ght-shader-program.patch](../patches/melee-ps3-psl1ght-shader-program.patch).
+
+### 12. `ppu-gcc -Os` crashes
+
+"internal compiler error: in rs6000_savres_routine_name". A function that keeps a few registers over a call is enough:
+
+```c
+struct N { struct N *n; void (*f)(struct N *, int); };
+void call(struct N *n, int v) { for (; n; n = n->n) n->f(n, v++); }
+```
+
+With `-Os`, GCC saves registers through helper functions that the linker supplies. A check allows them on Linux and
+FreeBSD only, and `cell64lv2.h` defines neither name.
+
+**Patch:** [gcc-13.2.0-os-register-helpers.patch](../upstream/ps3toolchain/gcc-13.2.0-os-register-helpers.patch), one
+condition. With it the example compiles, links with the helpers and gives the same result as `-O2` in QEMU.
+
+**In this port:** not met yet; everything uses `-O2`.
 
 ## Not shortcomings
 

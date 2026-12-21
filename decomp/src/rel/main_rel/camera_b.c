@@ -259,8 +259,14 @@ extern void frustum_get(u8 *data);
 extern void fn_80008C20(void *,void *,void *);
 extern void fn_8006E2B0(void *,void *);
 extern void fn_8006EE70(void *,void *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_8006EFB4(a, b, c) (fn_8006EFB4)(a, c, b)
+#endif
 extern void fn_8006EFB4(void *,void *,f32);
 extern void mathutil_mtxA_rotate_y(s32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_80008DB4(a, b, c, d) (fn_80008DB4)(a, d, b, c)
+#endif
 extern void fn_80008DB4(void *,void *,void *,f32);
 extern void lbl_8006D5A4(void *,void *,void *,f32);
 extern s32 fn_80007D58(f32 *arg0);

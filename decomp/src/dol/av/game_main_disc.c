@@ -84,6 +84,9 @@ u8 lbl_801A66D8;
 #endif
 
 extern u32 GXSetTevColor(u32, GXColor);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_80071ED4(a, b, c) (fn_80071ED4)(b, c, a)
+#endif
 extern void fn_80071ED4(u32, f32, f32);
 extern void C_MTXOrtho(void *, f32, f32, f32, f32, f32, f32);
 extern void fn_800737E4(struct Mtx44Struct *, s32);

@@ -29,6 +29,9 @@ extern u32 lbl_1_bss_3BE0;
 extern void fn_1_5634C(u32);
 extern void fn_1_5635C(s32, f32, f32);
 extern void fn_1_56374(u8, u8, u8);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_80071ED4(a, b, c) (fn_80071ED4)(b, c, a)
+#endif
 extern void fn_80071ED4(s32, f32, f32);
 extern void fn_80072014(void *);
 void FogApply(void);

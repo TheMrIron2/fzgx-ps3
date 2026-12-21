@@ -52,6 +52,9 @@ extern f32 lbl_1_bss_7AC9C;
 extern f32 fn_1_20258(LineEntry *, f32 *);
 extern u8 *enemy_ctrl_get_line_data(void);
 extern u8 *fn_1_14F04(void);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(a, c, b)
+#endif
 extern u32 fn_1_17920(u32, void *, f32);
 extern u32 fn_1_214C4(void *, u32, f32);
 extern void fn_1_A8EB0(s32, s32);

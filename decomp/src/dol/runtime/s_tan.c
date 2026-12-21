@@ -1,6 +1,9 @@
 #include "types.h"
 
 
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define __kernel_tan(a, b, c) (__kernel_tan)(b, c, a)
+#endif
 /* --- dol/tan.c --- */
 extern f64 __kernel_tan(u32, f64, f64);
 extern u32 __ieee754_rem_pio2(f64, f64 *);

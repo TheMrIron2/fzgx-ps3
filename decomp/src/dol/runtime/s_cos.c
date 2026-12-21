@@ -30,7 +30,13 @@ f64 copysign(f64 a, f64 b);
 
 /* --- dol/fn_80087E80.c --- */
 extern f64 __kernel_cos(f64, f64);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define __ieee754_rem_pio2(a, b) (__ieee754_rem_pio2)(b, a)
+#endif
 extern u32 __ieee754_rem_pio2(f64 *, f64);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define __kernel_sin(a, b, c) (__kernel_sin)(b, c, a)
+#endif
 extern f64 __kernel_sin(u32, f64, f64);
 
 f64 fn_80087E80(f64 value) {

@@ -343,6 +343,9 @@ void fn_1_4E500(void);
 void fn_1_4E638(s32 arg);
 void fn_1_4E6F4(void);
 s32 fn_1_4E724(FontDrawPacket *arg);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_50164(a, b, c, d, e) (fn_1_50164)(e, a, b, c, d)
+#endif
 void fn_1_50164(f32 width, f32 height, f32 a, f32 b, FontDrawPacket *packet);
 f32 fn_1_519FC(f32 value);
 f32 fn_1_51AC0(f32 value);

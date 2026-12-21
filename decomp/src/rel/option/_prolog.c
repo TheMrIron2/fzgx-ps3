@@ -267,6 +267,9 @@ extern void fn_1_4FD64(void);
 void fn_1_51678(FontDrawPacket* packet, u32 image, s16 x, s16 y, s16 width, s16 height);
 void fn_1_517EC(FontDrawPacket* packet, s16 x, s16 y, s16 width, s16 height, s16 texture_width, s16 texture_height);
 extern void fn_1_53BD8(void *, f32, f32, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_53E40(a, b, c, d, e, f, g) (fn_1_53E40)(a, g, b, c, d, e, f)
+#endif
 extern void fn_1_53E40(void *, f32, f32, f32, f32, f32, char *);
 s32 sound_bgm_play_new(void *, s32);
 extern s8 fn_1_A5DC4(void);

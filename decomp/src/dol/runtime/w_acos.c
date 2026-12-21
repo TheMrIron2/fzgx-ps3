@@ -9,8 +9,16 @@ extern u32 __ieee754_rem_pio2(f64, f64 *);
 f64 tan(f64 value);
 
 /* --- dol/acos.c --- */
+#ifdef TARGET_PS3 /* the GameCube passes the registers through */
+extern f64 __ieee754_acos(f64 x);
+
+f64 acos(f64 x) {
+    return __ieee754_acos(x);
+}
+#else
 extern u32 __ieee754_acos(void);
 
 void acos(void) {
     __ieee754_acos();
 }
+#endif

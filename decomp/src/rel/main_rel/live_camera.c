@@ -661,6 +661,9 @@ extern void live_camera_set_shake(s32 value, const f32 *delta);
 extern f32 lbl_1_bss_17F0;
 extern f32 lbl_1_bss_17F4;
 extern void fn_1_8645C(int index, void *arg);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_8006FA24(a, b, c, d) (fn_8006FA24)(d, a, b, c)
+#endif
 extern void fn_8006FA24(void *, void *, void *, f32);
 extern void fn_8006ED0C(Vec3 *arg0, Vec3 *arg1, s16 *arg2);
 extern void mathutil_mtxA_rotate_y(s16);

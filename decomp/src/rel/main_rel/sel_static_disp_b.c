@@ -593,6 +593,9 @@ extern u16 fn_1_486C4(u32);
 extern void fn_1_49514(u32 *);
 extern void fn_1_49528(u32 *);
 extern void fn_1_4CE48(f32, Obj_1_bss_4B9CC *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_50164(a, b, c, d, e) (fn_1_50164)(e, a, b, c, d)
+#endif
 extern void fn_1_50164(f32, f32, f32, f32, void *);
 extern void fn_1_508C4(FontDrawPacket *packet, f32 dx, f32 dy);
 extern void fn_1_50A90(FontDrawPacket *packet, u32 arg1, u32 arg2, u32 arg3, u32 arg4);
@@ -606,6 +609,9 @@ extern void fn_1_520A0(void);
 extern void fn_1_520CC(void);
 extern f32 fn_1_520F8(s32),fn_1_521B8(s32);
 extern f32 fn_1_521B8(s32 value);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_53830(a, b, c, d, e) (fn_1_53830)(a, e, b, c, d)
+#endif
 extern u32 fn_1_53830(u32, u32, void *, void *, f32);
 extern u32 fn_1_53B14(void *, f32, f32, f32, f32, f32);
 extern u32 fn_1_53C9C(void *, u32, f32, f32, f32, f32, f32);

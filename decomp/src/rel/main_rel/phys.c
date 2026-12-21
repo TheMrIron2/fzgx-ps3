@@ -215,6 +215,9 @@ extern struct AvModelArchive *fn_1_7B064(void);
 extern u32 lbl_1_bss_384B4;
 extern u32 fn_1_E86FC(StringValueTable* table, const char* string);
 extern void fn_1_E1E9C(PhysObj *obj);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_17920(a, b, c) (fn_1_17920)(b, a, c)
+#endif
 extern void fn_1_17920(f32 t, s32 index, void *arg1);
 extern s16 fn_1_E5724(void *base);
 extern s16 fn_1_E572C(void *base);

@@ -1389,6 +1389,9 @@ extern void fn_8006EDBC(void *, void *, s16 *, s16 *);
 extern void fn_8006EF10(void *, s16 *, s16 *);
 extern void fn_8006F3E4(s16 *, s16 *, s16 *);
 extern void fn_8006F9A4(f32, Vec3 *, Vec3 *, void *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_8006FA24(a, b, c, d) (fn_8006FA24)(d, a, b, c)
+#endif
 extern void fn_8006FA24(void *, void *, void *, f32);
 extern void fn_800738E0(s32, s32, s32);
 extern void fn_80073A58(int, void *, s8);

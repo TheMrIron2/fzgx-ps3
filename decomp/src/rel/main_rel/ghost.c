@@ -456,6 +456,9 @@ extern int fn_1_B7CD4(void);
 void fn_1_EC910(void);
 s32 fn_1_F21B8(s32 arg);
 extern void fn_1_53B14(u8 *, f32, f32, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_1_53C9C(a, b, c, d, e, f, g) (fn_1_53C9C)(a, g, b, c, d, e, f)
+#endif
 void fn_1_53C9C(u8 *color, f32 x, f32 y, f32 z, f32 s, f32 t, const char *id);
 extern void fn_1_BFE20(s32 arg0, s32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6);
 s32 ghost_test_flag(s32 index);
@@ -522,6 +525,9 @@ extern f64 pow(f64, f64);
 extern void fn_1_14F46C(GhostDisplayState *, void *);
 extern void spline_init(u32, void *, f32 *, void *);
 void fn_1_F1300(u32 count, GhostVec4 *records, const u8 *xbytes, const s16 *values, const u8 *zbytes);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define spline_eval(a, b, c, d, e) (spline_eval)(b, c, d, e, a)
+#endif
 extern f32 spline_eval(f32, s32, f32 *, f32 *, f32 *);
 extern void mathutil_mtxA_rotate_z(s16 value);
 extern void mathutil_mtxA_rotate_y(s16 value);

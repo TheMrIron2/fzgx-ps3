@@ -168,7 +168,7 @@ Make the first complete PS3 and PC host programs. Proof: a check on the PC, in D
 - AC2: Each stub is in a list.
 - AC3: .got is below 64 KB with 0 r2off stubs.
 
-**GXP-49: Fix the calls that only work on the GameCube** · S4 · 5 pts · Critical
+**GXP-49: Fix the calls that only work on the GameCube** · S4 · 5 pts · Critical · **In Progress**
 
 Some game files call a function with missing arguments, use the result of a function that returns none, or declare its floats in another order. The GameCube's registers hid this; the PS3's calling convention does not. tools/callcheck.py lists the places. Proof: a check on the PC, in Docker. Depends on: GXP-5.
 
@@ -472,3 +472,5 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-13 | Claude | The GX library has pointers in its own objects too: the 8-byte user pointer in GXTexObj moved the fields after it and made GXInitTexObj write past the caller's 32 bytes, so palette textures were black. Fixed with PTR32 in types.h, a 4-byte pointer field, and size checks at compile time. So this list must cover structures that files declare in different ways, not only file formats. |
 | 2026-12-21 | GXP-10 | Claude | Larger than planned: mathutil.c has about 56 empty functions outside the original compiler, not 24. Others are in mathutil_vec.c (fn_8006FC1C, fn_8006FC5C), avdisp.c (fn_80078538, the 8-weight skinning), the reverb effects and the THP video code. Seven graphics functions of avdisp.c and gxutil.c are now in C, with tests. |
 | 2026-12-21 | GXP-49 | Claude | New task. tools/callcheck.py finds 135 calls with missing arguments (87 functions), 215 uses of a result that does not exist (62), 48 declarations with floats in another order (28) and 10 with a float result against an integer (4). Fixed so far: GXInitLightPos and GXInitLightDir. |
+| 2026-12-21 | GXP-14 | Claude | The owner approves a 4-byte pointer mode for ps3dev's GCC as an upstream patch, if it is good for the toolchain. A prototype, -mptr32, is about 35 lines. Its test passes in QEMU at every optimisation level, 437 of the game's 500 files compile with it, and pointer cast warnings go from 3,942 to 62. Not done: C++, second builds of the libraries, PSL1GHT itself, and a run on a PS3. |
+| 2026-12-21 | GXP-49 | Claude | In progress. 42 declarations with floats in another order are fixed with a macro that the original compiler does not see, and sin, acos, log, log10 and pow pass their arguments. The checker now also finds structures passed by value on one side and by pointer on the other: 54 places in 19 functions, and 9 places with such a result. Left: those, 131 calls with missing arguments, and 196 uses of a result that does not exist. The matching build still gives 16 files OK. The fixes compile, but no test runs these game functions yet. |

@@ -58,6 +58,9 @@ extern void lbl_8006D5A4(CamVec *a, CamVec *b, CamVec *out, f32 t);
 extern void lbl_8006DF44(void);
 extern void fn_8006EDBC(CamVec *, CamVec *, s16 *, s16 *);
 extern void fn_8006F3E4(s16 *, s16 *, s16 *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define fn_8006FB20(a, b) (fn_8006FB20)(b, a)
+#endif
 extern void fn_8006FB20(void *, f32);
 extern u32 fn_80008C20(void *, void *, void *);
 extern void mathutil_mtxA_rotate_x(s16);
