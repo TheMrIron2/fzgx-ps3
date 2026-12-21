@@ -119,6 +119,10 @@ your own disk.
 The largest gain is the **fast loop**. Most mistakes show up on the PC in minutes. The PS3 is then only for the
 questions that need a real PS3.
 
+> **Update, 2026-12-21:** use `fzgx-ps3dev:1` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
+> PSL1GHT `939fba25e`. Build both images with `docker build -t fzgx-ps3dev:1 docker/ps3` and
+> `docker build -t ppc64-qemu-test:2 docker/host`.
+
 ### The two images
 
 | Image | Use it for | It cannot tell you |

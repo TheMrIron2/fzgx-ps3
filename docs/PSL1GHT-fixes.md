@@ -1,0 +1,129 @@
+# PSL1GHT and ps3dev toolchain: shortcomings found by this port
+
+Every toolchain or SDK problem that this port meets is recorded here, so that the fix can go upstream to
+[PSL1GHT](https://github.com/ps3dev/PSL1GHT), [ps3toolchain](https://github.com/ps3dev/ps3toolchain) or
+[ps3libraries](https://github.com/ps3dev/ps3libraries).
+
+Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12-17` (PPU GCC 13.2.0, newlib 1.20.0).
+
+## Rules
+
+1. Add an entry when the problem is found, even if the port works around it. Name the workaround and where it is.
+2. Say how it is known. **Tested**: a test shows it. **Read**: it follows from the source or the disassembly.
+   **Reported**: another project says so and it is not checked here.
+3. Check the current PSL1GHT master and its open and closed pull requests before adding an entry.
+4. Put patches in `upstream/<repository>/`.
+5. A person reviews and submits each fix. PSL1GHT's
+   [AI policy](https://github.com/ps3dev/PSL1GHT/blob/master/AI_POLICY.md) needs AI use to be disclosed, and a
+   submitter who understands the change. For RSX fixes, reviewers have asked for a PSL1GHT sample that shows the
+   problem on a real PS3.
+
+## Summary
+
+| # | Where | Problem | Known by | Hardware proof | State |
+|---|---|---|---|---|---|
+| 1 | librsx | `rsxSetVertexProgramConstants` writes wrong constants and a corrupt command stream | Tested in QEMU | No | Patch ready |
+| 2 | newlib | `setjmp`/`longjmp` lose the upper half of 64-bit registers | Read | No | Needs a patch |
+| 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Read | No | Needs a patch |
+| 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Read | No | Needs a patch |
+| 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | Needs a check |
+| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | n/a | Known: ps3toolchain #129 |
+| 7 | librsx | No call to set the line width | Read | n/a | Needs a patch |
+| 8 | librsx | Only two vertex data types have names | Read | n/a | Needs a patch |
+| 9 | net | `sendto` fails if `sin_len` is 0 | Reported | Reported by melee-ps3 | Needs a check |
+| 10 | librsx | Draws after a flip are lost until state is bound again | Reported | Reported by melee-ps3 | Needs a check |
+| 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Needs a note |
+
+## Details
+
+### 1. `rsxSetVertexProgramConstants`
+
+`ppu/librsx/commands_impl.h`. Three faults:
+
+- In each full block of 32 floats, the second `memcpy` copies `value` again, not `&value[16]`.
+- The remaining floats are assigned to a `u32`, which converts 1.5 to the integer 1. The bits must be copied.
+- The code moves `context->current` itself, then `RSX_CONTEXT_CURRENT_END` moves it again. The words between are old data
+  that the RSX reads as commands.
+
+**Test:** the old and the new function, compiled for big-endian PPC64, wrote 1 to 512 floats. The stream was then decoded.
+The old function was wrong for 512 of 512 sizes, the new one for 0. This does not test a real RSX.
+
+**Patch:** [rsxSetVertexProgramConstants.patch](../upstream/psl1ght/rsxSetVertexProgramConstants.patch).
+
+**Earlier work:** Cruslan reported the first two faults in PSL1GHT #172 and #173. Both were closed; the reviewers asked for
+a sample that shows the problem on hardware. Their version still moves `current` twice.
+
+**In this port:** not used. The Melee code calls `rsxLoadVertexProgramParameterBlock`, which does not have these faults.
+
+### 2. newlib `setjmp` and `longjmp`
+
+The disassembly of `libc.a` shows `stw`/`stwu` for r1, r2, r13 to r31 and LR, and `lwz`/`lwzu` to load them. The PPU
+compiler uses 64-bit registers, so a `u64` or `s64` that is live in r14 to r31 loses its upper 32 bits after `longjmp`.
+Addresses survive, because PS3 user addresses are below 4 GB. That can hide the fault.
+
+**Fix:** `std` and `ld`, with a check that `jmp_buf` is large enough. This belongs in ps3toolchain's newlib patch.
+
+**In this port:** Melee has a 64-bit version in `ps3/os/setjmp.S`. This port will use it when that layer is copied (GXP-8).
+
+### 3. `rsxSetupContextData`
+
+`ppu/librsx/init.c`: `context->end = (u32*)(addr + alignedSize - 4)`. `addr` is a `const u32*` and `alignedSize` is in
+bytes, so the end is about 4 times too far away. Writes can pass the end of the buffer before the callback runs.
+`rsxSetCurrentBuffer`, in the same file, casts to `u64` first and is correct. Cruslan also reported this in #172 and #173.
+
+### 4. `rsxSetUserCallback`
+
+`ppu/librsx/init.c`: it stores `cb` directly. `rsxSetupContextData` stores `__get_opd32(cb)`, which is the 32-bit
+descriptor that `rsxContextCallback` reads. With the direct pointer, the first full buffer would jump to a wrong address.
+
+### 5. `usbRegisterExtraLdd`
+
+`ppu/sprx/libusb/usb_wrapper.c`: the `usbLddOpsEx` structure is a local variable. If the system library keeps the pointer,
+it points to dead stack. Melee's `ps3/pad/gcadapter_cell.c` uses its own static copy for this reason. Not shown yet: that
+the library does keep the pointer. The driver name is also always `"desc"`, and the caller's name is ignored.
+
+### 6. 8-byte pointers
+
+`sizeof(void *)` is 8. System libraries use 4-byte pointers, so PSL1GHT needs `ATTRIBUTE_PRXPTR` and `__get_opd32`. For
+console ports it also changes the size of every structure that holds a pointer. See
+[ps3toolchain #129](https://github.com/ps3dev/ps3toolchain/issues/129).
+
+**Workaround, tested with GCC 7.2 and 13.2:** `__attribute__((mode(SI)))` on a pointer type gives a 4-byte pointer. Data
+pointers, function pointers and static initialisers all work, and loads are one `lwz`. The address of such a field is not
+a normal `T **`; the compiler warns about it.
+
+**Upstream idea:** a 4-byte-pointer mode in the PPU GCC patch. PS3DK has one that can be read as a reference. It would be
+a large change: newlib, libgcc and every library would need a second build.
+
+### 7. Line width
+
+`NV40TCL_LINE_WIDTH` is in `nv40.h`, but there is no `rsxSetLineWidth`. Melee writes the method by hand in
+`dev_line_width` (`ps3/gx/rsxdev_cell.c`): 6.3 fixed point, limited to 0x1FF. GX games need it for `GXSetLineWidth`.
+
+### 8. Vertex data types
+
+`gcm_sys.h` names only `GCM_VERTEX_DATA_TYPE_F32` (2) and `GCM_VERTEX_DATA_TYPE_U8` (4). Melee also uses 5 (s16) and
+7 (u8), both not normalised, by number (`ps3/gx/vtx.h`).
+
+### 9. `sin_len`
+
+`struct sockaddr_in` has a BSD `sin_len`. Melee's `ps3/net/link_cell.c` says that `sendto` fails with `ENOENT` when it is 0.
+Most portable code never sets it. PSL1GHT #179 changed address lengths; check whether it covers this.
+
+### 10. State after a flip
+
+Melee's `ps3/gx/rsxdev_cell.c` says that draws are dropped after a flip unless the program, attributes and textures are
+bound again. This may be how the RSX works. If so, the documentation should say it.
+
+### 11. Shader structures
+
+PSL1GHT `90882e3` (rsx-cgc) replaced the fields of `rsxVertexProgram` and `rsxFragmentProgram`. Code that fills them at
+run time no longer compiles. A table of old and new names would help: `num_insn` is now `program.vertex.instructionCount`,
+`fp_control` is now `program.fragment.flags`, and `texcoord3D` is now `program.fragment.texCoordsCentroid`.
+
+**In this port:** [melee-ps3-psl1ght-shader-program.patch](../patches/melee-ps3-psl1ght-shader-program.patch).
+
+## Not shortcomings
+
+- `libpthread` comes from ps3libraries, not from the toolchain. The Melee makefile asks for it but does not need it.
+- `dsp_task.c` failed only with GCC 7.2. GCC 13.2 accepts a parameter with no name.

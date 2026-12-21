@@ -41,7 +41,8 @@ Use **Blocked** when a dependency stalls a task.
 ## 2. Ground rules
 
 1. Target: PlayStation 3 homebrew, USA version of the game (`GFZE01`).
-2. SDK: PSL1GHT and other open-source tools. Never use Sony's SDK.
+2. SDK: PSL1GHT and the ps3dev toolchain. Never use Sony's SDK. Record each shortcoming in
+   [docs/PSL1GHT-fixes.md](../docs/PSL1GHT-fixes.md).
 3. All builds run in Docker. See section 6 of the handoff.
 4. Port code goes in `ps3/`. Game files change only inside `#ifdef TARGET_PS3`.
 5. Game data is never committed or shared. The player supplies the disc.
@@ -114,7 +115,7 @@ Start from a fixed commit of the decompilation. Port code goes in ps3/. Proof: a
 - AC2: It ignores game data and build output.
 - AC3: The original build still ends with "16 files OK".
 
-**GXP-6: Set up Docker** · S2 · 2 pts · Critical
+**GXP-6: Set up Docker** · S2 · 2 pts · Critical · **Done**
 
 Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.
 
@@ -447,3 +448,8 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-1 | Claude | Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4. |
 | 2026-12-21 | GXP-2 | Claude | Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3. |
 | 2026-12-21 | GXP-3 | Claude | Done: 6 risks recorded. See HANDOFF.md section 5. |
+| 2026-12-21 | GXP-4 | Claude | Toolchain decided by the owner: PSL1GHT and ps3dev only. Shortcomings go in docs/PSL1GHT-fixes.md. |
+| 2026-12-21 | GXP-14 | Claude | Early test: mode(SI) pointers keep a 4-byte layout on GCC 7.2 and 13.2 in a small struct. Not tested on a game struct. |
+| 2026-12-21 | GXP-7 | Claude | The owner confirms on a real PS3: the RSX test package (title ID FZGX00099, image fzgx-ps3dev:1) starts and draws the whole test frame correctly. AC1 and AC3 are met. Still open: AC2, the log on the PC. |
+| 2026-12-21 | GXP-5 | Claude | The original build gives 16 files OK with the user's disc (decompilation 8da551c26, in WSL). The source is not in this repository yet. |
+| 2026-12-21 | GXP-6 | Claude | Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it. |
