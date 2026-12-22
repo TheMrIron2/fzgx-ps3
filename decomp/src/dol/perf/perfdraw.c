@@ -149,13 +149,29 @@ extern void GXSetTevOrder(u32, u32, u32, u32);
 extern void GXSetTevOp(u32, u32);
 extern void GXSetVtxDesc(u32, u32);
 extern void GXSetVtxAttrFmt(u32, u32, u32, u32, u8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXSetChanCtrl(u32, u8, u32, u32, u32, u32, u32);
+#else
 extern u32 GXSetChanCtrl(u32, u32, u32, u32, u32, u32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXSetNumTexGens(u8);
+#else
 extern void GXSetNumTexGens(u32);
+#endif
 extern void GXSetNumChans(u8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXSetNumTevStages(u8);
+#else
 extern void GXSetNumTevStages(u32);
+#endif
 extern void GXSetBlendMode(s32, s32, s32, s32);
 extern void GXSetZMode(u8, s32, u8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXSetZCompLoc(u8);
+#else
 extern void GXSetZCompLoc(u32);
+#endif
 extern void GXSetChanMatColor();
 extern void GXSetLineWidth(u8, u32);
 

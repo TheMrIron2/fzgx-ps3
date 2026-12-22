@@ -144,7 +144,12 @@ extern void fn_1_1030D4(BgAurLight *light, u32 arg);
 extern void fn_1_103264(BgAurLight *light, u32 arg);
 #include "game/scene_work.h"
 #include "mathutil_data.h"
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D24C(f32 y, f32 x);
+#define lbl_8006D24C(...) ((s16)lbl_8006D24C(__VA_ARGS__))
+#else
 extern s16 lbl_8006D24C(f32 y, f32 x);
+#endif
 extern void fn_8006E294(BgAurVec *pos);
 extern void mathutil_mtxA_rotate_z(s16 angle);
 extern void fn_800736C0(u32 reg, BgAurColor color);

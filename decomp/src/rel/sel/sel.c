@@ -1030,11 +1030,19 @@ extern u8 fn_1_128DD8(u8);
 extern void fn_1_3EF8C(u8);
 extern void fn_1_3FCB0(s32);
 extern void fn_1_3FCD4(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3ED8C(u32, u8, u8, u8, u8, u8, u32);
+#else
 extern void fn_1_3ED8C(u32, u32, u32, u32, u32, u32, u32);
+#endif
 extern void fn_1_52E0(u8);
 extern void fn_1_5328(u8);
 extern MachineRecord *fn_1_36AD0(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EC88(u8, TitleSlotInfo *);
+#else
 extern void fn_1_3EC88(u32, TitleSlotInfo *);
+#endif
 extern void fn_1_3F4B8(s32, s32, s32, s32, s32, u8);
 extern void fn_1_3F800(u32);
 extern void fn_1_3F810(u8, u32);
@@ -1058,12 +1066,26 @@ extern int fn_1_F89E4(u8);
 u16 lbl_10_bss_5174E;
 u8 lbl_10_bss_51750;
 u16 lbl_10_bss_51752;
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_b(void);
+#define bg_lig_const_zero_b(...) ((u8)bg_lig_const_zero_b(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_b(void);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_c(void);
+#define bg_lig_const_zero_c(...) ((u8)bg_lig_const_zero_c(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_c(void);
+#endif
 extern s32 fn_1_12F228(void);
 extern u32 fn_1_EB4BC(void);
 extern u8 fn_1_B7C00(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_12EF80(s16, void *, void *);
+#else
 extern void fn_1_12EF80(u32, void *, void *);
+#endif
 extern void fn_1_7B218(s32);
 extern void fn_1_7B2E8(u32);
 extern void fn_1_A51C8(s16);
@@ -1103,7 +1125,11 @@ extern void fn_10_2323C(void);
 extern void mode_set_draw_flag(u32);
 extern void fn_1_FDFF4(void);
 extern void fn_1_4BB0(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_12C000(void *, s16);
+#else
 extern void fn_1_12C000(void *, s32);
+#endif
 extern void fn_1_12AF7C(void);
 extern void fn_1_13F8C4(void);
 extern void fn_1_13F9F0(void);
@@ -1138,13 +1164,32 @@ fn_10_5230_Desc lbl_10_bss_51B14;
 extern int fn_1_13FB24(u32);
 extern u32 fn_1_F9FEC(void);
 extern void fn_1_12F128(s16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern fn_10_5E94_u32 fn_1_13FA88(s16);
+#else
 extern fn_10_5E94_u32 fn_1_13FA88(fn_10_5E94_s16);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_one_b(u8);
+#define bg_lig_const_one_b(...) ((u8)bg_lig_const_one_b(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_one_b(u8);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_f(void);
+#define bg_lig_const_zero_f(...) ((u8)bg_lig_const_zero_f(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_f(void);
+#endif
 extern void bg_lig_map_index(u8, s8 *, s8 *);
 extern u8 bg_lig_noop_a(u8);
 extern void fn_1_12B5B4(s16, s16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_12B3BC(void *, void *, void *, void *, void *, s32 *, s32);
+#define fn_1_12B3BC(...) ((s16)fn_1_12B3BC(__VA_ARGS__))
+#else
 extern s16 fn_1_12B3BC(void *, void *, void *, void *, void *, s32 *, s32);
+#endif
 extern void fn_1_7B184(s32);
 extern void fn_1_9AA2C(s32);
 extern void fn_1_12E0B8(s16, s16, void *, void *, s32, const char * *, u32);
@@ -1168,16 +1213,35 @@ extern void fn_1_8F494(void *);
 extern void fn_80071718(void *);
 extern void fn_10_1B65C(void);
 extern void SelMagNameInputDisp(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 name_entry_init(u32, u32, u8);
+#else
 extern u32 name_entry_init(u32, u32, u32);
+#endif
 extern void name_entry_confirm_default(void);
 extern s32 name_entry_update(void);
 extern void name_entry_finish(void);
 extern void SelChallengerStandbyDisp(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_one_a(void);
+#define bg_lig_const_one_a(...) ((u8)bg_lig_const_one_a(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_one_a(void);
+#endif
 u8 lbl_10_bss_52EFC[0x2700];
 s32 lbl_10_bss_555FC;
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_e(void);
+#define bg_lig_const_zero_e(...) ((u8)bg_lig_const_zero_e(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_e(void);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_d(int);
+#define bg_lig_const_zero_d(...) ((u8)bg_lig_const_zero_d(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_d(int);
+#endif
 extern void SelChallengerWaitDisp(void);
 extern u32 SelCautionDisp(void);
 extern void SelCardAllDisp(void);
@@ -1200,11 +1264,25 @@ extern void bg_lig_noop_b(void);
 u8 lbl_10_bss_55601;
 extern int fn_1_FA070(void);
 extern int fn_1_FA0BC(int);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_12F358(u16);
+#else
 extern void fn_1_12F358(s16);
+#endif
 #include "game/pad_state.h"
 extern const char *lbl_1_data_407BC[];
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_152FAC(s16, s16, s16, s16, fn_10_B2C8_Cell *, s16, s16);
+#define fn_1_152FAC(...) ((s16)fn_1_152FAC(__VA_ARGS__))
+#else
 extern s16 fn_1_152FAC(s16, s16, s16, s16, fn_10_B2C8_Cell *, s16, s16);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_152A28(s16, s16, s16, fn_10_B2C8_Cell *, s16, s16);
+#define fn_1_152A28(...) ((s16)fn_1_152A28(__VA_ARGS__))
+#else
 extern s16 fn_1_152A28(s16, s16, s16, fn_10_B2C8_Cell *, s16, s16);
+#endif
 extern void fn_1_12ECA8(s16, s16, void *, void *, void *);
 extern void fn_1_A50C8(s32);
 extern void * fn_1_12D254(s16, u32);
@@ -1230,7 +1308,11 @@ u32 lbl_10_bss_5565C;
 s32 lbl_10_bss_55660;
 extern s32 fn_1_B7C6C(u32);
 extern u32 fn_1_B7CD4(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_AA6D8(u8, u8, void *);
+#else
 extern void fn_1_AA6D8(int, int, void *);
+#endif
 extern void load_game_progress_from_save(void);
 u32 lbl_10_bss_55668;
 extern void fn_10_1B660(void);

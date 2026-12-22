@@ -169,14 +169,30 @@ extern void fn_1_407C(void);
 extern u32 fn_1_426C(u32);
 extern u32 fn_1_435C(u32);
 extern u32 fn_1_4404(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_4A00(u32, u8, u32);
+#else
 extern void fn_1_4A00(u32, u32, u32);
+#endif
 extern void fn_1_4CC0(void);
 extern void fn_1_4E060(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_5370(s8, s32);
+#else
 extern void fn_1_5370(s32, s32);
+#endif
 extern u32 fn_1_627C(u32);
 extern s32 fn_1_3F8C(const char *, void *, void *, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EF8C(u8);
+#else
 extern void fn_1_3EF8C(s32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EFF0(void *, u8);
+#else
 extern void fn_1_3EFF0(void *, s32);
+#endif
 extern s32 fn_1_3F038(void);
 extern s16 fn_1_3F0C8(void);
 extern StoryClock *fn_1_3F0D8(u8, u8 *, f32 *);
@@ -200,13 +216,21 @@ extern void light_init_buf(void *);
 extern void light_init_buf(void);
 #endif
 extern void LightMain(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 light_calc_buf_size(u16, u16, u16);
+#else
 extern u32 light_calc_buf_size(s32, s32, s32);
+#endif
 extern void fn_1_7FD7C(void *);
 extern s32 fn_1_8623C(void);
 extern void fn_1_9A770(void);
 extern void sound_scene_begin(void);
 extern void sound_scene_end(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void sound_bgm_play(void *, u8);
+#else
 extern void sound_bgm_play(void *, u32);
+#endif
 extern void fn_1_A8F78(void);
 extern void fn_1_C2454(void);
 extern s32 fn_1_C24A4(void);

@@ -749,7 +749,12 @@ struct fn_10_1D314_Arg0 {
     u8 unk_43[1];
 };
 extern f32 lbl_8006D188(s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_10_91E8(void);
+#define fn_10_91E8(...) ((s16)fn_10_91E8(__VA_ARGS__))
+#else
 extern s16 fn_10_91E8(void);
+#endif
 extern u32 lbl_10_bss_51788[25];
 extern s32 lbl_1_bss_7180C;
 extern s16 lbl_1_bss_8CA26;
@@ -771,7 +776,11 @@ extern void SelModeDisp(void);
 extern s16 fn_10_C258(RaceSelect *self, s32 index);
 extern s32 fn_1_12F228(void);
 extern u8 fn_1_B7C00(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_12EF80(s16, void *, void *);
+#else
 extern void fn_1_12EF80(u32, void *, void *);
+#endif
 extern int fn_1_B7E98(int index);
 extern u32 fn_1_13F8B0(u8 key);
 extern MachineRecord *fn_1_36AD0(void);
@@ -847,11 +856,19 @@ extern void fn_1_4CDE4(f32 *x, f32 *y);
 extern void *fn_1_7F49C(s16 arg0, s16 arg1, void *arg2);
 extern void fn_10_FBEC(RaceSelect *slots, f32 x, f32 y, f32 sx, f32 sy);
 extern void fn_1_133968(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s16 fn_10_0(s16 *col, s16 *row, s16 id, int mode);
+#else
 extern s16 fn_10_0(s16 *col, s16 *row, int id, int mode);
+#endif
 extern void fn_10_10E34(void);
 extern s8 fn_1_A5DC4(void);
 extern void fn_1_13A848(s16 x, s16 y, s32 arg2, s16 arg3, s32 arg4, f32 arg5, f32 arg6);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_13A9B8(s16, s16, s32, s16, s16, u32, s32, f32, f32);
+#else
 extern void fn_1_13A9B8(s32, s16, s32, s16, s16, u32, s32, f32, f32);
+#endif
 extern void fn_10_19308(void);
 extern void fn_10_107D4(void);
 extern u8 fn_1_141F94(u8 arg0);
@@ -867,7 +884,11 @@ extern u8 lbl_1_bss_8CA28;
 extern s32 fn_10_13128(fn_10_13128_SelVec *arg0, f32 arg1);
 extern void fn_1_8D1C8(void *, void *, void *);
 extern s32 fn_1_4FC50(FontDrawPacket *, u32, u16, u16, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_51564(u16, u16, u16, u16, u16, u16);
+#else
 extern void fn_1_51564(s16, s16, s16, s16, s16, s16);
+#endif
 extern void fn_1_5158C(FontDrawPacket *, u32, s16, s16);
 extern u32 fn_1_53C9C(u32, u32, f32, f32, f32, f32, f32);
 extern void fn_10_1C2D8(struct Arg0 *arg0);
@@ -903,7 +924,11 @@ extern int bg_lig_const_zero_f(void);
 extern u8 fn_1_128DD8(u8 value);
 extern void *__cvt_fp2unsigned(f64);
 extern void *fn_1_5417C(u32 number); /* ordinal suffix of a number: font.c fn_1_541A8 reads it as u32 */
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_53FE4(void *, u8);
+#else
 extern u32 fn_1_53FE4(void *, u32);
+#endif
 extern void fn_1_4CF3C(f32 x, const char *format, ...);
 extern int fn_10_1E57C(int arg0, int arg1, int arg2);
 extern void fn_10_1E67C(const char *text);
@@ -941,15 +966,31 @@ extern u32 fn_1_F8CF0(u32);
 extern s32 fn_1_EC900(void);
 extern s32 fn_1_EB85C(void);
 extern void fn_1_EB8F4(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_142004(u8);
+#else
 extern int fn_1_142004(u32);
+#endif
 extern u32 fn_1_8623C(void);
 extern u32 lbl_801A63C0;
 extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
 extern void fn_800738E0(s32, s32, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073D60(s32, s32, u8, u8, s32);
+#else
 extern void fn_80073D60(s32, s32, s32, s32, s32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073A58(s32, void *, s8);
+#else
 extern void fn_80073A58(s32, void *, s32);
+#endif
 extern void fn_800739E0(s32, s32, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s16, u8, f32);
+#else
 extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s32, u8, f32);
+#endif
 extern s16 lbl_10_data_458;
 extern void fn_1_14E2DC(u32, s16, f32);
 extern u8 lbl_10_bss_4EEC0[10368];
@@ -965,8 +1006,16 @@ extern s32 fn_1_FA180(u8, u8);
 extern int fn_10_160BC(s16 value);
 extern void fn_10_14C84(s32 x, s32 y, s32 w, s32 h, f32 alpha);
 extern void fn_10_175F0(const Panel175F0 *arg0, s32 arg1);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_141A80(s16);
+#else
 extern u32 fn_1_141A80(u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_141C10(u8);
+#else
 extern u32 fn_1_141C10(u32);
+#endif
 extern void fn_1_14108C(s16, s32, s32);
 extern void fn_1_141614(s16);
 extern void fn_1_141754(s32, s32);
@@ -993,7 +1042,11 @@ extern void fn_10_1A8B0(s16 x, s16 y);
 #ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
 #define fn_1_13A994(a, b, c, d, e, f, g, h) (fn_1_13A994)(a, b, g, h, c, d, e, f)
 #endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_13A994(s16,s16,s32,s16,s16,s32,f32,f32);
+#else
 extern void fn_1_13A994(s32,s32,s32,s32,s16,s32,f32,f32);
+#endif
 extern void fn_10_1BFC4(u32 arg0, u32 arg1, const struct fn_10_1BFC4_arg2 *arg2, ...);
 extern void fn_10_1E398(void);
 extern void fn_10_21978(void);

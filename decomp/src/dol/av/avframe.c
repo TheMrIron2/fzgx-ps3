@@ -19,7 +19,11 @@ extern void GXSetGPFifo(void *);
 extern u32 GXSetCPUFifo(void *);
 extern void GXGetGPStatus(u8 *, u8 *, u8 *, u8 *, u8 *);
 extern void GXClearVtxDesc(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXSetAlphaCompare(u32, u8, u32, u32, u8);
+#else
 extern u32 GXSetAlphaCompare(u32, u32, u32, u32, u32);
+#endif
 extern u32 GXSetDrawDoneCallback(u32);
 extern u32 GXGetGPFifo(void);
 extern u32 GXGetCPUFifo(void);
@@ -28,10 +32,18 @@ extern void GXSaveCPUFifo(u32);
 #else
 extern void GXSaveCPUFifo(void);
 #endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80072B28(u8);
+#else
 extern void fn_80072B28(u32);
+#endif
 extern void GXCopyDisp(void *, u8);
 extern s32 GXSetDrawSync(u16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_80072BD0(u8);
+#else
 extern u32 fn_80072BD0(u32);
+#endif
 extern void fn_800723F8(void);
 
 void fn_8007001C(void);

@@ -82,14 +82,24 @@ extern Car_12907C *fn_1_8627C(s32);
 extern void fn_1_862A8(s32, struct Vec3 *);
 extern void fn_1_862D4(s32, Vec3 *);
 extern u32 fn_1_864E8(s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86624(void);
+#define fn_1_86624(...) ((s8)fn_1_86624(__VA_ARGS__))
+#else
 extern s8 fn_1_86624(void);
+#endif
 extern s32 fn_1_86678(s32 arg);
 extern u32 fn_1_86810(s32);
 extern f32 fn_1_8CAF4(s16, u32);
 extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
 extern f32 get_perspective_tan(void);
 extern f32 get_perspective_inv_tan(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_callback_a(void *, void *);
+#define bg_lig_callback_a(...) ((u8)bg_lig_callback_a(__VA_ARGS__))
+#else
 extern u8 bg_lig_callback_a(void *, void *);
+#endif
 extern u32 fn_1_EB0B0(void);
 extern u8 *fn_1_F1C54(u32);
 extern s32 fn_1_F1D60(void);

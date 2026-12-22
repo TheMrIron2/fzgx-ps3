@@ -162,7 +162,11 @@ extern void fn_1_51914(const FontDrawPacket *src);
 extern void fn_1_51564(u16, u16, u16, u16, u16, u16);
 extern void fn_1_5158C(FontDrawPacket *, u32, s16, s16);
 extern void fn_1_51990(FontDrawPacket *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_13EF64(s16, s16, s16, MachineParameterRecord *, u32, FontColor *, void *, f32);
+#else
 extern u32 fn_1_13EF64(u32, u32, u32, MachineParameterRecord *, u32, FontColor *, void *, f32);
+#endif
 extern u16 fn_1_A5DB0(void);
 extern s8 fn_1_A5DC4(void);
 extern f32 lbl_8006D188(s16);
@@ -173,7 +177,11 @@ extern void mathutil_mtxA_rotate_x(s32);
 extern void mathutil_mtxA_rotate_y(s32);
 void fn_3_1F81C(void);
 extern void fn_1_55FF0(f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(void *, s8, void *, s16, u8, f32);
+#else
 extern void fn_1_870BC(void *, s8, void *, s32, u8, f32);
+#endif
 extern s16 fn_1_F22E4(s32 arg);
 extern u32 fn_1_56018(s32);
 extern void fn_1_7B558(s32 arg0, s32 arg1, u32 x, u32 y, u32 w, u32 h, f32 scale);

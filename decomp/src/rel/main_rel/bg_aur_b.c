@@ -7,7 +7,11 @@
 
 extern int fn_8003BE1C(void *arg0, void *arg1);
 extern int fn_8003C1A4(void *arg0, void *arg1, void *arg2, void *arg3, void *arg4);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_8003CE74(void *arg0, void *arg1, u8 arg2);
+#else
 extern void fn_8003CE74(void *arg0, void *arg1, int arg2);
+#endif
 extern void fn_8003CBB0(void *arg0, void *arg1, void *arg2, void *arg3);
 extern void fn_8003C6D0(void *arg0, void *arg1, void *arg2, void *arg3);
 

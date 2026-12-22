@@ -10,7 +10,11 @@ extern void OSTicksToCalendarTime(s64 ticks, void *td);
 extern s32 fn_1_3F8C(const char *, void *, u32, u32);
 extern void fn_1_426C(u32);
 extern u32 fn_1_435C(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_AA6D8(u8, u8, void *);
+#else
 extern void fn_1_AA6D8(s32, u8, void *);
+#endif
 extern u8 fn_1_B7C00(void);
 extern s32 fn_1_B7C5C(void);
 extern s32 fn_1_B7CD4(void);

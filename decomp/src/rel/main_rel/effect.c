@@ -1317,7 +1317,11 @@ typedef struct fn_1_68054_EffectEntry {
     EffectObject *owner;
 } fn_1_68054_EffectEntry;
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
+#else
 extern u32 GXGetTexBufferSize(u16, u16, u32, u32, u8);
+#endif
 extern void GXInitTexObj(void *, void *, u16, u16, s32, s32, s32, u8);
 extern u32 camera_forward_status(void);
 extern s16 camera_get_entry_field_0xa4(u32);
@@ -1379,7 +1383,11 @@ extern void fn_1_69BCC(void *);
 extern void fn_1_69BCC(void);
 #endif
 extern s32 fn_1_6EC0(u8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_707C(u8);
+#else
 extern u32 fn_1_707C(u32);
+#endif
 extern void *fn_1_86254(int);
 extern u32 fn_1_862A8(u32, struct Sig_fn_1_862A8_fn_1_862A8_Arg1 *);
 extern void fn_1_862D4(int, void *);
@@ -1389,7 +1397,12 @@ extern u32 fn_1_864E8(int);
 extern u32 fn_1_86514(int);
 extern f32 fn_1_8652C(int);
 extern void fn_1_8658C(int, void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86634(int);
+#define fn_1_86634(...) ((s8)fn_1_86634(__VA_ARGS__))
+#else
 extern s8 fn_1_86634(int);
+#endif
 extern u32 fn_1_867CC(u32, void *);
 extern void *fn_1_868C0(s8);
 extern s32 fn_1_8C66C(s16 index);
@@ -1415,12 +1428,25 @@ extern void fn_8006F9A4(f32, Vec3 *, Vec3 *, void *);
 extern void fn_8006FA24(void *, void *, void *, f32);
 extern void fn_800738E0(s32, s32, s32);
 extern void fn_80073A58(int, void *, s8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073B50(u32, s32, s32, s32, s32, s32, s32, u8, u8, s32);
+#else
 extern void fn_80073B50(u32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
+#endif
 extern void fn_80074300(u16, u16, u16, u16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074438(u16, u16, u32, u8);
+#else
 extern void fn_80074438(u16, u16, u32, u32);
+#endif
 extern f32 lbl_8006D188(s32);
 extern void lbl_8006D1B8(s16,void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D24C(f32, f32);
+#define lbl_8006D24C(...) ((s16)lbl_8006D24C(__VA_ARGS__))
+#else
 extern s16 lbl_8006D24C(f32, f32);
+#endif
 extern void lbl_8006D5A4(void *, void *, void *, f32);
 extern void lbl_8006D5F0(void *, void *, f32);
 extern void lbl_8006D7B0(void);

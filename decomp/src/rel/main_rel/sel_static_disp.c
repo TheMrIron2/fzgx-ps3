@@ -135,7 +135,11 @@ extern void fn_1_49514(const GXColor *value);
 extern s16 fn_1_12C930(s16);
 extern void fn_1_13A9B8(s16, s16, s32, s16, s16, int, int, f32, f32);
 extern void fn_1_4CF3C(f32, const char *, ...);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14E9E4(s16 arg0, void *arg1);
+#else
 extern void fn_1_14E9E4(int arg0, void *arg1);
+#endif
 extern const f32 lbl_1_rodata_8A30;
 
 extern void fn_1_137288(int index, void* value0, void* value1, void* value2, s16 selector);
@@ -156,13 +160,22 @@ extern void fn_1_229EC(MachineParameterRecord *, f32 *, f32 *);
 extern void debug_draw_begin(void);
 extern void debug_draw_points(s16 *x, s16 *y, GXColor *color, u32 n);
 extern void debug_draw_end(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_one_b(u8);
+#define bg_lig_const_one_b(...) ((u8)bg_lig_const_one_b(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_one_b(u8);
+#endif
 extern int bg_lig_const_zero_c(void);
 extern void bg_lig_map_index(u8 arg0, u8 *arg1, s8 *arg2);
 extern void fn_1_139440(f32 value, s32 x, s32 y, s32 w, s32 h, s16 machine, s16 index);
 extern s32 lbl_1_bss_8E3D0[];
 extern int bg_lig_const_zero_f(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_8CED0(void* arg0, u16 arg1, u16 arg2);
+#else
 extern void fn_1_8CED0(void* arg0, int arg1, int arg2);
+#endif
 extern void fn_1_8D3F8(void* arg0, void* arg1, void* arg2, void* arg3);
 #if VERSION == VERSION_PAL
 #endif
@@ -186,7 +199,11 @@ extern s32 fn_1_12F258(void);
 extern int fn_1_B7E98(int index);
 extern void fn_1_50164(FontDrawPacket *, f32, f32, f32, f32);
 extern int fn_1_8623C(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_53FE4(FontDrawPacket *, u8);
+#else
 extern u32 fn_1_53FE4(FontDrawPacket *, u32);
+#endif
 extern void fn_1_4CE48(f32 limit, const char *text);
 extern void fn_1_141338(u8 arg0, u32 arg1, u32 arg2, u32 arg3, f32 arg4);
 extern void fn_1_52718(const FontDrawPacket *packet);
@@ -1351,7 +1368,11 @@ typedef struct fn_1_568F8_Data {
     s16 light_param;             // 0x3b8
 } fn_1_568F8_Data;
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s16, u8, f32);
+#else
 extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s32, u8, f32);
+#endif
 
 
 struct fn_1_131C08_Arg0 {
@@ -5767,7 +5788,11 @@ void fn_1_13EDDC(s16 arg0, s16 arg1, s16 arg2, s16 arg3, s32 arg4) {
 }
 
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14F6F8(s16 arg0, s16 arg1, s16 arg2, MachineParameterRecord *arg3);
+#else
 extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, MachineParameterRecord *arg3);
+#endif
 
 void fn_1_13EE60(s16 arg0, s16 arg1, void *arg2) {
     MachineRecord *base;

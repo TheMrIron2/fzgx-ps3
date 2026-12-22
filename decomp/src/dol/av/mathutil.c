@@ -30,7 +30,12 @@ extern void lbl_8006E1C0(void *, void *);
 extern void fn_8006E2B0(void *, void *);
 extern f64 sin(f64);
 extern f64 acos(f64);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D2AC(f32);
+#define lbl_8006D2AC(...) ((s16)lbl_8006D2AC(__VA_ARGS__))
+#else
 extern s16 lbl_8006D2AC(f32);
+#endif
 #ifdef TARGET_PS3
 extern f32 lbl_8006D0B4(f32);
 #endif

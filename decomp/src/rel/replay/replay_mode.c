@@ -47,11 +47,31 @@ extern MachineRecord *fn_1_36AD0(void);
 extern void fn_1_F47A0(u32);
 extern void fn_1_F4794(u16 count);
 extern void fn_1_12F10C(MachineRecord *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EF8C(u8);
+#else
 extern void fn_1_3EF8C(int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3ED8C(int, u8, u8, u8, u8, u8, int);
+#else
 extern void fn_1_3ED8C(int, u8, int, u8, int, u8, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EB78(u8, u8 *, u8 *, int);
+#else
 extern void fn_1_3EB78(int, u8 *, u8 *, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EC88(u8, void *);
+#else
 extern void fn_1_3EC88(int, void *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EFF0(void *, u8);
+#else
 extern void fn_1_3EFF0(void *, int);
+#endif
 extern void fn_1_3FCB0(s32);
 extern void fn_1_3FCD4(s32);
 extern void fn_1_3EF14(void *header);
@@ -74,7 +94,11 @@ extern void fn_1_154CC4(u32);
 extern void game_b_load_extra_by_index(u32);
 extern void fn_1_479F0(s16);
 extern void sound_scene_begin(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void sound_bgm_play(void *, u8);
+#else
 extern void sound_bgm_play(void *, u32);
+#endif
 extern void fn_1_48418(u32);
 extern void fn_1_159440(u32, u32);
 extern void fn_1_133DBC(void *);

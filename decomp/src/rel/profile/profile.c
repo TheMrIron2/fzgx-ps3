@@ -4194,7 +4194,11 @@ static void profile_list_pilots(void) {
 #include "rel/main_rel/task.h"
 #include "game/sound_streams.h"
 extern void ProfileMenuDisp(void *context);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 sound_bgm_play(void *, u8);
+#else
 extern u32 sound_bgm_play(void *, u32);
+#endif
 extern u32 lbl_16_bss_B0B4;
 
 void fn_16_B24(void) {
@@ -4337,7 +4341,12 @@ extern void fn_1_46838(s16);
 extern s16 fn_1_12C930(s16);
 extern u8 *fn_1_12D254(s32, s32);
 extern s16 fn_1_12CCB0(s16, s16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_46B44(u32, u32);
+#define fn_1_46B44(...) ((s16)fn_1_46B44(__VA_ARGS__))
+#else
 extern s16 fn_1_46B44(u32, u32);
+#endif
 #include "rel/main_rel/task_manager.h"
 extern void fn_1_4A00(s32 enabled, u8 mode, void *value);
 #include "rel/main_rel/task.h"
@@ -4346,7 +4355,11 @@ extern void fn_1_12AB38(void *);
 extern void fn_1_80270(void *, void *);
 extern void fn_800713E0(void *, u32);
 extern void fn_1_8019C(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_A1964(u8);
+#else
 extern u32 fn_1_A1964(u32);
+#endif
 
 
 /* LOST CODE (docs/LOST_CODE.md): a helper shared with sel.c and customize.c is gone. Only its numbers are left.

@@ -418,8 +418,18 @@ extern void fn_1_DB9B0();
 
 extern void u_gxutil_upload_some_mtx(void *matrix, s32 id);
 extern u32 GXGetTexObjFmt(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int GXGetTexObjHeight(void *);
+#define GXGetTexObjHeight(...) ((u16)GXGetTexObjHeight(__VA_ARGS__))
+#else
 extern u16 GXGetTexObjHeight(void *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int GXGetTexObjWidth(void *);
+#define GXGetTexObjWidth(...) ((u16)GXGetTexObjWidth(__VA_ARGS__))
+#else
 extern u16 GXGetTexObjWidth(void *);
+#endif
 extern void *GXGetTexObjData(void *);
 extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
 /* Pool primer: reproduces the TU's shared literal pool layout (0.0f). */

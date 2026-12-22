@@ -449,7 +449,11 @@ extern void fn_1_80294(void *, void *, s32);
 extern void fn_1_984F0(void *);
 extern int fn_1_B7E98(int index);
 extern void fn_1_B9BE0(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_AA6D8(u8, u8, void *);
+#else
 extern void fn_1_AA6D8(s32, s32, void *);
+#endif
 void fn_1_F1D70(void);
 extern u8 fn_1_B7C00(void);
 extern int fn_1_B7CD4(void);

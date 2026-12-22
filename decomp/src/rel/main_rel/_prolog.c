@@ -77,7 +77,11 @@ extern void fn_1_479B0(void);
 extern void fn_1_4DDC0(void);
 extern void fn_1_72848(void);
 extern void window_load(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_A8F40(u8);
+#else
 extern void fn_1_A8F40(s32);
+#endif
 extern void fn_1_A5DEC(void);
 extern void mode_init(void);
 extern void ord_tbl_init_buffer(u32, u32);
@@ -146,7 +150,11 @@ extern void peek_z_exec(void);
 extern void GXReadGPMetric(u32 *, u32 *);
 extern u32 fn_8006FFBC(void);
 extern s32 fn_1_3F164(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14FCE4(void *data, s16 value);
+#else
 extern void fn_1_14FCE4(void *data, s32 value);
+#endif
 extern u32 bg_win_load_string_table(u32);
 extern void fn_80006E10(void *);
 extern u32 fn_1_48780(void);

@@ -76,7 +76,11 @@ CasView *lbl_1_data_3EFA8[2] = {0};
 u8 lbl_1_data_3EFB0[4] = {0};
 
 extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXInitTexObj(void *, void *, u16, u16, u32, u32, u32, u8);
+#else
 extern void GXInitTexObj(void *, void *, u32, u32, u32, u32, u32, u32);
+#endif
 extern void GXInitTexObjLOD(void *, u32, u32, f32, f32, f32, u8, u8, u32);
 extern void PSMTXScale(void *, f32, f32, f32);
 extern void C_MTXFrustum(void *, f32, f32, f32, f32, f32, f32);
@@ -101,7 +105,11 @@ extern void fn_800736C0(u32, void *);
 #endif
 extern void fn_800737E4(void *, s32);
 extern void fn_80074300();
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074438(u16 arg0, u16 arg1, u32 arg2, u8 arg3);
+#else
 extern void fn_80074438(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+#endif
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern void fn_800744F8(Ps3Color, u32);

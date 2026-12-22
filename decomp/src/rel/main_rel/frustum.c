@@ -34,7 +34,12 @@
 
 
 #include "game/scene_work.h"
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D2AC(f32 x);
+#define lbl_8006D2AC(...) ((s16)lbl_8006D2AC(__VA_ARGS__))
+#else
 extern s16 lbl_8006D2AC(f32 x);
+#endif
 extern void mathutil_mtxA_rotate_x(s32 angle);
 extern void mathutil_mtxA_rotate_y(s32 angle);
 extern void mathutil_mtxA_rotate_z(s32 angle);

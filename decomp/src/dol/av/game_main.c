@@ -55,9 +55,21 @@ extern void fn_8006FCB4(void);
 extern void fn_8006FF8C(s32);
 extern void fn_8007075C(u32);
 extern void fn_800721FC(f32, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_80072BD0(u8);
+#else
 extern u32 fn_80072BD0(u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXSetAlphaCompare(u32, u8, u32, u32, u8);
+#else
 extern u32 GXSetAlphaCompare(u32, u32, u32, u32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXSetDstAlpha(u8, u8);
+#else
 extern u32 GXSetDstAlpha(u32, u32);
+#endif
 extern void fn_80007A44(void);
 extern void fn_8006CDFC(GXColor);
 extern void fn_8006CE1C(f32);

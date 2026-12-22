@@ -310,7 +310,11 @@ extern void fn_1_3EF14(void *arg1);
 extern u32 fn_1_3F854(void);
 extern u32 fn_1_86514(int index);
 extern f32 fn_1_8652C(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14E9E4(s16 arg0, void *arg1);
+#else
 extern void fn_1_14E9E4(int arg0, void *arg1);
+#endif
 extern void *fn_1_86254(s32 index);
 extern void fn_1_A4DF4(void);
 extern s32 fn_800672E4(u32 arg0, s32 arg1);

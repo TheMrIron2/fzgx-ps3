@@ -55,7 +55,12 @@ extern void camera_c_update_free_cam(void);
 extern void fn_8006F038(void *, void *, s16);
 extern void fn_1_A2DF4(s32, u32, s32);
 extern s8 fn_1_86624();
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86634(s32 index);
+#define fn_1_86634(...) ((s8)fn_1_86634(__VA_ARGS__))
+#else
 extern s8 fn_1_86634(s32 index);
+#endif
 extern f32 get_aspect_ratio(void);
 extern u8 lbl_1_bss_1014;
 extern s32 fn_1_6514(s32 value);

@@ -76,7 +76,11 @@ extern u32 lbl_1_bss_384B8;
 #endif
 extern void fn_1_17920(s32 index, s32 arg1, f32 t);
 extern void fn_1_4270C(void *skeleton, u32 arg1, u32 motion);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_D76F0(const f32 *pos, s16 index);
+#else
 extern void fn_1_D76F0(const f32 *pos, s32 index);
+#endif
 extern void fn_1_D7758(void *pos, f32 scale);
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
@@ -297,7 +301,12 @@ extern u32 fn_80077D40(void *archive);
 extern u32 fn_80077BD4();
 extern void fn_1_9CF78(void *arg0, FilterCallback arg1);
 extern void fn_1_9D994(int);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86624(void);
+#define fn_1_86624(...) ((s8)fn_1_86624(__VA_ARGS__))
+#else
 extern s8 fn_1_86624(void);
+#endif
 extern void fn_1_9ADCC(Obj_1_data_2A7E0_At3C *, s32);
 extern void fn_1_42E74(void *object);
 extern s32 fn_1_79C88(EffectManager *manager, u32 *out, s32 reverse, f32 value);
@@ -311,7 +320,11 @@ extern u32 mathutil_mtxA_rotate_z(u32);
 extern void fn_1_566EC(int enable, u8 alpha);
 extern void fn_1_9CCE8(s32 arg0);
 extern void fn_1_9CD6C(void *arg0, f32 arg1);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_D7724(Sig_fn_1_D7724_Vec3Bits *, s16);
+#else
 extern void fn_1_D7724(Sig_fn_1_D7724_Vec3Bits *, s32);
+#endif
 extern s32 test_scaled_sphere_in_frustum(void *arg0, f32 arg1, f32 arg2);
 extern void fn_1_5638C(u32 value);
 extern void fn_1_5631C(const u32 *);

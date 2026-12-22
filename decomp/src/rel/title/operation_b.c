@@ -25,8 +25,16 @@ extern u8 lbl_1_bss_8E51D;
 #include "game/game_main.h"
 
 extern u32 fn_1_D0790(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_5370(s8, u32);
+#else
 extern u32 fn_1_5370(u32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_3EB78(u8, u32, u32, u32);
+#else
 extern u32 fn_1_3EB78(u32, u32, u32, u32);
+#endif
 extern void fn_1_3ED8C(void *, u8, u8, u8, u8, u8, u32);
 extern void fn_1_3EF08(u8);
 extern void fn_1_3EF8C(u8);
@@ -36,7 +44,11 @@ extern s32 fn_1_1555B0(s32);
 extern void fn_1_14A1AC(u8);
 extern void fn_1_14BC40(void);
 extern void fn_1_1554D0(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14BCBC(void *, s16);
+#else
 extern void fn_1_14BCBC(void *, u32);
+#endif
 extern u32 fn_1_144F40(u32, void *);
 extern void fn_1_4D0A0(void);
 #ifdef TARGET_PS3 /* the definition takes the structure itself */

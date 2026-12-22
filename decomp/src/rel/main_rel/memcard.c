@@ -1946,13 +1946,23 @@ typedef struct CARDFileInfo_L_C3378 {
 #define fn_1_50164(a, b, c, d, e) (fn_1_50164)(e, a, b, c, d)
 #endif
 extern void fn_1_50164(f32, f32, f32, f32, void *);
+#ifdef TARGET_PS3
+#include <ps3_call.h>
+extern void fn_1_49514(const void *);
+#define fn_1_49514(...) ({ __typeof__((__VA_ARGS__)) v_ = (__VA_ARGS__); (fn_1_49514)(PS3_ADDRESS(v_)); })
+#else
 extern void fn_1_49514(); /* font.c: callers pass a GXColor by value or a u32 pointer */
+#endif
 extern void CARDFormatAsync(u8 byte, int value);
 extern s32 DVDClose(void *);
 extern BOOL DVDOpen(const char *, struct Sig_DVDOpen_DVDFileInfo *);
 extern void OSTicksToCalendarTime(OSTime, OSCalendarTime *);
 extern u64 __div2i(u64, u32, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14FEAC(s16, s16, s16, u32 *, s16);
+#else
 extern void fn_1_14FEAC(u8, u8, u8, u32 *, s16);
+#endif
 extern u32 fn_1_154E34(s32 *);
 extern u32 fn_1_1563E8(u32, u32);
 extern void fn_1_1596DC(u32);
@@ -1995,7 +2005,11 @@ static inline void fn_1_4D4C8_ps3(Color a, f32 b, f32 c) {
 #else
 extern u32 fn_1_4D4C8(Color, f32, f32);
 #endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s32 fn_1_4FC50(FontDrawPacket *, s32, u16, u16, void *);
+#else
 extern s32 fn_1_4FC50(FontDrawPacket *, s32, s32, s32, void *);
+#endif
 extern void fn_1_4FD64(void);
 
 extern void fn_1_50190(void *, f32, f32, f32, f32, f32, f32);
@@ -2006,7 +2020,11 @@ extern void fn_1_52270(void *, void *);
 extern void fn_1_53BD8(Color *, f32, f32, f32, f32, f32);
 extern void fn_1_54278(s32 arg0, s32 arg1);
 extern void fn_1_5428C(f32 arg0);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_7F49C(s16, s16, u32 *);
+#else
 extern void fn_1_7F49C(u8, s16, u32 *);
+#endif
 extern void sound_se_play_always(u32);
 extern void fn_1_A6840(u8 value);
 extern u32 fn_1_A6F1C(void);
@@ -2045,7 +2063,11 @@ extern s32 CARDGetXferredBytes(s32);
 extern s32 CARDMount(s32, void *, CARDCallback);
 extern s32 CARDDelete(s32 chan, void *fileName);
 extern s32 CARDRename(s32 chan, void *oldName, void *newName);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void CARDSetAttributesAsync(u8 value, void *data, u8 size, int mode);
+#else
 extern void CARDSetAttributesAsync(u8 value, void *data, int size, int mode);
+#endif
 #include "game/name_tables.h"
 
 extern f32 lbl_8006D188(s16);

@@ -584,7 +584,12 @@ typedef struct {
     u16 unk_64;
 } fn_1_103B0_LiveCamState;
 extern void *fn_1_86254(int index);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86624(void);
+#define fn_1_86624(...) ((s8)fn_1_86624(__VA_ARGS__))
+#else
 extern s8 fn_1_86624(void);
+#endif
 extern void fn_1_8A0C(s16 index);
 extern u32 fn_1_56B8(void);
 extern u32 fn_1_864E8(int index);
@@ -594,8 +599,16 @@ extern s8 fn_1_A5DC4(void);
 extern s32 fn_1_F7BE4(s16 arg0);
 extern u8 fn_1_F8CF0(s32 shift);
 #include "game/name_tables.h"
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 sound_bgm_play(void *h, u8 track);
+#else
 extern u32 sound_bgm_play(void *h, u32 track);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_A1964(u8 arg);
+#else
 extern u32 fn_1_A1964(u32 arg);
+#endif
 extern u32 fn_1_A1CE8(u32 arg0);
 extern s32 fn_1_F2F34(void);
 extern s32 fn_1_40BB4(void);
@@ -647,7 +660,11 @@ extern void fn_80006E10(const char *path);
 extern u32 lbl_1_bss_F5C;
 extern s32 fn_80008E30(u32);
 extern u32 lbl_801A63C0;
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_5370(s8 arg0, s16 arg1);
+#else
 extern void fn_1_5370(s32 arg0, s16 arg1);
+#endif
 extern void *lbl_8006D5A4(void *a, void *b, void *out, f32 t);
 extern void fn_1_8636C(int index, void *arg);
 extern void fn_1_862A8(int index, void *out);

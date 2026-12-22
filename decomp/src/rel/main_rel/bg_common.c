@@ -116,9 +116,17 @@ extern void *ord_tbl_get_entry(s32 arg0);
 extern void fn_1_103FCC(void *);
 extern void fn_1_10688C(void);
 extern void fn_1_106B68(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_set_zmode(u8 arg0);
+#else
 extern void avline_set_zmode(s32 arg0);
+#endif
 extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_queue_strip(u16 arg0, void *arg1);
+#else
 extern void avline_queue_strip(s32 arg0, void *arg1);
+#endif
 extern u8 lbl_1_bss_86EC4;
 extern void fn_1_1088B8(void *arg);
 extern void fn_1_107F74(void *arg0, int arg1);
@@ -702,9 +710,17 @@ extern void *ord_tbl_get_entry(s32 arg0);
 extern void fn_1_103FCC(void *);
 extern void fn_1_10688C(void);
 extern void fn_1_106B68(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_set_zmode(u8 arg0);
+#else
 extern void avline_set_zmode(s32 arg0);
+#endif
 extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_queue_strip(u16 arg0, void *arg1);
+#else
 extern void avline_queue_strip(s32 arg0, void *arg1);
+#endif
 extern u8 lbl_1_bss_86EC4;
 extern void fn_1_1088B8(void *arg);
 extern void fn_1_107F74(void *arg0, int arg1);
@@ -720,7 +736,11 @@ extern u32 fn_1_584AC(void);
 extern void fn_80073A58(int, void *, s8);
 extern void fn_800738E0(s32, s32, s32);
 extern void fn_800739E0(s32, s32, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073D60(s32, s32, u8, u8, s32);
+#else
 extern void fn_80073D60(s32, s32, s32, s32, s32);
+#endif
 
 typedef struct {
     s32 unk_0;
@@ -916,7 +936,11 @@ extern void fn_1_5621C(f32, f32, f32, f32);
 extern void fn_1_56298(f32, f32, f32, f32);
 extern void peek_z_add_node(Sig_fn_1_9E598_Node *);
 extern void get_perspective(f32 *, f32 *, f32 *, f32 *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80072B7C(u8);
+#else
 extern void fn_80072B7C(u32);
+#endif
 typedef struct Fn1_103FCC_Vec {
     f32 x, y, z;
 } Fn1_103FCC_Vec;
@@ -1177,9 +1201,17 @@ extern void *ord_tbl_get_entry(s32 arg0);
 extern void fn_1_103FCC(void *);
 extern void fn_1_10688C(void);
 extern void fn_1_106B68(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_set_zmode(u8 arg0);
+#else
 extern void avline_set_zmode(s32 arg0);
+#endif
 extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_queue_strip(u16 arg0, void *arg1);
+#else
 extern void avline_queue_strip(s32 arg0, void *arg1);
+#endif
 extern u8 lbl_1_bss_86EC4;
 extern void fn_1_1088B8(void *arg);
 extern void fn_1_107F74(void *arg0, int arg1);
@@ -1316,9 +1348,17 @@ extern void *ord_tbl_get_entry(s32 arg0);
 extern void fn_1_103FCC(void *);
 extern void fn_1_10688C(void);
 extern void fn_1_106B68(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_set_zmode(u8 arg0);
+#else
 extern void avline_set_zmode(s32 arg0);
+#endif
 extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_queue_strip(u16 arg0, void *arg1);
+#else
 extern void avline_queue_strip(s32 arg0, void *arg1);
+#endif
 extern u8 lbl_1_bss_86EC4;
 extern void fn_1_1088B8(void *arg);
 extern void fn_1_107F74(void *arg0, int arg1);
@@ -1444,7 +1484,11 @@ typedef struct { f32 x, y, z; } Vec;
 #include "game/game_main.h"
 
 extern u32 camera_get_status(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 light_apply_set(u16);
+#else
 extern u32 light_apply_set(u32);
+#endif
 extern s32 fn_1_F2F34(void);
 extern void mathutil_mtxA_rotate_x(s32);
 extern void mathutil_mtxA_rotate_y(s32);
@@ -1613,9 +1657,17 @@ extern void *ord_tbl_get_entry(s32 arg0);
 extern void fn_1_103FCC(void *);
 extern void fn_1_10688C(void);
 extern void fn_1_106B68(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_set_zmode(u8 arg0);
+#else
 extern void avline_set_zmode(s32 arg0);
+#endif
 extern void avline_set_blend(s32 arg0, s32 arg1, s32 arg2, s32 arg3);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_queue_strip(u16 arg0, void *arg1);
+#else
 extern void avline_queue_strip(s32 arg0, void *arg1);
+#endif
 extern u8 lbl_1_bss_86EC4;
 extern void fn_1_1088B8(void *arg);
 extern void fn_1_107F74(void *arg0, int arg1);

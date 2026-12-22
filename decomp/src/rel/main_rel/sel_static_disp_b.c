@@ -612,15 +612,27 @@ extern f32 fn_1_521B8(s32 value);
 #ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
 #define fn_1_53830(a, b, c, d, e) (fn_1_53830)(a, e, b, c, d)
 #endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_53830(u32, u8, void *, void *, f32);
+#else
 extern u32 fn_1_53830(u32, u32, void *, void *, f32);
+#endif
 extern u32 fn_1_53B14(void *, f32, f32, f32, f32, f32);
 extern u32 fn_1_53C9C(void *, u32, f32, f32, f32, f32, f32);
 extern void *fn_1_7F49C(s16,void *,void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s8 fn_1_8421C(u32,s8);
+#else
 extern s8 fn_1_8421C(u32,u32);
+#endif
 extern void *fn_1_8472C(Sig_fn_1_8472C_Fn18472CObject *);
 extern void *fn_1_868C0(s8);
 extern u32 fn_1_86900(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s16, u8, f32);
+#else
 extern void fn_1_870BC(fn_1_568F8_Data *, s8, fn_1_568F8_Data *, s32, u8, f32);
+#endif
 extern u32 fn_1_A5D88(void);
 extern u32 fn_1_A5DB0(void);
 extern s16 fn_1_C8294(struct fn_1_144254_Bounds *, u8, s32);

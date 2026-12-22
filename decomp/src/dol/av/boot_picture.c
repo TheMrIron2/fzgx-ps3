@@ -19,7 +19,11 @@ s32 fn_80005E0C(void);
 extern void fn_8006FD1C(void);
 extern s32 fn_8006FDEC(void);
 extern void fn_8006FEFC(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXInitTexObj(u32, void *, u16, u16, u32, u32, u32, u8);
+#else
 extern u32 GXInitTexObj(u32, void *, u32, u32, u32, u32, u32, u32);
+#endif
 extern void fn_800723F8(void);
 extern void GXSetTevColor(s32, GXColor);
 extern void GXSetFog(s32, f32, f32, f32, f32, GXColor);

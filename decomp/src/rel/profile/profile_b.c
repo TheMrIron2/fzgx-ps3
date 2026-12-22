@@ -63,8 +63,16 @@ extern void fn_1_133DBC(void *);
 extern void fn_1_134AD4(void);
 extern void fn_1_138120(void *);
 extern void fn_1_13ABA8(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(void *, s8, void *, s16, u8, f32);
+#else
 extern void fn_1_870BC(void *, u32, void *, u32, u32, f32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_8E728(void *, u8);
+#else
 extern u32 fn_1_8E728(void *, u32);
+#endif
 extern void fn_1_9250C(void *);
 extern void fn_1_8D3F8(ProfileSlot *, FontDrawPacket *, s32 (*)(u32), struct ProfileState *);
 extern void CalcSingleLight(void *);

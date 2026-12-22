@@ -1594,7 +1594,11 @@ typedef struct Fn41488Data {
 extern void ADXT_Pause(void *, s32);
 extern void ADXT_Stop(void *);
 extern void ARQPostRequest(u8 *arg0, u32 arg1, u32 arg2, u32 arg3, u32 arg4, u32 arg5, u32 arg6, u32 arg7);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
+#else
 extern u32 GXGetTexBufferSize(u32, u32, u32, u32, u32);
+#endif
 extern s16 camera_get_entry_field_0x2(u32 index);
 extern s32 camera_get_flags(void);
 extern u32 camera_get_status(void);
@@ -1614,7 +1618,12 @@ extern void fn_1_12AB38(void *arg0);
 extern u32 fn_1_12AF50(u32);
 extern u32 fn_1_12AF64(void);
 extern void fn_1_12B120(GameLink *, u32, u32, s32 *, s32 *, s32 *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_12B3BC(GameLink *, u32, u32, void *, void *, void *, u32);
+#define fn_1_12B3BC(...) ((s16)fn_1_12B3BC(__VA_ARGS__))
+#else
 extern s16 fn_1_12B3BC(GameLink *, u32, u32, void *, void *, void *, u32);
+#endif
 extern void fn_1_12B3F8(void *, u32, u32, void *, void *, void *);
 extern void fn_1_12B5B4(s16, s16);
 extern void fn_1_12C060(GameLinkSlot *);
@@ -1623,13 +1632,21 @@ extern s16 fn_1_12C7B8(s16);
 extern s16 fn_1_12C930(s16);
 extern char *fn_1_12D254(s32, s32);
 extern s16 fn_1_12EF24(s16 row, s16 column);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_12EF80(s16, s16 *, s16 *);
+#else
 extern u32 fn_1_12EF80(u8, s16 *, s16 *);
+#endif
 extern void fn_1_12F10C(void *);
 extern void fn_1_12F194(void);
 extern void fn_1_12F28C(u32 heap, s32 *task, s32 priority, u8 *arg3);
 extern void fn_1_12F30C(u32 heap, s32 *task);
 extern void fn_1_12F308(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_12F358(u16);
+#else
 extern u32 fn_1_12F358(u32);
+#endif
 extern s32 som_is_thread_running(void);
 extern void fn_1_14A00C(void);
 extern void GameResultCtrl(void);
@@ -1710,7 +1727,11 @@ extern void fn_1_4CC0(void);
 extern void fn_1_4DE04(void);
 extern void fn_1_50A90(void *, u32, u32, u32, u32);
 extern void fn_1_5124(u32, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_5370(s8 arg0, u32 arg1);
+#else
 extern void fn_1_5370(u32 arg0, u32 arg1);
+#endif
 extern void DrawOrdSys(void);
 extern void fn_1_55A84(void (*callback)(void), void *arg0, s32 arg1, s32 arg2);
 extern void fn_1_55FF0(f32);
@@ -1727,7 +1748,11 @@ extern void fn_1_59290(void);
 extern void fn_1_627C(u32);
 extern void fn_1_6400(void);
 extern void fn_1_6BC0(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_7269C(u8, u8, void *);
+#else
 extern void fn_1_7269C(u32, u32, void *);
+#endif
 extern u32 fn_1_76504(u32, void *, void *);
 extern void fn_1_76BF8(void);
 extern void fn_1_789AC(void);
@@ -1748,7 +1773,11 @@ extern void FogOff(void);
 extern void* fn_1_7F518(s16 car_type, void* car, s32 initialize);
 extern char *fn_1_7F58C(s16, void *, u8, s32);
 extern void fn_1_8001C(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_80058(s8, GameEntry *);
+#else
 extern void fn_1_80058(u8, GameEntry *);
+#endif
 extern void fn_1_8019C(void *);
 extern void fn_1_81164(struct GameCar *, s16, s16);
 extern void fn_1_81408(struct GameCar *, u8, u8);
@@ -1757,7 +1786,11 @@ extern void fn_1_8176C(void *);
 extern void fn_1_81778(void);
 extern void fn_1_817C0(void);
 extern void fn_1_81808(s8 *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_81834(u8, s8, s8);
+#else
 extern void fn_1_81834(s8, s8, s8);
+#endif
 extern u32 fn_1_82724(u32, u32, void *, u32, u32);
 extern void *fn_1_82EDC(s16, s16, void *);
 extern struct Racer *fn_1_83070(u32, u32, GameEntry *, u8);
@@ -1772,7 +1805,12 @@ extern void fn_1_861B4(void);
 extern s32 fn_1_8623C(void);
 extern struct Racer *fn_1_86254(s32);
 extern u32 fn_1_8627C(int index);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86624(void);
+#define fn_1_86624(...) ((s8)fn_1_86624(__VA_ARGS__))
+#else
 extern s8 fn_1_86624(void);
+#endif
 #if VERSION == VERSION_JPN
 extern u8 fn_1_8AD6C(void);
 extern void camera_set_selected_value(u8 value);
@@ -1789,7 +1827,11 @@ extern void fn_1_8D894(struct Racer *);
 extern void fn_1_8D988(void);
 extern void fn_1_8DAB4(void);
 extern s32 fn_1_8DB94(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_8DBA4(u8);
+#else
 extern void fn_1_8DBA4(s32);
+#endif
 extern u32 fn_1_8DBB0(void);
 extern void SetAllCarLOD(void);
 extern void fn_1_981C4(void);
@@ -1887,7 +1929,12 @@ extern void ReplayInfoDecode(void);
 extern void fn_1_F3BC0(void);
 extern u32 fn_1_F4594(void);
 extern u32 fn_1_F45A4(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_F45B4(void);
+#define fn_1_F45B4(...) ((u8)fn_1_F45B4(__VA_ARGS__))
+#else
 extern u8 fn_1_F45B4(void);
+#endif
 extern void RumbleInit(void);
 extern void RumbleMain(void);
 extern void RumbleEnd(void);
@@ -1905,9 +1952,21 @@ extern void fn_1_F8C00(s32 value);
 extern u8 fn_1_F8C50(s32 arg0);
 extern u32 fn_1_F8D10(void);
 extern void fn_1_F8D38(u32 value);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s32 fn_1_F9D44(u8 arg);
+#else
 extern s32 fn_1_F9D44(u32 arg);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_F9D68(u8 arg);
+#else
 extern void fn_1_F9D68(u32 arg);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_F9DE8(u8 param);
+#else
 extern void fn_1_F9DE8(u32 param);
+#endif
 extern void fn_1_F9F2C(u8, u8, u8, u8);
 extern void fn_1_F9FB4(void);
 extern u32 fn_1_F9FEC(void);

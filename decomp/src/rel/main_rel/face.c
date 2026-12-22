@@ -218,7 +218,11 @@ typedef union {
     u32 w;
     struct { u32 lo : 2; u32 rest : 30; } f;
 } FlagU;
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
+#else
 extern u32 GXGetTexBufferSize(u16, u16, u32, Sig_GXGetTexBufferSize_GXBool, u8);
+#endif
 
 void fn_1_D1848(void) {
     u32 texsize;
@@ -796,8 +800,16 @@ extern void C_MTXPerspective(f32 (*)[4], f32, f32, f32, f32);
 extern void fn_800737E4(f32 (*)[4], s32);
 extern void fn_8006F120(FaceVec_2 *, FaceVec_2 *);
 extern void fn_80074CF4(f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074300(u16, u16, u16, u16);
+#else
 extern void fn_80074300(u32, u32, u32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074438(u16, u16, s32, u8);
+#else
 extern void fn_80074438(s32, s32, s32, s32);
+#endif
 extern void fn_800744F8(FaceColor, u32);
 extern void GXCopyTex(void *, u8);
 extern void fn_80007C2C(void);

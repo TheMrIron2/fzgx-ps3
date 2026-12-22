@@ -3,7 +3,11 @@
 extern void *AXAcquireVoice(u32, s32 (*)(void *), u32);
 extern void AXFreeVoice(void *);
 extern void AXARTRemoveSound(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_8005C298(u32, u8);
+#else
 extern void fn_8005C298(u32, u32);
+#endif
 extern void fn_8005C478(u32);
 extern void fn_8005C5C8(u32);
 extern void fn_8005C7C0(u32);

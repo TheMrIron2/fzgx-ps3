@@ -72,7 +72,11 @@ extern void fn_1_A514C(s32);
 #include "game/sound_streams.h"
 
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 light_calc_buf_size(u16, u16, u16);
+#else
 extern u32 light_calc_buf_size(u32, u32, u32);
+#endif
 extern void light_init_buf(u32);
 extern void fn_1_3CF0(u32, u32);
 extern u32 fn_1_435C(u32);
@@ -93,7 +97,11 @@ extern void fn_8006CE1C(f32);
 extern void fn_1_A8F78(void);
 extern u32 sound_scene_begin(void);
 extern void sound_scene_end(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 sound_bgm_play(void *, u8);
+#else
 extern u32 sound_bgm_play(void *, u32);
+#endif
 extern void fn_1_3EF14(void *);
 extern u32 fn_1_12F1E8(u32);
 extern void fn_1_133DBC(void *);
@@ -235,14 +243,22 @@ typedef struct PPRect {
     s16 x, y, w, h;
 } PPRect;
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14E9E4(s16, PPMachineInfo *);
+#else
 extern void fn_1_14E9E4(int, PPMachineInfo *);
+#endif
 extern char *fn_1_14EA74(s16, char *, s16);
 extern s16 fn_1_14F344(s16);
 extern void fn_1_8D3F8(void *, FontDrawPacket *, void *, s16 *);
 extern u16 fn_1_A5DB0(void);
 
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_13EF64(s16, s16, s16, void *, u32, fn_14_1090_Color *, s32, f32);
+#else
 extern void fn_1_13EF64(s16, s16, s32, void *, u32, fn_14_1090_Color *, s32, f32);
+#endif
 extern char *fn_1_13F72C(f32, s16, char *);
 extern void *fn_1_14F6F8(s16, s16, s16, MachineParameterRecord *);
 extern char *fn_1_14FEAC(s16, s16, s16, char *, s16);
@@ -4024,7 +4040,11 @@ extern u8 fn_1_B7C00(void);
 extern s32 fn_1_B7C6C(u32);
 extern void sync_game_progress_save(void);
 extern u32 fn_1_B7CE4(u32, void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_AA6D8(u8, u8, void *);
+#else
 extern u32 fn_1_AA6D8(u32, u32, void *);
+#endif
 extern s32 fn_1_B7CD4(void);
 void fn_14_A3DC(void);
 

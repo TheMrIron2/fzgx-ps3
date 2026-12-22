@@ -79,13 +79,33 @@ typedef f32 ShadowMtx[3][4];
 #include "game/scene_work.h"
 #include "mathutil_data.h"
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void *GXGetTexBufferSize(u16, u16, int, u8, u8);
+#else
 extern void *GXGetTexBufferSize(int, int, int, int, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXInitTexObj(void *, void *, u16, u16, int, int, int, u8);
+#else
 extern void GXInitTexObj(void *, void *, int, int, int, int, int, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXInitTexObjLOD(void *, int, int, f32, f32, f32, u8, u8, int);
+#else
 extern void GXInitTexObjLOD(void *, int, int, f32, f32, f32, int, int, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXSetAlphaCompare(u32, u8, u32, u32, u8);
+#else
 extern void GXSetAlphaCompare(u32, u32, u32, u32, u32);
+#endif
 extern void C_MTXOrtho(void *, f32, f32, f32, f32, f32, f32);
 extern void fn_80007C2C(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXCopyTex(void *, u8);
+#else
 extern void GXCopyTex(void *, s32);
+#endif
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern u32 GXSetTevColor(u32, Ps3Color);
@@ -104,8 +124,16 @@ extern void fn_80072270(void *);
 extern void fn_800725DC(ShadowColor);
 extern void fn_80072614(ShadowColor);
 extern void fn_800737E4(void *, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074300(u16, u16, u16, u16);
+#else
 extern void fn_80074300(u32, u32, u32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074438(u16, u16, u32, u8);
+#else
 extern void fn_80074438(u32, u32, u32, u32);
+#endif
 extern void fn_800744F8(ShadowColor, u32);
 extern void fn_80077BAC(void *);
 extern void ord_tbl_insert_node(void *, void *);
@@ -113,7 +141,11 @@ extern void *ord_tbl_alloc_node(u32 size);
 extern void *ord_tbl_get_entry_for_z(f32);
 extern int fn_1_56724(void);
 extern s32 fn_1_66B8(s32, f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(void *, s8, void *, s16, u8, f32);
+#else
 extern void fn_1_870BC(void *, s32, void *, s32, s32, f32);
+#endif
 void shadowmap_draw_quad(ShadowQuad *quad);
 
 static const ShadowColor lbl_1_rodata_28B0 = {0, 0, 0, 0};

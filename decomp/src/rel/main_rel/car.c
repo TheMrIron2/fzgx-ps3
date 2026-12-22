@@ -2190,7 +2190,11 @@ typedef struct Fn198104Obj {
 } Fn198104Obj;
 
 extern void C_MTXPerspective(f32 *out, f32 a1, f32 a2, f32 a3, f32 a4);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXGetTexBufferSize(u16 width, u16 height, u32 arg2, u8 arg3, u8 arg4);
+#else
 extern u32 GXGetTexBufferSize(u16 width, u16 height, u32 arg2, u32 arg3, u32 arg4);
+#endif
 extern s32 __cvt_fp2unsigned(f32);
 extern s16 camera_get_entry_field_0xa4(u32);
 extern s32 camera_get_values(f32 *, f32 *);
@@ -2206,9 +2210,17 @@ extern void *fn_1_12AC28(const char *path, u32 *arg1, u32 *arg2);
 extern void fn_1_14DBCC(CarPart *);
 extern void * fn_1_14DD68(u32);
 extern u32 fn_1_14DDF4(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14E2DC(u32, s16, f32);
+#else
 extern void fn_1_14E2DC(u32, s32, f32);
+#endif
 extern void *fn_1_14F04(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14F6F8(s16 arg0, s16 arg1, s16 arg2, void *arg3);
+#else
 extern void fn_1_14F6F8(u8 arg0, u8 arg1, u8 arg2, void *arg3);
+#endif
 extern char *fn_1_14FEAC(s16, s16, s16, char *, s16);
 extern void fn_1_1502BC(void *, void *, s16);
 extern void fn_1_150464(u32);
@@ -2248,7 +2260,12 @@ extern void fn_1_250F8(CarBody *);
 extern void fn_1_266A8(CarBody *);
 extern MachineRecord *fn_1_36AD0(void);
 extern void timer_slot_start(s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int timer_slot_elapsed_us(s32);
+#define timer_slot_elapsed_us(...) ((s16)timer_slot_elapsed_us(__VA_ARGS__))
+#else
 extern s16 timer_slot_elapsed_us(s32);
+#endif
 extern void fn_1_3EF14(void *);
 extern s32 fn_1_3EFA8(void);
 extern s16 fn_1_3F0C8(void);
@@ -2274,7 +2291,11 @@ extern void fn_1_560F0(s32, void *);
 extern void fn_1_56298(f32, f32, f32, f32);
 extern void fn_1_5631C(GXColor *);
 extern void fn_1_5634C(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_566EC(s32, u8);
+#else
 extern void fn_1_566EC(s32, s32);
+#endif
 extern void shadowmap_init(void *, int);
 extern void shadowmap_free(void *, int);
 extern void shadowmap_set_target(void *, void *, void *);
@@ -2283,7 +2304,11 @@ extern void shadowmap_update(void *);
 extern void shadowmap_queue_quad(void *, GXColor *);
 extern void fn_1_591A0(s32 id);
 extern void fn_1_68B6C(s8, s8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_6914(u8 index, u32 *output);
+#else
 extern void fn_1_6914(u32 index, u32 *output);
+#endif
 extern u32 fn_1_6EC0(u8);
 extern s16 fn_1_7B054(void);
 void car_test_init_cars(Car *cars);
@@ -2299,7 +2324,11 @@ extern void fn_1_A7728(Car *);
 extern void fn_1_A77DC(void *);
 extern void fn_1_A7854(void *, void *);
 extern void fn_1_A8DD4(const char *format, ...);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_A8EF8(u16, u16);
+#else
 extern void fn_1_A8EF8(s16, s16);
+#endif
 extern void enemy_ctrl_setup_racers(CarBody *);
 extern void enemy_ctrl_reset_ai_wrapper(CarBody *);
 extern void enemy_ctrl_reset_ai(CarBody *);
@@ -2311,7 +2340,12 @@ extern int fn_1_F7BE4(s16 arg0);
 extern void fn_1_FC414(void *, u32);
 extern void fn_1_FCF74(void);
 extern void fn_1_FCFA4(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_FD844(MachineRecord *record, Fn1_82C70_Work *work);
+#define fn_1_FD844(...) ((u8)fn_1_FD844(__VA_ARGS__))
+#else
 extern u8 fn_1_FD844(MachineRecord *record, Fn1_82C70_Work *work);
+#endif
 extern s32 fn_1_FDB40(void **);
 extern void fn_1_FDC00(void *, void *, f32);
 extern void fn_1_FDD7C(void *, void *);
@@ -2324,7 +2358,12 @@ extern void fn_80008204(void *);
 extern u32 fn_800084E8(Sig_fn_80036070_Fn80036070Data *, void *);
 extern void GXCopyTex(u32, u8);
 extern void GXGetTexObjAll(Sig_fn_80036070_Fn80036070Data *, u32 *, u16 *, u16 *, u32 *, u32 *, u32 *, u8 *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_8006F394(void);
+#define fn_8006F394(...) ((s16)fn_8006F394(__VA_ARGS__))
+#else
 extern s16 fn_8006F394(void);
+#endif
 extern s32 fn_8006FDEC(void);
 extern void fn_8006FEFC(void);
 extern void fn_800711A8(void *);
@@ -2335,7 +2374,11 @@ extern void fn_80071718(void *);
 extern void fn_80072270(void *);
 extern void fn_800737E4(void *, s32);
 extern void fn_80074300();
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074438(u16 arg0, u16 arg1, u32 arg2, u8 arg3);
+#else
 extern void fn_80074438(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+#endif
 extern u32 fn_80074A7C(u32 arg0);
 extern u32 fn_80077BD4(void *);
 extern u32 fn_80077D40(void *);

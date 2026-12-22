@@ -36,7 +36,12 @@ extern void fn_1_4A00(s32, u8, u32);
 extern void sound_bgm_play_new(void *, u32);
 extern void fn_1_4CC0(void);
 extern int fn_1_B7E98(int);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_B8338(int);
+#define fn_1_B8338(...) ((u8)fn_1_B8338(__VA_ARGS__))
+#else
 extern u8 fn_1_B8338(int);
+#endif
 extern s32 fn_1_B8EDC(u32);
 extern void fn_1_1317C4(void);
 extern s32 fn_1_1318B8(void);
@@ -44,7 +49,11 @@ extern s32 fn_1_1318D4(void);
 extern void fn_1_133DBC(void *);
 extern void fn_1_134AD4(void);
 extern u32 fn_1_13ABA8(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s32 fn_1_F7BE4(s16);
+#else
 extern s32 fn_1_F7BE4(u32);
+#endif
 extern u32 fn_1_50A90(void *, u32, u32, u32, u32);
 extern void fn_8006CE1C(f32);
 extern void fn_3_1857C(void);

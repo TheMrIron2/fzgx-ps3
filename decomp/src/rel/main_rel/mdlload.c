@@ -47,7 +47,11 @@ extern void GXInitTexObjLOD(MdlTexObj *obj, int minFilt, int magFilt, f32 minLod
                             u8 edgeLod, int maxAniso);
 extern void fn_800738E0(s32, s32, s32);
 extern void fn_800739E0(s32, s32, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073E8C(s32, s32, u16, u16, u16, u16, s32, s32, s32, s32);
+#else
 extern void fn_80073E8C(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32);
+#endif
 extern void som_decode_mem(void *src, void *dst);
 extern void som_decode_file_async(void *file, void *dst);
 extern void fn_1_627C(s32 index);

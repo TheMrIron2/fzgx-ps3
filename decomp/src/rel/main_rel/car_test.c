@@ -57,7 +57,11 @@ typedef struct Line3 {
 extern u32 timer_slot_elapsed_us(u32);
 extern void timer_slot_start(u32);
 extern void fn_1_55210(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_set_zmode(u8);
+#else
 extern void avline_set_zmode(s32);
+#endif
 extern void avline_draw_seg_color(Vec3 *, Vec3 *, GXColor *);
 extern void fn_1_87238(Car *, s8, f32);
 extern void fn_1_87610(Car *, Car *);
@@ -76,7 +80,11 @@ extern char *lbl_1_data_1F318[];
 
 extern void fn_1_49514(GXColor *);
 extern void fn_1_8CB78(CarTexList *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_8CC04(CarModel *, s8, s16, s16, u32, f32);
+#else
 extern void fn_1_8CC04(CarModel *, u8, s16, s16, u32, f32);
+#endif
 extern u32 fn_80077D40(CarTexList *);
 extern u32 fn_80077BD4(CarModelInfo *);
 
@@ -94,7 +102,11 @@ extern u32 lbl_801A6CE0;
 
 extern void mathutil_mtxA_rotate_z(s32 angle);
 extern void avline_set_blend(s32, s32, s32, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_draw_strip_color(u16 n, Vec3 *pts, GXColor *c);
+#else
 extern void avline_draw_strip_color(s32 n, Vec3 *pts, GXColor *c);
+#endif
 extern void fn_80077F8C(void *);
 extern void light_load_spec(Vec3 *v);
 extern void GXInitLightPos(GXLightObj *lt, f32 x, f32 y, f32 z);

@@ -95,9 +95,24 @@ extern u32 PPCMfpmc3(void);
 extern u32 PPCMfpmc4(void);
 extern void DCStoreRange(void *, u32);
 extern u8 fn_8003A1CC(JpegDec *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_80039C40(JpegDec *);
+#define fn_80039C40(...) ((u8)fn_80039C40(__VA_ARGS__))
+#else
 extern u8 fn_80039C40(JpegDec *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_80039E48(JpegDec *);
+#define fn_80039E48(...) ((u8)fn_80039E48(__VA_ARGS__))
+#else
 extern u8 fn_80039E48(JpegDec *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_8003A3D4(JpegDec *);
+#define fn_8003A3D4(...) ((u8)fn_8003A3D4(__VA_ARGS__))
+#else
 extern u8 fn_8003A3D4(JpegDec *);
+#endif
 extern void fn_8003AB08(JpegDec *dec);
 extern void fn_8003B010(JpegDec *dec);
 extern void fn_8003BB30(u8 *out, u8 *y, u8 *u, u8 *v, u32 width);

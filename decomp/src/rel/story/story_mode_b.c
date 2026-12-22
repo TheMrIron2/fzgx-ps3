@@ -125,10 +125,26 @@ typedef struct { u8 pad[0x390]; u32 flags390; } Racer;
 
 extern int fn_1_4CAC(void);
 extern int fn_1_40F44(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_3ED8C(u32,u8,u8,u8,u8,u8,u32);
+#else
 extern u32 fn_1_3ED8C(u32,u32,u32,u32,u32,u32,u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_3F4B8(u32,u32,u32,u32,u32,u8);
+#else
 extern u32 fn_1_3F4B8(u32,u32,u32,u32,u32,u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_3EB78(u8,void *,void *,void *);
+#else
 extern u32 fn_1_3EB78(u32,void *,void *,void *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_3EA90(u8,void *,void *,void *);
+#else
 extern u32 fn_1_3EA90(u32,void *,void *,void *);
+#endif
 extern void fn_1_86194(f32);
 extern int fn_1_24F10(void *,f32);
 extern void *fn_1_868C0(s8);
@@ -151,7 +167,11 @@ extern void fn_1_8D988(void);
 extern void fn_1_8DAB4(void);
 extern void camera_set_entry_field_0xa8(u8,s16);
 extern s32 fn_1_3F1AC(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 sound_bgm_play(void *,u8);
+#else
 extern u32 sound_bgm_play(void *,u32);
+#endif
 extern u32 lbl_1_bss_6F23C;
 #include "game/story_progress.h"
 // lbl_1_bss_6EAD0: .bss size 0x708, 6 refs from game.c (its first word is used here)

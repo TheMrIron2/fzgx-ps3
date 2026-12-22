@@ -121,7 +121,11 @@ typedef struct {
 
 
 extern void avline_set_zmode(u8 zMode);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void avline_draw_strip_color(u16, void *, void *);
+#else
 extern void avline_draw_strip_color(u32, void *, void *);
+#endif
 extern void fn_1_DDF80(Vec3 *a, Vec3 *b, Vec3 *along, Vec3 *side, f32 along_scale, f32 side_scale);
 extern void fn_1_56298(f32 r, f32 g, f32 b, f32 a);
 extern void fn_8006EE70(const Vec3 *input, s16 *output);
@@ -189,7 +193,11 @@ extern void fn_1_E87A4(f32, f32);
 #include "game/story_progress.h"
 extern void fn_1_8D168(Sig_fn_1_8D168_Fn1_8D168State *);
 extern f32 get_perspective_tan(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_8CED0(void* object, u16 value0, u16 value1);
+#else
 extern void fn_1_8CED0(void* object, s32 value0, s32 value1);
+#endif
 extern void fn_1_8D0A4(void* object);
 extern void C_MTXLightFrustum(f32 *out, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6, f32 arg7, f32 arg8, f32 arg9);
 extern void lbl_8006DFFC(void *, void *, void *);
@@ -200,15 +208,28 @@ extern void fn_1_DD890(PhysObj *);
 extern void fn_1_9CC40(void);
 
 extern s8 fn_1_A5DC4(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_4E92C(const FontDrawPacket *, u32, s16, s16, u32);
+#else
 extern void fn_1_4E92C(const FontDrawPacket *, u32, u16, u16, u32);
+#endif
 extern void fn_1_DE9C4(PhysObj *arg0);
 extern void fn_1_DE4B0(PhysObj *obj, Vec3 *dir);
 extern void fn_1_E1934(PhysObj *obj, PhysObj *base, s16 limit);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86624(void);
+#define fn_1_86624(...) ((s8)fn_1_86624(__VA_ARGS__))
+#else
 extern s8 fn_1_86624(void);
+#endif
 extern s32 fn_1_DFBBC(CarBody *car, PhysObj *obj);
 extern s32 fn_1_E07B8(PhysObj *obj);
 extern void fn_1_E3C38(PhysObj *objs, s16 count);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_A8EF8(u16, u16);
+#else
 extern void fn_1_A8EF8(s16, s16);
+#endif
 extern void fn_1_49514(void *color);
 extern void fn_1_E733C(u8 *obj, s16 count);
 extern void fn_1_E5CC4(PhysObj *objs, s16 count);

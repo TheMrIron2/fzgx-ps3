@@ -58,10 +58,22 @@ extern void GXCopyDisp(void *, u8);
 extern u32 LCEnable(void);
 extern u32 OSGetConsoleSimulatedMemSize(void);
 extern u32 OSGetPhysicalMemSize(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXSetDstAlpha(u8, u8);
+#else
 extern u32 GXSetDstAlpha(u32, u32);
+#endif
 extern void fn_80071D30(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_8007423C(u16, u16, u16, u16);
+#else
 extern void fn_8007423C(u32, u32, u32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_800743C4(u16, u16);
+#else
 extern void fn_800743C4(s32, u32);
+#endif
 typedef struct GXColor {
     u8 r, g, b, a;
 } GXColor;

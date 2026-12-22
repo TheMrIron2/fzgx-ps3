@@ -32,7 +32,12 @@ extern s32 fn_1_B7CD4(void);
 extern void fn_1_B9BE0(void);
 extern void fn_1_B9C0C(void);
 extern void fn_1_B9DE8(MemcardWork *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_BA144(MemcardWork *);
+#define fn_1_BA144(...) ((s8)fn_1_BA144(__VA_ARGS__))
+#else
 extern s8 fn_1_BA144(MemcardWork *);
+#endif
 extern void fn_1_BC29C(MemcardWork *);
 extern void fn_1_BC310(MemcardWork *);
 extern void fn_1_C0510(MemcardWork *);

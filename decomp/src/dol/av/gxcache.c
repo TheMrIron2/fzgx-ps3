@@ -44,8 +44,18 @@ extern void GXSetTevSwapModeTable(s32 index, s32 red, s32 green, s32 blue, s32 a
 extern void GXSetTexCoordGen2(u32 coord, s32 func, s32 source, u32 matrix, u8 normalize, u32 postMatrix);
 extern void GXSetTexCopySrc(u16 left, u16 top, u16 width, u16 height);
 extern void GXSetZCompLoc(u8 beforeTexture);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int GXGetTexObjHeight(void *object);
+#define GXGetTexObjHeight(...) ((u16)GXGetTexObjHeight(__VA_ARGS__))
+#else
 extern u16 GXGetTexObjHeight(void *object);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int GXGetTexObjWidth(void *object);
+#define GXGetTexObjWidth(...) ((u16)GXGetTexObjWidth(__VA_ARGS__))
+#else
 extern u16 GXGetTexObjWidth(void *object);
+#endif
 
 s32 fn_80072778(void) {
     memset(lbl_801A6D38, 0xFF, sizeof(*lbl_801A6D38));

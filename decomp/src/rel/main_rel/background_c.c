@@ -4,9 +4,17 @@
 #include "rel/main_rel/globals.h"
 #include "rel/main_rel/background.h"
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXPeekZ(u16, u16, void *);
+#else
 extern void GXPeekZ(u32, u32, void *);
+#endif
 extern void GXPokeAlphaRead(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXPeekARGB(u16, u16, u32 *);
+#else
 extern void GXPeekARGB(u32, u32, u32 *);
+#endif
 
 Obj_1_bss_6EA80_Target *lbl_1_bss_6EA80;
 void *lbl_1_bss_6EA84;

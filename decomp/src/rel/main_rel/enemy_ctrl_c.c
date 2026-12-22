@@ -350,7 +350,11 @@ struct fn_1_D0E74_lbl_1_data_3D648 {
     u8 unk_23;
 };
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXPeekZ(u16, u16, struct Sig_GXPeekZ_GXPeekZ_Arg2 *);
+#else
 extern u32 GXPeekZ(u32, u32, struct Sig_GXPeekZ_GXPeekZ_Arg2 *);
+#endif
 extern void GXPokeAlphaRead(u32 arg0);
 /* The result is an int for its callers: fn_1_CA2A4 and fn_1_CA690 use r3 as it is (no clrlwi), and face.c and
  * accessory.c declare u32 too. Retail's body (lbz, blr) fits both types. game.c still defines it as u8. */

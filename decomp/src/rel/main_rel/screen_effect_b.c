@@ -255,7 +255,12 @@ extern void GXGetTexObjAll(const Sig_fn_80036070_Fn80036070Data *, u32 *, u16 *,
 extern void fn_8006F120(Vec3 *arg0, Vec3 *arg1);
 extern f32 fn_8006F774(f32 arg0, f32 arg1);
 #include "mathutil_data.h"
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int camera_get_state(void);
+#define camera_get_state(...) ((s8)camera_get_state(__VA_ARGS__))
+#else
 extern s8 camera_get_state(void);
+#endif
 extern u8 fn_1_5348(void);
 extern void frustum_save(void);
 extern void fn_1_7926C(s32 arg0);
@@ -276,7 +281,12 @@ extern void stcoli_load(s32 course, s32 initModels);
 extern void fn_1_F6A8(void);
 extern void fn_1_9AABC(int mode);
 extern void stcoli_bind_groups(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_12EF24(s16 value, s16 index);
+#define fn_1_12EF24(...) ((u16)fn_1_12EF24(__VA_ARGS__))
+#else
 extern u16 fn_1_12EF24(s16 value, s16 index);
+#endif
 extern void fn_1_7B4C0(void);
 extern void *fn_1_D38C4(void *name);
 extern void *fn_1_D35D4(void *name, void *user);

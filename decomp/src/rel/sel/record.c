@@ -21,7 +21,11 @@ extern u8 fn_1_B7C00(void);
 extern void fn_1_14BD94(void *);
 #include "game/pad.h"
 extern GamePad lbl_1_bss_9F8[4];
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_14BCBC(void *, s16);
+#else
 extern void fn_1_14BCBC(void *, u8);
+#endif
 extern u8 lbl_1_bss_8E51D;
 extern s16 fn_1_12EF24(s16, s16);
 extern s32 fn_1_F89E4(u8);
@@ -35,12 +39,20 @@ extern void fn_1_14BD74(void);
 extern void fn_1_4D494(void);
 extern void fn_1_4FD64(void);
 extern void fn_1_50164(void *, f32, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_12EF80(s16, s16 *, s16 *);
+#else
 extern void fn_1_12EF80(u8, s16 *, s16 *);
+#endif
 extern void fn_1_FA1D8(s16, s16, void *);
 extern int fn_1_B7E98(int);
 extern void sync_game_progress_save(void);
 extern void fn_1_B7CE4(int, void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_AA6D8(u8, u8, void *);
+#else
 extern void fn_1_AA6D8(int, int, void *);
+#endif
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern void GXSetTevColor(s32, Ps3Color);

@@ -119,7 +119,11 @@ extern u32 LCDisable(void);
 extern u32 OSDisableScheduler(void);
 extern BOOL __OSSyncSram(void);
 extern void OSCancelThread(OSThread *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void __OSReboot(u16, u32);
+#else
 extern void __OSReboot(u32, u32);
+#endif
 extern void __OSStopAudioSystem(void);
 extern void __OSUnlockSram(u32);
 extern vu32 OS_CURRENT_CONTEXT[];

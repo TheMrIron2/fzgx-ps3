@@ -14,9 +14,17 @@ extern void fn_1_9A508(void);
 #define fn_1_103D28(a, b, c) (fn_1_103D28)(a, c, b)
 #endif
 extern void fn_1_103D28(void *arg0, u32 arg1, f32 arg2);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void bg_cas_init_entries(u32 *, u8);
+#else
 extern void bg_cas_init_entries(u32 *, u32);
+#endif
 extern u32 bg_cas_draw_entries();
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void bg_cas_activate_slot(u8);
+#else
 extern void bg_cas_activate_slot(int);
+#endif
 
 #include "rel/main_rel/bg_san.h"
 
@@ -82,7 +90,11 @@ void bg_san_update_scene(void) {
 
 #include "rel/main_rel/bg_san.h"
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void bg_cas_deactivate_slot(u8 value);
+#else
 extern void bg_cas_deactivate_slot(u32 value);
+#endif
 extern void fn_1_103F10(void *state);
 extern void bg_san_stage_step();
 

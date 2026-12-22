@@ -248,7 +248,11 @@ extern void fn_1_41A8(void);
 extern u32 fn_1_426C(u32);
 extern u32 fn_1_435C(u32);
 extern u32 fn_1_479F0(s16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_47A60(s16);
+#else
 extern void fn_1_47A60(u32);
+#endif
 extern void fn_1_48418(int);
 extern void fn_1_484CC(u32);
 #ifdef TARGET_PS3 /* the definition takes the structure's address */
@@ -269,7 +273,11 @@ static inline void fn_1_49528_ps3(GXColor a) {
 #else
 extern void fn_1_49528(GXColor);
 #endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_4A00(u32, u8, u32);
+#else
 extern u32 fn_1_4A00(u32, u32, u32);
+#endif
 extern void fn_1_4D0A0(void);
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
@@ -306,7 +314,11 @@ extern void fn_1_53E40(void *, f32, f32, f32, f32, f32, char *);
 s32 sound_bgm_play_new(void *, s32);
 extern s8 fn_1_A5DC4(void);
 extern void fn_1_A6840(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_AA6D8(u8, u8, void *);
+#else
 extern void fn_1_AA6D8(u32, u32, void *);
+#endif
 extern u8 fn_1_B7C00(void);
 extern s32 fn_1_B7C5C(void);
 extern int fn_1_B7CD4(void);
@@ -317,7 +329,11 @@ extern int fn_1_B7F58(Sig_fn_1_B7F58_Result *);
 extern s32 fn_1_B800C(u32);
 extern u32 fn_1_B80F0(u32);
 extern u32 fn_1_B8170(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_B9904(u32, u8, u32, u32);
+#else
 extern void fn_1_B9904(u32, u32, u32, u32);
+#endif
 extern void fn_1_C34F0(void);
 extern u32 fn_1_C3688(void);
 extern u32 RumbleInit(u32);

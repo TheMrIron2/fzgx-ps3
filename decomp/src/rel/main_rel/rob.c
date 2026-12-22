@@ -2938,7 +2938,12 @@ typedef struct Fn198104Obj {
 extern void ADXT_Stop(struct ADXTHandle *);
 extern void *camera_get_state_object(void);
 extern void camera_update_state(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_15_5864(void);
+#define fn_15_5864(...) ((u8)fn_15_5864(__VA_ARGS__))
+#else
 extern u8 fn_15_5864(void);
+#endif
 extern void fn_1_107930(Fn8E7D0Car *car);
 extern void fn_1_107C4C(void *arg);
 extern void fn_1_107C74(Fn8F62CCar *car);
@@ -2976,9 +2981,17 @@ extern void fn_1_4247C(void *, u8 *, void *);
 extern void fn_1_426AC(Sig_fn_1_426AC_Fn1426ACObject *, void *);
 extern void fn_1_426E4(void *arg0, void *arg1);
 extern void fn_1_4270C(void *arg0, const void *arg1, u32 arg2);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_42AD0(void *, const void *, u16, u16, u16);
+#else
 extern void fn_1_42AD0(void *, const void *, u16, s32, u16);
+#endif
 extern void fn_1_42E74(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_43058(Fn8F62CModel *model, u16 arg1, u16 arg2, f32 value);
+#else
 extern void fn_1_43058(Fn8F62CModel *model, u32 arg1, u32 arg2, f32 value);
+#endif
 extern void fn_1_43120(void *object, u32 index, Vec3 *vector);
 extern void *ord_tbl_get_entry_for_pos(void *);
 extern s32 ord_tbl_get_entry_index(void *arg0);
@@ -2995,7 +3008,11 @@ extern void get_perspective(f32 *, s32, s32, f32 *);
 extern void fn_1_A8DD4(const char *format, ...);
 extern void fn_1_A8EB0(int, int);
 extern void fn_1_A8F40(u8 arg0);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void camera_c_set_view(Vec3 *, Vec3 *, s16);
+#else
 extern void camera_c_set_view(Vec3 *, Vec3 *, s32);
+#endif
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern void fn_80007AB4(Ps3Color);

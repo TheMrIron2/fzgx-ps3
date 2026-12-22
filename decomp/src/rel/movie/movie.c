@@ -152,7 +152,11 @@ extern f32 StaffRollInit(u32, u32, f32);
 extern void StaffRollMain(void);
 extern void StaffRollDisp(void);
 extern void fn_1_479F0(s16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_47A60(s16);
+#else
 extern void fn_1_47A60(u32);
+#endif
 extern void game_b_load_extra_by_index(u32);
 extern void game_b_free_extra(u32);
 extern void sound_scene_begin(void);
@@ -167,7 +171,11 @@ extern void fn_1_49514(GXColor *);
 /* PAL only: copies a string, turning each \ooo escape into its character */
 extern void decode_octal_escapes(const char *, char *);
 #endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 sound_bgm_play(void *, u8);
+#else
 extern u32 sound_bgm_play(void *, u32);
+#endif
 extern void sound_stream_fade(u32, s32);
 extern u32 fn_1_13ABA8(u32);
 extern void fn_1_133DBC(void *);

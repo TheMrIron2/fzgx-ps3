@@ -35,7 +35,11 @@ extern void fn_1_103264(void *, void *);
 
 #include "dol/boot_picture.h"
 extern u32 fn_1_76504(s32, void *, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_7269C(u8, u8, void *);
+#else
 extern void fn_1_7269C(u32, s32, void *);
+#endif
 extern void fn_1_D8388(void *obj, s32 unused);
 extern void fn_1_627C(s32 index);
 struct LigDrawEntry;
@@ -135,7 +139,11 @@ void fn_1_D7274(void) {
 
 #include "dol/boot_picture.h"
 extern u32 fn_1_76504(s32, void *, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_7269C(u8, u8, void *);
+#else
 extern void fn_1_7269C(u32, s32, void *);
+#endif
 extern void fn_1_D8388(void *obj, s32 unused);
 extern void fn_1_627C(s32 index);
 struct LigDrawEntry;

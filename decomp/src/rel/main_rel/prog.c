@@ -47,10 +47,22 @@ extern void OSSetProgressiveMode(s32 mode);
 extern void GXCopyDisp(void *buf, u8 flag);
 extern void fn_8006CE1C(f32 value);
 extern void fn_80070620(s32 value);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_8007423C(u16 x, u16 y, u16 w, u16 h);
+#else
 extern void fn_8007423C(u32 x, u32 y, u32 w, u32 h);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_800743C4(u16 w, u16 h);
+#else
 extern void fn_800743C4(s32 w, u32 h);
+#endif
 extern void pad_update_connections(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_4A00(s32 arg0, u8 arg1, u32 arg2);
+#else
 extern void fn_1_4A00(s32 arg0, s32 arg1, u32 arg2);
+#endif
 extern void fn_1_49514(ProgColor *color);
 #if VERSION == VERSION_PAL
 extern u32 OSGetEuRgb60Mode(void);
@@ -65,10 +77,14 @@ extern void frustum_get(u8 *buf);
 extern void debug_draw_begin(void);
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
-extern void debug_draw_line(int x0, int y0, int x1, int y1, Ps3Color);
+extern void debug_draw_line(s16 x0, s16 y0, s16 x1, s16 y1, Ps3Color);
 #define debug_draw_line(a, b, c, d, e) debug_draw_line(a, b, c, d, *(const Ps3Color *)(e))
 #else
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void debug_draw_line(s16 x0, s16 y0, s16 x1, s16 y1, ProgColor *color);
+#else
 extern void debug_draw_line(int x0, int y0, int x1, int y1, ProgColor *color);
+#endif
 #endif
 extern void debug_draw_end(void);
 

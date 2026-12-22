@@ -85,7 +85,12 @@ extern u32 AXFXReverbStdShutdown(void *);
 extern u32 AXFXReverbHiShutdownDpl2(void *);
 #endif
 extern s32 AXFXChorusShutdown(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int AXFXDelayShutdown(void *);
+#define AXFXDelayShutdown(...) ((s16)AXFXDelayShutdown(__VA_ARGS__))
+#else
 extern s16 AXFXDelayShutdown(void *);
+#endif
 extern void MIXSetInput(void *, s32);
 extern s32 MIXGetInput(void *);
 extern void fn_8005CBF4(u32);
@@ -103,7 +108,11 @@ extern void fn_8005FDE0(u32);
 extern u32 fn_8006060C(u32);
 extern void fn_800622B0(void);
 extern void fn_800631EC(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_80064D4C(u8, u8);
+#else
 extern u32 fn_80064D4C(u8, u32);
+#endif
 extern void fn_800657F4(u8);
 extern s32 fn_80069CE4(u32, s32, s16);
 extern void fn_8006A1F8(void);

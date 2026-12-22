@@ -310,7 +310,11 @@ extern void fn_800737E4(f32 (*)[4], s32);
 extern void fn_1_5621C(f32, f32, f32, f32);
 extern void fn_80074A60(s32, s32);
 extern void lbl_8006D860(f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80072B7C(u8);
+#else
 extern void fn_80072B7C(s32);
+#endif
 extern void fn_1_56000(u8, u8, u8);
 extern void fn_1_560F0(s32, f32 (*)[4]);
 extern void fn_80074A6C(void);

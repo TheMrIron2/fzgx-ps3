@@ -70,8 +70,16 @@ Obj_1_data_3EF30 lbl_1_data_3EF30 = {
 
 #include "dol/boot_picture.h"
 extern u32 fn_1_76504(s32, void *, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_7269C(u8, u8, void *);
+#else
 extern void fn_1_7269C(u32, u32, void *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_72768(u8, u32);
+#else
 extern void fn_1_72768(u32, u32);
+#endif
 extern void bg_cas_draw_views(void);
 
 void bg_cas_setup_view(void) {
@@ -220,7 +228,11 @@ extern Obj_1_data_3EF30 lbl_1_data_3EF30;
 #include "mathutil_data.h"
 extern s16 fn_1_3F0C8(void);
 extern void fn_1_76BD0(u8, u8);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void *fn_1_72714(u8, u8);
+#else
 extern void *fn_1_72714(u8, u32);
+#endif
 extern f32 get_perspective_tan(void);
 extern void fn_1_55FF0(f32);
 extern void mathutil_mtxA_rotate_z(s32);

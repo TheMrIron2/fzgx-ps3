@@ -158,10 +158,22 @@ extern void fn_1_50164(f32, f32, f32, f32, void *);
 extern void fn_1_50A90(void *, s32, s32, s32, s32);
 extern void fn_1_49514(GXColor *);
 extern char *fn_1_14EA74(s16, char *, s16);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(u32, s8, u32, s16, u8, f32);
+#else
 extern void fn_1_870BC(u32, u32, u32, u32, u32, f32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_87238(void *, s8, f32);
+#else
 extern void fn_1_87238(void *, s32, f32);
+#endif
 extern void fn_1_151BDC(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_1_14E2DC(u32, s16, f32);
+#else
 extern u32 fn_1_14E2DC(u32, u32, f32);
+#endif
 extern f32 get_aspect_ratio(void);
 extern void C_MTXPerspective(void *, f32, f32, f32, f32);
 extern void fn_800737E4(void *, s32);
@@ -209,7 +221,11 @@ extern void fn_1_426C(u32);
 extern void sound_bgm_play_new(void *, u32);
 extern s32 fn_1_3F8C(void *, void (*)(void), u32, u32);
 extern s32 fn_1_80CC4(u32, u32, u32, void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void *fn_1_7F254(void *, s16);
+#else
 extern void *fn_1_7F254(void *, s32);
+#endif
 extern s32 fn_1_F7BE4(s16);
 extern void fn_1_14DC68(void *, s16);
 extern void fn_1_7F3AC(Car *);

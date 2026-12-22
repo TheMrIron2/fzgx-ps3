@@ -23,7 +23,13 @@ typedef struct {
 
 #include "mathutil_data.h"
 /* The color is passed by value: MWCC copies it to the stack and passes the copy's address. */
+#ifdef TARGET_PS3
+#include <ps3_call.h>
+extern void fn_800736C0(s32, Ps3Color);
+#define fn_800736C0(a, b) ({ __typeof__(b) v_ = (b); (fn_800736C0)(a, *(const Ps3Color *)PS3_ADDRESS(v_)); })
+#else
 extern void fn_800736C0();
+#endif
 extern void lbl_8006E1D8(void *, f32, f32, f32);
 extern void mathutil_mtxA_rotate_z(s32);
 extern u32 lbl_8006D7B0(void);
@@ -262,7 +268,9 @@ void bg_draw_quad(BackgroundQuad *quad) {
     GXTexCoord2f32(0.0f, 1.0f);
 }
 
+#ifndef TARGET_PS3
 extern void fn_800736C0();
+#endif
 extern void lbl_8006E1D8(void *, f32, f32, f32);
 void bg_draw_quad_nostate(BackgroundQuad *quad) {
     f32 pos[3];

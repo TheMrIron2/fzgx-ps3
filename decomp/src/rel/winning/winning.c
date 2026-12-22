@@ -187,7 +187,12 @@ extern u8 lbl_1_bss_25E98;
 
 
 extern void fn_1_3CF0(u32, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_3F8C(const char *, void (*)(), void *, s32);
+#define fn_1_3F8C(...) ((u16)fn_1_3F8C(__VA_ARGS__))
+#else
 extern u16 fn_1_3F8C(const char *, void (*)(), void *, s32);
+#endif
 extern u32 fn_1_435C(u32);
 extern void fn_1_407C(void);
 extern void timer_set_flag_da6(void);
@@ -195,7 +200,11 @@ extern void fn_1_41A8(void);
 extern void fn_1_4310(u32);
 extern void fn_1_4A00(s32, u8, u32);
 extern void fn_1_5124(u32, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_5370(s8, s32);
+#else
 extern void fn_1_5370(s32, s32);
+#endif
 extern void fn_1_627C(s16);
 extern void fn_1_6400(void);
 extern void fn_1_3FDA8(u32, u32);
@@ -205,8 +214,16 @@ extern void game_b_free_effect_archive(void);
 extern void fn_1_469BC(void);
 extern s32 fn_1_467F4(void);
 extern void fn_1_4706C(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_479F0(s16);
+#else
 extern void fn_1_479F0(u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_47A60(s16);
+#else
 extern void fn_1_47A60(u32);
+#endif
 extern void fn_1_49514(GXColor *);
 extern void fn_1_50A90(FontDrawPacket *, s32, s32, s32, s32);
 extern void fn_1_52070(u32);
@@ -216,7 +233,11 @@ extern char *fn_1_5415C(s32, s32);
 extern void fn_1_584D4(void);
 extern void fn_1_58854(void);
 extern void light_init_buf(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 light_calc_buf_size(u16, u16, u16);
+#else
 extern u32 light_calc_buf_size(u32, u32, u32);
+#endif
 extern void LightMain(void);
 extern void light_load_obj(LightObj *, int);
 extern void light_load_spec(Vec3 *);
@@ -257,7 +278,11 @@ extern void fn_1_9A770(void);
 extern void BackGroundDisp(void);
 extern void sound_scene_begin(void);
 extern void sound_scene_end(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void sound_bgm_play(void *, u8);
+#else
 extern void sound_bgm_play(void *, u32);
+#endif
 extern void sound_stream_fade(s32, s16);
 extern f32 get_perspective_tan(void);
 extern void fn_1_A8DD4(const char *, ...);
@@ -270,7 +295,11 @@ extern s32 fn_1_C24A4(void);
 extern void enemy_ctrl_init(void *);
 extern void EnemyTotalControlMain(void);
 extern void enemy_ctrl_cleanup(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void enemy_ctrl_set_mode_flag(u8);
+#else
 extern void enemy_ctrl_set_mode_flag(u32);
+#endif
 extern void fn_1_CFCA4(f32, f32, const char *, f32);
 extern void bg_for_set_camera_pose(Vec3 *, Vec3 *, Vec3 *);
 extern s32 fn_1_FA004(void);
@@ -284,7 +313,11 @@ extern void get_line_update(void);
 #endif
 extern void accessory_b_draw_marker_tag(void *, Vec3 *, u8 *, void *, u8, u8, u8, f32);
 extern s16 fn_1_12C710(s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s16 fn_1_12C7B8(s16);
+#else
 extern s16 fn_1_12C7B8(s32);
+#endif
 extern s16 fn_1_12C930(s16);
 extern s16 fn_1_12CB04(s16);
 extern s16 fn_1_12CCB0(s16, s16);

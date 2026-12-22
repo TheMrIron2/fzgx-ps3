@@ -81,11 +81,20 @@ typedef struct ColchgScene {
 extern ColorEntry *lbl_1_data_1FB6C[];
 
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 light_calc_buf_size(u16, u16, u16);
+#else
 extern u32 light_calc_buf_size(u32, u32, u32);
+#endif
 extern void light_init_buf(u32);
 extern void fn_1_3CF0(u32, u32);
 extern void fn_1_5124(u32, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_3F8C(const char *, void (*)(void), u32, s32);
+#define fn_1_3F8C(...) ((u16)fn_1_3F8C(__VA_ARGS__))
+#else
 extern u16 fn_1_3F8C(const char *, void (*)(void), u32, s32);
+#endif
 extern u32 fn_1_435C(u32);
 extern void fn_1_426C(s16);
 extern void fn_1_4A00(s32, u8, void *);
@@ -104,7 +113,11 @@ extern void fn_80074CF4(f32, f32, f32);
 extern void fn_1_A8EB0(int, int);
 extern void fn_1_A8DD4(const char *, ...);
 extern void fn_1_4B83C(char *, const char *, const char *, const char *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_870BC(ColchgCar *, s8, ColchgCar *, s16, u8, f32);
+#else
 extern void fn_1_870BC(ColchgCar *, s8, ColchgCar *, s32, u8, f32);
+#endif
 extern void mathutil_mtxA_rotate_y(s32);
 extern void mathutil_mtxA_rotate_x(s32);
 extern void lbl_8006E1D8(Vec3 *, f32, f32, f32);

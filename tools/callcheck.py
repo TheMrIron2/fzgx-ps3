@@ -3,14 +3,16 @@
 
 The decompilation declares functions again in each file, and some declarations differ from the definition. On the
 GameCube a missing argument was still in its register, and floats did not take the place of integers. On the PS3
-neither holds: the PPC64 ABI skips one integer register for each float argument.
+neither holds: the PPC64 ABI skips one integer register for each float argument. The GameCube's compiler also extended
+an 8-bit or 16-bit argument in the function and a result in the caller; on the PS3 each side trusts the other to do it.
 
 Usage, in docker/ps3 with the repository at /r:
     python3 /r/tools/callcheck.py [--all]
 
 It compiles each file of decomp/src with ps3dev's GCC, and compares the declarations and calls with the definitions.
 --all lists every place, not the first few. It leaves out a missing argument that the function never reads, and the
-places in HARMLESS. It cannot see calls through a pointer cast to a function without parameters.
+places in HARMLESS. It cannot see calls through a pointer cast to a function without parameters, or a
+structure passed instead of its address where the declaration names no parameters.
 """
 import collections
 import concurrent.futures
@@ -89,6 +91,18 @@ def struct_names(text):
     return names
 
 
+NARROW = {"char": "s8", "signed char": "s8", "s8": "s8", "unsigned char": "u8", "u8": "u8", "short": "s16", "s16": "s16",
+          "unsigned short": "u16", "u16": "u16", "GXBool": "u8", "BOOL8": "u8"}
+
+
+def narrow(t):
+    """The 8-bit or 16-bit integer type that a type is, or None."""
+    words = re.sub(r"\b(const|volatile|register|extern|static|inline|int)\b", "", t).split()
+    if re.search(r"[*\[(]", t):
+        return None
+    return NARROW.get(" ".join(words[:2])) or NARROW.get(" ".join(words[:1]))
+
+
 def kind(t, structs=()):
     """How the ABI passes a type: Float, Pointer, Long, Struct, Integer, Void, or '.' for varargs."""
     if "..." in t:
@@ -131,11 +145,13 @@ def compile_one(job):
         except OSError:
             return []
 
-    decls, defs, calls = [], [], []
+    decls, defs, calls, narrows = [], [], [], {}
     for line in read(".aux"):
         m = re.match(r"/\* .*?:\d+:([NO])([CF]) \*/ (extern|static) (.*?)(\w+) \((.*?)\);", line)
         if m and m.group(3) == "extern" and (m.group(1) == "N" or m.group(2) == "F"):
-            sig = [kind(a, structs) for a in split(m.group(6))]
+            args = split(m.group(6))
+            sig = [kind(a, structs) for a in args]
+            narrows[m.group(5), m.group(2) == "F"] = (narrow(m.group(4)), [narrow(a) for a in args])
             (defs if m.group(2) == "F" else decls).append((m.group(5), kind(m.group(4), structs), sig))
     # A declaration that the file never uses does no harm.
     used_names = set(re.findall(r"\w+", "\n".join(read(".gimple"))))
@@ -161,7 +177,7 @@ def compile_one(job):
             m = re.match(r"\s+(?:(\S.*?) = )?(\w+) \((.*)\);$", line)
             if m and m.group(2) not in variables and m.group(2) not in ("if", "switch", "return"):
                 calls.append((cur, m.group(1) is not None, m.group(2), len(split(m.group(3)))))
-    return src, r.returncode, undeclared, decls, defs, calls, local, needed
+    return src, r.returncode, undeclared, decls, defs, calls, local, needed, narrows
 
 
 def main():
@@ -180,13 +196,14 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
             files = list(pool.map(compile_one, [(s, tmp, incs) for s in srcs]))
     defs = {}
-    all_needed = {}
-    for src, _, _, _, ds, _, _, needed in files:
+    all_needed, def_narrows = {}, {}
+    for src, _, _, _, ds, _, _, needed, narrows in files:
         for name, _, _ in ds:
             all_needed.setdefault(name, needed.get(name, 99))
         for name, ret, sig in ds:
             defs.setdefault(name, (src, ret, sig))
-    for src, _, undeclared, decls, _, calls, local, needed in files:
+            def_narrows.setdefault(name, narrows[name, True])
+    for src, _, undeclared, decls, _, calls, local, needed, narrows in files:
         for name in undeclared:
             found["undeclared"][name].add(src)
         for name, ret, sig in decls:
@@ -194,8 +211,10 @@ def main():
                 continue
             _, dret, dsig = defs[name]
             pairs = list(zip(sig, dsig))
-            if "." in sig or "." in dsig:
-                continue
+            # Variable arguments are read from the integer registers, and only a caller that knows of them puts floats there.
+            if ("." in sig) != ("." in dsig):
+                found["variable arguments on one side"][name].add(src)
+            pairs = [(a, b) for a, b in pairs if "." not in (a, b)]
             if any((a == "F") != (b == "F") for a, b in pairs):
                 found["floats in another order"][name].add(src)
             elif any((a == "S") != (b == "S") for a, b in pairs):
@@ -204,6 +223,12 @@ def main():
                 found["structure result against another kind"][name].add(src)
             if "V" not in (ret, dret) and (ret == "F") != (dret == "F"):
                 found["float result against integer"][name].add(src)
+            (nret, nargs), (dnret, dnargs) = narrows[name, False], def_narrows[name]
+            wrong = [(i, d) for i, (a, b, n, d) in enumerate(zip(sig, dsig, nargs, dnargs)) if a in "IL" and d and n != d]
+            if wrong:
+                found["another width of an argument"][name].add(src + "".join(f",{i}={d}" for i, d in wrong))
+            if nret and nret != dnret and dret in "IL":
+                found["another width of the result"][name].add(f"{src},{nret}")
         for cur, used, name, n in calls:
             if name in local:
                 ret, sig = local[name]

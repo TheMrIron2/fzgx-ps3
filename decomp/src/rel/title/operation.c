@@ -95,8 +95,16 @@ extern void fn_1_14DBCC(void *);
 extern void fn_1_2C688(void *);
 extern void pad_update_connections(void);
 extern MachineRecord *fn_1_36AD0(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EB78(u8, void *, void *, u32);
+#else
 extern void fn_1_3EB78(s32, void *, void *, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EC88(u8, void *);
+#else
 extern void fn_1_3EC88(s32, void *);
+#endif
 extern void fn_1_3ED8C(void *, u8, u8, u8, u8, u8, u32);
 extern void fn_1_3EF08(u8);
 extern void fn_1_3EF14(void *);
@@ -113,7 +121,12 @@ extern void fn_1_469BC(void);
 extern u32 fn_1_46EE8(void);
 extern void fn_1_49514(void *);
 extern void fn_1_4BB0(void);
+#ifdef TARGET_PS3 /* the definition's order */
+extern void fn_1_4CF3C(f32, const char *, ...);
+#define fn_1_4CF3C(format, width) fn_1_4CF3C(width, format)
+#else
 extern void fn_1_4CF3C(const char *, f32, ...);
+#endif
 extern void fn_1_4D0A0(void);
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
@@ -125,12 +138,20 @@ extern void fn_1_4D0D4(void *, f32);
 extern u32 fn_1_5370(s8, u32);
 extern void fn_1_53B14(void *, f32, f32, f32, f32, f32);
 extern void fn_1_55FF0(f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_56000(u8, u8, u8);
+#else
 extern void fn_1_56000(s32, s32, s32);
+#endif
 extern void fn_1_5621C(f32, f32, f32, f32);
 extern void fn_1_56298(f32, f32, f32, f32);
 extern OpMachine *fn_1_86254(u32);
 extern void fn_1_985EC(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 sound_bgm_play(void *, u8);
+#else
 extern u32 sound_bgm_play(void *, u32);
+#endif
 extern f32 get_aspect_ratio(void);
 extern void set_perspective(f32, f32, f32, f32);
 extern void save_perspective(void);

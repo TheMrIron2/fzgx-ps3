@@ -763,7 +763,11 @@ typedef struct AXRNAHandle_u1 {
 
 void AXRNA_SetPlaySw(AXRNAHandle_u1 *handle, int enabled);
 
+#ifdef TARGET_PS3 /* the definition's widths */
+void AXSetVoiceState(AXVPB *voice, u16 state);
+#else
 void AXSetVoiceState(AXVPB *voice, unsigned short state);
+#endif
 
 void AXSetVoiceAddr(AXVPB *voice, AXPBADDR *address);
 

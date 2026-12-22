@@ -319,7 +319,12 @@ typedef struct F65Color { u8 r, g, b, a; } F65Color;
 typedef struct F65Mtx { f32 m[3][4]; } F65Mtx;
 
 extern void fn_800736C0(u32, F65Color);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D24C(f32, f32);
+#define lbl_8006D24C(...) ((s16)lbl_8006D24C(__VA_ARGS__))
+#else
 extern s16 lbl_8006D24C(f32, f32);
+#endif
 extern u32 mathutil_mtxA_rotate_z(s16);
 static inline F65Color F65AssignColor(F65Color *dst, F65Color src) {
     *dst = src;

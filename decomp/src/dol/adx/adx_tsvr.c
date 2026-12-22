@@ -143,8 +143,18 @@ extern s32 ADXSJD_GetTotalNumSmpl(void *);
 extern s32 ADXSJD_GetOutBps(void *);
 extern s32 ADXSJD_GetFormat(void *);
 extern s32 ADXSJD_GetSpsdInfo(void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int ADXSJD_GetDefPan(void *, s32);
+#define ADXSJD_GetDefPan(...) ((s16)ADXSJD_GetDefPan(__VA_ARGS__))
+#else
 extern s16 ADXSJD_GetDefPan(void *, s32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int ADXSJD_GetDefOutVol(void *);
+#define ADXSJD_GetDefOutVol(...) ((s16)ADXSJD_GetDefOutVol(__VA_ARGS__))
+#else
 extern s16 ADXSJD_GetDefOutVol(void *);
+#endif
 extern void ADXSJD_RestoreSnapshot(void *);
 extern u32 ADXSJD_TakeSnapshot(void *);
 extern void ADXSJD_SetTrapNumSmpl(void *, s32);
@@ -164,7 +174,11 @@ extern s32 ADXRNA_GetNumRoom(void *);
 extern void ADXRNA_SetPlaySw(void *, s32);
 extern void ADXRNA_SetBitPerSmpl(void *, s32);
 extern void ADXRNA_SetSfreq(void *, s32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void ADXRNA_SetNumChan(void *, u8);
+#else
 extern void ADXRNA_SetNumChan(void *, s32);
+#endif
 extern void ADXRNA_SetTotalNumSmpl(void *, s32);
 extern void ADXRNA_SetOutVol(AXRNAHandle *, s32);
 extern void ADXRNA_SetStmHdInfo(void *, s32);

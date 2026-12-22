@@ -20,11 +20,19 @@ typedef struct SplineMain {
     u8 pad5[0x163];
     f32 unk_168;
 } SplineMain;
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXInitTexObjLOD(void *texObj, int minFilter, int magFilter, f32 minLod, f32 maxLod, f32 lodBias, u8 biasClamp, u8 edgeLod, int maxAniso);
+#else
 extern void GXInitTexObjLOD(void *texObj, int minFilter, int magFilter, f32 minLod, f32 maxLod, f32 lodBias, int biasClamp, int edgeLod, int maxAniso);
+#endif
 extern void fn_800738E0(s32 arg0, s32 arg1, s32 arg2);
 extern void fn_800739E0(s32 index, s32 arg1, s32 arg2);
 extern void fn_80073A58(int index, void *arg, s8 value);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073D60(s32 arg0, s32 arg1, u8 arg2, u8 arg3, s32 arg4);
+#else
 extern void fn_80073D60(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
+#endif
 extern void bg_cas_reset_slot_flags(u8);
 extern void bg_cas_init_slot_textures(u8);
 extern void bg_cas_init_slot_parts(u8);
@@ -55,12 +63,21 @@ typedef struct {
     f32 sy[3];         // 0x264
 } CasEntry;
 
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXInitTexObjLOD(void *texObj, int minFilter, int magFilter, f32 minLod,
+                            f32 maxLod, f32 lodBias, u8 biasClamp, u8 edgeLod, int maxAniso);
+#else
 extern void GXInitTexObjLOD(void *texObj, int minFilter, int magFilter, f32 minLod,
                             f32 maxLod, f32 lodBias, int biasClamp, int edgeLod, int maxAniso);
+#endif
 extern void fn_800738E0(s32, s32, s32);
 extern void fn_800739E0(s32, s32, s32);
 extern void fn_80073A58(int index, void *arg, s8 value);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073D60(s32, s32, u8, u8, s32);
+#else
 extern void fn_80073D60(s32, s32, s32, s32, s32);
+#endif
 void bg_cas_reset_slot_flags(u8 index);
 void bg_cas_init_slot_textures(u8 index);
 void bg_cas_init_slot_parts(u8 index);

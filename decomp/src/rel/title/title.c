@@ -107,8 +107,16 @@ extern s32 fn_1_4CAC(void);
 extern void fn_1_4FEC(void);
 extern s32 fn_1_509C(void);
 extern void fn_1_5104(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_5370(s8, s32);
+#else
 extern void fn_1_5370(s32, s32);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EB78(u8, s32, s32, s32);
+#else
 extern void fn_1_3EB78(s32, s32, s32, s32);
+#endif
 extern void fn_1_3ED8C(void *, u8, u8, u8, u8, u8, u32);
 extern void fn_1_3EF08(u8);
 extern void fn_1_3EF14(void *);
@@ -121,7 +129,11 @@ extern void game_b_load_efcmdl(void);
 extern void game_b_load_stage_by_index(u32);
 extern void fn_1_46A60(void);
 extern u32 fn_1_4706C(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_479F0(s16);
+#else
 extern void fn_1_479F0(s32);
+#endif
 extern void fn_1_47A60(s16);
 extern u32 fn_1_47E54(u32);
 extern u16 fn_1_486C4(u32);
@@ -168,7 +180,11 @@ extern void fn_1_53BD8(GXColor *, f32, f32, f32, f32, f32);
 extern void fn_1_53C9C(GXColor *, char *, f32, f32, f32, f32, f32);
 extern void fn_1_54278(s32, s32);
 extern void fn_1_5428C(f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 light_calc_buf_size(u16, u16, u16);
+#else
 extern u32 light_calc_buf_size(s32, s32, s32);
+#endif
 extern void light_init_buf(void *);
 extern void LightMain(void);
 extern void fn_1_7B084(s32, s32);
@@ -189,7 +205,11 @@ extern s32 fn_1_A66FC(void *);
 #define GAME_DATA_READY() fn_1_A66FC(lbl_8_bss_238)
 #endif
 extern void fn_1_A8F78(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s32 fn_1_AA6D8(u8, u8, TitleCardRequest *);
+#else
 extern s32 fn_1_AA6D8(s32, s32, TitleCardRequest *);
+#endif
 extern u8 fn_1_B7C00(void);
 extern s32 fn_1_B7C5C(void);
 extern void fn_1_B7CE4(s32, char *);
@@ -219,7 +239,11 @@ extern void OperationCardDisp(void);
 extern void title_operation_init(void);
 extern void title_operation_update(void);
 extern void title_operation_cleanup(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 title_name_entry_init(void *, void *, u8);
+#else
 extern u32 title_name_entry_init(void *, void *, u32);
+#endif
 extern s32 title_name_entry_update(void);
 extern void title_name_entry_cleanup(void);
 extern void title_name_entry_get_name(char *);

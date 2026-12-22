@@ -122,7 +122,11 @@ extern u32 PPCMfpmc3(void);
 extern u32 PPCMfpmc4(void);
 extern void OSRegisterVersion(const char *);
 extern void GXSetDrawSyncCallback(void (*func)(u32));
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s32 GXSetDrawSync(u16);
+#else
 extern s32 GXSetDrawSync(u32);
+#endif
 extern void GXInitXfRasMetric(void);
 extern void OSSetPeriodicAlarm(void *, u64, u32, u32, void (*)(void));
 extern void OSCancelAlarm(void *);

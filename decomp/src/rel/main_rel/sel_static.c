@@ -150,8 +150,18 @@ extern void sound_counter_tick(u8 value, s16 index);
 extern void fn_1_12B664(s16 idx, RaceSelect *obj, MachinePlayerState *slots);
 extern s32 fn_1_12F228(void);
 extern void fn_1_12ECA8(s16, s16, void *, void *, void *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_c(void);
+#define bg_lig_const_zero_c(...) ((u8)bg_lig_const_zero_c(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_c(void);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int bg_lig_const_zero_b(void);
+#define bg_lig_const_zero_b(...) ((u8)bg_lig_const_zero_b(__VA_ARGS__))
+#else
 extern u8 bg_lig_const_zero_b(void);
+#endif
 extern void fn_1_12F17C(void);
 extern void fn_1_80058(s8 arg0, u8 *arg1);
 extern void fn_1_80270(void *arg0, void *arg1);

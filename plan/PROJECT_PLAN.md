@@ -234,14 +234,14 @@ Read files from the user's disc image. Proof: a check on the PC, in Docker. Depe
 - AC1: The game opens files from the disc image.
 - AC2: Compressed files unpack correctly.
 
-**GXP-21: Reach the title screen** · S9 · 5 pts · Critical · **In progress**
+**GXP-21: Reach the title screen** · S9 · 5 pts · Critical · **Done**
 
 Use scripted input and the software renderer. Proof: a check on the PC, in Docker. Depends on: GXP-20.
 
 - AC1: Scripted input passes the boot screens.
 - AC2: A saved image shows the title.
 
-**GXP-22: Reach a race** · S9 · 8 pts · Critical
+**GXP-22: Reach a race** · S9 · 8 pts · Critical · **Done**
 
 Use scripted input to start a race with one machine. Proof: a check on the PC, in Docker. Depends on: GXP-21.
 
@@ -500,3 +500,8 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-22 | GXP-19 | Claude | Done. The whole game runs on the PC with sound: 2,397 frames in 110 seconds, no fault, 0 dropped draws, 200 sound command lists a second and no silent ones. The PC build now plays sound at real speed, and FZGX_HOST_SOUND=file saves it. |
 | 2026-12-22 | GXP-20 | Claude | Done. The game opens its files from the disc image, and the compressed ones unpack: the logo, the menus and the name entry screen are drawn from them. |
 | 2026-12-22 | GXP-21 | Claude | In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title. |
+| 2026-12-22 | GXP-21 | Claude | Done. A saved image shows the title: the 3D scene, the logo and PRESS START. The name can be entered and registered, the save file is written, and a second start loads it without asking again. |
+| 2026-12-22 | GXP-22 | Claude | Done. Scripted buttons go from the title through Grand Prix to Mute City: Twist Road, with 30 machines. One run stayed on the grid while the others raced: 109 seconds of race, 8,593 frames, no fault, 0 dropped draws. In another the player raced at 840 km/h and retired after 49 seconds. Pictures of the course view, the grid and the race look right, less the effects of GXP-24. All on the PC; nothing of this has run on a PS3 yet. |
+| 2026-12-22 | GXP-22 | Claude | What stopped the race before: a colour passed as a structure where its address is expected (fn_1_49514, fn_800736C0), text and a float in another order (fn_1_52968, fn_1_4CF3C), and a wrong bit in the C version of the JPEG bit reader, which spoiled the pictures on the course's screens. kernels_test now decodes 6 of those pictures beside the original program: the same bit for bit. |
+| 2026-12-22 | GXP-49 | Claude | tools/callcheck.py looks at more: functions with variable arguments, and 8-bit or 16-bit arguments and results. The GameCube's compiler extends these again on the other side; on the PS3 each side trusts the other. 281 declarations had another width than the definition and are fixed. It reports nothing now. Matching build: 16 files OK. |
+| 2026-12-22 | GXP-24 | Claude | Still open, seen in the race: indirect texturing, a TEV compare stage and the constant destination alpha are not drawn as on the GameCube. The near plane does not clip on the RSX, as the depth is clamped; the GameCube clips there. |

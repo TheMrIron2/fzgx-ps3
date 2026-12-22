@@ -228,7 +228,12 @@ extern void fn_1_8636C(int index, void *arg);
 extern void fn_1_8A0C(s16 index);
 extern void camera_get_view_preset(fn_1_8B10_CameraObject *camera, CameraOutput *output);
 extern void fn_8006F038(fn_1_90E0_Vec3 *arg0, fn_1_90E0_Vec3 *arg1, s16 arg2);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86678(int index);
+#define fn_1_86678(...) ((u16)fn_1_86678(__VA_ARGS__))
+#else
 extern u16 fn_1_86678(int index);
+#endif
 extern u8 pad_get_port_map(u32 arg0);
 extern void *fn_1_86254(int index);
 extern void *fn_1_8627C(s32 index);
@@ -245,7 +250,11 @@ extern s16 fn_1_8683C(int index);
 extern void fn_1_869E0(int index, u32 *out);
 extern f32 fn_1_86574(int index);
 extern s16 fn_1_7B054(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_FA450(u8 value);
+#else
 extern void fn_1_FA450(s32 value);
+#endif
 extern void camera_update_spring_offset(LiveCamera_fn_1_B4D4 *camera);
 extern void camera_reset_transition(camera_reset_transition_Camera *);
 extern void camera_update_transition(camera_update_transition_Camera *);
@@ -275,7 +284,12 @@ extern void fn_8006EDBC(void *,void *,s16 *,s16 *);
 extern void lbl_8006D1BC(s16,f32 *,f32 *);
 extern void lbl_8006D8E4(f32,f32);
 extern void mathutil_mtxA_rotate_x_s_c(f32,f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D24C(f32,f32);
+#define lbl_8006D24C(...) ((s16)lbl_8006D24C(__VA_ARGS__))
+#else
 extern s16 lbl_8006D24C(f32,f32);
+#endif
 extern void fn_8006F1F0(void *,void *,void *);
 extern void fn_8006F4E0(s16 *arg0);
 extern int fn_1_20A5C(void *, void *);
@@ -293,7 +307,12 @@ extern void fn_1_863E4(int index, void *arg);
 #include "game/scene_work.h"
 extern u32 lbl_1_bss_F5C;
 extern void fn_1_8840(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86634(s32 index);
+#define fn_1_86634(...) ((s8)fn_1_86634(__VA_ARGS__))
+#else
 extern s8 fn_1_86634(s32 index);
+#endif
 typedef struct CameraData {
     u8 pad_000[0x118];
     f32 x;
@@ -1202,9 +1221,13 @@ block_7:
 #include "game/pad.h"
 extern GamePad lbl_1_bss_9F8[4];
 
+#ifndef TARGET_PS3
 extern s8 fn_1_86634(s32 index);
+#endif
 
+#ifndef TARGET_PS3
 extern s8 fn_1_86634(s32 index);
+#endif
 
 typedef union {
     u16 raw;
@@ -1364,9 +1387,13 @@ extern s32 fn_80008E30(u32);
 #define CAMERA_B_UNPACK(x) (x)
 #endif
 
+#ifndef TARGET_PS3
 extern s8 fn_1_86634(s32 index);
+#endif
 
+#ifndef TARGET_PS3
 extern s8 fn_1_86634(s32 index);
+#endif
 
 #include "dolphin/hw_regs.h"
 

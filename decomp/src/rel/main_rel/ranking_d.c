@@ -126,7 +126,12 @@ int fn_1_159588(int arg) {
 #include "game/rand.h"
 
 #include "game/game_main.h"
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_46DC4(void *object);
+#define fn_1_46DC4(...) ((s8)fn_1_46DC4(__VA_ARGS__))
+#else
 extern s8 fn_1_46DC4(void *object);
+#endif
 
 void fn_1_1596DC(int index) {
     RankingArchive *entry;

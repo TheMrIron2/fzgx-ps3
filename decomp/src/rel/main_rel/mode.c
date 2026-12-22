@@ -10,7 +10,11 @@ typedef struct { u32 name[8]; Fn f20; Fn f24; Fn f28; Fn f2c; } T30;
 extern void fn_1_12F194(void);
 extern void timer_set_flag_da5(void);
 extern void timer_set_flag_da6(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 camera_set_state_flag(u8);
+#else
 extern u32 camera_set_state_flag(u32);
+#endif
 extern u32 window_call_hook_3(u32);
 #include "game/game_main.h"
 

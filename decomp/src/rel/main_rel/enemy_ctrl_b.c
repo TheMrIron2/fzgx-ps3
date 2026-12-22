@@ -776,7 +776,11 @@ extern void fn_1_49514(u32 *value);
 extern Sprite *fn_1_4DF60(void);
 extern int fn_1_4F734(FontDrawPacket *);
 extern s32 fn_1_4FC50(FontDrawPacket *, u32, u16, u16, u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_51564(u16, u16, u16, u16, u16, u16);
+#else
 extern void fn_1_51564(s16, s16, s16, s16, s16, s16);
+#endif
 extern void fn_1_5158C(FontDrawPacket *packet, u32 color, s16 x, s16 y);
 extern void fn_1_51914(const FontDrawPacket *);
 extern void fn_1_51990(void *obj);
@@ -789,7 +793,12 @@ extern void fn_1_52088(void);
 extern void fn_1_520A0(void);
 extern void fn_1_520CC(void);
 extern void fn_1_527B4(void);
+#ifdef TARGET_PS3 /* the definition's order */
+extern void fn_1_52968(s32, s32, f32, const char *, ...);
+#define fn_1_52968(x, y, format, depth) fn_1_52968(x, y, depth, format)
+#else
 extern u32 fn_1_52968(u32, u32, const char *, f32, ...);
+#endif
 extern u8 fn_1_5348(void);
 extern void fn_1_53830(u32, f32, u8, GXColor *, GXColor *);  /* fzgx-allow: S2 prototype matches the definition in font.c */
 extern u32 fn_1_584AC(void);

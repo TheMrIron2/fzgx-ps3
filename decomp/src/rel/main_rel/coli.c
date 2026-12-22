@@ -2271,7 +2271,12 @@ extern f32 lbl_8006D0E8(f32);
 extern f32 lbl_8006D188(s16);
 extern void lbl_8006D1BC(s32, f32 *, f32 *);
 extern s32 lbl_8006D24C(f32, f32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D2AC(f32);
+#define lbl_8006D2AC(...) ((s16)lbl_8006D2AC(__VA_ARGS__))
+#else
 extern s16 lbl_8006D2AC(f32);
+#endif
 extern void *lbl_8006D5A4(void *, const void *, void *, f32);
 extern void lbl_8006D5F0(void *, void *, f32);
 extern void lbl_8006DD7C(void);

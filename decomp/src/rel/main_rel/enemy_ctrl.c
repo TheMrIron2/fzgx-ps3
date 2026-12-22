@@ -237,7 +237,12 @@ extern u32 fn_1_F47AC(void);
 extern void enemy_ctrl_d_update_mode(Machine *m);
 extern void enemy_ctrl_d_update_formation(Machine *car);
 extern void fn_80006E10(u32 arg0);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D24C(f32 x, f32 y);
+#define lbl_8006D24C(...) ((s16)lbl_8006D24C(__VA_ARGS__))
+#else
 extern s16 lbl_8006D24C(f32 x, f32 y);
+#endif
 extern u32 fn_800793D4(void *arg0, u32 arg1, u32 arg2);
 extern u32 fread(void *dst, u32 size, u32 count, s32 fp);
 extern EnemyFile *fopen(const char *name, const char *mode);

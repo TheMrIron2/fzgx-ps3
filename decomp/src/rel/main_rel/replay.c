@@ -42,7 +42,12 @@ void fn_1_F2780(void) {
 }
 
 extern u32 fn_1_864E8(int);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int fn_1_86624(void);
+#define fn_1_86624(...) ((s8)fn_1_86624(__VA_ARGS__))
+#else
 extern s8 fn_1_86624(void);
+#endif
 extern u8 fn_1_86678(int);
 extern u8 fn_1_F2D30(ReplayInput *, ReplayInput **, u8);
 extern void fn_1_F2CD8(ReplayInput *, ReplayInput **, u8);
@@ -366,7 +371,9 @@ u8 stopped : 1;
 u8 b1 : 1;
 u8 active : 1;
 } ReplayFlags_F326C;
+#ifndef TARGET_PS3
 extern s8 fn_1_86624(void);
+#endif
 extern u8 fn_1_86810(s32);
 extern u32 fn_1_864E8(int);
 extern u8 fn_1_86678(int);

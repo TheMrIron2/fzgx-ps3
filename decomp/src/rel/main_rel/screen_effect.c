@@ -312,15 +312,31 @@ extern void fn_800736C0(u32,void *);
 extern void fn_800738E0(s32 arg0, s32 arg1, s32 arg2);
 extern void fn_800739E0(s32 index, s32 arg1, s32 arg2);
 extern void fn_80073A58(int index, void *arg, s8 value);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80073D60(s32 arg0, s32 arg1, u8 arg2, u8 arg3, s32 arg4);
+#else
 extern void fn_80073D60(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXSetAlphaCompare(s32, u8, s32, s32, u8);
+#else
 extern void GXSetAlphaCompare(s32, s32, s32, s32, s32);
+#endif
 extern u16 fn_1_A5DB0(void);
 extern void fn_1_76448(struct fn_1_76448_Arg0 *, u32);
 extern void fn_1_7880C(void);
 extern void fn_1_788B0();
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXCopyTex(u32, u8);
+#else
 extern u32 GXCopyTex(u32, u32);
+#endif
 extern void fn_80074300();
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_80074438(u16 arg0, u16 arg1, u32 arg2, u8 arg3);
+#else
 extern void fn_80074438(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+#endif
 extern void fn_1_76DC0(s32);
 extern f32 fn_1_76704(void *, void *);
 extern void fn_1_76964(Fn1_76964Obj *obj);
@@ -328,9 +344,17 @@ extern void fn_1_769FC(u32 *, u8);
 extern void fn_1_76A94(struct fn_1_76A94_Obj *, u8);
 extern void fn_1_76DBC(void);
 extern u16 fn_1_A5D9C(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 GXGetTexBufferSize(u16, u16, u32, u8, u8);
+#else
 extern u32 GXGetTexBufferSize(u16, u16, u32, Sig_GXGetTexBufferSize_GXBool, u8);
+#endif
 extern void GXInitTexObj(Sig_GXInitTexObjLOD_GXTexObj *obj, void *image, u16 width, u16 height, Sig_GXInitTexObj__GXTexFmt format, Sig_GXInitTexObj__GXTexWrapMode wrap_s, Sig_GXInitTexObj__GXTexWrapMode wrap_t, u8 mipmap);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void GXInitTexObjLOD(Sig_GXInitTexObjLOD_GXTexObj *obj, Sig_GXInitTexObjLOD_GXTexFilter min_filt, Sig_GXInitTexObjLOD_GXTexFilter mag_filt, f32 min_lod, f32 max_lod, f32 lod_bias, u8 bias_clamp, u8 do_edge_lod, Sig_GXInitTexObjLOD_GXAnisotropy max_aniso);
+#else
 extern void GXInitTexObjLOD(Sig_GXInitTexObjLOD_GXTexObj *obj, Sig_GXInitTexObjLOD_GXTexFilter min_filt, Sig_GXInitTexObjLOD_GXTexFilter mag_filt, f32 min_lod, f32 max_lod, f32 lod_bias, Sig_GXInitTexObjLOD_GXBool bias_clamp, Sig_GXInitTexObjLOD_GXBool do_edge_lod, Sig_GXInitTexObjLOD_GXAnisotropy max_aniso);
+#endif
 extern u32 lbl_801A63C0;
 extern void fn_1_77238(void);
 extern void fn_1_772E0(void);
@@ -339,8 +363,18 @@ extern s32 lbl_8006D2AC(f32);
 extern f32 lbl_8006D188(s32);
 extern s32 lbl_8006D3D0(f32 x);
 extern Sig_GXInitTexObj__GXTexFmt GXGetTexObjFmt(Sig_GXInitTexObjLOD_GXTexObj *obj);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int GXGetTexObjHeight(Sig_GXInitTexObjLOD_GXTexObj *obj);
+#define GXGetTexObjHeight(...) ((u16)GXGetTexObjHeight(__VA_ARGS__))
+#else
 extern u16 GXGetTexObjHeight(Sig_GXInitTexObjLOD_GXTexObj *obj);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int GXGetTexObjWidth(Sig_GXInitTexObjLOD_GXTexObj *obj);
+#define GXGetTexObjWidth(...) ((u16)GXGetTexObjWidth(__VA_ARGS__))
+#else
 extern u16 GXGetTexObjWidth(Sig_GXInitTexObjLOD_GXTexObj *obj);
+#endif
 extern void *GXGetTexObjData(Sig_GXInitTexObjLOD_GXTexObj *obj);
 extern void peek_z_add_node(Node *node);
 extern u8 fn_1_7879C(u32);

@@ -562,12 +562,13 @@ const SEED_STATUS = {
   "GXP-14": "prog",
   "GXP-19": "done",
   "GXP-20": "done",
-  "GXP-21": "prog",
+  "GXP-21": "done",
+  "GXP-22": "done",
   "GXP-36": "prog",
   "GXP-37": "done",
   "GXP-49": "done"
 };
-const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true], "GXP-9": [true, true], "GXP-10": [true, true], "GXP-11": [true, true], "GXP-12": [true, true, true], "GXP-14": [true, false], "GXP-19": [true, true], "GXP-20": [true, true], "GXP-21": [true, false], "GXP-37": [true], "GXP-49": [true, true, true]};
+const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true], "GXP-9": [true, true], "GXP-10": [true, true], "GXP-11": [true, true], "GXP-12": [true, true, true], "GXP-14": [true, false], "GXP-19": [true, true], "GXP-20": [true, true], "GXP-21": [true, true], "GXP-22": [true], "GXP-37": [true], "GXP-49": [true, true, true]};
 const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-1", "who": "Claude", "text": "Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4."},
   {"date": "2026-12-21", "task": "GXP-2", "who": "Claude", "text": "Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3."},
@@ -617,7 +618,12 @@ const ACTIVITY = [
   {"date": "2026-12-22", "task": "GXP-37", "who": "Claude", "text": "Not needed. The original USA sound program has the filter's code but always jumps over it, and the USA library has no filter fields in a voice; only the PAL version has them."},
   {"date": "2026-12-22", "task": "GXP-19", "who": "Claude", "text": "Done. The whole game runs on the PC with sound: 2,397 frames in 110 seconds, no fault, 0 dropped draws, 200 sound command lists a second and no silent ones. The PC build now plays sound at real speed, and FZGX_HOST_SOUND=file saves it."},
   {"date": "2026-12-22", "task": "GXP-20", "who": "Claude", "text": "Done. The game opens its files from the disc image, and the compressed ones unpack: the logo, the menus and the name entry screen are drawn from them."},
-  {"date": "2026-12-22", "task": "GXP-21", "who": "Claude", "text": "In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title."}
+  {"date": "2026-12-22", "task": "GXP-21", "who": "Claude", "text": "In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title."},
+  {"date": "2026-12-22", "task": "GXP-21", "who": "Claude", "text": "Done. A saved image shows the title: the 3D scene, the logo and PRESS START. The name can be entered and registered, the save file is written, and a second start loads it without asking again."},
+  {"date": "2026-12-22", "task": "GXP-22", "who": "Claude", "text": "Done. Scripted buttons go from the title through Grand Prix to Mute City: Twist Road, with 30 machines. One run stayed on the grid while the others raced: 109 seconds of race, 8,593 frames, no fault, 0 dropped draws. In another the player raced at 840 km/h and retired after 49 seconds. Pictures of the course view, the grid and the race look right, less the effects of GXP-24. All on the PC; nothing of this has run on a PS3 yet."},
+  {"date": "2026-12-22", "task": "GXP-22", "who": "Claude", "text": "What stopped the race before: a colour passed as a structure where its address is expected (fn_1_49514, fn_800736C0), text and a float in another order (fn_1_52968, fn_1_4CF3C), and a wrong bit in the C version of the JPEG bit reader, which spoiled the pictures on the course's screens. kernels_test now decodes 6 of those pictures beside the original program: the same bit for bit."},
+  {"date": "2026-12-22", "task": "GXP-49", "who": "Claude", "text": "tools/callcheck.py looks at more: functions with variable arguments, and 8-bit or 16-bit arguments and results. The GameCube's compiler extends these again on the other side; on the PS3 each side trusts the other. 281 declarations had another width than the definition and are fixed. It reports nothing now. Matching build: 16 files OK."},
+  {"date": "2026-12-22", "task": "GXP-24", "who": "Claude", "text": "Still open, seen in the race: indirect texturing, a TEV compare stage and the constant destination alpha are not drawn as on the GameCube. The near plane does not clip on the RSX, as the depth is clamped; the GameCube clips there."}
 ];
 
 /* ---------- Upstream patches ---------- */

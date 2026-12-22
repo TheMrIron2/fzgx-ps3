@@ -81,7 +81,11 @@ static inline u8 PanIndex(s16 pan) {
 }
 
 extern void fn_80060BDC(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern u32 fn_80063F38(u16, u8);
+#else
 extern u32 fn_80063F38(u32, u32);
+#endif
 extern u32 fn_8006953C(u32);
 extern void fn_8006413C(void *);
 s16 fn_8005D258(SndHeader *arg0, SndNote *info, u8 slot, u8 count, f32 *out_db, s16 *out_level);
@@ -96,7 +100,11 @@ extern u32 AXARTTriangle[];
 extern u32 AXARTNoise[];
 
 extern u32 rand(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern s32 fn_80063EF4(u8, s8, s8);
+#else
 extern s32 fn_80063EF4(u8, u8, u8);
+#endif
 extern s32 fn_8006496C(u8);
 extern void AXARTInitSound(void *, void *, u32);
 extern f64 log10(f64);
@@ -136,7 +144,11 @@ extern u32 AXGetMode(void);
 extern void AXSetMode(u32);
 extern u32 MIXGetSoundMode(void);
 extern void MIXSetSoundMode(u32);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_800647B8(u16);
+#else
 extern void fn_800647B8(u32);
+#endif
 extern u32 fn_80069AE0(void);
 extern void fn_80064230(u16, u16);
 extern void fn_800641A8(u16);
