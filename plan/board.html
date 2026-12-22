@@ -365,6 +365,11 @@
 
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  .patch-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .patch-actions select, .patch-actions button { font: inherit; font-size: 12px; max-width: 100%; cursor: pointer; }
+  .patch-changes button { justify-self: start; font: inherit; cursor: pointer; }
+  .patch-changes { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; }
+  .patch-changes textarea { font: 12px ui-monospace, monospace; width: 100%; resize: vertical; }
 </style>
 
 <div class="app">
@@ -439,6 +444,7 @@
   </div>
 </div>
 
+<script src="patches.js"></script>
 <script>
 "use strict";
 
@@ -598,7 +604,9 @@ const ACTIVITY = [
   {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "tools/layout.py puts 8,111 variables at their original distances from each other, and checks each linked program: 0 are elsewhere. ps3/layout.txt has the offsets, from the matching build. 90 have no place: 65 are not in the original (GCC's switch tables, for example), and 25 are local constants with the same name. Still open: GCC may assume that an access past the end of one variable does not reach the next one, and change the order of such accesses."},
   {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "Found and fixed on the way: files had a copy of __OSBusClock and __OSCoreClock each, with the value 0; the game's strlen called itself; sinf with cosf, and malloc with memset, became calls to the system's library; som.c returned the address of a local variable, which GCC makes NULL; the game writes to a string (ja.gmo becomes en.gmo). The game's C library now has names of its own (msl_), and the build fails if the game uses another function of the system's than memcpy and memset."},
   {"date": "2026-12-22", "task": "GXP-19", "who": "Claude", "text": "First run of the whole game on the PC: it starts, draws 5 frames, loads the strings, the font, bmp_com.tpl.lz and cardata.lz, and stops when the sound starts (see GXP-36)."},
-  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19."}
+  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19."},
+  {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "Development environment brought up to date. WSL: ps3dev nightly-2026-12-18 with PSL1GHT 4c139d963 in /usr/local/ps3dev (GCC 7.2 before, 13.2 now); all 45 samples build. Docker: fzgx-ps3dev:4 and ppc64-qemu-test:6 with the same PSL1GHT. All checks and both links give the same results as before. New upstream finding: entry 16 of docs/PSL1GHT-fixes.md."},
+  {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "The owner tested the msgdialog patch on a PS3 and opened PSL1GHT pull request 204. The Patches tab has buttons for the PS3 result and the pull request, and saves to plan/patches.js."}
 ];
 
 /* ---------- Upstream patches ---------- */
@@ -617,26 +625,9 @@ const PATCH_PS3 = {
   pass: ["PS3 tested", "var(--st-done)"], fail: ["Failed on PS3", "var(--st-blocked)"],
   todo: ["Not PS3 tested", "var(--st-prog)"], na: ["No PS3 test needed", "var(--st-backlog)"],
 };
-const PATCHES = [
-  {"n": 1, "repo": "PSL1GHT", "title": "rsxSetVertexProgramConstants writes wrong constants", "file": "psl1ght/rsxSetVertexProgramConstants.patch", "state": "test", "ps3": "todo", "pr": ""},
-  {"n": 2, "repo": "ps3toolchain", "title": "newlib setjmp/longjmp lose the upper half of registers", "file": "", "state": "write", "ps3": "todo", "pr": ""},
-  {"n": 3, "repo": "PSL1GHT", "title": "rsxSetupContextData puts the buffer end too far away", "file": "", "state": "write", "ps3": "todo", "pr": ""},
-  {"n": 4, "repo": "PSL1GHT", "title": "rsxSetUserCallback stores a callback that cannot be called", "file": "", "state": "write", "ps3": "todo", "pr": ""},
-  {"n": 5, "repo": "PSL1GHT", "title": "usbRegisterExtraLdd passes a structure on its own stack", "file": "", "state": "check", "ps3": "todo", "pr": ""},
-  {"n": 6, "repo": "ps3toolchain", "title": "GCC: 4-byte pointers for C (-mptr32)", "file": "ps3toolchain/gcc-13.2.0-mptr32.patch", "state": "ready", "ps3": "pass", "pr": ""},
-  {"n": 7, "repo": "PSL1GHT", "title": "No call to set the line width", "file": "", "state": "write", "ps3": "todo", "pr": ""},
-  {"n": 8, "repo": "PSL1GHT", "title": "Only two vertex data types have names", "file": "", "state": "write", "ps3": "na", "pr": ""},
-  {"n": 9, "repo": "PSL1GHT", "title": "sendto fails if sin_len is 0", "file": "", "state": "check", "ps3": "todo", "pr": ""},
-  {"n": 10, "repo": "PSL1GHT", "title": "Draws after a flip are lost until state is bound again", "file": "", "state": "check", "ps3": "todo", "pr": ""},
-  {"n": 11, "repo": "PSL1GHT", "title": "Migration note for the shader structures", "file": "", "state": "write", "ps3": "na", "pr": ""},
-  {"n": 12, "repo": "ps3toolchain", "title": "GCC: -Os crashes on ordinary functions", "file": "ps3toolchain/gcc-13.2.0-os-register-helpers.patch", "state": "ready", "ps3": "pass", "pr": ""},
-  {"n": 13, "repo": "ps3toolchain", "title": "GCC: -ffp-contract=on silently means off", "file": "ps3toolchain/gcc-13.2.0-fp-contract-on.patch", "state": "ready", "ps3": "na", "pr": ""},
-  {"n": 14, "repo": "ps3toolchain", "title": "GCC: 4-byte long (-mlong32); submit after entry 6", "file": "ps3toolchain/gcc-13.2.0-mlong32.patch", "state": "ready", "ps3": "pass", "pr": ""},
-  {"n": 15, "repo": "PSL1GHT", "title": "msgdialog sample has no OK button", "file": "psl1ght/msgdialog-ok-button.patch", "state": "test", "ps3": "todo", "pr": ""}
-];
-
+// PATCHES is in patches.js, so that this page can save to it.
 const LS_KEY = "gxp-board-v1";
-let state = { status: {}, ac: {}, patch: {} };
+let state = { status: {}, ac: {}, patch: {}, ps3: {}, pr: {} };
 try {
   const raw = localStorage.getItem(LS_KEY);
   if (raw) state = JSON.parse(raw);
@@ -644,6 +635,8 @@ try {
 if (!state.status) state.status = {};
 if (!state.ac) state.ac = {};
 if (!state.patch) state.patch = {};
+if (!state.ps3) state.ps3 = {};
+if (!state.pr) state.pr = {};
 
 function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
@@ -907,9 +900,115 @@ function renderActivity(main) {
 }
 
 function patchState(p) { return state.patch[p.n] || p.state; }
+function patchPs3(p) { return state.ps3[p.n] || p.ps3; }
+function patchPr(p) { return p.n in state.pr ? state.pr[p.n] : p.pr; }
+
+function setPatchPs3(p, v) {
+  state.ps3[p.n] = v;
+  if (v === "pass" && patchState(p) === "test") state.patch[p.n] = "ready";
+  save(); renderAll(); savePatchFile();
+}
+
+function askPatchPr(p) {
+  const v = prompt("Address of the pull request for #" + p.n + " (leave empty for none):", patchPr(p));
+  if (v === null) return;
+  const url = v.trim();
+  if (url && !/^https:\/\//.test(url)) { alert("The address must start with https://"); return; }
+  state.pr[p.n] = url;
+  if (url && !["sent", "merged"].includes(patchState(p))) state.patch[p.n] = "sent";
+  save(); renderAll(); savePatchFile();
+}
+
+/* The browser asks once for patches.js (Chrome or Edge); each change is then saved there. It reads the file again before
+   each save and changes only the edited fields, so that others can edit the file too. */
+let patchFile = null, patchQueue = Promise.resolve(), patchError = "";
+
+function patchDb(mode, use) {
+  return new Promise((ok, no) => {
+    const open = indexedDB.open("gxp-board", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("files");
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      try {
+        const r = use(open.result.transaction("files", mode).objectStore("files"));
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => no(r.error);
+      } catch (e) { no(e); }
+    };
+  });
+}
+
+async function connectPatchFile() {
+  try {
+    let h = await patchDb("readonly", s => s.get("patches")).catch(() => null);
+    if (!h || await h.requestPermission({ mode: "readwrite" }) !== "granted") {
+      [h] = await window.showOpenFilePicker({ types: [{ description: "patches.js", accept: { "text/javascript": [".js"] } }] });
+      if (h.name !== "patches.js") { alert("Choose plan/patches.js in the repository."); return; }
+      if (await h.requestPermission({ mode: "readwrite" }) !== "granted") return;
+      await patchDb("readwrite", s => s.put(h, "patches")).catch(() => {});
+    }
+    patchFile = h;
+    savePatchFile();
+  } catch (e) { if (e.name !== "AbortError") alert("Could not open the file: " + e.message); }
+}
+
+function savePatchFile() {
+  if (!patchFile) return;
+  patchQueue = patchQueue.then(async () => {
+    const text = await (await patchFile.getFile()).text();
+    const a = text.indexOf("const PATCHES = [") + "const PATCHES = ".length, b = text.lastIndexOf("];");
+    const list = JSON.parse(text.slice(a, b + 1));
+    const sent = { patch: { ...state.patch }, ps3: { ...state.ps3 }, pr: { ...state.pr } };
+    list.forEach(p => {
+      if (p.n in sent.patch) p.state = sent.patch[p.n];
+      if (p.n in sent.ps3) p.ps3 = sent.ps3[p.n];
+      if (p.n in sent.pr) p.pr = sent.pr[p.n];
+    });
+    const out = text.slice(0, a) + "[\n" + list.map(p => "  " + JSON.stringify(p)).join(",\n") + "\n" + text.slice(b);
+    if (out !== text) {
+      const w = await patchFile.createWritable();
+      await w.write(out);
+      await w.close();
+    }
+    PATCHES.splice(0, PATCHES.length, ...list);
+    for (const f of ["patch", "ps3", "pr"])
+      for (const n in sent[f]) if (state[f][n] === sent[f][n]) delete state[f][n];
+    patchError = "";
+    save(); renderAll();
+  }).catch(e => { patchError = "Not saved to patches.js: " + e.message; renderAll(); });
+}
+
+// What the browser has and the file does not, for browsers that cannot save files.
+function patchChanges() {
+  return PATCHES.filter(p => patchState(p) !== p.state || patchPs3(p) !== p.ps3 || patchPr(p) !== p.pr)
+    .map(p => `#${p.n} state=${patchState(p)} ps3=${patchPs3(p)}` + (patchPr(p) ? ` pr=${patchPr(p)}` : "")).join("\n");
+}
 
 function renderPatches(main) {
   const q = filters.text.trim().toLowerCase();
+  const changes = patchChanges();
+  if (!patchFile && window.showOpenFilePicker) {
+    const bar = document.createElement("div");
+    bar.className = "patch-changes";
+    bar.innerHTML = `<span>${changes ? "There are changes only in this browser. " : ""}Connect plan/patches.js once, and each change is saved to the repository.</span>
+      <button type="button">Save changes to patches.js</button>`;
+    bar.querySelector("button").addEventListener("click", connectPatchFile);
+    main.appendChild(bar);
+  } else if (patchFile) {
+    const bar = document.createElement("div");
+    bar.className = "patch-changes";
+    bar.textContent = patchError || "Changes are saved to plan/patches.js.";
+    main.appendChild(bar);
+  } else if (changes) {
+    const bar = document.createElement("div");
+    bar.className = "patch-changes";
+    bar.innerHTML = `<span>These changes are only in this browser. Send them to Claude to save them in the file:</span>
+      <textarea readonly rows="${changes.split("\n").length}" aria-label="Changed patches"></textarea>`;
+    const ta = bar.querySelector("textarea");
+    ta.value = changes;
+    ta.addEventListener("focus", () => ta.select());
+    main.appendChild(bar);
+  }
   const board = document.createElement("div");
   board.className = "board";
   PATCH_STATES.forEach(st => {
@@ -926,7 +1025,8 @@ function renderPatches(main) {
     const body = document.createElement("div");
     body.className = "col-body";
     inCol.forEach(p => {
-      const [label, color] = PATCH_PS3[p.ps3];
+      const ps3 = patchPs3(p), pr = patchPr(p);
+      const [label, color] = PATCH_PS3[ps3];
       const el = document.createElement("div");
       el.className = "card";
       el.style.borderLeftColor = color;
@@ -937,8 +1037,18 @@ function renderPatches(main) {
         <div class="card-meta">
           <span class="chip chip-epic" style="background:${color}">${label}</span>
           ${p.file ? `<a class="chip" draggable="false" href="../upstream/${p.file}">Patch</a>` : ""}
-          ${p.pr ? `<a class="chip" draggable="false" href="${escapeHtml(p.pr)}">PR</a>` : ""}
+          ${pr ? `<a class="chip" draggable="false" href="${escapeHtml(pr)}">PR</a>` : ""}
+        </div>
+        <div class="patch-actions">
+          <select aria-label="PS3 test result of #${p.n}">${Object.keys(PATCH_PS3).map(k =>
+            `<option value="${k}"${k === ps3 ? " selected" : ""}>${PATCH_PS3[k][0]}</option>`).join("")}</select>
+          ${ps3 === "pass" ? "" : `<button type="button" data-act="pass">Mark PS3 tested</button>`}
+          <button type="button" data-act="pr">${pr ? "Edit PR" : "Add PR"}</button>
         </div>`;
+      el.querySelector("select").addEventListener("change", e => setPatchPs3(p, e.target.value));
+      const pass = el.querySelector('[data-act="pass"]');
+      if (pass) pass.addEventListener("click", () => setPatchPs3(p, "pass"));
+      el.querySelector('[data-act="pr"]').addEventListener("click", () => askPatchPr(p));
       el.addEventListener("dragstart", e => {
         el.classList.add("dragging");
         e.dataTransfer.setData("text/plain", "patch:" + p.n);
@@ -953,7 +1063,7 @@ function renderPatches(main) {
       e.preventDefault();
       body.classList.remove("drag-over");
       const m = /^patch:(\d+)$/.exec(e.dataTransfer.getData("text/plain"));
-      if (m) { state.patch[m[1]] = st.id; save(); renderAll(); }
+      if (m) { state.patch[m[1]] = st.id; save(); renderAll(); savePatchFile(); }
     });
     col.appendChild(body);
     board.appendChild(col);
@@ -1094,7 +1204,7 @@ function initFilters() {
   });
   $("#resetBoard").addEventListener("click", () => {
     if (confirm("Discard your local changes and return to the saved baseline?")) {
-      state = { status: {}, ac: {}, patch: {} };
+      state = { status: {}, ac: {}, patch: {}, ps3: {}, pr: {} };
       save();
       renderAll();
     }
