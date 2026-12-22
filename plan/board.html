@@ -386,6 +386,7 @@
       <button class="tab" role="tab" data-view="sprints" aria-selected="false">Sprints</button>
       <button class="tab" role="tab" data-view="roadmap" aria-selected="false">Roadmap</button>
       <button class="tab" role="tab" data-view="backlog" aria-selected="false">Backlog</button>
+      <button class="tab" role="tab" data-view="patches" aria-selected="false">Patches</button>
       <button class="tab" role="tab" data-view="activity" aria-selected="false">Activity</button>
     </div>
     <div class="filters">
@@ -590,17 +591,53 @@ const ACTIVITY = [
   {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "More evidence for -mptr32 across the whole game: the 275 places in GXP-12 need the original distances between variables, and an 8-byte pointer in a table moves all that follows. Recommended: make -mptr32 complete enough for the game before P3."},
   {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "In progress, with a better method than mode(SI). ps3dev's GCC now has -mptr32 (4-byte pointers and size_t) and -mlong32 (4-byte long), and the game's files and the layer that shares their structures use them. Compared with the same compiler's real 32-bit mode, every structure of the 498 files has the same layout; before, about 20 more differed because long has 8 bytes. The *_cell.c files keep 8-byte pointers for PSL1GHT, and tools/abicheck.py (make abicheck) finds a structure or variable that differs between the two kinds: none does, and it found 2 of 2 faults put into a copy. All host tests pass in the new mode, and the matching build gives 16 files OK. Left: load a model file (AC2), and a run on a PS3."},
   {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "Testing the option with GCC's own tests (about 1,650 C programs, in QEMU) found faults in the prototype, now fixed: a compiler crash for 64-bit constants (123 tests at -O0), constructors, thread-local variables and their debug information. Two tests still fail only with -mptr32: they give __builtin_setjmp a buffer of 5 pointers, which is too small. The same tests showed that the patch for -Os, listed as ready, was wrong: a function that keeps a float over a call never returned. It is fixed too. build/gcc-tests.pkg runs the patches' tests on a PS3; it has not run yet."},
-  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "ax/DSPCode.c, the program of the GameCube's sound chip, is left out: audio/ax_spu.c replaces it, and both defined axDspSlave."}
+  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "ax/DSPCode.c, the program of the GameCube's sound chip, is left out: audio/ax_spu.c replaces it, and both defined axDspSlave."},
+  {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "On 2026-12-22 the user ran build/gcc-tests.pkg on a PS3 (CECHH00): all 8 tests of the -mptr32, -mlong32 and -Os patches passed. These three are ready to submit, and so is -ffp-contract=on, which only changes generated code and was checked in QEMU. The board has a Patches tab with the state of each upstream fix."}
+];
+
+/* ---------- Upstream patches ---------- */
+
+// The fixes for ps3dev's tools and PSL1GHT. "n" is the entry in docs/PSL1GHT-fixes.md.
+// "ps3": "pass" (a person confirmed it on a real PS3), "fail", "todo" (needs a test there), "na" (nothing to see there).
+const PATCH_STATES = [
+  { id: "check",  name: "Needs a check",    color: "var(--st-backlog)" },
+  { id: "write",  name: "Needs a patch",    color: "var(--st-todo)" },
+  { id: "test",   name: "Needs a PS3 test", color: "var(--st-prog)" },
+  { id: "ready",  name: "Ready to submit",  color: "var(--st-blocked)" },
+  { id: "sent",   name: "PR submitted",     color: "var(--st-review)" },
+  { id: "merged", name: "Merged",           color: "var(--st-done)" },
+];
+const PATCH_PS3 = {
+  pass: ["PS3 tested", "var(--st-done)"], fail: ["Failed on PS3", "var(--st-blocked)"],
+  todo: ["Not PS3 tested", "var(--st-prog)"], na: ["No PS3 test needed", "var(--st-backlog)"],
+};
+const PATCHES = [
+  {"n": 1, "repo": "PSL1GHT", "title": "rsxSetVertexProgramConstants writes wrong constants", "file": "psl1ght/rsxSetVertexProgramConstants.patch", "state": "test", "ps3": "todo", "pr": ""},
+  {"n": 2, "repo": "ps3toolchain", "title": "newlib setjmp/longjmp lose the upper half of registers", "file": "", "state": "write", "ps3": "todo", "pr": ""},
+  {"n": 3, "repo": "PSL1GHT", "title": "rsxSetupContextData puts the buffer end too far away", "file": "", "state": "write", "ps3": "todo", "pr": ""},
+  {"n": 4, "repo": "PSL1GHT", "title": "rsxSetUserCallback stores a callback that cannot be called", "file": "", "state": "write", "ps3": "todo", "pr": ""},
+  {"n": 5, "repo": "PSL1GHT", "title": "usbRegisterExtraLdd passes a structure on its own stack", "file": "", "state": "check", "ps3": "todo", "pr": ""},
+  {"n": 6, "repo": "ps3toolchain", "title": "GCC: 4-byte pointers for C (-mptr32)", "file": "ps3toolchain/gcc-13.2.0-mptr32.patch", "state": "ready", "ps3": "pass", "pr": ""},
+  {"n": 7, "repo": "PSL1GHT", "title": "No call to set the line width", "file": "", "state": "write", "ps3": "todo", "pr": ""},
+  {"n": 8, "repo": "PSL1GHT", "title": "Only two vertex data types have names", "file": "", "state": "write", "ps3": "na", "pr": ""},
+  {"n": 9, "repo": "PSL1GHT", "title": "sendto fails if sin_len is 0", "file": "", "state": "check", "ps3": "todo", "pr": ""},
+  {"n": 10, "repo": "PSL1GHT", "title": "Draws after a flip are lost until state is bound again", "file": "", "state": "check", "ps3": "todo", "pr": ""},
+  {"n": 11, "repo": "PSL1GHT", "title": "Migration note for the shader structures", "file": "", "state": "write", "ps3": "na", "pr": ""},
+  {"n": 12, "repo": "ps3toolchain", "title": "GCC: -Os crashes on ordinary functions", "file": "ps3toolchain/gcc-13.2.0-os-register-helpers.patch", "state": "ready", "ps3": "pass", "pr": ""},
+  {"n": 13, "repo": "ps3toolchain", "title": "GCC: -ffp-contract=on silently means off", "file": "ps3toolchain/gcc-13.2.0-fp-contract-on.patch", "state": "ready", "ps3": "na", "pr": ""},
+  {"n": 14, "repo": "ps3toolchain", "title": "GCC: 4-byte long (-mlong32); submit after entry 6", "file": "ps3toolchain/gcc-13.2.0-mlong32.patch", "state": "ready", "ps3": "pass", "pr": ""},
+  {"n": 15, "repo": "PSL1GHT", "title": "msgdialog sample has no OK button", "file": "psl1ght/msgdialog-ok-button.patch", "state": "test", "ps3": "todo", "pr": ""}
 ];
 
 const LS_KEY = "gxp-board-v1";
-let state = { status: {}, ac: {} };
+let state = { status: {}, ac: {}, patch: {} };
 try {
   const raw = localStorage.getItem(LS_KEY);
   if (raw) state = JSON.parse(raw);
 } catch (e) { /* private mode, ignore */ }
 if (!state.status) state.status = {};
 if (!state.ac) state.ac = {};
+if (!state.patch) state.patch = {};
 
 function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
@@ -693,6 +730,7 @@ function renderAll() {
   if (currentView === "board") renderBoard(main);
   else if (currentView === "sprints") renderSprints(main);
   else if (currentView === "roadmap") renderRoadmap(main);
+  else if (currentView === "patches") renderPatches(main);
   else if (currentView === "activity") renderActivity(main);
   else renderBacklog(main);
 }
@@ -862,6 +900,61 @@ function renderActivity(main) {
   main.appendChild(wrap);
 }
 
+function patchState(p) { return state.patch[p.n] || p.state; }
+
+function renderPatches(main) {
+  const q = filters.text.trim().toLowerCase();
+  const board = document.createElement("div");
+  board.className = "board";
+  PATCH_STATES.forEach(st => {
+    const inCol = PATCHES.filter(p => patchState(p) === st.id &&
+      ("#" + p.n + " " + p.repo + " " + p.title + " " + p.file).toLowerCase().includes(q));
+    const col = document.createElement("div");
+    col.className = "col";
+    col.innerHTML = `
+      <div class="col-head">
+        <span class="col-dot" style="background:${st.color}"></span>
+        <span class="col-name">${st.name}</span>
+        <span class="col-count">${inCol.length}</span>
+      </div>`;
+    const body = document.createElement("div");
+    body.className = "col-body";
+    inCol.forEach(p => {
+      const [label, color] = PATCH_PS3[p.ps3];
+      const el = document.createElement("div");
+      el.className = "card";
+      el.style.borderLeftColor = color;
+      el.draggable = true;
+      el.innerHTML = `
+        <div class="card-top"><span class="card-key">#${p.n}</span><span class="card-pts">${p.repo}</span></div>
+        <div class="card-title">${escapeHtml(p.title)}</div>
+        <div class="card-meta">
+          <span class="chip chip-epic" style="background:${color}">${label}</span>
+          ${p.file ? `<a class="chip" draggable="false" href="../upstream/${p.file}">Patch</a>` : ""}
+          ${p.pr ? `<a class="chip" draggable="false" href="${escapeHtml(p.pr)}">PR</a>` : ""}
+        </div>`;
+      el.addEventListener("dragstart", e => {
+        el.classList.add("dragging");
+        e.dataTransfer.setData("text/plain", "patch:" + p.n);
+        e.dataTransfer.effectAllowed = "move";
+      });
+      el.addEventListener("dragend", () => el.classList.remove("dragging"));
+      body.appendChild(el);
+    });
+    body.addEventListener("dragover", e => { e.preventDefault(); body.classList.add("drag-over"); });
+    body.addEventListener("dragleave", () => body.classList.remove("drag-over"));
+    body.addEventListener("drop", e => {
+      e.preventDefault();
+      body.classList.remove("drag-over");
+      const m = /^patch:(\d+)$/.exec(e.dataTransfer.getData("text/plain"));
+      if (m) { state.patch[m[1]] = st.id; save(); renderAll(); }
+    });
+    col.appendChild(body);
+    board.appendChild(col);
+  });
+  main.appendChild(board);
+}
+
 let sortKey = "id", sortDir = 1;
 
 function renderBacklog(main) {
@@ -995,7 +1088,7 @@ function initFilters() {
   });
   $("#resetBoard").addEventListener("click", () => {
     if (confirm("Discard your local changes and return to the saved baseline?")) {
-      state = { status: {}, ac: {} };
+      state = { status: {}, ac: {}, patch: {} };
       save();
       renderAll();
     }

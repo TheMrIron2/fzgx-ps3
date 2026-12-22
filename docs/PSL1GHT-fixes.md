@@ -23,6 +23,21 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
    submit what is left.
 8. `upstream/ps3toolchain/hwtest` makes a package that runs the tests of the GCC patches on a PS3 and shows the results.
 
+## How to submit the GCC patches
+
+ps3toolchain keeps its changes to GCC in `patches/` and applies them in `scripts/002-gcc-newlib-PPU.sh`. For each pull
+request, copy the patch to `patches/` and add a line after the one that applies `${GCC}-PS3.patch`:
+
+```sh
+cat ../patches/${GCC}-mptr32.patch | patch -p1 -d ${GCC}
+```
+
+Each of `fp-contract-on`, `os-register-helpers` and `mptr32` applies alone (checked against ps3toolchain `2b1016d`).
+`mlong32` needs `mptr32` first. The whole toolchain, with C++ and newlib, has not been built with them yet: this port
+builds only the C compiler and its driver again.
+
+The state of each entry is also in the Patches tab of [board.html](../plan/board.html).
+
 ## Summary
 
 | # | Where | Problem | Known by | Hardware proof | State |
@@ -32,15 +47,15 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
 | 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Read | No | Needs a patch |
 | 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Read | No | Needs a patch |
 | 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | Needs a check |
-| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Test built, not run | Patch ready for C (`-mptr32`); known as ps3toolchain #129 |
+| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Passed on a PS3, 2026-12-22 | Patch ready for C (`-mptr32`); known as ps3toolchain #129 |
 | 7 | librsx | No call to set the line width | Read | n/a | Needs a patch |
 | 8 | librsx | Only two vertex data types have names | Read | n/a | Needs a patch |
 | 9 | net | `sendto` fails if `sin_len` is 0 | Reported | Reported by melee-ps3 | Needs a check |
 | 10 | librsx | Draws after a flip are lost until state is bound again | Reported | Reported by melee-ps3 | Needs a check |
 | 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Needs a note |
-| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Test built, not run | Patch ready, corrected 2026-12-22 |
+| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Passed on a PS3, 2026-12-22 | Patch ready, corrected 2026-12-22 |
 | 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | Patch ready |
-| 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Test built, not run | Patch ready (`-mlong32`) |
+| 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Passed on a PS3, 2026-12-22 | Patch ready (`-mlong32`) |
 | 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Read | No | Patch ready |
 
 ## Details
@@ -132,7 +147,7 @@ A structure or a variable that holds a pointer does not, so these need care in a
 `tools/abicheck.py` of this port compares the debug information of the two kinds of files and lists what differs.
 
 **Still to do:** C++ (thunks, exceptions; `g++` does not have the option yet), a second build of newlib, libgcc and
-libstdc++, PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_opd32`), and the run on a PS3.
+libstdc++, and PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_opd32`).
 
 ### 7. Line width
 
