@@ -24,10 +24,10 @@ extern void OSUnlink(void *);
 #include "types.h"
 
 typedef struct Fn1A5C98Object {
-    void *unk0;
-    void *unk4;
+    PTR32(void, unk0);
+    PTR32(void, unk4);
     u8 pad8[0x30];
-    void (*unk38)(void *);
+    FN_PTR32(void, unk38, (void *));
 } Fn1A5C98Object;
 
 void rel_unlink_module(Fn1A5C98Object *self) {

@@ -29,9 +29,15 @@ void fn_80005AD0(u32 arg0);
 void fn_80005B10(void *arg0);
 
 /* Boot picture (640x448x2 CMPR-like texture blocks, extracted from the disc at split time). */
+#ifdef TARGET_PS3
+/* Read from the user's disc in fn_80005A08, so that the program holds no picture. The game reuses this memory later. */
+u8 lbl_80095EC0[0x8C000] __attribute__((aligned(32)));
+extern int ps3_dvd_read_dol(u32 address, void *dst, u32 size);
+#else
 u8 lbl_80095EC0[0x8C000] __attribute__((aligned(32))) = {
 #include "assets/lbl_80095EC0.inc"
 };
+#endif
 
 void *lbl_801A63D0 = lbl_80095EC0;
 u8 lbl_8015B920[0x20]; /* GXTexObj */
@@ -44,6 +50,9 @@ void fn_80005A08(void) {
     void *temp_r29;
     void *temp_r28;
 
+#ifdef TARGET_PS3
+    ps3_dvd_read_dol(0x80095EC0, lbl_80095EC0, sizeof(lbl_80095EC0));
+#endif
     temp_r29 = OSGetArenaLo();
     temp_r28 = OSGetArenaHi();
     fn_80005AD0((u32)(lbl_8015B920));

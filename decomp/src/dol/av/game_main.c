@@ -265,6 +265,14 @@ u8 fn_800058D8(void) {
     return v0;
 }
 
+#ifdef TARGET_PS3
+/* The main module is part of this program: its encrypted file, and the module that unpacks it, are not needed. */
+extern void main_rel_prolog(void);
+
+void fn_8000591C(void) {
+    main_rel_prolog();
+}
+#else
 void fn_8000591C(void) {
     u32 total;
     DVDFileInfo file_info;
@@ -289,6 +297,7 @@ void fn_8000591C(void) {
     OSSetArenaHi(arena_hi);
     entry();
 }
+#endif
 
 #if VERSION == VERSION_PAL
 void initVideoMode(void) {

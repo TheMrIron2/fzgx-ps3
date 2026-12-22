@@ -402,6 +402,53 @@ bool ps3_dvd_mount(const char* path)
 }
 
 // The disc ID of an image or extracted folder, without mounting it.
+static bool dol_read(u32 offset, void* dst, u32 length)
+{
+    char path[PATH_SIZE];
+    FILE* f;
+    bool ok;
+
+    if (disc.source != SRC_FOLDER) {
+        u8 at[4];
+
+        return disc.source != SRC_NONE && image_read(0x420, at, 4) && image_read((u64) be32(at) + offset, dst, length);
+    }
+    ok = snprintf(path, sizeof(path), "%s/sys/main.dol", disc.root) < (int) sizeof(path);
+    f = ok ? fopen(path, "rb") : NULL;
+    if (f == NULL) {
+        return false;
+    }
+    ok = fseek(f, (long) offset, SEEK_SET) == 0 && fread(dst, 1, length, f) == length;
+    fclose(f);
+    return ok;
+}
+
+bool ps3_dvd_read_dol(u32 address, void* dst, u32 size)
+{
+    // 18 sections: file offsets, then addresses, then sizes.
+    u8 header[18 * 12];
+    bool ok;
+    int i;
+
+    ps_mutex_lock(&io_lock);
+    ok = dol_read(0, header, sizeof(header));
+    for (i = 0; ok && i < 18; i++) {
+        u32 start = be32(header + 72 + i * 4), length = be32(header + 144 + i * 4);
+
+        if (length >= size && address >= start && address - start <= length - size) {
+            ok = dol_read(be32(header + i * 4) + (address - start), dst, size);
+            break;
+        }
+    }
+    ps_mutex_unlock(&io_lock);
+    if (!ok || i == 18) {
+        OSReport("dvd: main.dol has no %u bytes at %08X\n", size, address);
+        memset(dst, 0, size);
+        return false;
+    }
+    return true;
+}
+
 static bool probe(const char* path, bool folder, DVDDiskID* id)
 {
     char file[PATH_SIZE];

@@ -73,10 +73,23 @@ $(BUILD)/ps3/%.o: %.c Makefile $(SDK_ADDRESSES)
 $(BUILD)/decomp/%.o: $(DECOMP)/%.c Makefile $(SDK_ADDRESSES)
 	@mkdir -p $(dir $@)
 	$(PPU_CC) $(GAME_CFLAGS) -MMD -MP -c $< -o $@
+	$(if $(MODULE),$(PPU_OBJCOPY) $(call module_sections,$(MODULE)) $@)
+
+# The game's REL modules. Each has entry points of its own, and variables in sections of its own, so that os/module.c can
+# give them their first values each time that the game loads the module. The main module is never loaded again.
+MODULES := $(filter-out sample,$(notdir $(patsubst %/,%,$(wildcard $(DECOMP)/src/rel/*/))))
+PPU_OBJCOPY := $(PS3DEV)/ppu/bin/ppu-objcopy
+module_sections = $(foreach s,.data .data.rel .data.rel.local,--rename-section $(s)=mod_$(1)_data --set-section-alignment $(s)=32) \
+                  --rename-section .bss=mod_$(1)_bss --set-section-alignment .bss=32
+define module_rules
+$(BUILD)/decomp/src/rel/$(1)/%.o: GAME_CFLAGS += -fno-data-sections -D_prolog=$(1)_prolog -D_epilog=$(1)_epilog
+$(if $(filter-out main_rel,$(1)),$(BUILD)/decomp/src/rel/$(1)/%.o: MODULE := $(1))
+endef
+$(foreach m,$(MODULES),$(eval $(call module_rules,$(m))))
 
 # The files of the decompilation, without the SDK's thread switch, interrupts, caches and exception screen: they work on
-# the CPU's saved registers, and os/ replaces them. boot_picture.c needs a picture extracted from the disc.
-REPLACED_SRCS := $(addprefix src/dol/os/,OSCache.c OSContext.c OSError.c OSInterrupt.c OSThread.c)
+# the CPU's saved registers, and os/ replaces them. Also without the loading of modules (os/module.c).
+REPLACED_SRCS := $(addprefix src/dol/os/,OSCache.c OSContext.c OSError.c OSInterrupt.c OSLink.c OSThread.c) src/rel/sample/_prolog.c
 GAME_SRCS := $(filter-out $(REPLACED_SRCS),$(patsubst $(DECOMP)/%,%,$(shell find $(DECOMP)/src -name '*.c')))
 game: $(GAME_SRCS:%.c=$(BUILD)/decomp/%.o)
 
@@ -93,7 +106,7 @@ $(BUILD)/spu/%.elf:
 
 # The host tests.
 OS_SRCS := os/intr.c os/thread.c os/globals.c os/sync_host.c
-TESTS := runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test)
+TESTS := runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: tests/runtime_test.c $(BUILD)/decomp/src/dol/runtime/runtime.o
 # ps3dev's long double has 64 bits, so its GCC marks each file that passes a double; the host's libc has 128.
@@ -116,6 +129,13 @@ $(BUILD)/kernels_test: tests/kernels_test.c tests/gekko.c math/mathutil.c os/mem
                        axfx/chorus.o axfx/reverb_hi.o axfx/reverb_std.o av/avdisp.o thp/THPDec.o thp/THPBits.o) \
                        $(BUILD)/decomp/src/rel/movie_module/cftyp422_ppc.o
 $(BUILD)/kernels_test: LINK_FLAGS := -Wl,--no-warn-mismatch,--unresolved-symbols=ignore-all
+# All modules, without the DOL that they call: only the loader and the modules' variables matter here.
+MODULE_NAMES := $(filter-out main_rel,$(MODULES))
+$(BUILD)/module_test: tests/module_test.c tests/gekko.c $(OS_SRCS) dvd/dvd.c os/mem.c os/module.c \
+                      $(patsubst %.c,$(BUILD)/decomp/%.o,$(filter $(MODULES:%=src/rel/%/%),$(GAME_SRCS)))
+comma := ,
+$(BUILD)/module_test: LINK_FLAGS := -Wl,--no-warn-mismatch,--unresolved-symbols=ignore-all,--wrap=fn_1_451C,--wrap=fn_1_45D0,--wrap=fn_1_46B4 \
+                                    $(foreach m,$(MODULE_NAMES),-Wl$(comma)--wrap=$(m)_prolog$(comma)--wrap=$(m)_epilog)
 GX_SRCS := $(OS_SRCS) os/mem.c os/ppcarch.c os/ostime.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c
 GX_OBJS := $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.o,$(wildcard $(DECOMP)/src/dol/gx/*.c))
 $(BUILD)/gx_test: tests/gx_test.c $(GX_SRCS) $(GX_OBJS)
@@ -134,7 +154,7 @@ run-%: $(BUILD)/%
 run-dvd_test: $(BUILD)/dvd_test $(BUILD)/disc.txt
 	@$(QEMU) $< "$(DISC)" < $(BUILD)/disc.txt > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/dvd_test: /'; exit $$r
 
-run-mathutil_test run-kernels_test: run-%: $(BUILD)/%
+run-mathutil_test run-kernels_test run-module_test: run-%: $(BUILD)/%
 	@$(QEMU) $< "$(DISC)" > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/$*: /'; exit $$r
 
 -include $(LAYER_OBJS:.o=.d) $(GAME_SRCS:%.c=$(BUILD)/decomp/%.d)

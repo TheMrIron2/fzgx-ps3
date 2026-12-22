@@ -23,7 +23,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DECOMP = os.path.join(ROOT, "decomp")
 # The SDK files that ps3/os replaces, as in ps3/Makefile.
-REPLACED = {"dol/os/" + f + ".c" for f in ("OSCache", "OSContext", "OSError", "OSInterrupt", "OSThread")}
+REPLACED = {"dol/os/" + f + ".c" for f in ("OSCache", "OSContext", "OSError", "OSInterrupt", "OSLink", "OSThread")}
 # The rest, looked at by hand against the original's instructions: function, or file:caller of a function, and why.
 HARMLESS = {
     "cvFsTell": "only copied to a value that an error path overwrites",
@@ -44,6 +44,7 @@ HARMLESS = {
     "fn_800058D8": "overwritten before it is read",
     "LSC_CallErrFunc": "the result of a call with a null handle or a bad value, after the error report",
     "PPCHalt": "does not return",
+    "GXInitTexObj": "kept in a variable that nothing reads (boot_picture.c)",
 }
 FLAGS = ["-std=gnu11", "-O0", "-DTARGET_PS3", "-DVERSION_GFZE01", "-DBUILD_VERSION=0"]
 
