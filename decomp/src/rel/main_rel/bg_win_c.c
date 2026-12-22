@@ -111,7 +111,11 @@ void GameResultDisp(void) {
     u8 mask;
     u8 flags;
     s32 hit;
+#ifdef TARGET_PS3
+    f32 values[6]; /* GXGetViewportv writes 6 */
+#else
     f32 values[4];
+#endif
     f32 *output;
 
     index = ((fn_1_15C36C_F_fn_1_5910)fn_1_5910)();

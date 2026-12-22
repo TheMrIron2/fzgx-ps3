@@ -296,7 +296,11 @@ void fn_1_F2F84(void) {
     s32 i;
     ReplayDriver *driver;
     s32 bit;
+#ifdef TARGET_PS3
+    struct { u8 a[0x14b8]; } loc_8; /* fn_1_3EF14 writes 0x14B8 bytes */
+#else
     struct { u8 a[0x14ac]; } loc_8;
+#endif
 
     state = &lbl_1_bss_7EFD8;
     inputs = state->buffer->inputs;
@@ -698,7 +702,11 @@ void fn_1_F3BC0(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
     ReplayBuffer *v28;
     u32 v12;
     u64 ghostOffset;
+#ifdef TARGET_PS3
+    struct { u8 a[0x14b8]; } loc_10; /* fn_1_3EF14 writes 0x14B8 bytes */
+#else
     struct { u8 a[0x14ac]; } loc_10;
+#endif
     u32 loc_8[2];
     /* frame */
     u8 * t20;

@@ -5254,7 +5254,11 @@ typedef struct LocalData {
     u8 data[0x1471];
     u8 field_1479;
     u8 field_147a;
+#ifdef TARGET_PS3
+    u8 tail[0x45]; /* fn_1_3EF14 writes 0x14B8 bytes */
+#else
     u8 tail[0x38];
+#endif
 } LocalData;
 
 u8 fn_14_DC2C(void) {

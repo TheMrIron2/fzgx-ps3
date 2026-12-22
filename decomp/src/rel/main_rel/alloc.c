@@ -415,7 +415,11 @@ void fn_1_4FEC(void) {
 }
 
 void fn_1_4FFC(void) {
+#ifdef TARGET_PS3
+    u8 value[0x14b8]; /* fn_1_3EF14 writes 0x14B8 bytes */
+#else
     u8 value[0x14ac];
+#endif
     u32 result;
 
     lbl_1_bss_F5C &= ~0x20000000;

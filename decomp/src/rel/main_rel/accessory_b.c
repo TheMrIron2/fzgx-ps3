@@ -508,7 +508,11 @@ void accessory_b_draw_overhead_tags(void) {
  struct Vec3 v14;
  struct Vec3 v8;
  u8 o48[0x18];
+#ifdef TARGET_PS3
+ u8 buf[0x14b8]; /* fn_1_3EF14 writes 0x14B8 bytes */
+#else
  u8 buf[5296];
+#endif
  u8 *sub;
  s32 n;
  s32 mode = 1;

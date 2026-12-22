@@ -301,7 +301,11 @@ void fn_80008204(GXColor *color) {
 }
 
 void fn_800084E8(void *texture, RenderRect *rect) {
+#ifdef TARGET_PS3
+    f32 viewport[7]; /* GXGetProjectionv writes 7 */
+#else
     f32 viewport[6];
+#endif
     f32 sx;
     f32 sy;
     f32 z;
