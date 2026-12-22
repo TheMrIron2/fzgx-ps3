@@ -638,6 +638,52 @@ static float sat(float x)
     return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
 }
 
+bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2])
+{
+    float R[4];
+    int i, k;
+
+    memcpy(R, reg, sizeof(R));
+    for (i = 0; i < cfg->nstages; i++) {
+        const TevStage* st = &cfg->st[i];
+        const TevComb* cb = &st->alp;
+        const u8 sel[4] = { cb->a, cb->b, cb->c, cb->d };
+        float in[4], t, r = TEV_VARIES;
+
+        for (k = 0; k < 4; k++) {
+            float v = 0.0f;
+
+            switch (sel[k]) {
+            case CA_APREV: case CA_A0: case CA_A1: case CA_A2:
+                v = R[sel[k] - CA_APREV];
+                break;
+            case CA_TEXA:
+                v = st->tex < 0 ? 1.0f : TEV_VARIES;
+                break;
+            case CA_RASA:
+                v = st->ras == RAS_ZERO ? 0.0f : st->ras_swap[3] == 3 ? ras[st->ras] : TEV_VARIES;
+                break;
+            case CA_KONST:
+                v = st->kasel < 8 ? (float) k_fixed[st->kasel] / 255.0f
+                    : st->kasel < 0x10 ? 0.0f : konst[st->kasel & 3][(st->kasel - 0x10) >> 2];
+                break;
+            default:
+                break;
+            }
+            in[k] = v == TEV_VARIES || k == 3 ? v : sat(v);
+        }
+        t = in[2] == 0.0f || (in[0] == in[1] && in[2] != TEV_VARIES) ? in[0] : in[2] == 1.0f ? in[1]
+            : in[0] != TEV_VARIES && in[1] != TEV_VARIES && in[2] != TEV_VARIES ? in[0] + (in[1] - in[0]) * in[2]
+            : TEV_VARIES;
+        if (t != TEV_VARIES && in[3] != TEV_VARIES && cb->op < TO_GT) {
+            r = ((cb->op ? in[3] - t : in[3] + t) + k_bias[cb->bias]) * k_scale[cb->scale];
+            r = cb->clamp ? sat(r) : r;
+        }
+        R[cb->dest] = r;
+    }
+    return R[0] >= 1.0f;
+}
+
 static float ref_konst(const TevConfig* cfg, int sel, int ch, bool alpha)
 {
     if (sel < 8) {

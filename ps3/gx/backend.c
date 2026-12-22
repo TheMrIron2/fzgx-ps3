@@ -235,6 +235,11 @@ static struct {
     const FpEntry* dst_f;
     AlphaTest alpha;
     bool depth_test, color_write;
+    // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), what that was
+    // found from, and whether the RSX has the blend of the one pass.
+    bool dst_one, dst_one_ok, dst_one_set;
+    const FpEntry* dst_one_f;
+    u32 dst_one_tev, dst_one_col, dst_one_xf[5];
     u32 depth_func;
     bool depth_write;
     u16 blend_src, blend_dst, blend_eq;
@@ -1304,6 +1309,7 @@ static void apply_dst_alpha(const GpState* s)
                     (u32) (memo.alpha.on ? memo.alpha.ref : 0) << 16;
     if (blended && memo.color_write) {
         memo.dst_mode = DST_TWO_PASSES;
+        memo.dst_one_set = false;
         dev_color_mask(true, false);
         // The first pass has changed the alpha by then.
         if (!(cm0 & (1u << 11)) && (((cm0 >> 8) & 7) >= 6 || ((cm0 >> 5) & 7) >= 6)) {
@@ -1428,8 +1434,16 @@ static void state_check(const GpState* s)
 {
     static u8 before[256], after[256];
     static u32 checks, errors;
-    u32 n = dev_debug_raster(before, sizeof(before));
-    bool pass = apply_state(s);
+    u32 n;
+    bool pass;
+
+    if (memo.dst_one_set) {
+        // The last draw's one pass (issue) follows its program, not the registers.
+        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        dev_color_mask(true, false);
+    }
+    n = dev_debug_raster(before, sizeof(before));
+    pass = apply_state(s);
 
     checks++;
     if (dev_debug_raster(after, sizeof(after)) != n || memcmp(before, after, n) != 0 || pass != memo.state_pass) {
@@ -2328,12 +2342,75 @@ static void before_rsx_draw(void)
     frame_draws++;
 }
 
+#ifdef GX_ONE_CHECK
+// Host check: some of the draws that need one pass are first drawn with two into the same EFB. Every pixel's colour, alpha
+// and depth must come out the same.
+static void issue(bool indexed, u32 prim, u32 at, u32 count);
+
+static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
+{
+    enum { BYTES = EFB_PITCH * EFB_HEIGHT };
+    static u8 before[2][BYTES], two[2][BYTES];
+    static u32 seen, checks, touched, errors;
+    static bool inside;
+    void* efb[2] = { efb_color, efb_depth };
+    const FpEntry* dst_f = memo.dst_f;
+    u32 i, n = 0;
+
+    if (inside || !dev_debug_drawing() || seen++ % 3 != 0) {
+        return false;
+    }
+    inside = true;
+    dev_finish();
+    memcpy(before[0], efb[0], BYTES);
+    memcpy(before[1], efb[1], BYTES);
+    memo.dst_one = false;
+    memo.dst_f = dst_program(memo.f, memo.dst_word, true);
+    issue(indexed, prim, at, count);
+    dev_finish();
+    memcpy(two[0], efb[0], BYTES);
+    memcpy(two[1], efb[1], BYTES);
+    memcpy(efb[0], before[0], BYTES);
+    memcpy(efb[1], before[1], BYTES);
+    memo.dst_one = true;
+    memo.dst_f = dst_f;
+    issue(indexed, prim, at, count);
+    dev_finish();
+    checks++;
+    touched += memcmp(before[0], two[0], BYTES) != 0;
+    for (i = 0; i < BYTES / 4; i++) {
+        n += ((u32*) efb[0])[i] != ((u32*) two[0])[i] || ((u32*) efb[1])[i] != ((u32*) two[1])[i];
+    }
+    if (n != 0 && errors++ < 20) {
+        ps3_log("one pass check: draw %u, alpha %u: %u pixels differ\n", stats.draws, memo.dst_word & 0xFF, n);
+    }
+    if (checks % 20 == 0) {
+        ps3_log("one pass check: %u draws, %u changed the picture, %u wrong\n", checks, touched, errors);
+    }
+    inside = false;
+    return true;
+}
+#endif
+
 // One RSX draw of a GX draw under the state of draw_setup, or two for a constant destination alpha: first the alpha
-// alone, against the depths the draw itself finds, then the colours.
+// alone, against the depths the draw itself finds, then the colours. One will do where the program's alpha is always 1.
 static void issue(bool indexed, u32 prim, u32 at, u32 count)
 {
+#ifdef GX_ONE_CHECK
+    if (memo.dst_mode == DST_TWO_PASSES && memo.dst_one && one_check(indexed, prim, at, count)) {
+        return;
+    }
+#endif
     before_rsx_draw();
-    if (memo.dst_mode == DST_TWO_PASSES) {
+    if (memo.dst_mode == DST_TWO_PASSES && memo.dst_one) {
+        if (!memo.dst_one_set) {
+            memo.dst_one_set = true;
+            dev_blend_alpha(memo.blend_src, memo.blend_dst, memo.blend_eq, (u8) memo.dst_word);
+            dev_color_mask(true, true);
+        }
+        stats.dst_one_draws++;
+    } else if (memo.dst_mode == DST_TWO_PASSES) {
+        memo.dst_one_set = false;
         use_fp(memo.dst_f);
         dst_test(memo.dst_word);
         dev_depth(memo.depth_test, memo.depth_func, false);
@@ -2473,6 +2550,56 @@ static u32 tex_offsets(const GpState* s, int prim)
     return d == 0 || mask == 0 ? 0 : kind << 16 | d << 8 | mask;
 }
 
+// The col_one (VcEntry) of the vertices the next draw_setup is for: 0 where they are not known beforehand.
+static u32 draw_col_one;
+
+// Whether the draw's program gives an alpha of 1 at every pixel. The colour channels count only without lights.
+static bool program_alpha_one(const GpState* s, const FpEntry* f)
+{
+    const u32* x = s->xf_regs;
+    const u32 xf[5] = { x[0x09], x[0x0C], x[0x0D], x[0x10], x[0x11] };
+    const TevConfig* cfg = &f->cfg;
+    float konst[4][4], reg[4], ras[2];
+    int i;
+
+    if (memo.dst_one_ok && memo.dst_one_f == f && memo.dst_one_tev == s->tev_gen &&
+        memo.dst_one_col == draw_col_one && memcmp(memo.dst_one_xf, xf, sizeof(xf)) == 0) {
+        return memo.dst_one;
+    }
+    memo.dst_one_ok = true;
+    memo.dst_one_f = f;
+    memo.dst_one_tev = s->tev_gen;
+    memo.dst_one_col = draw_col_one;
+    memcpy(memo.dst_one_xf, xf, sizeof(xf));
+    for (i = 0; i < 4; i++) {
+        memcpy(konst[i], cfg->kin[i] >= 0 ? memo.tev[i] : cfg->kval[i], sizeof(konst[i]));
+        reg[i] = cfg->rin[i] >= 0 ? memo.tev[4 + i][3] : cfg->reg[i][3];
+    }
+    for (i = 0; i < 2; i++) {
+        ras[i] = TEV_VARIES;
+        if ((u32) i < (x[0x09] & 3) && !(x[0x10 + i] & 2)) {
+            if (!(x[0x10 + i] & 1)) {
+                ras[i] = (float) (x[0x0C + i] & 0xFF) / 255.0f;
+            } else if ((draw_col_one >> i) & 1) {
+                ras[i] = 1.0f;
+            }
+        }
+    }
+    return tev_alpha_one(cfg, konst, reg, ras);
+}
+
+// Whether draw_setup gave no layout as the draw's own state lets nothing show, not for a fault.
+static bool draw_hidden;
+
+static void not_drawn(u32 draws)
+{
+    if (draw_hidden) {
+        stats.hidden_draws += draws;
+    } else {
+        stats.dropped_draws += draws;
+    }
+}
+
 static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
 {
     VtxLayout* l;
@@ -2484,9 +2611,14 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     int i, k;
 
     draw_ab = ps3_diag.gx_ab;
+    draw_hidden = false;
 
     l = current_layout(s, vat);
-    if (!(l->attrs & (1u << VA_POS)) || (((s->bp[0x00] >> 14) & 3) == 3 && prim <= 4)) {
+    if (!(l->attrs & (1u << VA_POS))) {
+        return NULL;
+    }
+    if (((s->bp[0x00] >> 14) & 3) == 3 && prim <= 4) {
+        draw_hidden = true;
         return NULL;
     }
     numtexgens = numtexgens > 8 ? 8 : numtexgens;
@@ -2552,6 +2684,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     memo.state_bp = s->bp_gen;
     memo.state_xf = s->xf_gen;
     if (!memo.state_pass) {
+        draw_hidden = true;
         return NULL;
     }
     if (reused) {
@@ -2564,7 +2697,8 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     ps3_diag_at.gp_site = "draw: programs and textures";
     use_vp(v);
     memo.dst_f = f;
-    if (memo.dst_mode != DST_OFF) {
+    memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
+    if (memo.dst_mode != DST_OFF && !memo.dst_one) {
         bool first = memo.dst_mode == DST_TWO_PASSES;
 
         memo.dst_f = dst_program(f, memo.dst_word, first);
@@ -2661,9 +2795,10 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
         return;
     }
     batch_flush();
+    draw_col_one = 0;
     l = draw_setup(s, prim, vat, count, &t);
     if (l == NULL) {
-        stats.dropped_draws++;
+        not_drawn(1);
         return;
     }
     ps3_diag_at.gp_site = "draw: vertices";
@@ -2707,6 +2842,8 @@ typedef struct VcEntry {
     // Local memory: off from the heap start, the indices at off + idx_at.
     u32 off, bytes, idx_at;
     u32 nidx, ndraws, nverts;
+    // Bit j: the vertices give colour channel j an alpha of 1, all of them.
+    u32 col_one;
     u32 frame; // last drawn in this frame
     // The flicker detector's GX frame and draw count of this list in it.
     u32 watch_frame;
@@ -2997,6 +3134,27 @@ static bool vc_convert(GpState* s, const VtxLayout* l, u32 n, u32* nverts, u32* 
     return true;
 }
 
+// VcEntry's col_one of converted vertices. A channel without a colour of its own takes the first, or else white, as the
+// vertex programs do (xfgen.c).
+static u32 colours_one(const VtxLayout* l, const u8* verts, u32 count)
+{
+    u32 one[2] = { 1, 1 }, i, j;
+
+    for (j = 0; j < 2; j++) {
+        if ((l->attrs >> (VA_COL0 + j)) & 1) {
+            const u8* alpha = verts + l->attr[VA_COL0 + j].offset + 3;
+
+            for (i = 0; i < count && *alpha == 255; i++) {
+                alpha += l->out_size;
+            }
+            one[j] = i == count;
+        } else if (j == 1) {
+            one[1] = one[0];
+        }
+    }
+    return one[0] | one[1] << 1;
+}
+
 // A new entry for the list: cached when it holds only draws of one VAT and family that fit; NULL when its arrays
 // map to nothing or no slot is free.
 static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
@@ -3056,6 +3214,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
         }
     }
     dev_write_local((u8*) vc_mem + off, vc_stage, bytes);
+    e->col_one = colours_one(l, vc_stage, nverts);
     e->cached = true;
     e->vat = vc_draws[0].vat;
     e->prim = vc_draws[0].prim;
@@ -3261,10 +3420,11 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     ps3_prof.list_hits++;
     // The lookup and any conversion count as vertex work.
     ps3_prof_lap(PROF_DRAW_VTX, &t);
+    draw_col_one = e->col_one;
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
     watch_draw(s, e, l != NULL);
     if (l == NULL) {
-        stats.dropped_draws += e->ndraws;
+        not_drawn(e->ndraws);
         return true;
     }
     ps3_diag_at.gp_site = "draw: cached list";

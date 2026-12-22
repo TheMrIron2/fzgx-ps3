@@ -77,6 +77,8 @@ void dev_depth(bool test, uint32_t func, bool write);
 // Moves later polygons by units of the smallest depth step (negative: nearer); 0 turns the offset off.
 void dev_depth_bias(float units);
 void dev_blend(bool enable, uint16_t src, uint16_t dst, uint16_t eq);
+// Blends the colours as dev_blend; the alpha written is the program's times alpha / 255, whatever was there.
+void dev_blend_alpha(uint16_t src, uint16_t dst, uint16_t eq, uint8_t alpha);
 void dev_alpha_test(bool enable, uint32_t func, uint8_t ref);
 void dev_color_mask(bool rgb, bool alpha);
 // cull_cw: cull the primitives that are clockwise on the screen; cull_ccw the others.
@@ -175,6 +177,11 @@ bool dev_debug_dump_stall(void);
 // RPCS3 builds only: waits for the RSX, then writes the w x h pixels at mem to /dev_hdd0/tmp as raw XRGB.
 void dev_debug_dump(const char* name, uint32_t n, const void* mem, uint32_t pitch, uint32_t w, uint32_t h);
 #endif
+#ifdef GX_ONE_CHECK
+// Host check build (tests/rsxdev_soft.c): whether draws reach the picture now.
+bool dev_debug_drawing(void);
+#endif
+
 #if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK)
 // Host check builds (tests/rsxdev_soft.c): the attribute format and offset registers as the commands left them
 // (location in bit 31, 1 main memory), and the raster state as bytes (at most size; returns the length).

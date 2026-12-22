@@ -9,6 +9,7 @@
 #include <ps3_dolphin.h>
 
 #include "../gx/gp.h"
+#include "diag.h"
 #include "intr.h"
 #include "mem.h"
 #include "ostime.h"
@@ -55,7 +56,8 @@ void OSInit(void)
     OSSetArenaLo(arena);
     OSSetArenaHi(arena + ARENA_SIZE);
     ps3_intr_init();
-    OSReport("OSInit: arena %p, %u MB; %u MB free\n", arena, ARENA_SIZE >> 20, ps3_sys_free_mb());
+    ps3_free_mb = ps3_sys_free_mb();
+    OSReport("OSInit: arena %p, %u MB; %u MB free\n", arena, ARENA_SIZE >> 20, ps3_free_mb);
 }
 
 void OSReport(const char* fmt, ...)

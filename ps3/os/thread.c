@@ -56,6 +56,7 @@ static uint64_t late_since;
 static void* late_before[PS3_MAIN_WHERE];
 Ps3Late ps3_late[PS3_LATE_SITES];
 volatile unsigned ps3_late_count;
+unsigned ps3_free_mb;
 
 // decomp/src/dol/os/OSMutex.c, where a program links it.
 void __OSUnlockAllMutex(OSThread* thread) __attribute__((weak));

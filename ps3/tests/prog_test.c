@@ -338,6 +338,77 @@ static void tev_case(int n)
     }
 }
 
+#define ONE_CASES 100000
+static int ones, ones_fail;
+
+// tev_alpha_one: where it says 1, the reference gives at least 1 for any texel and any varying colour. Whole numbers are
+// frequent, as with the game's opaque materials.
+static void alpha_one_case(int n)
+{
+    static const float whole[4] = { 1.0f, 1.0f, 0.0f, 0.5f };
+    TevConfig cfg;
+    float known[2], ras[2][4], tex[8][4], reg[4], ref[4];
+    int i, k, tries;
+
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.nstages = 1 + rnd() % 3;
+    for (i = 0; i < 4; i++) {
+        for (k = 0; k < 4; k++) {
+            cfg.kval[i][k] = rnd() & 1 ? whole[rnd() % 4] : frand(0.0f, 1.0f);
+            cfg.reg[i][k] = rnd() & 1 ? whole[rnd() % 4] : frand(-1.0f, 2.0f);
+        }
+        reg[i] = cfg.reg[i][3];
+    }
+    for (i = 0; i < 2; i++) {
+        known[i] = rnd() % 3 ? whole[rnd() % 4] : TEV_VARIES;
+    }
+    for (i = 0; i < cfg.nstages; i++) {
+        TevStage* st = &cfg.st[i];
+        TevComb* cb = &st->alp;
+
+        cb->a = rnd() & 1 ? CA_ZERO : (u8) (rnd() % 8);
+        cb->b = rnd() & 1 ? CA_ZERO : (u8) (rnd() % 8);
+        cb->c = rnd() & 1 ? CA_ZERO : (u8) (rnd() % 8);
+        cb->d = (u8) (rnd() % 8);
+        cb->op = rnd() % 8 == 0 ? (u8) (rnd() % 4) : TO_ADD;
+        cb->bias = rnd() % 4 == 0 && cb->op < TO_GT ? (u8) (rnd() % 3) : 0;
+        cb->scale = rnd() % 4 == 0 ? (u8) (rnd() % 4) : 0;
+        cb->clamp = rnd() & 1;
+        cb->dest = rnd() & 1 ? 0 : (u8) (rnd() % 4);
+        st->col.d = CC_ZERO;
+        st->tex = rnd() & 1 ? (s8) (rnd() % 8) : -1;
+        st->ras = (u8) (rnd() % 3);
+        for (k = 0; k < 4; k++) {
+            st->ras_swap[k] = rnd() % 4 ? (u8) k : (u8) (rnd() % 4);
+            st->tex_swap[k] = (u8) k;
+        }
+        st->kasel = (u8) (rnd() % 0x20);
+    }
+    if (!tev_alpha_one(&cfg, (const float(*)[4]) cfg.kval, reg, known)) {
+        return;
+    }
+    ones++;
+    for (tries = 0; tries < 20; tries++) {
+        for (i = 0; i < 8; i++) {
+            for (k = 0; k < 4; k++) {
+                tex[i][k] = (float) (rnd() & 255) / 255.0f;
+            }
+        }
+        for (i = 0; i < 2; i++) {
+            for (k = 0; k < 4; k++) {
+                ras[i][k] = k == 3 && known[i] != TEV_VARIES ? known[i] : frand(0.0f, 1.0f);
+            }
+        }
+        tev_ref(&cfg, (const float(*)[4]) ras, (const float(*)[4]) tex, 0.5f, ref);
+        if (ref[3] < 1.0f) {
+            if (ones_fail++ < 5) {
+                printf("alpha one case %d: the reference gives %g\n", n, ref[3]);
+            }
+            return;
+        }
+    }
+}
+
 // The menu erase's white Z8 texture, 24-bit carries, and fog with early depth.
 // Expected depth uses integer arithmetic, independently of the generated float operations.
 static void ztex_case(int n)
@@ -574,6 +645,9 @@ int main(void)
     for (i = 0; i < TEV_CASES; i++) {
         tev_case(i);
     }
+    for (i = 0; i < ONE_CASES; i++) {
+        alpha_one_case(i);
+    }
     for (i = 0; i < ZTEX_CASES; i++) {
         ztex_case(i);
     }
@@ -584,5 +658,6 @@ int main(void)
            XF_CASES + XF_EMBOSS_CASES, TEV_CASES - tev_fail, TEV_CASES);
     printf("Z textures: %d of %d cases match\n", ZTEX_CASES - ztex_fail, ZTEX_CASES);
     printf("Indirect textures: %d of %d cases match\n", IND_CASES - ind_fail, IND_CASES);
-    return xf_fail || tev_fail || ztex_fail || ind_fail;
+    printf("Alpha 1: %d of %d cases, %d wrong\n", ones, ONE_CASES, ones_fail);
+    return ones_fail || ones == 0 || xf_fail || tev_fail || ztex_fail || ind_fail;
 }

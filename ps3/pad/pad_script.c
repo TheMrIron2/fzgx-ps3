@@ -69,21 +69,38 @@ static bool parse_input(const char* name, Step* s)
 // Comma-separated "frame:inputs[:frames]", inputs joined by '+', held 6 frames by default. A frame is one that the game
 // showed, as in the names of the dumped pictures.
 // Example: 600:START,700:A,760:SD:4.
+// The text up to the next separator, and *rest after it. strtok_r would store an 8-byte pointer in this file's 4 bytes.
+static char* next_part(char** rest, char separator)
+{
+    char* part = *rest;
+    char* end;
+
+    if (part == NULL) {
+        return NULL;
+    }
+    end = strchr(part, separator);
+    if (end != NULL) {
+        *end++ = '\0';
+    }
+    *rest = end;
+    return part;
+}
+
 void ps3_pad_script(const char* script)
 {
     char buf[4096];
-    char* save = NULL;
+    char* rest = buf;
     char* item;
 
     snprintf(buf, sizeof(buf), "%s", script);
-    for (item = strtok_r(buf, ",", &save); item != NULL && nsteps < MAX_STEPS;
-         item = strtok_r(NULL, ",", &save))
-    {
+    while (nsteps < MAX_STEPS && (item = next_part(&rest, ',')) != NULL) {
         Step* s = &steps[nsteps];
         char* fields[3] = { item, NULL, NULL };
-        char* save2 = NULL;
         char* name;
 
+        if (*item == '\0') {
+            continue;
+        }
         memset(s, 0, sizeof(*s));
         s->lx = s->ly = s->rx = s->ry = 128;
         if ((fields[1] = strchr(item, ':')) == NULL) {
@@ -96,8 +113,8 @@ void ps3_pad_script(const char* script)
         }
         s->at = (unsigned) strtoul(fields[0], NULL, 10);
         s->length = fields[2] != NULL ? (unsigned) strtoul(fields[2], NULL, 10) : 6;
-        for (name = strtok_r(fields[1], "+", &save2); name != NULL; name = strtok_r(NULL, "+", &save2)) {
-            if (!parse_input(name, s)) {
+        while ((name = next_part(&fields[1], '+')) != NULL) {
+            if (*name != '\0' && !parse_input(name, s)) {
                 ps3_log("pad script: unknown input \"%s\"\n", name);
             }
         }

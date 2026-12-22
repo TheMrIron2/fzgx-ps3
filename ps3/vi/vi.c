@@ -105,6 +105,7 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     static u32 last_batched, last_rsx, last_alpha, last_hits, last_builds, last_runs, last_evictions, last_tex_hashes;
     static u32 last_tex_evictions, last_tex_waits, last_tex_failures, last_indirect, last_tev_setups, last_tev_builds;
     static u32 last_spu_jobs, last_spu_ppe, last_spu_waits;
+    static u32 last_dst_one;
     static uint64_t last_spu_ticks;
     uint64_t now = ps3_prof_now(), d[PROF_COUNT], span = now - last_now, other;
     u32 pm[PROF_COUNT], i;
@@ -136,13 +137,14 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                  rs->texture_uploads - last_uploads, (u32) ((ps3_prof.upload_bytes - last_bytes) >> 10));
         // OSReport keeps 511 characters: the caches get their own line.
         OSReport("heartbeat %u: per second: display lists: %u drawn from the vertex cache, %u converted, %u run as "
-                 "commands, %u evicted; textures: %u hashes, %u evicted, %u waits, %u not found; %u indirect TEVs, %u alpha passes; "
+                 "commands, %u evicted; textures: %u hashes, %u evicted, %u waits, %u not found; %u indirect TEVs, "
+                 "%u alpha passes, %u draws without one; "
                  "TEV setups %u, %u built; vertex jobs: %u on the SPU, %u on the PPE, %u waits (%u per mille)\n",
                  n, ps3_prof.list_hits - last_hits, ps3_prof.list_builds - last_builds, ps3_prof.list_runs - last_runs,
                  ps3_prof.list_evictions - last_evictions, ps3_prof.tex_hashes - last_tex_hashes,
                  ps3_prof.tex_evictions - last_tex_evictions, ps3_prof.tex_waits - last_tex_waits,
                  ps3_prof.tex_failures - last_tex_failures, ps3_prof.indirect_tevs - last_indirect,
-                 rs->dst_alpha_draws - last_alpha,
+                 rs->dst_alpha_draws - last_alpha, rs->dst_one_draws - last_dst_one,
                  ps3_prof.tev_setups - last_tev_setups, ps3_prof.tev_builds - last_tev_builds,
                  ps3_prof.spu_jobs - last_spu_jobs, ps3_prof.spu_ppe - last_spu_ppe,
                  ps3_prof.spu_waits - last_spu_waits,
@@ -169,6 +171,7 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     last_batched = ps3_prof.batched;
     last_rsx = rs->rsx_draws;
     last_alpha = rs->dst_alpha_draws;
+    last_dst_one = rs->dst_one_draws;
     last_reuses = ps3_prof.state_reuses;
     last_reloads = ps3_prof.xf_reloads;
     last_vp = rs->vp_loads;
@@ -271,8 +274,9 @@ static void heartbeat_main(void* arg)
         owner = ps3_diag_at.intr_owner;
         gp_get_stats(&gs);
         gx_rsx_get_stats(&rs);
-        OSReport("heartbeat %u: %u retraces; GP %u commands, %u draws; %u presents, %u dropped draws\n", n,
-                 retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws);
+        OSReport("heartbeat %u: %u retraces; GP %u commands, %u draws; %u presents, %u dropped draws, "
+                 "%u hidden\n", n,
+                 retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws, rs.hidden_draws);
         OSReport("heartbeat %u: main %u disables, %u retrace waits; %u alarms, %u pad reads, %u CARD calls; "
                  "DVD %u reads, %u callbacks; ARQ %u posts, %u callbacks\n",
                  n, ps3_diag.main_disables, ps3_diag.retrace_waits, ps3_diag.alarms, ps3_diag.pad_reads,
@@ -285,6 +289,9 @@ static void heartbeat_main(void* arg)
                  n, ps3_diag.vblanks, waits[ps3_diag.gp_wait & 3], ps3_diag.ring_space_wait,
                  owner != NULL ? owner : "free", ps3_diag_at.intr_site != NULL ? ps3_diag_at.intr_site : "no handler",
                  rsx, ps3_diag.pads, ps3_diag.pad0_buttons);
+        if (n % 30 == 5) {
+            OSReport("heartbeat %u: %u MB were free after the start\n", n, ps3_free_mb);
+        }
         log_profile(n, &gs, &rs);
         {
             const void* q = ps3_diag_at.main_sleep;

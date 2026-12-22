@@ -338,6 +338,19 @@ void dev_blend(bool enable, u16 src, u16 dst, u16 eq)
     }
 }
 
+void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha)
+{
+    // The two ends need no blend colour, so no rounding of theirs.
+    u16 factor = alpha == 255 ? GCM_ONE : alpha == 0 ? GCM_ZERO : GCM_CONSTANT_ALPHA;
+
+    rsxSetBlendEnable(ctx, GCM_TRUE);
+    rsxSetBlendFunc(ctx, src, dst, factor, GCM_ZERO);
+    rsxSetBlendEquation(ctx, eq, GCM_FUNC_ADD);
+    if (factor == GCM_CONSTANT_ALPHA) {
+        rsxSetBlendColor(ctx, alpha * 0x01010101u, 0);
+    }
+}
+
 void dev_alpha_test(bool enable, u32 func, u8 ref)
 {
     rsxSetAlphaTestEnable(ctx, enable ? GCM_TRUE : GCM_FALSE);

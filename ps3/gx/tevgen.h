@@ -97,6 +97,10 @@ typedef struct TevConfig {
 u32 tev_regs_read(const TevConfig* cfg);
 // The konst colours it reads: bit n for Kn.
 u32 tev_konst_read(const TevConfig* cfg);
+// Whether the program's alpha is 1 at every pixel, from the konst colours and the registers' start alphas the draw has
+// and the alpha of each colour channel, or TEV_VARIES. "false" also where it cannot tell: textures count as varying.
+#define TEV_VARIES (-1e9f)
+bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2]);
 // Builds the fragment program; returns its slot count, or -1.
 int tev_gen(const TevConfig* cfg, FpProg* p);
 // CPU reference for one pixel: ras[2] = vertex colours, tex[unit] = the texel each unit returns, depth = window

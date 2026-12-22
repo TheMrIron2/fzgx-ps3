@@ -36,6 +36,7 @@ static u32 depth_func;
 static float depth_bias;
 static bool blend_on;
 static u16 blend_src, blend_dst, blend_eq;
+static int blend_alpha = -1; // dev_blend_alpha's, or -1
 static bool alpha_on;
 static u32 alpha_func;
 static u8 alpha_ref;
@@ -246,8 +247,15 @@ void dev_depth_bias(float units)
     depth_bias = units;
 }
 
+void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha)
+{
+    dev_blend(true, src, dst, eq);
+    blend_alpha = alpha;
+}
+
 void dev_blend(bool enable, u16 src, u16 dst, u16 eq)
 {
+    blend_alpha = -1;
     blend_on = enable;
     blend_src = src;
     blend_dst = dst;
@@ -347,6 +355,12 @@ void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabl
     attr_valid = true;
 }
 
+// Whether draws reach the picture now: the host game leaves out frames that nobody looks at.
+bool dev_debug_drawing(void)
+{
+    return !dropping();
+}
+
 #if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK)
 void dev_debug_attribs(u32 format[16], u32 offset[16])
 {
@@ -378,6 +392,7 @@ uint32_t dev_debug_raster(void* out, uint32_t size)
     RASTER(blend_src)
     RASTER(blend_dst)
     RASTER(blend_eq)
+    RASTER(blend_alpha)
     RASTER(alpha_on)
     RASTER(alpha_func)
     RASTER(alpha_ref)
@@ -571,6 +586,9 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
         for (i = 0; i < 4; i++) {
             float s = col[i] * blend_factor(blend_src, col, dst, i), d = dst[i] * blend_factor(blend_dst, col, dst, i);
             r[i] = clamp01(blend_eq == DEV_EQ_REVERSE_SUBTRACT ? d - s : s + d);
+        }
+        if (blend_alpha >= 0) {
+            r[3] = col[3] * (float) blend_alpha / 255.0f;
         }
         memcpy(col, r, 16);
     }

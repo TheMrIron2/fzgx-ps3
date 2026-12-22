@@ -68,6 +68,9 @@ extern Ps3DiagAt ps3_diag_at;
 extern Ps3Late ps3_late[PS3_LATE_SITES];
 extern volatile unsigned ps3_late_count;
 
+// The free memory after the arena (OSInit), in MB. The heartbeat repeats it: a console's network loses the first lines.
+extern unsigned ps3_free_mb;
+
 // Weak: the host tests link intr.c without calltrace.c.
 void ps3_calltrace_main(void) __attribute__((weak));
 
