@@ -364,7 +364,7 @@ static void place(void* dst, u32 kind, const u8* s, u32 fmt, u32 w, u32 h, const
     }
 }
 
-u32 tex_convert(void* dst, u32* kind, u32* pitch, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
+u32 tex_convert(void* dst, u32* kind, u32* pitch, bool* opaque, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
                 const u8* tlut, u32 tlut_fmt, u32 tlut_entries)
 {
     static const u8 texel_bytes[TEX_KINDS] = { 4, 0, 1, 2, 2, 2 };
@@ -374,12 +374,14 @@ u32 tex_convert(void* dst, u32* kind, u32* pitch, const u8* src, u32 fmt, u32 wi
     if (fmt == TF_CMPR && swizzled && (bytes = to_dxt1(dst, src, width, height, levels)) != 0) {
         *kind = TEX_DXT1;
         *pitch = 0;
+        *opaque = true;
         return bytes;
     }
     for (level = 0; level < levels; level++) {
         bytes += tex_size(fmt, width >> level ? width >> level : 1, height >> level ? height >> level : 1);
     }
     *kind = kind_of(src, fmt, bytes);
+    *opaque = *kind != TEX_I8 && *kind != TEX_AI8;
     unit = texel_bytes[*kind];
     if (fmt == TF_C4 || fmt == TF_C8) {
         for (i = 0; i < (fmt == TF_C4 ? 16u : 256u); i++) {
@@ -412,6 +414,17 @@ u32 tex_convert(void* dst, u32* kind, u32* pitch, const u8* src, u32 fmt, u32 wi
                 ys[i] = swizzled ? tex_swizzle(0, i, lw, lh) : i * row;
             }
             place(to, *kind, src, fmt, w, h, pal);
+        }
+        if (*kind == TEX_ARGB8) {
+            const u32* t = (const u32*) to;
+            u32 all = 0xFF000000, y;
+
+            for (y = 0; y < h && all == 0xFF000000; y++, t += swizzled ? w : row) {
+                for (i = 0; i < w; i++) {
+                    all &= t[i];
+                }
+            }
+            *opaque = *opaque && all == 0xFF000000;
         }
         texels += swizzled ? w * h : row * h;
         src += tex_size(fmt, w, h);

@@ -638,7 +638,7 @@ static float sat(float x)
     return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
 }
 
-bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2])
+bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2], u32 tex_opaque)
 {
     float R[4];
     int i, k;
@@ -658,7 +658,7 @@ bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float re
                 v = R[sel[k] - CA_APREV];
                 break;
             case CA_TEXA:
-                v = st->tex < 0 ? 1.0f : TEV_VARIES;
+                v = st->tex < 0 || (((tex_opaque >> st->tex) & 1) && st->tex_swap[3] == 3) ? 1.0f : TEV_VARIES;
                 break;
             case CA_RASA:
                 v = st->ras == RAS_ZERO ? 0.0f : st->ras_swap[3] == 3 ? ras[st->ras] : TEV_VARIES;

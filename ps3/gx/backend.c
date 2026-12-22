@@ -77,6 +77,7 @@ typedef struct TexEntry {
     u32 stamp;
     void* mem;
     u32 offset, pitch, kind;
+    bool opaque; // every texel of every level has an alpha of 1
     u32 frame;
 } TexEntry;
 
@@ -236,14 +237,14 @@ static struct {
     bool depth_test, color_write;
     // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), what that was
     // found from, and whether the RSX has the blend of the one pass.
-    bool dst_one, dst_one_ok, dst_one_set;
+    bool dst_one, dst_one_ok, dst_one_known, dst_one_set;
     const FpEntry* dst_one_f;
-    u32 dst_one_tev, dst_one_col, dst_one_xf[5];
+    u32 dst_one_tev, dst_one_col, dst_one_tex, dst_one_xf[5];
     u32 depth_func;
     bool depth_write;
     u16 blend_src, blend_dst, blend_eq;
     // The textures as bind_textures left them: the units the program samples and their register words.
-    u32 tex_bp, tex_stamp, tex_tluts, tex_ab, tex_used;
+    u32 tex_bp, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
     u32 tex_regs[8][5];
 } memo;
 
@@ -1803,7 +1804,7 @@ static u32 log2u(u32 v)
 // Converts a texture to a form the RSX reads and sends it to local memory.
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
-    u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, src, e->fmt, e->width, e->height, e->levels, tlut,
+    u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, &e->opaque, src, e->fmt, e->width, e->height, e->levels, tlut,
                            e->tlut_fmt, tlut_entries);
 
     e->mem = tex_alloc(size, &e->offset);
@@ -2538,13 +2539,15 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
     int i;
 
     if (memo.dst_one_ok && memo.dst_one_f == f && memo.dst_one_tev == s->tev_gen &&
-        memo.dst_one_col == draw_col_one && memcmp(memo.dst_one_xf, xf, sizeof(xf)) == 0) {
-        return memo.dst_one;
+        memo.dst_one_col == draw_col_one && memo.dst_one_tex == memo.tex_opaque &&
+        memcmp(memo.dst_one_xf, xf, sizeof(xf)) == 0) {
+        return memo.dst_one_known;
     }
     memo.dst_one_ok = true;
     memo.dst_one_f = f;
     memo.dst_one_tev = s->tev_gen;
     memo.dst_one_col = draw_col_one;
+    memo.dst_one_tex = memo.tex_opaque;
     memcpy(memo.dst_one_xf, xf, sizeof(xf));
     for (i = 0; i < 4; i++) {
         memcpy(konst[i], cfg->kin[i] >= 0 ? memo.tev[i] : cfg->kval[i], sizeof(konst[i]));
@@ -2560,7 +2563,8 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
             }
         }
     }
-    return tev_alpha_one(cfg, konst, reg, ras);
+    memo.dst_one_known = tev_alpha_one(cfg, konst, reg, ras, memo.tex_opaque);
+    return memo.dst_one_known;
 }
 
 // Whether draw_setup gave no layout as the draw's own state lets nothing show, not for a fault.
@@ -2670,25 +2674,6 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     update_constants(s, l, memo.tev, memo.tev_mask);
     ps3_prof_lap(PROF_DRAW_CONST, t);
     ps3_diag_at.gp_site = "draw: programs and textures";
-    use_vp(v);
-    memo.dst_f = f;
-    memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
-    if (memo.dst_mode != DST_OFF && !memo.dst_one) {
-        bool first = memo.dst_mode == DST_TWO_PASSES;
-
-        memo.dst_f = dst_program(f, memo.dst_word, first);
-        if (memo.f == NULL) {
-            // The program cache started again for it: both programs anew.
-            tev_setup(s, numtexgens, tco);
-            f = memo.f;
-            memo.dst_f = f != NULL ? dst_program(f, memo.dst_word, first) : NULL;
-        }
-        if (memo.dst_f == NULL) {
-            return NULL;
-        }
-    }
-    use_fp(memo.dst_mode == DST_ONE_PASS ? memo.dst_f : f);
-    dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
     // The textures are checked again after a write to their registers, a TLUT load or a memory write
     // (bind_textures).
     stamp = ps3_mem_stamp();
@@ -2717,11 +2702,13 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
 #ifndef GX_TCACHE_CHECK
         memo.tex_used = bind_textures(s, &f->cfg);
 #endif
+        memo.tex_opaque = 0;
         for (i = 0; i < 8; i++) {
             if ((memo.tex_used >> i) & 1) {
                 for (k = 0; k < 5; k++) {
                     memo.tex_regs[i][k] = tex_reg(s, i, k);
                 }
+                memo.tex_opaque |= (u32) (tex_memo[i].e != NULL && tex_memo[i].e->opaque) << i;
             }
         }
         memo.tex_stamp = stamp;
@@ -2732,6 +2719,25 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     }
     memo.tex_bp = s->bp_gen;
     ps3_prof_lap(PROF_DRAW_TEX, t);
+    use_vp(v);
+    memo.dst_f = f;
+    memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
+    if (memo.dst_mode != DST_OFF && !memo.dst_one) {
+        bool first = memo.dst_mode == DST_TWO_PASSES;
+
+        memo.dst_f = dst_program(f, memo.dst_word, first);
+        if (memo.f == NULL) {
+            // The program cache started again for it: both programs anew.
+            tev_setup(s, numtexgens, tco);
+            f = memo.f;
+            memo.dst_f = f != NULL ? dst_program(f, memo.dst_word, first) : NULL;
+        }
+        if (memo.dst_f == NULL) {
+            return NULL;
+        }
+    }
+    use_fp(memo.dst_mode == DST_ONE_PASS ? memo.dst_f : f);
+    dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
     if (trace_left != 0) {
         trace_left--;
         ps3_log("backend: draw %u prim %d vat %d count %u attrs %#x size %u vp %u fp %u\n", stats.draws, prim,

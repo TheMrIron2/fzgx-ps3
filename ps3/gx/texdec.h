@@ -20,7 +20,8 @@ void tex_decode(u32* dst, u32 pitch, const u8* src, u32 fmt, u32 width, u32 heig
                 u32 tlut_entries);
 // All levels of a texture as the RSX reads them, into dst, with their TEX_ kind (rsxdev.h); returns the bytes. pitch is 0 for a swizzled texture
 // (power-of-two sides), else the bytes per row of a linear one of a single level. dst holds 4 bytes a texel.
-u32 tex_convert(void* dst, u32* kind, u32* pitch, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
+// opaque: every texel has an alpha of 1.
+u32 tex_convert(void* dst, u32* kind, u32* pitch, bool* opaque, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
                 const u8* tlut, u32 tlut_fmt, u32 tlut_entries);
 
 // The RSX swizzled (Morton) offset of texel (x, y) in a 2^lw x 2^lh texture, in texels.

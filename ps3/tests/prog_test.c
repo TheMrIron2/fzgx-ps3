@@ -348,6 +348,7 @@ static void alpha_one_case(int n)
     static const float whole[4] = { 1.0f, 1.0f, 0.0f, 0.5f };
     TevConfig cfg;
     float known[2], ras[2][4], tex[8][4], reg[4], ref[4];
+    u32 opaque = rnd() & 1 ? rnd() & 0xFF : 0;
     int i, k, tries;
 
     memset(&cfg, 0, sizeof(cfg));
@@ -380,18 +381,18 @@ static void alpha_one_case(int n)
         st->ras = (u8) (rnd() % 3);
         for (k = 0; k < 4; k++) {
             st->ras_swap[k] = rnd() % 4 ? (u8) k : (u8) (rnd() % 4);
-            st->tex_swap[k] = (u8) k;
+            st->tex_swap[k] = rnd() % 4 ? (u8) k : (u8) (rnd() % 4);
         }
         st->kasel = (u8) (rnd() % 0x20);
     }
-    if (!tev_alpha_one(&cfg, (const float(*)[4]) cfg.kval, reg, known)) {
+    if (!tev_alpha_one(&cfg, (const float(*)[4]) cfg.kval, reg, known, opaque)) {
         return;
     }
     ones++;
     for (tries = 0; tries < 20; tries++) {
         for (i = 0; i < 8; i++) {
             for (k = 0; k < 4; k++) {
-                tex[i][k] = (float) (rnd() & 255) / 255.0f;
+                tex[i][k] = k == 3 && ((opaque >> i) & 1) ? 1.0f : (float) (rnd() & 255) / 255.0f;
             }
         }
         for (i = 0; i < 2; i++) {

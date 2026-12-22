@@ -64,7 +64,7 @@ static void check_textures(void)
     static const u16 sizes[][3] = { { 64, 64, 7 }, { 128, 16, 8 }, { 8, 32, 6 }, { 32, 32, 1 }, { 4, 4, 1 }, { 40, 28, 1 },
                                     { 20, 64, 1 } };
     const u32 most = 128 * 128 * 4 * 2;
-    u32 *src = memalign(32, most), *out = memalign(128, most), *want = malloc(most), offset, c, z, i, bad = 0, seen = 0;
+    u32 *src = memalign(32, most), *out = memalign(128, most), *want = malloc(most), offset, c, z, i, bad = 0, seen = 0, opaques = 0;
     u8* mem = dev_local_alloc(128, most, &offset);
     static u16 tlut[16384];
 
@@ -73,6 +73,7 @@ static void check_textures(void)
     }
     for (c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
         for (z = 0; z < sizeof(sizes) / sizeof(sizes[0]); z++) {
+            bool opaque, all = true;
             u32 w = sizes[z][0], h = sizes[z][1], levels = sizes[z][2], kind, pitch, size, level, x, y, k, at = offset;
             const u8* s = (const u8*) src;
             const bool swizzled = (w & (w - 1)) == 0 && (h & (h - 1)) == 0;
@@ -86,7 +87,7 @@ static void check_textures(void)
                     src[i] &= 0xFFFF7FFF;
                 }
             }
-            size = tex_convert(out, &kind, &pitch, s, cases[c].fmt, w, h, levels, (const u8*) tlut, TL_RGB5A3, 16384);
+            size = tex_convert(out, &kind, &pitch, &opaque, s, cases[c].fmt, w, h, levels, (const u8*) tlut, TL_RGB5A3, 16384);
             if (kind != (swizzled || cases[c].kind != TEX_DXT1 ? cases[c].kind : TEX_ARGB8) || size > most) {
                 printf("FAIL texture format %u, %ux%u: kind %u, %u bytes\n", cases[c].fmt, w, h, kind, size);
                 failures++;
@@ -110,6 +111,8 @@ static void check_textures(void)
                     for (x = 0; x < lw; x++, seen++) {
                         u32 a = soft_texel(&t, x, y), b = want[y * lw + x];
 
+                        all = all && b >> 24 == 0xFF;
+
                         for (k = 0; k < 32; k += 8) {
                             int d = (int) ((a >> k) & 0xFF) - (int) ((b >> k) & 0xFF);
 
@@ -124,9 +127,14 @@ static void check_textures(void)
                 at += kind == TEX_DXT1 ? (lw + 3) / 4 * ((lh + 3) / 4) * 8 : lw * lh * bits[kind] / 8;
                 s += tex_size(cases[c].fmt, lw, lh);
             }
+            if (opaque && !all) {
+                printf("FAIL texture format %u, %ux%u: counts as opaque\n", cases[c].fmt, w, h);
+                failures++;
+            }
+            opaques += opaque;
         }
     }
-    printf("textures: %u texels, %u channels differ\n", seen, bad);
+    printf("textures: %u texels, %u channels differ, %u opaque textures\n", seen, bad, opaques);
     dev_local_free(mem);
     free(src);
     free(out);
