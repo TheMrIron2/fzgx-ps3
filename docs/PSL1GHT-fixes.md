@@ -34,6 +34,7 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
 | 10 | librsx | Draws after a flip are lost until state is bound again | Reported | Reported by melee-ps3 | Needs a check |
 | 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Needs a note |
 | 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | n/a | Patch ready |
+| 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | Patch ready |
 
 ## Details
 
@@ -160,6 +161,28 @@ FreeBSD only, and `cell64lv2.h` defines neither name.
 condition. With it the example compiles, links with the helpers and gives the same result as `-O2` in QEMU.
 
 **In this port:** not met yet; everything uses `-O2`.
+
+### 13. `-ffp-contract=on` means `off`
+
+GCC before version 14 accepts `-ffp-contract=on` and then never fuses a multiply and an add. The choices are `fast`, the
+default, which also fuses across statements, and `off`, which makes the PPU do two operations each time. GameCube and Wii
+compilers fuse within one expression only, so code from those consoles gives other results with both.
+
+**Patch:** [gcc-13.2.0-fp-contract-on.patch](../upstream/ps3toolchain/gcc-13.2.0-fp-contract-on.patch). It does the same as
+the change in GCC 14, for 13.2. A move of ps3toolchain to GCC 14 or later would make most of it unnecessary.
+
+**Two parts are missing in GCC itself** (read in its master branch, 2026-12-22, not built). The patch here has both, and
+they are small fixes for GCC:
+
+- With `typedef double f64`, the product in `a * b + 0.3` is not fused when `a` and `b` are `f64`. The front end puts a
+  conversion between the two names of the type around the product, and the new code does not look through it.
+- In C, `sum += *a++ * *b++` is not fused. The front end evaluates a right side with side effects first, as one value. The
+  patch saves the two operands instead. F-Zero GX's voice decoder has 62 of these in its inner loop.
+
+**Test:** [fp-contract.c](../upstream/ps3toolchain/tests/fp-contract.c) lists the instructions that each function must have.
+`mathutil_test` of this port also depends on it: `sin` and `pow` differed from the original in the last bit without it.
+
+**In this port:** `docker/ps3` builds `cc1` with this patch, and the game's files use the option.
 
 ## Not shortcomings
 

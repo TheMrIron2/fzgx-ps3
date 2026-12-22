@@ -25,7 +25,7 @@ supplies most of the platform layer.
 | Melee PS3 port | <https://github.com/Mayo1970/melee-ps3>, port code in `ps3/`. On the original PC: `D:\Repos\Misc\melee` | `401e6a2ac` plus uncommitted local changes |
 | This handoff and the board | `D:\Repos\fzero-gx-ps3` | |
 | PS3 compiler | Docker image `ps3dev-latest:latest` | `ppu-gcc` 7.2.0 |
-| Host test tools | Docker image `ppc64-qemu-test:3` (`docker/host`) | GCC 13.3, QEMU 8.2.2, and ps3dev's GCC 13.2 |
+| Host test tools | Docker image `ppc64-qemu-test:4` (`docker/host`) | GCC 13.3, QEMU 8.2.2, and ps3dev's GCC 13.2 |
 
 If you do not have the two source repositories, get them with these commands:
 
@@ -129,12 +129,12 @@ your own disk.
 The largest gain is the **fast loop**. Most mistakes show up on the PC in minutes. The PS3 is then only for the
 questions that need a real PS3.
 
-> **Update, 2026-12-21:** use `fzgx-ps3dev:1` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
-> PSL1GHT `939fba25e`. Build both images with `docker build -t fzgx-ps3dev:1 docker/ps3` and
-> `docker build -t ppc64-qemu-test:3 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
+> **Update, 2026-12-21:** use `fzgx-ps3dev:2` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
+> PSL1GHT `939fba25e`. Build both images with `docker build -t fzgx-ps3dev:2 --build-context upstream=upstream docker/ps3` and
+> `docker build -t ppc64-qemu-test:4 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
 > layer, compile the game's files and run the host tests. ps3dev's GCC compiles the game's files for the host tests too,
 > because Ubuntu's GCC refuses the 4-byte pointers (`mode(SI)`).
-> `python3 tools/callcheck.py`, in `fzgx-ps3dev:1`, lists the calls that only work on the GameCube (GXP-49).
+> `python3 tools/callcheck.py`, in `fzgx-ps3dev:2`, lists the calls that only work on the GameCube (GXP-49).
 
 ### The two images
 
