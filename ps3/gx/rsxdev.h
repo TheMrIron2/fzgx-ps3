@@ -156,7 +156,7 @@ void dev_set_present_programs(const uint32_t (*vp)[4], uint32_t vp_n, uint32_t v
 // A picture over the presented one, centred at a whole scale: A8R8G8B8 pixels in main memory, w a multiple of 16.
 // The device copies them to its own memory when serial changes.
 typedef struct DevOverlay {
-    const uint32_t* pixels;
+    uint32_t pixels;  // their address, or 0: the *_cell.c files have larger pointers (ps3/Makefile)
     uint16_t w, h;
     uint32_t serial;
 } DevOverlay;

@@ -84,7 +84,7 @@ bool vx_init(void)
     }
     sh = memalign(128, sizeof(VxShared));
     ring = memalign(128, VX_RING_SIZE);
-    if (sh == NULL || ring == NULL || ((uintptr_t) sh >> 32) != 0 || ((uintptr_t) ring >> 32) != 0) {
+    if (sh == NULL || ring == NULL || ((u64) (uintptr_t) sh >> 32) != 0 || ((u64) (uintptr_t) ring >> 32) != 0) {
         ps3_log("vx: no queue below 4 GB, the vertex conversion stays on the PPE\n");
         return false;
     }
@@ -160,7 +160,7 @@ bool vx_submit(const VtxLayout* l, const GpState* s, const u8* in, u32 count, u8
     u32 in_bytes = count * l->in_size, size, off, used = 0, i;
     bool new_layout, new_arrays;
 
-    if (!running || (ps3_diag.gx_ab & VX_AB_PPE) || ((uintptr_t) out & 15) != 0 || ((uintptr_t) out >> 32) != 0) {
+    if (!running || (ps3_diag.gx_ab & VX_AB_PPE) || ((uintptr_t) out & 15) != 0 || ((u64) (uintptr_t) out >> 32) != 0) {
         return false;
     }
     for (i = 0; i < l->nsteps; i++) {
@@ -174,7 +174,7 @@ bool vx_submit(const VtxLayout* l, const GpState* s, const u8* in, u32 count, u8
             void* a = OSPhysicalToCached(s->array_base[i]);
 
             // The PPE conversion drops a draw whose array maps to nothing.
-            if (a == NULL || ((uintptr_t) a >> 32) != 0) {
+            if (a == NULL || ((u64) (uintptr_t) a >> 32) != 0) {
                 return false;
             }
             arr.ea[i] = (u32) (uintptr_t) a;

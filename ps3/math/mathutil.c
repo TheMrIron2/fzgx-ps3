@@ -490,7 +490,7 @@ static inline void copy33(Mtx34 to, Mtx34 from)
           from[2][2]);
 }
 
-#define STACK_TOP ((Mtx34) (unsigned long) DATA->unk_94)
+#define STACK_TOP ((Mtx34) (uintptr_t) DATA->unk_94)
 
 void lbl_8006DAEC(void)  // push A
 {

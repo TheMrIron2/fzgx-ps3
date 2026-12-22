@@ -22,7 +22,7 @@ extern s32 ADXSTM_Tell(ADXStream *stream);
 extern void ADXERR_CallErrFunc1(const char *message);
 void ADXF_Ocbi(void *address, s32 size);
 
-void *memset(void *destination, int value, unsigned long size);
+void *memset(void *destination, int value, size_t size);
 extern void ADXSTM_Stop(ADXStream *stream);
 extern void ADXSTM_ReleaseFile(ADXStream *stream);
 extern void ADXSTM_Destroy(ADXStream *stream);

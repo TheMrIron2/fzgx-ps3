@@ -64,7 +64,7 @@ static void dispatch(void)
         result = pending[pending_head % MAX_PENDING].result;
         pending_head++;
         OSRestoreInterrupts(enabled);
-        ps3_diag.intr_site = "CARD callback";
+        ps3_diag_at.intr_site = "CARD callback";
         callback(chan, result);
     }
 }

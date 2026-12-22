@@ -62,21 +62,6 @@ static inline u32 ps3_f32_to_u32(f64 x) {
 #define F32_TO_U32(x) (x)
 #endif
 
-/* A pointer field of a structure whose GameCube layout matters: 4 bytes on the PS3 too. Only ps3dev's GCC has 4-byte
-   pointers; the PS3 port's host tests compile this header with another GCC, and get an integer. */
-#if !defined(TARGET_PS3)
-#define PTR32(T, name) T *name
-#elif defined(__lv2ppu__)
-#define PTR32(T, name) T *name __attribute__((mode(SI)))
-#else
-#define PTR32(T, name) u32 name
-#endif
-/* The same for a pointer to a function: FN_PTR32(void, name, (void)). */
-#if defined(TARGET_PS3) && defined(__lv2ppu__)
-#define FN_PTR32(R, name, args) R(*name) args __attribute__((mode(SI)))
-#else
-#define FN_PTR32(R, name, args) R(*name) args
-#endif
 #ifdef TARGET_PS3
 #define PS3_ASSERT_SIZE(T, size) _Static_assert(sizeof(T) == (size), #T " has another size than on the GameCube")
 #else

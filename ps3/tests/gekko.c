@@ -9,16 +9,16 @@
 
 static u32 code_start, code_end;  // of the loaded module
 
-static const char* map(unsigned long address, size_t size)
+static const char* map(u32 address, size_t size)
 {
-    void* p = mmap((void*) address, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    void* p = mmap((void*) (uintptr_t) address, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
 
-    return p == (void*) address ? NULL : "cannot map the GameCube's memory";
+    return p == (void*) (uintptr_t) address ? NULL : "cannot map the GameCube's memory";
 }
 
 int gekko_load(const char* disc)
 {
-    const char* error = map(0x80000000ul, 24 << 20);
+    const char* error = map(0x80000000u, 24 << 20);
     u32 dol, h[64];
     FILE* f = fopen(disc, "rb");
     int i;
@@ -35,7 +35,7 @@ int gekko_load(const char* disc)
         u32 offset = h[i], address = h[18 + i], size = h[36 + i];
 
         if (size != 0 && (address < 0x80000000u || address + size > GEKKO_FREE || fseek(f, dol + offset, SEEK_SET) != 0 ||
-                          fread((void*) (unsigned long) address, size, 1, f) != 1)) {
+                          fread((void*) (uintptr_t) address, size, 1, f) != 1)) {
             error = "cannot load main.dol";
         }
     }
@@ -66,7 +66,7 @@ static u32 read_file(FILE* f, const char* name, u32 address)
 
         if (e[0] >> 24 == 0 && strcmp((const char*) fst + count * 12 + (e[0] & 0xFFFFFF), name) == 0) {
             if (address + e[2] > 0x81800000u || fseek(f, e[1], SEEK_SET) != 0 ||
-                fread((void*) (unsigned long) address, e[2], 1, f) != 1) {
+                fread((void*) (uintptr_t) address, e[2], 1, f) != 1) {
                 return 0;
             }
             return e[2];
@@ -78,7 +78,7 @@ static u32 read_file(FILE* f, const char* name, u32 address)
 int gekko_load_rel(const char* disc, const char* name, u32 base, u32 sections[32])
 {
     FILE* f = fopen(disc, "rb");
-    const u32* h = (const u32*) (unsigned long) base;  // the header: see OSModuleInfo in the SDK
+    const u32* h = (const u32*) (uintptr_t) base;  // the header: see OSModuleInfo in the SDK
     const u32* info;
     u32 size = f != NULL ? read_file(f, name, base) : 0, bss = (base + size + 31) & ~31u, i, count, imports;
 
@@ -92,7 +92,7 @@ int gekko_load_rel(const char* disc, const char* name, u32 base, u32 sections[32
     memset(sections, 0, 32 * 4);
     code_start = base;
     code_end = base + size;
-    info = (const u32*) (unsigned long) (base + h[4]);
+    info = (const u32*) (uintptr_t) (base + h[4]);
     count = h[3];
     for (i = 0; i < count; i++) {
         if (info[i * 2 + 1] != 0) {
@@ -103,11 +103,11 @@ int gekko_load_rel(const char* disc, const char* name, u32 base, u32 sections[32
         printf("%s does not fit\n", name);
         return -1;
     }
-    memset((void*) (unsigned long) bss, 0, h[8]);
+    memset((void*) (uintptr_t) bss, 0, h[8]);
     imports = h[11] / 8;
     for (i = 0; i < imports; i++) {
-        const u32* import = (const u32*) (unsigned long) (base + h[10] + i * 8);
-        const u8* r = (const u8*) (unsigned long) (base + import[1]);
+        const u32* import = (const u32*) (uintptr_t) (base + h[10] + i * 8);
+        const u8* r = (const u8*) (uintptr_t) (base + import[1]);
         u32 at = 0, self = import[0] == h[0];
 
         if (import[0] != 0 && !self) {
@@ -124,29 +124,29 @@ int gekko_load_rel(const char* disc, const char* name, u32 base, u32 sections[32
                 continue;
             }
             at += *(const u16*) r;
-            old = *(u32*) (unsigned long) (at & ~3u);
+            old = *(u32*) (uintptr_t) (at & ~3u);
             switch (type) {
             case 0:    // nothing
             case 201:  // only a step
                 break;
             case 1:
-                *(u32*) (unsigned long) at = value;
+                *(u32*) (uintptr_t) at = value;
                 break;
             case 4:
             case 3:
-                *(u16*) (unsigned long) at = value;
+                *(u16*) (uintptr_t) at = value;
                 break;
             case 5:
-                *(u16*) (unsigned long) at = value >> 16;
+                *(u16*) (uintptr_t) at = value >> 16;
                 break;
             case 6:
-                *(u16*) (unsigned long) at = (value + 0x8000) >> 16;
+                *(u16*) (uintptr_t) at = (value + 0x8000) >> 16;
                 break;
             case 10:
-                *(u32*) (unsigned long) at = (old & ~0x03FFFFFCu) | ((value - at) & 0x03FFFFFC);
+                *(u32*) (uintptr_t) at = (old & ~0x03FFFFFCu) | ((value - at) & 0x03FFFFFC);
                 break;
             case 11:
-                *(u32*) (unsigned long) at = (old & ~0xFFFCu) | ((value - at) & 0xFFFC);
+                *(u32*) (uintptr_t) at = (old & ~0xFFFCu) | ((value - at) & 0xFFFC);
                 break;
             default:
                 printf("%s: relocation type %u\n", name, type);
@@ -327,7 +327,7 @@ static u64 to_int(f64 x, int truncate)
 
 // Memory ------------------------------------------------------------------------------------------------------------
 
-#define MEM(type, a) (*(type*) (unsigned long) (u32) (a))
+#define MEM(type, a) (*(type*) (uintptr_t) (u32) (a))
 
 static f64 read_single(u32 a)
 {
@@ -381,8 +381,8 @@ static void quantize(u32 a, u32 gqr, int k, f64 value)
 static void lc_dma(Gekko* g, u32 low)
 {
     u32 blocks = (g->dmau & 31) << 2 | (low >> 2 & 3);
-    void* mem = (void*) (unsigned long) ((g->dmau & 0x1FFFFFE0) | 0x80000000u);
-    void* lc = (void*) (unsigned long) (low & ~31u);
+    void* mem = (void*) (uintptr_t) ((g->dmau & 0x1FFFFFE0) | 0x80000000u);
+    void* lc = (void*) (uintptr_t) (low & ~31u);
 
     if (low & 2) {
         memcpy(low & 0x10 ? lc : mem, low & 0x10 ? mem : lc, (blocks ? blocks : 128) * 32);
@@ -505,7 +505,7 @@ static void integer(Gekko* g, u32 op, u32 pc)
             }
             return;
         case 278: case 246: case 86: case 54: case 598: return;  // dcbt, dcbtst, dcbf, dcbst, sync
-        case 1014: memset((void*) (unsigned long) (ea & ~31u), 0, 32); return;
+        case 1014: memset((void*) (uintptr_t) (ea & ~31u), 0, 32); return;
         default: stop(pc, op, "unknown instruction");
     }
     if (op & 1) {

@@ -1,3 +1,12 @@
+Add -mptr32 to the PPU target: 4-byte pointers and size_t
+
+Pointers in memory, size_t and ptrdiff_t have 4 bytes, as in the PS3 system's own structures. Registers, long, function
+descriptors, TOC entries, constructor tables and the calling convention stay as they are, so code with either size can be
+linked if no structure or variable with a pointer passes between the two. The default does not change. __PTR32__ is
+defined. Not covered: C++, and libraries built this way. A buffer for __builtin_setjmp needs five 8-byte words, so
+"void *buf[5]" is too small, and main's argv is an array of 8-byte pointers unless the startup code changes.
+Tests: tests/mptr32.c and gcc.c-torture/execute.
+
 --- a/gcc/config.gcc
 +++ b/gcc/config.gcc
 @@ -2866,6 +2866,7 @@
@@ -19,7 +28,7 @@
  	  builtin_define ("__powerpc__");		\
  	  builtin_define ("__powerpc64__");		\
  	  if (!DOT_SYMBOLS)				\
-@@ -441,10 +443,10 @@
+@@ -441,10 +443,14 @@
  
  /* Must be at least as big as our pointer type.  */
  #undef	SIZE_TYPE
@@ -29,6 +38,10 @@
  #undef	PTRDIFF_TYPE
 -#define	PTRDIFF_TYPE (TARGET_64BIT ? "long int" : "int")
 +#define	PTRDIFF_TYPE (TARGET_64BIT && !cell64lv2_ptr32 ? "long int" : "int")
++
++/* Addresses in the debug information have the size of the object format.  */
++#undef	DWARF2_ADDR_SIZE
++#define	DWARF2_ADDR_SIZE (TARGET_64BIT ? 8 : 4)
  
  #undef	WCHAR_TYPE
  #define	WCHAR_TYPE (TARGET_64BIT ? "int" : "long int")
@@ -52,27 +65,93 @@
      }
    else
      {
-@@ -10925,6 +10929,23 @@
+@@ -10718,6 +10722,24 @@
+       && !gpc_reg_operand (operands[1], mode))
+     operands[1] = force_reg (mode, operands[1]);
  
-     case E_SImode:
-     case E_DImode:
-+      /* Pointers narrower than Pmode: form a symbolic address in a whole
-+	 register, as for any other pointer, and take its low part.  */
-+      if (mode == ptr_mode
-+	  && ptr_mode != Pmode
-+	  && CONSTANT_P (operands[1])
-+	  && !CONST_INT_P (operands[1])
-+	  && GET_CODE (operands[1]) != HIGH
-+	  && (can_create_pseudo_p () || REG_P (operands[0])))
-+	{
-+	  rtx addr = (can_create_pseudo_p ()
-+		      ? gen_reg_rtx (Pmode)
-+		      : gen_rtx_REG (Pmode, REGNO (operands[0])));
-+	  emit_move_insn (addr, convert_memory_address (Pmode, operands[1]));
-+	  emit_move_insn (operands[0], gen_lowpart (ptr_mode, addr));
-+	  return;
-+	}
++  /* Pointers narrower than Pmode: form a symbolic address in a whole
++     register, as for any other pointer, and take its low part.  This comes
++     before the TLS code, which works in Pmode only.  */
++  if (mode == ptr_mode
++      && ptr_mode != Pmode
++      && CONSTANT_P (operands[1])
++      && !CONST_INT_P (operands[1])
++      && GET_CODE (operands[1]) != HIGH
++      && (can_create_pseudo_p () || REG_P (operands[0])))
++    {
++      rtx addr = (can_create_pseudo_p ()
++		  ? gen_reg_rtx (Pmode)
++		  : gen_rtx_REG (Pmode, REGNO (operands[0])));
++      emit_move_insn (addr, convert_memory_address (Pmode, operands[1]));
++      emit_move_insn (operands[0], gen_lowpart (ptr_mode, addr));
++      return;
++    }
 +
-       /* Use default pattern for address of ELF small data */
-       if (TARGET_ELF
- 	  && mode == Pmode
+   /* Recognize the case where operand[1] is a reference to thread-local
+      data and load its address to a register.  */
+   if (tls_referenced_p (operands[1]))
+@@ -17419,12 +17441,14 @@
+ 	 entirely within `low' and can be stored in one TOC entry.  */
+ 
+       /* It would be easy to make this work, but it doesn't now.  */
+-      gcc_assert (!TARGET_64BIT || POINTER_SIZE >= GET_MODE_BITSIZE (mode));
++      gcc_assert (!TARGET_64BIT
++		  || GET_MODE_BITSIZE (Pmode) >= GET_MODE_BITSIZE (mode));
+ 
+-      if (WORDS_BIG_ENDIAN && POINTER_SIZE > GET_MODE_BITSIZE (mode))
++      if (WORDS_BIG_ENDIAN
++	  && GET_MODE_BITSIZE (Pmode) > GET_MODE_BITSIZE (mode))
+ 	{
+ 	  low |= high << 32;
+-	  low <<= POINTER_SIZE - GET_MODE_BITSIZE (mode);
++	  low <<= GET_MODE_BITSIZE (Pmode) - GET_MODE_BITSIZE (mode);
+ 	  high = (HOST_WIDE_INT) low >> 32;
+ 	  low &= 0xffffffff;
+ 	}
+@@ -17442,7 +17466,7 @@
+ 	}
+       else
+ 	{
+-	  if (POINTER_SIZE < GET_MODE_BITSIZE (mode))
++	  if (GET_MODE_BITSIZE (Pmode) < GET_MODE_BITSIZE (mode))
+ 	    {
+ 	      if (TARGET_ELF || TARGET_MINIMAL_TOC)
+ 		fputs ("\t.long ", file);
+@@ -20977,7 +21001,8 @@
+     }
+ 
+   switch_to_section (get_section (section, SECTION_WRITE, NULL));
+-  assemble_align (POINTER_SIZE);
++  /* The startup code reads whole words, also with narrower pointers.  */
++  assemble_align (GET_MODE_BITSIZE (Pmode));
+ 
+   if (DEFAULT_ABI == ABI_V4
+       && (TARGET_RELOCATABLE || flag_pic > 1))
+@@ -20987,7 +21012,7 @@
+       fputs (")@fixup\n", asm_out_file);
+     }
+   else
+-    assemble_integer (symbol, POINTER_SIZE / BITS_PER_UNIT, POINTER_SIZE, 1);
++    assemble_integer (symbol, GET_MODE_SIZE (Pmode), GET_MODE_BITSIZE (Pmode), 1);
+ }
+ 
+ static void rs6000_elf_asm_out_destructor (rtx, int) ATTRIBUTE_UNUSED;
+@@ -21008,7 +21033,8 @@
+     }
+ 
+   switch_to_section (get_section (section, SECTION_WRITE, NULL));
+-  assemble_align (POINTER_SIZE);
++  /* The startup code reads whole words, also with narrower pointers.  */
++  assemble_align (GET_MODE_BITSIZE (Pmode));
+ 
+   if (DEFAULT_ABI == ABI_V4
+       && (TARGET_RELOCATABLE || flag_pic > 1))
+@@ -21018,7 +21044,7 @@
+       fputs (")@fixup\n", asm_out_file);
+     }
+   else
+-    assemble_integer (symbol, POINTER_SIZE / BITS_PER_UNIT, POINTER_SIZE, 1);
++    assemble_integer (symbol, GET_MODE_SIZE (Pmode), GET_MODE_BITSIZE (Pmode), 1);
+ }
+ 
+ void

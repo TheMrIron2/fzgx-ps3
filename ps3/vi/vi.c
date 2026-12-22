@@ -38,24 +38,24 @@ static void retrace(void)
     if (count == 1) {
         OSReport("VI: first retrace\n");
     }
-    ps3_diag.intr_site = "VI pre-retrace callback";
+    ps3_diag_at.intr_site = "VI pre-retrace callback";
     if (pre_callback != NULL) {
         pre_callback(count);
     }
-    ps3_diag.intr_site = "VI present";
+    ps3_diag_at.intr_site = "VI present";
     if (flush_pending) {
         flush_pending = false;
         if (!black && next_buffer != NULL) {
             gp_post_present(OSCachedToPhysical(next_buffer));
         }
     }
-    ps3_diag.intr_site = "VI post-retrace callback";
+    ps3_diag_at.intr_site = "VI post-retrace callback";
     if (post_callback != NULL) {
         post_callback(count);
     }
-    ps3_diag.intr_site = "VI wakeup";
+    ps3_diag_at.intr_site = "VI wakeup";
     OSWakeupThread(&retrace_queue);
-    ps3_diag.intr_site = "VI XMB poll";
+    ps3_diag_at.intr_site = "VI XMB poll";
     if (ps3_sys_poll()) {
         gp_stop();
         ps3_sys_exit();
@@ -73,14 +73,14 @@ static void log_calltrace(u32 n)
 
     // The innermost 40 fit OSReport's 512 bytes.
     for (i = kept > 40 ? kept - 40 : 0; i < kept; i++) {
-        len += snprintf(line + len, sizeof(line) - len, " %08x", (u32) (uintptr_t) ps3_diag.main_stack[i]);
+        len += snprintf(line + len, sizeof(line) - len, " %08x", (u32) (uintptr_t) ps3_diag_at.main_stack[i]);
     }
     line[len] = '\0';
     OSReport("heartbeat %u: main %u calls, depth %u, stack%s\n", n, calls, depth, line);
     len = 0;
     for (i = 0; i < PS3_CALLTRACE_RECENT; i++) {
         len += snprintf(line + len, sizeof(line) - len, " %08x",
-                        (u32) (uintptr_t) ps3_diag.main_recent[(calls + i) % PS3_CALLTRACE_RECENT]);
+                        (u32) (uintptr_t) ps3_diag_at.main_recent[(calls + i) % PS3_CALLTRACE_RECENT]);
     }
     line[len] = '\0';
     OSReport("heartbeat %u: main last calls%s\n", n, line);
@@ -88,12 +88,12 @@ static void log_calltrace(u32 n)
         kept = ps3_diag.watch_depth < PS3_CALLTRACE_DEPTH ? ps3_diag.watch_depth : PS3_CALLTRACE_DEPTH;
         len = 0;
         for (i = kept > 32 ? kept - 32 : 0; i < kept; i++) {
-            len += snprintf(line + len, sizeof(line) - len, " %08x", (u32) (uintptr_t) ps3_diag.watch_stack[i]);
+            len += snprintf(line + len, sizeof(line) - len, " %08x", (u32) (uintptr_t) ps3_diag_at.watch_stack[i]);
         }
         line[len] = '\0';
         OSReport("heartbeat %u: watch %p became %#llx at fn %08x site %08x on %s; main stack%s\n", n,
-                 (void*) ps3_diag.watch, ps3_diag.watch_seen, (u32) (uintptr_t) ps3_diag.watch_fn,
-                 (u32) (uintptr_t) ps3_diag.watch_site, ps3_diag.watch_on_main ? "main" : "another thread", line);
+                 (void*) ps3_diag_at.watch, ps3_diag.watch_seen, (u32) (uintptr_t) ps3_diag_at.watch_fn,
+                 (u32) (uintptr_t) ps3_diag_at.watch_site, ps3_diag.watch_on_main ? "main" : "another thread", line);
     }
 }
 
@@ -201,7 +201,7 @@ static void log_main_stop(u32 n)
     char line[160];
     int len, i;
 
-    if (disables != last_disables || waits != last_waits || ps3_diag.main_sleep != NULL) {
+    if (disables != last_disables || waits != last_waits || ps3_diag_at.main_sleep != NULL) {
         last_disables = disables;
         last_waits = waits;
         still = 0;
@@ -211,8 +211,8 @@ static void log_main_stop(u32 n)
         return;
     }
     len = snprintf(line, sizeof(line), "heartbeat %u: main stopped after OSDisableInterrupts from", n);
-    for (i = 0; i < PS3_MAIN_WHERE && ps3_diag.main_where[i] != NULL; i++) {
-        len += snprintf(line + len, sizeof(line) - (size_t) len, " %08x", (u32) (uintptr_t) ps3_diag.main_where[i]);
+    for (i = 0; i < PS3_MAIN_WHERE && ps3_diag_at.main_where[i] != NULL; i++) {
+        len += snprintf(line + len, sizeof(line) - (size_t) len, " %08x", (u32) (uintptr_t) ps3_diag_at.main_where[i]);
     }
     OSReport("%s\n", line);
 }
@@ -234,7 +234,7 @@ static void heartbeat_main(void* arg)
         GxRsxStats rs;
 
         ps_cond_timedwait(&cond, &lock, 1000000);
-        owner = ps3_diag.intr_owner;
+        owner = ps3_diag_at.intr_owner;
         gp_get_stats(&gs);
         gx_rsx_get_stats(&rs);
         OSReport("heartbeat %u: %u retraces; GP %u commands, %u draws; %u presents, %u dropped draws\n", n,
@@ -249,12 +249,12 @@ static void heartbeat_main(void* arg)
         OSReport("heartbeat %u: %u vblanks; GP waits for %s; producer waits for ring space %u; "
                  "interrupt lock: %s, at %s; %s; %u pads, buttons %#x\n",
                  n, ps3_diag.vblanks, waits[ps3_diag.gp_wait & 3], ps3_diag.ring_space_wait,
-                 owner != NULL ? owner : "free", ps3_diag.intr_site != NULL ? ps3_diag.intr_site : "no handler",
+                 owner != NULL ? owner : "free", ps3_diag_at.intr_site != NULL ? ps3_diag_at.intr_site : "no handler",
                  rsx, ps3_diag.pads, ps3_diag.pad0_buttons);
         log_profile(n, &gs, &rs);
         {
-            const void* q = ps3_diag.main_sleep;
-            const char* site = ps3_diag.gp_site;
+            const void* q = ps3_diag_at.main_sleep;
+            const char* site = ps3_diag_at.gp_site;
 
             OSReport("heartbeat %u: GP at %s, opcode %#x, draw %u; main sleeps on %s %p\n", n,
                      site != NULL ? site : "start", ps3_diag.gp_op, ps3_diag.gp_draw,

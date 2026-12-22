@@ -2,9 +2,9 @@
 #include "msl/string.h"
 int sprintf(char* s, const char* format, ...);
 char* strcpy(char* dst, const char* src);
-int strncmp(const char* s1, const char* s2, unsigned long n);
-unsigned long strlen(const char* s);
-void* memcpy(void* dst, const void* src, unsigned long n);
+int strncmp(const char* s1, const char* s2, size_t n);
+size_t strlen(const char* s);
+void* memcpy(void* dst, const void* src, size_t n);
 
 
 typedef struct CvFsObject CvFsObject;

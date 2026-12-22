@@ -60,7 +60,7 @@ long long ps3_sys_local_time(void)
 }
 
 // The port's threads still run, so not exit().
-static void finish(void)
+static __attribute__((noreturn)) void finish(void)
 {
     printf("%s\n", failures == 0 ? "PASS" : "FAIL");
     fflush(stdout);

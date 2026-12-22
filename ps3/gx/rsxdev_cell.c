@@ -701,7 +701,7 @@ static void present_overlay(const DevOverlay* o)
     DevTexture t;
     int i;
 
-    if (o == NULL || o->pixels == NULL || overlay_failed) {
+    if (o == NULL || o->pixels == 0 || overlay_failed) {
         return;
     }
     size = (u32) o->w * o->h * 4;
@@ -719,7 +719,7 @@ static void present_overlay(const DevOverlay* o)
     }
     if (o->serial != overlay_serial) {
         overlay_cur ^= 1;
-        dev_write_local(overlay_mem[overlay_cur], o->pixels, size);
+        dev_write_local(overlay_mem[overlay_cur], (const void*) (uintptr_t) o->pixels, size);
         overlay_serial = o->serial;
     }
     memset(&t, 0, sizeof(t));

@@ -19,7 +19,7 @@ void gx_rsx_present(u32 xfb);
 // Whether the system draws over the game (the XMB). Any thread; the presents read it.
 void gx_rsx_set_overlay(bool on);
 
-// What the presents show besides the game: the picture at 16:9, and a picture over it (pixels NULL: none).
+// What the presents show besides the game: the picture at 16:9, and a picture over it (pixels 0: none).
 typedef struct GxRsxScreen {
     bool wide;
     DevOverlay overlay;

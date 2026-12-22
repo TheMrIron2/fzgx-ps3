@@ -13,6 +13,7 @@
 #include <ps3_dolphin.h>
 
 Ps3Diag ps3_diag;
+Ps3DiagAt ps3_diag_at;
 Ps3Prof ps3_prof;
 
 static PsMutex intr_lock = PS_MUTEX_INIT;
@@ -51,14 +52,14 @@ static void run_raised(void)
         int i;
         for (i = 0; i < PS3_INTR_COUNT; i++) {
             if ((bits & (1u << i)) && handlers[i] != NULL) {
-                ps3_diag.intr_site = source_names[i];
+                ps3_diag_at.intr_site = source_names[i];
                 if (ps3_diag.trace) {
                     OSReport("intr: %s\n", source_names[i]);
                 }
                 handler_depth++;
                 handlers[i]();
                 handler_depth--;
-                ps3_diag.intr_site = NULL;
+                ps3_diag_at.intr_site = NULL;
                 // A handler may enable interrupts; the rest still run disabled.
                 OSDisableInterrupts();
             }
@@ -69,24 +70,24 @@ static void run_raised(void)
 BOOL OSDisableInterrupts(void)
 {
     if (&thread_marker == main_marker) {
-        const uintptr_t* f = __builtin_frame_address(0);
+        const u64* f = __builtin_frame_address(0);  // a stack frame has 8-byte words
         int i;
 
         ps3_diag.main_disables++;
         // ELFv1: a function saves its return address in its caller's frame, at +16; frames go up the back chain.
         // The first one may repeat the return address, as f can be this call's frame or the caller's.
-        ps3_diag.main_where[0] = __builtin_return_address(0);
+        ps3_diag_at.main_where[0] = __builtin_return_address(0);
         for (i = 1; i < PS3_MAIN_WHERE; i++) {
-            uintptr_t c = f[0];
+            uintptr_t c = (uintptr_t) f[0];
 
             if (c <= (uintptr_t) f || c - (uintptr_t) f > 0x100000) {
                 break;
             }
-            ps3_diag.main_where[i] = (void*) ((const uintptr_t*) c)[2];
-            f = (const uintptr_t*) c;
+            ps3_diag_at.main_where[i] = (void*) (uintptr_t) ((const u64*) c)[2];
+            f = (const u64*) c;
         }
         for (; i < PS3_MAIN_WHERE; i++) {
-            ps3_diag.main_where[i] = NULL;
+            ps3_diag_at.main_where[i] = NULL;
         }
     }
     if (disabled) {
@@ -94,7 +95,7 @@ BOOL OSDisableInterrupts(void)
     }
     ps_mutex_lock(&intr_lock);
     disabled = true;
-    ps3_diag.intr_owner = &thread_marker == main_marker ? "main" : ps_thread_name() ? ps_thread_name() : "other";
+    ps3_diag_at.intr_owner = &thread_marker == main_marker ? "main" : ps_thread_name() ? ps_thread_name() : "other";
     return TRUE;
 }
 
@@ -111,7 +112,7 @@ BOOL OSEnableInterrupts(void)
         ps3_thread_reschedule();
     }
     disabled = false;
-    ps3_diag.intr_owner = NULL;
+    ps3_diag_at.intr_owner = NULL;
     ps_mutex_unlock(&intr_lock);
     return FALSE;
 }
@@ -217,15 +218,15 @@ bool ps3_intr_in_handler(void)
 void ps3_intr_wait(PsCond* cond, unsigned long long usec)
 {
     // The wait gives the lock up, and the main thread's name with it.
-    const char* owner = ps3_diag.intr_owner;
+    const char* owner = ps3_diag_at.intr_owner;
 
-    ps3_diag.intr_owner = NULL;
+    ps3_diag_at.intr_owner = NULL;
     if (usec != 0) {
         ps_cond_timedwait(cond, &intr_lock, usec);
     } else {
         ps_cond_wait(cond, &intr_lock);
     }
-    ps3_diag.intr_owner = owner;
+    ps3_diag_at.intr_owner = owner;
 }
 
 void ps3_intr_init(void)

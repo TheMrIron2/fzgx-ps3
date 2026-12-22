@@ -29,6 +29,11 @@ NI int many(int c1, int c2, int c3, int c4, int c5, int c6, int c7, int c8, int*
 NI int sw(int x) { switch (x) { case 0: return 5; case 1: return 9; case 2: return 1; case 3: return 77; case 4: return 8; case 5: return 12; case 6: return 3; } return -1; }
 NI int go(int x) { static void* t[] = { &&l0, &&l1 }; goto *t[x]; l0: return 10; l1: return 11; }
 NI void* alloc(int n) { char* p = __builtin_alloca(n); memset(p, 7, n); return (void*) (u32) p[n - 1]; }
+/* Constants in the TOC keep their place in an 8-byte entry, constructors are called, thread-local variables have addresses. */
+NI u64 big(int x) { return x ? 0x123456789ABCDEF1ull : 0xFEDCBA9876543211ull; }
+static int built; __attribute__((constructor)) static void build(void) { built += 5; }
+static __thread struct Node tn = { &a, hit, "tls", 3 };
+NI struct Node* tls(void) { return &tn; }
 int main(void)
 {
     volatile int neg = -2; struct Node c; void* pp[2]; int x = 3, y = 4;
@@ -40,7 +45,8 @@ int main(void)
     CHECK(high(0xFFFFFFFFFFFFFFFFull, (char*) "xyz" + 1) == 'x');
     CHECK(va(2, &x, 10.0, &y, 20.0) == 37); c = bystruct(b); CHECK(c.v == 10 && c.next == &a && c.fn == hit);
     CHECK(many(1, 2, 3, 4, 5, 6, 7, 8, &x, &y) == 304); CHECK(sw(3) == 77 && sw(9) == -1 && go(1) == 11 && go(0) == 10);
-    CHECK((u32) alloc(100) == 7);
+    CHECK((u32) alloc(100) == 7); CHECK(big(1) == 0x123456789ABCDEF1ull && big(0) == 0xFEDCBA9876543211ull); CHECK(built == 5);
+    CHECK(tls()->next == &a && !strcmp(tls()->name, "tls")); tls()->fn(tls(), 8); CHECK(tn.v == 8);
     CHECK((u32) uncast(0x80000000u) > 0x7FFFFFFFu && wide(uncast(0xC0000000u)) == 0xC0000000ull);
     printf(bad ? "FAILED %d\n" : "PASS\n", bad); return bad != 0;
 }

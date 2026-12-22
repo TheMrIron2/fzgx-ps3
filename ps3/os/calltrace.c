@@ -21,7 +21,7 @@ static void check_watch(void* fn, void* site) NO_TRACE;
 
 static void check_watch(void* fn, void* site)
 {
-    unsigned long long* watch = ps3_diag.watch;
+    unsigned long long* watch = ps3_diag_at.watch;
     unsigned i;
 
     if (watch == NULL || ps3_diag.watch_hit || *watch == ps3_diag.watch_value) {
@@ -29,12 +29,12 @@ static void check_watch(void* fn, void* site)
     }
     ps3_diag.watch_hit = 1;
     ps3_diag.watch_seen = *watch;
-    ps3_diag.watch_fn = fn;
-    ps3_diag.watch_site = site;
+    ps3_diag_at.watch_fn = fn;
+    ps3_diag_at.watch_site = site;
     ps3_diag.watch_on_main = on_main;
     ps3_diag.watch_depth = ps3_diag.main_depth;
     for (i = 0; i < PS3_CALLTRACE_DEPTH; i++) {
-        ps3_diag.watch_stack[i] = ps3_diag.main_stack[i];
+        ps3_diag_at.watch_stack[i] = ps3_diag_at.main_stack[i];
     }
 }
 
@@ -48,10 +48,10 @@ void __cyg_profile_func_enter(void* fn, void* site)
     }
     depth = ps3_diag.main_depth;
     if (depth < PS3_CALLTRACE_DEPTH) {
-        ps3_diag.main_stack[depth] = fn;
+        ps3_diag_at.main_stack[depth] = fn;
     }
     ps3_diag.main_depth = depth + 1;
-    ps3_diag.main_recent[ps3_diag.main_calls % PS3_CALLTRACE_RECENT] = fn;
+    ps3_diag_at.main_recent[ps3_diag.main_calls % PS3_CALLTRACE_RECENT] = fn;
     ps3_diag.main_calls++;
 }
 

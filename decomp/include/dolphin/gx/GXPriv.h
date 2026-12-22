@@ -828,13 +828,13 @@ typedef enum _GXBPFogRangeK {
 } GXBPFogRangeK;
 
 typedef struct _GXFifoObj {
-    PTR32(void, base);
-    PTR32(void, end);
+    void *base;
+    void *end;
     u32 size;
     u32 high_wtrmark;
     u32 low_wtrmark;
-    PTR32(void, read_ptr);
-    PTR32(void, write_ptr);
+    void *read_ptr;
+    void *write_ptr;
     s32 rw_dst;
     u8 fifo_wrap;
     u8 cpu_fifo_ready;
@@ -1245,13 +1245,13 @@ typedef struct {
 } GXFifoObj_u1;
 
 typedef struct __GXFifoObj {
-    PTR32(u8, base);
-    PTR32(u8, top);
+    u8 *base;
+    u8 *top;
     u32 size;
     u32 hiWatermark;
     u32 loWatermark;
-    PTR32(void, rdPtr);
-    PTR32(void, wrPtr);
+    void *rdPtr;
+    void *wrPtr;
     s32 count;
     u8 bind_cpu;
     u8 bind_gp;

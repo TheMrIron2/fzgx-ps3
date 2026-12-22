@@ -133,7 +133,7 @@ static void test_paths(void)
     *slash = '\0';
     CHECK(DVDChangeDir(dir));
     CHECK(DVDConvertPathToEntrynum(slash + 1) == entry);
-    snprintf(up, sizeof(up), "/.%s", files[i].path);
+    snprintf(up, sizeof(up), "/.%.290s", files[i].path);
     CHECK(DVDConvertPathToEntrynum(up) == entry);
     CHECK(!DVDChangeDir(files[i].path) && DVDChangeDir("/"));
     CHECK(DVDConvertPathToEntrynum(files[i].path + 1) == entry);

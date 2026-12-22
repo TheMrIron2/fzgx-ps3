@@ -7,7 +7,7 @@ typedef struct SJCK {
     int len;
 } SJCK;
 
-int strncmp(const char *lhs, const char *rhs, unsigned long count);
+int strncmp(const char *lhs, const char *rhs, size_t count);
 
 /* Hex digit values indexed by character, '0'..'9', 'A'..'F' and 'a'..'f'. */
 int sj_hex_value[0x70] = {

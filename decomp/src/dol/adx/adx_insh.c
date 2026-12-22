@@ -127,7 +127,7 @@ SJ *SJRBF_Create(void *buffer, int buffer_size, int extra_size);
 
 SJ *SJMEM_Create(void *buffer, int buffer_size);
 
-void *memcpy(void *destination, const void *source, unsigned long size);
+void *memcpy(void *destination, const void *source, size_t size);
 
 extern void ADXSJE_Init(void);
 

@@ -609,7 +609,7 @@ void OSSleepThread(OSThreadQueue* queue)
         OSPanic(__FILE__, __LINE__, "OSSleepThread where no thread can sleep\n");
     }
     if (is_main) {
-        ps3_diag.main_sleep = queue;
+        ps3_diag_at.main_sleep = queue;
     }
     __OSCurrentThread->state = OS_THREAD_STATE_WAITING;
     __OSCurrentThread->queue = queue;
@@ -617,7 +617,7 @@ void OSSleepThread(OSThreadQueue* queue)
     select_thread(false);
     if (is_main) {
         ps3_prof_lap(PROF_MAIN_SLEEP, &t);
-        ps3_diag.main_sleep = NULL;
+        ps3_diag_at.main_sleep = NULL;
     }
     OSRestoreInterrupts(enabled);
 }

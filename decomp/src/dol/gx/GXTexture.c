@@ -112,7 +112,7 @@ typedef struct __GXTexObjInt_struct {
     u32 mode1;
     u32 image0;
     u32 image3;
-    PTR32(void, userData);
+    void *userData;
     GXTexFmt fmt;
     u32 tlutName;
     u16 loadCnt;

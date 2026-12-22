@@ -177,7 +177,7 @@ static void fill_lc(int kind)
     OUR_LC->unk_1a8 = -1;
     OUR_LC->unk_1ad = OUR_LC->unk_1ae = 1;
     memcpy(THEIR_LC, OUR_LC, 0x2000);
-    OUR_LC->unk_94 = (u32) (u64) __LCMemory + STACK;
+    OUR_LC->unk_94 = (u32) __LCMemory + STACK;
     THEIR_LC->unk_94 = GEKKO_LC + STACK;
 }
 
@@ -226,8 +226,8 @@ static int run(const Function* f, int kind)
             if (rnd() % 8 != 0) {  // sometimes two pointers to one buffer
                 which = (which + 1) % BUFFERS;
             }
-            slot[n] = (u64) ours.buffer[which];
-            gekko.r[nr++] = (u32) (u64) theirs->buffer[which];
+            slot[n] = (u32) ours.buffer[which];
+            gekko.r[nr++] = (u32) theirs->buffer[which];
         }
     }
     gekko_call(&gekko, f->address);
@@ -245,7 +245,7 @@ static int run(const Function* f, int kind)
         }
     }
     cases++;
-    OUR_LC->unk_94 -= (u32) (u64) __LCMemory;
+    OUR_LC->unk_94 -= (u32) __LCMemory;
     THEIR_LC->unk_94 -= GEKKO_LC;
     // Only the scratch space at 0x98 may differ.
     result = result && same_words("data", &ours, theirs, BUFFERS * WORDS, f) &&
@@ -271,12 +271,12 @@ static void strings(void)
         }
         a[0][7] = a[1][7] = 0;
         n = rnd() % 10;
-        gekko.r[3] = (u32) (u64) a[0];
-        gekko.r[4] = (u32) (u64) a[1];
+        gekko.r[3] = (u32) a[0];
+        gekko.r[4] = (u32) a[1];
         gekko_call(&gekko, 0x8006FC1C);
         bad += (s32) gekko.r[3] != fn_8006FC1C(a[0], a[1]);
-        gekko.r[3] = (u32) (u64) a[0];
-        gekko.r[4] = (u32) (u64) a[1];
+        gekko.r[3] = (u32) a[0];
+        gekko.r[4] = (u32) a[1];
         gekko.r[5] = n;
         gekko_call(&gekko, 0x8006FC5C);
         bad += (s32) gekko.r[3] != fn_8006FC5C(a[0], a[1], n);
@@ -286,7 +286,7 @@ static void strings(void)
 
 typedef f64 DoubleFunction(f64, f64);
 typedef f32 SingleFunction(f32, f32);
-#define NUMBER_ENTRY(address, name, count, type) { address, (void*) (unsigned long) name, #name, count, #type[0] == 'D' },
+#define NUMBER_ENTRY(address, name, count, type) { address, (void*) (uintptr_t) name, #name, count, #type[0] == 'D' },
 static const struct {
     u32 address;
     void* code;
@@ -303,7 +303,7 @@ static void run_numbers(void)
             // Angles and exponents of the sizes that a game has, and sometimes any size.
             f64 x = any_float(k % 8 == 0 ? 2 : 0) * (k % 3 ? 7 : 1), y = any_float(0) * 4, ours, theirs;
 
-            if (numbers[i].code == (void*) (unsigned long) pow || numbers[i].code == (void*) (unsigned long) powf) {
+            if (numbers[i].code == (void*) (uintptr_t) pow || numbers[i].code == (void*) (uintptr_t) powf) {
                 x = k % 5 ? __builtin_fabs(x) : x;
             }
             if (!numbers[i].wide) {

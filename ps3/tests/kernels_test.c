@@ -33,7 +33,7 @@ static s32 any_sample(void)
 }
 
 // The original's data: words from GEKKO_FREE on, with 4-byte pointers.
-#define AT(address) ((void*) (unsigned long) (u32) (address))
+#define AT(address) ((void*) (uintptr_t) (u32) (address))
 #define WORD(address) (*(u32*) AT(address))
 #define FLOAT(address) (*(f32*) AT(address))
 
@@ -161,7 +161,7 @@ static void reverb(int hi, u32 round)
             gekko.r[5] = i;
             gekko_call(&gekko, hi ? 0x80023D00 : 0x800248D4);
             if (hi) {
-                HandleReverb_reverb_hi((u32) (u64) (samples + i * 160), (u32) (u64) &h, i);
+                HandleReverb_reverb_hi((u32) (samples + i * 160), (u32) &h, i);
                 if (delay != 0) {
                     // The original's stray store of the pointer, which the port leaves out.
                     WORD(LINES + (18 + i) * sizeof(lines[0]) + 0x1B8) = *(u32*) &lines[18 + i][0x1B8 / 4];
@@ -198,7 +198,7 @@ static void crosstalk(u32 round)
     gekko_set_float(&gekko, 1, a);
     gekko_set_float(&gekko, 2, 1.0f - a);
     gekko_call(&gekko, 0x80023B70);
-    DoCrossTalk((u32) (u64) samples, (u32) (u64) (samples + 160), a, 1.0f - a);
+    DoCrossTalk((u32) samples, (u32) (samples + 160), a, 1.0f - a);
     differ("cross talk", samples, SAMPLES, sizeof(samples), round);
 }
 

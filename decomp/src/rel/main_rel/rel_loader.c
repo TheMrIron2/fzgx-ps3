@@ -5,8 +5,8 @@
 #include "rel/main_rel/globals.h"
 
 typedef struct RelModule {
-    PTR32(void, module);
-    PTR32(void, bss);
+    void *module;
+    void *bss;
 } RelModule;
 
 extern u32 fn_1_451C(void);

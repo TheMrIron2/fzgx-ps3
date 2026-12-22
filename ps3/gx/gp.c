@@ -367,7 +367,7 @@ static void load_indexed(Gens* g, u8 op, u32 v)
 static void finish_work(void)
 {
     if (backend->finish != NULL) {
-        ps3_diag.gp_site = "finish";
+        ps3_diag_at.gp_site = "finish";
         backend->finish(&state);
     }
 }
@@ -447,13 +447,13 @@ static void bp_write(Gens* g, u32 v)
         break;
     case BP_EFB_COPY:
         if (backend->efb_copy != NULL) {
-            ps3_diag.gp_site = "EFB copy";
+            ps3_diag_at.gp_site = "EFB copy";
             backend->efb_copy(&state);
         }
         break;
     case BP_LOAD_TLUT1:
         if (backend->tlut_load != NULL) {
-            ps3_diag.gp_site = "TLUT load";
+            ps3_diag_at.gp_site = "TLUT load";
             backend->tlut_load(&state);
         }
         break;
@@ -478,7 +478,7 @@ static void run_copy(u32 dst_paddr, u32 size, const void* src)
 {
     void* dst = OSPhysicalToCached(dst_paddr);
 
-    ps3_diag.gp_site = "copy";
+    ps3_diag_at.gp_site = "copy";
     if (dst != NULL) {
         memcpy(dst, src, size);
         if (backend->mem_changed != NULL) {
@@ -545,7 +545,7 @@ static const u8* run_regs(const u8* p, const u8* end)
         gens_store(&g);
         stats.commands += n;
         ps3_diag.gp_op = op;
-        ps3_diag.gp_site = "commands";
+        ps3_diag_at.gp_site = "commands";
     }
     return p;
 }
@@ -575,7 +575,7 @@ static bool run_command(Src* s, bool in_list)
     }
     op = p[0];
     ps3_diag.gp_op = op;
-    ps3_diag.gp_site = "commands";
+    ps3_diag_at.gp_site = "commands";
     stats.commands++;
     if (op & OP_DRAW) {
         int vat = op & 7;
@@ -599,7 +599,7 @@ static bool run_command(Src* s, bool in_list)
         }
         draw_writes = state.writes;
         draw_vat = vat;
-        ps3_diag.gp_site = "draw";
+        ps3_diag_at.gp_site = "draw";
         backend->draw(&state, (op >> 3) & 7, vat, count, p);
         return true;
     }
@@ -670,7 +670,7 @@ static bool run_command(Src* s, bool in_list)
             return false;
         }
         if (backend->mem_changed != NULL) {
-            ps3_diag.gp_site = "memory changed";
+            ps3_diag_at.gp_site = "memory changed";
             backend->mem_changed(&state, be32(p), be32(p + 4));
         }
         break;
@@ -700,7 +700,7 @@ static void run_list(u32 paddr, u32 size)
     s.end = s.p + size;
     stats.display_lists++;
     if (backend->call_list != NULL) {
-        ps3_diag.gp_site = "display list";
+        ps3_diag_at.gp_site = "display list";
         if (backend->call_list(&state, paddr, s.p, size, &stats.draws, &stats.vertices)) {
             return;
         }
@@ -716,7 +716,7 @@ static volatile u32 present_xfb;
 static void run_present(void)
 {
     if (__atomic_exchange_n(&present_pending, 0, __ATOMIC_ACQ_REL) && backend->present != NULL) {
-        ps3_diag.gp_site = "present";
+        ps3_diag_at.gp_site = "present";
         backend->present(&state, __atomic_load_n(&present_xfb, __ATOMIC_ACQUIRE));
     }
 }
@@ -739,7 +739,7 @@ static void run_stop(void)
     if (!__atomic_load_n(&stop_asked, __ATOMIC_ACQUIRE)) {
         return;
     }
-    ps3_diag.gp_site = "stop";
+    ps3_diag_at.gp_site = "stop";
     if (backend->finish != NULL) {
         backend->finish(&state);
     }

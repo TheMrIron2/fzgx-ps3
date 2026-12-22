@@ -14,11 +14,7 @@ typedef struct ADXMThreadParams {
 
 typedef struct ADXMThread {
     u8 data[0x318];
-#ifdef TARGET_PS3
-} __attribute__((aligned(8))) ADXMThread; /* it holds 8-byte pointers */
-#else
 } ADXMThread;
-#endif
 
 typedef void (*SVMCallbackFunction)(void *object);
 typedef void (*AdxmIdleCallback)(u32);

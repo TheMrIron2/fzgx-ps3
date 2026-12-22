@@ -31,7 +31,7 @@ u32 fn_80006DE8(void* file)
 
 s32 fn_80006D1C(void* file, u32 to, s32 size, u32 offset)
 {
-    return DVDReadPrio(&open_file, (void*) (unsigned long) to, size, (s32) offset, 2);
+    return DVDReadPrio(&open_file, (void*) (uintptr_t) to, size, (s32) offset, 2);
 }
 
 void fn_80006CE4(void* file)

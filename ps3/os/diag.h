@@ -9,22 +9,11 @@
 typedef struct Ps3Diag {
     // OSDisableInterrupts calls made by the main thread.
     volatile unsigned main_disables;
-    // The return addresses up the main thread's stack at its last OSDisableInterrupts, innermost first: where a
-    // stop happened (vi.c logs them once the main thread stops).
-    void* volatile main_where[PS3_MAIN_WHERE];
     volatile unsigned alarms, pad_reads, retrace_waits, card_calls;
     volatile unsigned dvd_reads, dvd_callbacks, arq_posts, arq_callbacks;
-    // The thread that holds the interrupt lock, by name; NULL when none does.
-    const char* volatile intr_owner;
-    // The handler step that runs, by name; NULL outside the handlers.
-    const char* volatile intr_site;
     // What the GP thread waits for: 0 nothing, 1 ring data, 2 a display flip, 3 an RSX label.
     volatile unsigned gp_wait;
-    // The GP thread's step (a name), the last opcode it read, and the backend's last draw: where it stopped.
-    const char* volatile gp_site;
     volatile unsigned gp_op, gp_draw;
-    // The thread queue the main thread sleeps on (OSSleepThread), NULL while it runs.
-    const void* volatile main_sleep;
     // 1 while the GX producer waits for ring space.
     volatile unsigned ring_space_wait;
     // The longest a ready game thread waited for a less urgent one to call the OS (thread.c), in time base ticks.
@@ -39,19 +28,35 @@ typedef struct Ps3Diag {
     volatile unsigned trace;
     // Call trace build only (calltrace.c): the main thread's function entries and its open calls, innermost last.
     volatile unsigned main_calls, main_depth;
+    unsigned long long watch_value, watch_seen;
+    volatile unsigned watch_hit, watch_on_main, watch_depth;
+} Ps3Diag;
+
+// Apart, because the *_cell.c files have 8-byte pointers and the others 4-byte ones (ps3/Makefile).
+typedef struct Ps3DiagAt {
+    // The return addresses up the main thread's stack at its last OSDisableInterrupts, innermost first: where a
+    // stop happened (vi.c logs them once the main thread stops).
+    void* volatile main_where[PS3_MAIN_WHERE];
+    // The thread that holds the interrupt lock, by name; NULL when none does.
+    const char* volatile intr_owner;
+    // The handler step that runs, by name; NULL outside the handlers.
+    const char* volatile intr_site;
+    // The GP thread's step (a name), the last opcode it read, and the backend's last draw: where it stopped.
+    const char* volatile gp_site;
+    // The thread queue the main thread sleeps on (OSSleepThread), NULL while it runs.
+    const void* volatile main_sleep;
     void* volatile main_stack[PS3_CALLTRACE_DEPTH];
     void* volatile main_recent[PS3_CALLTRACE_RECENT];
     // A software watchpoint: the first traced call, on any thread, that sees *watch differ from watch_value.
     // watch_site is in the function that ran when the word changed; the main stack is copied at that call.
     unsigned long long* volatile watch;
-    unsigned long long watch_value, watch_seen;
     void* volatile watch_fn;
     void* volatile watch_site;
-    volatile unsigned watch_hit, watch_on_main, watch_depth;
     void* volatile watch_stack[PS3_CALLTRACE_DEPTH];
-} Ps3Diag;
+} Ps3DiagAt;
 
 extern Ps3Diag ps3_diag;
+extern Ps3DiagAt ps3_diag_at;
 
 // Weak: the host tests link intr.c without calltrace.c.
 void ps3_calltrace_main(void) __attribute__((weak));

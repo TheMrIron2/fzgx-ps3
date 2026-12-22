@@ -2136,7 +2136,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         return NULL;
     }
     numtexgens = numtexgens > 8 ? 8 : numtexgens;
-    ps3_diag.gp_site = "draw: TEV";
+    ps3_diag_at.gp_site = "draw: TEV";
     tco = tex_offsets(s, prim);
     tev_hit = memo.tev_ok && memo.tev_gen == s->tev_gen && memo.tev_tco == tco;
     if (!tev_hit) {
@@ -2150,7 +2150,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
 #endif
     f = memo.f;
     ps3_prof_lap(PROF_DRAW_TEV, t);
-    ps3_diag.gp_site = "draw: XF";
+    ps3_diag_at.gp_site = "draw: XF";
     nospec = (draw_ab & 2048) != 0;
     olddepth = (draw_ab & 4194304) != 0;
     if (!memo.vp_ok || memo.vp_xf != s->xf_gen || memo.vp_attrs != l->attrs || memo.vp_pos3 != l->pos3 ||
@@ -2177,7 +2177,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     }
     v = memo.v;
     ps3_prof_lap(PROF_DRAW_XF, t);
-    ps3_diag.gp_site = "draw: state";
+    ps3_diag_at.gp_site = "draw: state";
     if (f == NULL || v == NULL) {
         return NULL;
     }
@@ -2204,10 +2204,10 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         ps3_prof.state_reuses++;
     }
     ps3_prof_lap(PROF_DRAW_STATE, t);
-    ps3_diag.gp_site = "draw: constants";
+    ps3_diag_at.gp_site = "draw: constants";
     update_constants(s, l, memo.tev, memo.tev_mask);
     ps3_prof_lap(PROF_DRAW_CONST, t);
-    ps3_diag.gp_site = "draw: programs and textures";
+    ps3_diag_at.gp_site = "draw: programs and textures";
     use_vp(v);
     use_fp(f);
     dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
@@ -2276,7 +2276,7 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
     ps3_diag.gp_draw = stats.draws;
     if (batch.open && batch.writes == s->writes && batch.vat == vat && batch.family == family &&
         !(ps3_diag.gx_ab & 1)) {
-        ps3_diag.gp_site = "draw: batch";
+        ps3_diag_at.gp_site = "draw: batch";
         ps3_prof.batched++;
         if (!batch_add(s, prim, count, data, nidx)) {
             // The reservation is full: the batch so far goes, the state stays for the next one.
@@ -2297,7 +2297,7 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
         stats.dropped_draws++;
         return;
     }
-    ps3_diag.gp_site = "draw: vertices";
+    ps3_diag_at.gp_site = "draw: vertices";
     if (count > BATCH_VERTICES || nidx > BATCH_INDICES || (ps3_diag.gx_ab & 1)) {
         draw_direct(s, l, prim, count, data);
     } else if (!batch_open(s, l, vat, count, family, nidx) || !batch_add(s, prim, count, data, nidx)) {
@@ -2898,7 +2898,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
         stats.dropped_draws += e->ndraws;
         return true;
     }
-    ps3_diag.gp_site = "draw: cached list";
+    ps3_diag_at.gp_site = "draw: cached list";
     bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
     before_rsx_draw();
     dev_draw_indexed(e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
@@ -3414,7 +3414,7 @@ bool gx_rsx_init(void)
 void gx_rsx_present(u32 xfb)
 {
     uint64_t t = ps3_prof_now();
-    GxRsxScreen screen = { false, { NULL, 0, 0, 0 } };
+    GxRsxScreen screen = { false, { 0, 0, 0, 0 } };
     int i;
 
     batch_flush();

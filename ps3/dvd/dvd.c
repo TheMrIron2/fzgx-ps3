@@ -605,7 +605,7 @@ void ps3_dvd_dispatch(void)
                                                        : DVD_STATE_END;
         OSRestoreInterrupts(enabled);
         ps3_diag.dvd_callbacks++;
-        ps3_diag.intr_site = "DVD callback";
+        ps3_diag_at.intr_site = "DVD callback";
         if (r.callback != NULL) {
             r.callback(result, file);
         }

@@ -4250,14 +4250,14 @@ typedef struct Fn1A5AA0Section {
     u8 pad_0[0x20];
     u32 unk20;
     u8 pad_24[0x10];
-    FN_PTR32(void, unk34, (void));
+    void (*unk34)(void);
     u8 pad_38[0x10];
     u32 unk48;
 } Fn1A5AA0Section;
 
 typedef struct Fn1A5AA0Object {
-    PTR32(void, unk0);
-    PTR32(void, unk4);
+    void *unk0;
+    void *unk4;
 } Fn1A5AA0Object;
 
 void fn_1_A5AA0(const char *arg0, Fn1A5AA0Object *arg1) {

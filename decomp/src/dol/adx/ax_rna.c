@@ -911,7 +911,7 @@ typedef struct AXRNAHandle_u2 {
 } AXRNAHandle_u2;
 
 
-void *memset(void *dst, int c, unsigned long n);
+void *memset(void *dst, int c, size_t n);
 
 
 static inline int axrna_get_transfer_switch_u2(AXRNAHandle_u2 *handle) {
@@ -1067,7 +1067,7 @@ void MIXInitChannel(AXVPB *voice, int mode, int input, int auxA, int auxB, int p
 void MIXReleaseChannel(void *);
 void MIXSetPan(AXVPB *voice, int pan);
 void axrna_voice_drop(void *voice);
-void *memset(void *dst, int c, unsigned long n);
+void *memset(void *dst, int c, size_t n);
 
 
 static inline void axrna_set_source_type(AXRNAHandle *handle, int source_type) {
@@ -1289,7 +1289,7 @@ void AXFreeVoice(void *);
 
 void MIXReleaseChannel(void *);
 
-void *memset(void *destination, int value, unsigned long size);
+void *memset(void *destination, int value, size_t size);
 
 void GCRNA_LockCs(void);
 

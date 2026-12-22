@@ -46,7 +46,7 @@ HARMLESS = {
     "PPCHalt": "does not return",
     "GXInitTexObj": "kept in a variable that nothing reads (boot_picture.c)",
 }
-FLAGS = ["-std=gnu11", "-O0", "-DTARGET_PS3", "-DVERSION_GFZE01", "-DBUILD_VERSION=0"]
+FLAGS = ["-std=gnu11", "-O0", "-mptr32", "-mlong32", "-DTARGET_PS3", "-DVERSION_GFZE01", "-DBUILD_VERSION=0"]
 
 
 def split(args):
