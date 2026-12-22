@@ -187,6 +187,10 @@ void clear_ord_table(OrdTblNode *ordTbl, s32 count, u32 order) {
 /* Calls the draw callback of each node in the list (SMB1 draw_nodes). */
 void ord_tbl_draw_nodes(OrdTblNode *node) {
     while (node != NULL) {
+#ifdef TARGET_PS3
+        /* The entries of the table go down in memory. */
+        __builtin_prefetch((u8 *)node - 256);
+#endif
         if (node->drawFunc != NULL) {
             node->drawFunc(node);
         }

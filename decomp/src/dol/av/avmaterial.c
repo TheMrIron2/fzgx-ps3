@@ -282,6 +282,21 @@ void fn_80074D88(AvMaterial *material, AvTevState *tev, AvTevInput *input) {
     }
 }
 
+#ifdef TARGET_PS3
+/* (u8)((f32)c * scale) for the bits of a scale from 0 to below 2, rounded as the FPU does. In integers: a conversion goes
+ * through memory on the Cell and stalls it. The product is rounded to 24 bits by adding half of what those leave out. A
+ * tie to even needs no care: an even result has a 0 below the bits that are kept here. */
+static inline u8 ScaleByte(u32 c, u32 bits) {
+    u32 e = bits >> 23;
+    u32 p = c * ((bits & 0x7FFFFF) | 0x800000);
+
+    if (e < 119) {
+        return 0;
+    }
+    return (p + (128u >> __builtin_clz(p | 0x800000))) >> (150 - e);
+}
+#endif
+
 void fn_80075080(AvMaterial *material) {
     GXStateColor color;
     GXStateColor ambient;
@@ -297,20 +312,22 @@ void fn_80075080(AvMaterial *material) {
         useMaterial = 1;
     }
 #ifdef TARGET_PS3
-    /* A scale of 1 keeps each byte: no conversions, which go through memory on the Cell and stall it. */
     {
         const u32 *scale = (const u32 *)lbl_8019F130;
 
-        if (((scale[0] ^ 0x3F800000) | (scale[1] ^ 0x3F800000) | (scale[2] ^ 0x3F800000) | (scale[3] ^ 0x3F800000)) == 0) {
-            color.r = color.g = color.b = ambient.r = ambient.g = ambient.b = ambient.a = 0xFF;
-            if (useAmbient) {
-                ambient = material->ambient;
-                ambient.a = 0xFF;
-            }
-            if (useMaterial) {
-                color = material->material;
-            }
-            color.a = material->alpha;
+        /* All from 0 to below 2. */
+        if (scale[0] < 0x40000000 && scale[1] < 0x40000000 && scale[2] < 0x40000000 && scale[3] < 0x40000000) {
+            u32 on = useAmbient ? 0 : 0xFF;
+
+            ambient.r = ScaleByte(material->ambient.r | on, scale[0]);
+            ambient.g = ScaleByte(material->ambient.g | on, scale[1]);
+            ambient.b = ScaleByte(material->ambient.b | on, scale[2]);
+            ambient.a = ScaleByte(0xFF, scale[3]);
+            on = useMaterial ? 0 : 0xFF;
+            color.r = material->material.r | on;
+            color.g = material->material.g | on;
+            color.b = material->material.b | on;
+            color.a = ScaleByte(material->alpha, scale[3]);
             fn_80072614(ambient);
             fn_800725DC(color);
             return;

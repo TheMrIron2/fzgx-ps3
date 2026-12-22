@@ -925,6 +925,17 @@ AvMaterial *fn_800789D8(AvModel *model, AvMaterial *material, AvTexture *texture
     }
     fn_8007245C(material->vertexAttributes);
     next = (u8 *)(material + 1);
+#ifdef TARGET_PS3
+    if (!(material->lists & 0xC)) {
+        /* The next material. */
+        u8 *after = next;
+
+        after += (material->lists & 1) ? material->listSize[0] : 0;
+        after += (material->lists & 2) ? material->listSize[1] : 0;
+        __builtin_prefetch(after);
+        __builtin_prefetch(after + sizeof(AvMaterial) - 1);
+    }
+#endif
     if (BeginMaterial(material, textures)) {
         WAIT_GATHER_PIPE();
         __GXSetDirtyState();

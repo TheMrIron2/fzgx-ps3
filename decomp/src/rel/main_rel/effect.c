@@ -2006,6 +2006,9 @@ void EffectDisp(void) {
     if ((camera_forward_status() & 0x80000000) == 0) {
         count = 0xbe;
         while (count > 0) {
+#ifdef TARGET_PS3
+            __builtin_prefetch(entry + 3);
+#endif
             if (entry->state != 0) {
                 if ((entry->view_mask & mask) != 0) {
                     if ((entry->flags & 0x80000000) == 0) {
@@ -2019,6 +2022,9 @@ void EffectDisp(void) {
         entry = lbl_1_bss_6C84C;
         count = 0xc8;
         while (count > 0) {
+#ifdef TARGET_PS3
+            __builtin_prefetch(entry + 3);
+#endif
             if (entry->state != 0) {
                 if ((entry->view_mask & mask) != 0) {
                     if ((entry->flags & 0x80000000) == 0) {
@@ -2098,6 +2104,9 @@ void EffectDispBefore(void) {
     var_r30 = 0xBE;
     var_r31 = lbl_1_bss_6C848;
     do {
+#ifdef TARGET_PS3
+        __builtin_prefetch((u8 *)var_r31 + 3 * 0xE8);
+#endif
         if ((var_r31->type == 0x19) && ((s8) var_r31->state != 0) && ((s32) var_r31->view_mask != 0) && !(var_r31->flags & 0x80000000)) {
             fn_1_620C8(var_r31);
         }
@@ -2107,6 +2116,9 @@ void EffectDispBefore(void) {
     var_r30_2 = 0xC8;
     var_r31_2 = lbl_1_bss_6C84C;
     do {
+#ifdef TARGET_PS3
+        __builtin_prefetch((u8 *)var_r31_2 + 3 * 0xE8);
+#endif
         if ((var_r31_2->type == 0x19) && ((s8) var_r31_2->state != 0) && ((s32) var_r31_2->view_mask != 0) && !(var_r31_2->flags & 0x80000000)) {
             fn_1_620C8(var_r31_2);
         }
