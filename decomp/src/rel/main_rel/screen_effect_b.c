@@ -1055,6 +1055,17 @@ s32 fn_1_79C88(EffectManager *manager, u32 *out, s32 reverse, f32 value) {
     return 0;
 }
 
+/* The two functions below read their constants through the table before them: the original compiler puts the constants
+ * right after it. GCC does not, so they get a copy here. */
+#ifdef TARGET_PS3
+static const struct fn_1_7A240_lbl_1_rodata_3278 lod_constants = {
+    .unk_54 = 1.0f, .unk_70 = 0.0f, .unk_80 = 240.0f, .unk_AC = 1.1920929e-07f, .unk_B0 = 2.0f,
+};
+#define LOD_CONSTANTS (&lod_constants)
+#else
+#define LOD_CONSTANTS ((const struct fn_1_7A240_lbl_1_rodata_3278 *)&lbl_1_rodata_3278)
+#endif
+
 typedef struct {
 u32 id;
 u32 unk_4;
@@ -1090,7 +1101,7 @@ f32 prevTime;
 fn_1_79E54_EffectEntry *p;
 Vec3 pos;
 blend = scale;
-c = (const struct fn_1_7A240_lbl_1_rodata_3278 *)&lbl_1_rodata_3278;
+c = LOD_CONSTANTS;
 *outF = c->unk_54;
 e = (fn_1_79E54_EffectEntry *)arg0->entries;
 obj = (EffectObj *)e->unk_8;
@@ -1228,7 +1239,7 @@ f32 k;
 f32 prevTime;
 fn_1_7A240_EffectEntry *p;
 Vec3 pos;
-c = (const struct fn_1_7A240_lbl_1_rodata_3278 *)&lbl_1_rodata_3278;
+c = LOD_CONSTANTS;
 *outF = c->unk_54;
 obj = ((EffectHolder *)arg0->entries)->obj;
 if (obj == ((void *)0) ) {
