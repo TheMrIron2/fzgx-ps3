@@ -14,6 +14,7 @@
 #include "../os/mem.h"
 #include "../os/prof.h"
 #include "../os/sync.h"
+#include "../os/sys.h"
 #include "../os/thread.h"
 
 // The producer publishes at least this often, so the GP works while the game still writes.
@@ -102,14 +103,61 @@ void gp_fifo_init(u32 size)
     }
     __GXPipeWp = ring;
     __GXPipeLimit = ring;
-    fe = fe_init(ring, size);
-    cons_ring = fe != NULL ? (u8*) (uintptr_t) fe->out_ea : ring;
+    cons_ring = ring;
     gp_fifo_rp = cons_ring;
     gp_fifo_avail = cons_ring;
     gp_fifo_released = cons_ring;
 #ifdef GX_PIPE_HASH
     atexit(hash_report);
 #endif
+}
+
+bool gp_fifo_reader(void)
+{
+    const FeShared* s = fe_get(ring, ring_size);
+
+    return s != NULL && __atomic_load_n(&s->done, __ATOMIC_ACQUIRE) == s->turn;
+}
+
+bool gp_fifo_set_reader(const FeRegisters* registers)
+{
+    FeShared* s = fe_get(ring, ring_size);
+    u32 turn = s->turn + 1;
+    uint64_t from = ps3_prof_now();
+
+    if ((fe != NULL) == (registers != NULL)) {
+        return true;
+    }
+    if (registers != NULL) {
+        s->in_head = (u32) published;
+        s->out_tail = 0;
+        s->registers_ea = (u32) (uintptr_t) registers;
+    }
+    __atomic_store_n(&s->turn, turn, __ATOMIC_RELEASE);
+    ps_mutex_lock(&lock);
+    while (__atomic_load_n(&s->done, __ATOMIC_ACQUIRE) != turn && ps3_prof_now() - from < ps3_sys_timebase_freq()) {
+        ps_cond_timedwait(&space_cond, &lock, FE_POLL_US);
+    }
+    ps_mutex_unlock(&lock);
+    if (s->done != turn && registers != NULL) {
+        // It rests again, however late it sees this.
+        __atomic_store_n(&s->turn, turn + 1, __ATOMIC_RELEASE);
+        return false;
+    }
+    if (registers != NULL) {
+        cons_ring = (u8*) (uintptr_t) s->out_ea;
+        cons_base = consumed = 0;
+        gp_fifo_rp = cons_ring;
+        fe = s;
+    } else {
+        cons_ring = ring;
+        cons_base = prod_base;
+        consumed = published;
+        gp_fifo_rp = ring + (published - prod_base);
+        fe = NULL;
+    }
+    gp_fifo_avail = gp_fifo_released = gp_fifo_rp;
+    return true;
 }
 
 static u64 load(u64* p)

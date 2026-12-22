@@ -71,6 +71,21 @@ bool ps3_sys_setting(const char* name, char* text, unsigned size)
     return read;
 }
 
+bool ps3_sys_setting_write(const char* name, const char* text)
+{
+    char path[128];
+    FILE* f;
+    bool written;
+
+    snprintf(path, sizeof(path), PS3_APP_DIR "/%s.txt", name);
+    f = fopen(path, "w");
+    if (f == NULL) {
+        return false;
+    }
+    written = fprintf(f, "%s\n", text) > 0;
+    return fclose(f) == 0 && written;
+}
+
 long long ps3_sys_local_time(void)
 {
     u64 sec = 0, nsec = 0;

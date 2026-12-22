@@ -411,6 +411,16 @@ static int copy_waiting;
 static PsMutex copy_lock = PS_MUTEX_INIT;
 static PsCond copy_cond = PS_COND_INIT;
 
+static void copy_done(void)
+{
+    __atomic_store_n(&copies_done, copies_done + 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&copy_waiting, __ATOMIC_SEQ_CST)) {
+        ps_mutex_lock(&copy_lock);
+        ps_cond_broadcast(&copy_cond);
+        ps_mutex_unlock(&copy_lock);
+    }
+}
+
 static void run_copy(u32 dst_paddr, u32 size, const void* src)
 {
     void* dst = OSPhysicalToCached(dst_paddr);
@@ -424,12 +434,49 @@ static void run_copy(u32 dst_paddr, u32 size, const void* src)
     } else {
         stats.bad_addresses++;
     }
-    __atomic_store_n(&copies_done, copies_done + 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&copy_waiting, __ATOMIC_SEQ_CST)) {
-        ps_mutex_lock(&copy_lock);
-        ps_cond_broadcast(&copy_cond);
-        ps_mutex_unlock(&copy_lock);
+    copy_done();
+}
+
+static bool reader_on, reader_failed;
+
+// Between two commands, with the game waiting (gp_use_reader).
+static void run_reader(bool on)
+{
+    static FeRegisters r;
+    int i;
+
+    memset(&r, 0, sizeof(r));
+    memcpy(r.bp, state.bp, sizeof(r.bp));
+    memcpy(r.slots, state.bp, sizeof(state.bp));
+    for (i = 0; i < 8; i++) {
+        r.slots[256 + i] = state.tev_color[i >> 1][i & 1];
+        r.slots[264 + i] = state.tev_konst[i >> 1][i & 1];
+        r.cp[CP_VAT_A + i] = state.vat_a[i];
+        r.cp[CP_VAT_B + i] = state.vat_b[i];
+        r.cp[CP_VAT_C + i] = state.vat_c[i];
     }
+    for (i = 0; i < 16; i++) {
+        r.cp[CP_ARRAY_BASE + i] = state.array_base[i];
+        r.cp[CP_ARRAY_STRIDE + i] = state.array_stride[i];
+    }
+    r.cp[CP_MATINDEX_A] = state.matindex_a;
+    r.cp[CP_MATINDEX_B] = state.matindex_b;
+    r.cp[CP_VCD_LO] = state.vcd_lo;
+    r.cp[CP_VCD_HI] = state.vcd_hi;
+    memcpy(r.xf, state.xf_mem, sizeof(state.xf_mem));
+    memcpy(&r.xf[XF_MEM_SIZE], state.xf_regs, sizeof(state.xf_regs));
+    r.bp_mask = state.bp_mask;
+    // The reader applies the mask itself, and sends whole values.
+    if (gp_fifo_set_reader(on ? &r : NULL)) {
+        reader_on = on;
+        if (on) {
+            state.bp_mask = 0xFFFFFF;
+        }
+    } else {
+        reader_failed = true;
+        ps3_log("gp: the command reader does not answer\n");
+    }
+    copy_done();
 }
 
 // The register commands whole in [p, end) in one pass, up to another command, a BP write with an effect or
@@ -602,6 +649,12 @@ static bool run_command(Src* s, bool in_list)
         bp_write(&g, be32(p));
         gens_store(&g);
         break;
+    case OP_PS3_READER:
+        if ((p = take(s, 1)) == NULL) {
+            return false;
+        }
+        run_reader(p[0] != 0);
+        break;
     case OP_PS3_MEM_CHANGED:
         if ((p = take(s, 8)) == NULL) {
             return false;
@@ -733,6 +786,17 @@ u32 gp_post_copy(void* dst, const void* src, u32 size)
     return ++copies_posted;
 }
 
+bool gp_use_reader(bool on)
+{
+    if (on != reader_on && (!on || (!reader_failed && gp_fifo_reader()))) {
+        __GXPipe_u8(OP_PS3_READER);
+        __GXPipe_u8(on);
+        gp_wait_copy(++copies_posted);
+        ps3_log("gp: %s reads the commands\n", reader_on ? "an SPU" : "the GP thread");
+    }
+    return reader_on;
+}
+
 void gp_wait_copy(u32 n)
 {
     if ((s32) (__atomic_load_n(&copies_done, __ATOMIC_SEQ_CST) - n) >= 0) {
@@ -788,6 +852,8 @@ void gp_init(const GpBackend* b, u32 ring_size)
     ps3_log("gp: ring of %u bytes\n", ring_size);
     gp_fifo_init(ring_size);
     gp_fifo_set_idle_work(run_idle);
+    // It rests until gp_use_reader, but is ready then.
+    gp_fifo_reader();
     ps3_log("gp: ring ready, starting the GP thread\n");
     ps3_log("gp: thread start returned %d\n", ps_thread_start(gp_main, NULL, "GP"));
 }

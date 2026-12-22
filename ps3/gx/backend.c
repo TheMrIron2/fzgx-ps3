@@ -4001,7 +4001,7 @@ bool gx_rsx_init(void)
 void gx_rsx_present(u32 xfb)
 {
     uint64_t t = ps3_prof_now();
-    GxRsxScreen screen = { false, { 0, 0, 0, 0 } };
+    GxRsxScreen screen = { false, { 0, 0, 0, 0, false } };
     int i;
 
     batch_flush();

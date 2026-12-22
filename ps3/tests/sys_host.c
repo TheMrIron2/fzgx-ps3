@@ -168,6 +168,12 @@ bool ps3_sys_setting(const char* name, char* text, unsigned size)
     return true;
 }
 
+bool ps3_sys_setting_write(const char* name, const char* text)
+{
+    ps3_log("setting %s: %s\n", name, text);
+    return true;
+}
+
 bool ps3_sys_overlay(void)
 {
     return false;

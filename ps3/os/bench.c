@@ -82,27 +82,6 @@ static void read_setting(void)
     OSReport("bench: %d courses, %u pictures each\n", ncourses, pictures);
 }
 
-int ps3_option(const char* word)
-{
-    char text[128];
-
-    if (!ps3_sys_setting("options", text, sizeof(text)) || strstr(text, word) == NULL) {
-        return 0;
-    }
-    OSReport("option: %s\n", word);
-    return 1;
-}
-
-int ps3_frames_apart(void)
-{
-    static int apart = -1;
-
-    if (apart < 0) {
-        apart = ps3_option("no-overlap");
-    }
-    return apart;
-}
-
 void ps3_bench_seed(unsigned* seed)
 {
     static bool read;

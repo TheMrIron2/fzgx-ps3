@@ -7,6 +7,8 @@
 
 #include <dolphin/types.h>
 
+struct FeRegisters;
+
 // size: a power of two. Allocates the ring on the first call; later calls do nothing.
 void gp_fifo_init(u32 size);
 
@@ -46,6 +48,12 @@ static inline void gp_fifo_release_step(void)
 // Work for the GP thread while it waits for the stream: gp_fifo_kick runs fn there once, or soon after.
 void gp_fifo_set_idle_work(void (*fn)(void));
 void gp_fifo_kick(void);
+
+// The game's side: whether there is a command reader (fe.h) and it is ready. The first call starts its SPU program.
+bool gp_fifo_reader(void);
+// The GP thread, between two commands, while the game's side waits for this: puts the reader between the two sides, with
+// the registers as they are now, or takes it out (NULL). False when the SPU did not answer: nothing changed, and it is not to be asked again.
+bool gp_fifo_set_reader(const struct FeRegisters* registers);
 
 // Producer side: publishes the pipe and waits until the GP thread has run every published byte.
 void gp_fifo_sync(void);

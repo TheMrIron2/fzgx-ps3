@@ -5,8 +5,11 @@
 
 #include <stdint.h>
 
-// The port's own commands, opcodes the GameCube does not have: a copy into game memory (gp_post_copy), and a memory range
-// the CPU rewrote (gp_post_mem_changed).
+#include "gx_regs.h"
+
+// The port's own commands, opcodes the GameCube does not have: the reader starts or stops (gp_use_reader), a copy into
+// game memory (gp_post_copy), and a memory range the CPU rewrote (gp_post_mem_changed).
+#define OP_PS3_READER 0x7C
 #define OP_PS3_COPY 0x7D
 #define OP_PS3_MEM_CHANGED 0x7E
 
@@ -19,7 +22,10 @@ typedef struct FeShared {
     uint32_t out_tail; // bytes the GP thread is done with
     uint32_t in_ea, in_size, out_ea, out_size; // the rings; their sizes are powers of two
     uint32_t regions_ea; // mem.c's table of the game's memory
-    uint32_t ppu_pad[25];
+    // Odd: the reader runs, from in_head at the change on, with the registers at registers_ea; even: it rests. The PPU adds
+    // one to change it, and the SPU answers in done.
+    uint32_t turn, registers_ea;
+    uint32_t ppu_pad[23];
 
     // SPU. Written after the output it counts.
     uint32_t in_tail;  // bytes read. Equal to in_head only once all they change is in the output
@@ -27,11 +33,21 @@ typedef struct FeShared {
     uint32_t commands, kept; // register writes read, and passed on
     uint32_t idle_us;        // waits for the game or the GP thread
     uint32_t bad;            // commands dropped: an address that maps to nothing, or a size no command has
-    uint32_t spu_pad[26];
+    uint32_t done;           // the turn that the SPU has taken up
+    uint32_t spu_pad[25];
 } __attribute__((aligned(128))) FeShared;
 
 typedef struct FeRegion {
     uint32_t base, size, phys;
 } FeRegion;
+
+// The registers as the reader keeps them (fespu.c).
+#define FE_BP_SLOTS 272 // 256-271: the TEV registers 0xE0-0xE7 by their set, then register
+#define FE_XF_WORDS (XF_MEM_SIZE + XF_REG_COUNT)
+typedef struct FeRegisters {
+    uint32_t bp[256], slots[FE_BP_SLOTS], cp[256], xf[FE_XF_WORDS];
+    uint32_t bp_mask;
+    uint32_t pad[27];
+} __attribute__((aligned(128))) FeRegisters;
 
 #endif

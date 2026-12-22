@@ -6,7 +6,10 @@
 
 #include "../gx/backend.h"
 #include "../os/diag.h"
+#include "../os/options.h"
+#include "../os/thread.h"
 #include "gcadapter.h"
+#include "menu.h"
 #include "pad_cell.h"
 
 // L and R also click at the end of their travel.
@@ -43,6 +46,10 @@ static int chan_ds3[PAD_MAX_CONTROLLERS] = { -1, -1, -1, -1 };
 
 // The channels that had a pad at the last read, as PADRead returns them.
 static u32 present;
+// vi.c: shows the last picture once more.
+void ps3_vi_show_again(void);
+// The motors as the game wants them.
+static u32 motor[PAD_MAX_CONTROLLERS];
 
 static s8 axis(unsigned char v, bool flip)
 {
@@ -123,6 +130,7 @@ BOOL PADInit(void)
         done = true;
         ps3_pad_init();
         ps3_gcadapter_init();
+        ps3_menu_init();
     }
     return TRUE;
 }
@@ -135,7 +143,8 @@ unsigned ps3_pad_frame(void)
     return stats.presents;
 }
 
-u32 PADRead(PADStatus* status)
+// select: SELECT is down on a pad.
+static u32 read_pads(PADStatus* status, bool* select)
 {
     Ps3Pad pads[PAD_MAX_CONTROLLERS];
     Ps3GcPad gc[PS3_GCADAPTER_PORTS];
@@ -182,6 +191,10 @@ u32 PADRead(PADStatus* status)
         s->err = PAD_ERR_NONE;
         connected |= PAD_CHAN0_BIT >> chan;
     }
+    *select = false;
+    for (k = 0; k < PAD_MAX_CONTROLLERS; k++) {
+        *select |= pads[k].connected && (pads[k].buttons & PS3_PAD_SELECT);
+    }
     {
         static unsigned held;
 
@@ -203,6 +216,58 @@ u32 PADRead(PADStatus* status)
     }
 #endif
     present = connected;
+    return connected;
+}
+
+static void set_motor(s32 chan, u32 command)
+{
+    if (chan_ds3[chan] >= 0) {
+        ps3_pad_rumble(chan_ds3[chan], command == PAD_MOTOR_RUMBLE);
+    } else {
+        ps3_gcadapter_rumble(chan, command == PAD_MOTOR_RUMBLE);
+    }
+}
+
+// The menu's part of a read. True while it is open.
+static bool run_menu(PADStatus* status, u32* connected)
+{
+    static bool held;
+    bool select, pressed;
+
+    *connected = read_pads(status, &select);
+    pressed = select && !held;
+    held = select;
+    return ps3_menu_pad(status, pressed);
+}
+
+u32 PADRead(PADStatus* status)
+{
+    u32 connected;
+    s32 chan;
+
+    // The game also reads the pads in its retrace callback, which may interrupt a draw: the menu and the options
+    // belong to the game's thread.
+    if (!ps3_thread_can_sleep()) {
+        bool select;
+
+        connected = read_pads(status, &select);
+        ps3_menu_hide(status);
+        return connected;
+    }
+    if (run_menu(status, &connected)) {
+        // The game stands still here until the menu closes; the sound goes on.
+        for (chan = 0; chan < PAD_MAX_CONTROLLERS; chan++) {
+            set_motor(chan, PAD_MOTOR_STOP);
+        }
+        do {
+            VIWaitForRetrace();
+            ps3_vi_show_again();
+        } while (run_menu(status, &connected));
+        for (chan = 0; chan < PAD_MAX_CONTROLLERS; chan++) {
+            set_motor(chan, motor[chan]);
+        }
+    }
+    ps3_options_apply();
     return connected;
 }
 
@@ -232,11 +297,8 @@ void PADControlMotor(s32 chan, u32 command)
     if (chan < 0 || chan >= PAD_MAX_CONTROLLERS) {
         return;
     }
-    if (chan_ds3[chan] >= 0) {
-        ps3_pad_rumble(chan_ds3[chan], command == PAD_MOTOR_RUMBLE);
-    } else {
-        ps3_gcadapter_rumble(chan, command == PAD_MOTOR_RUMBLE);
-    }
+    motor[chan] = command;
+    set_motor(chan, command);
 }
 
 void PADControlAllMotors(const u32* commands)

@@ -754,8 +754,9 @@ static void present_overlay(const DevOverlay* o)
     t.levels = 1;
     t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
     t.min_filter = t.mag_filter = DEV_FILTER_NEAREST;
-    x0 = (disp_w - o->w * scale) / 2;
-    y0 = (disp_h - o->h * scale) / 2;
+    // The corner is inside what a TV cuts off.
+    x0 = o->corner ? disp_w / 16 : (disp_w - o->w * scale) / 2;
+    y0 = o->corner ? disp_h / 16 : (disp_h - o->h * scale) / 2;
     dev_blend(true, DEV_SRC_ALPHA, DEV_ONE_MINUS_SRC_ALPHA, DEV_EQ_ADD);
     present_quad((float) x0, (float) (x0 + o->w * scale), (float) y0, (float) (y0 + o->h * scale), &t);
     dev_blend(false, GCM_ONE, GCM_ZERO, GCM_FUNC_ADD);

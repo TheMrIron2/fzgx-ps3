@@ -1042,6 +1042,22 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
             screen[y * SCREEN_W + x] = *(u32*) (local + src_offset + sy * src_pitch + sx * 4);
         }
     }
+    if (overlay != NULL && overlay->pixels != 0) {
+        u32 x0 = overlay->corner ? SCREEN_W / 16 : (SCREEN_W - overlay->w) / 2;
+        u32 y0 = overlay->corner ? SCREEN_H / 16 : (SCREEN_H - overlay->h) / 2;
+
+        for (y = 0; y < overlay->h; y++) {
+            for (x = 0; x < overlay->w; x++) {
+                u32 s = ((const u32*) (uintptr_t) overlay->pixels)[y * overlay->w + x], a = s >> 24, out = 0, c;
+                u32* d = &screen[(y0 + y) * SCREEN_W + x0 + x];
+
+                for (c = 0; c < 24; c += 8) {
+                    out |= (((s >> c) & 0xFF) * a + ((*d >> c) & 0xFF) * (255 - a)) / 255 << c;
+                }
+                *d = out;
+            }
+        }
+    }
     if (dump_prefix[0] == 0 || presents % dump_every != 0) {
         return;
     }

@@ -26,6 +26,7 @@ typedef struct Src {
 
 static FeShared ppu __attribute__((aligned(128)));
 static FeShared spu __attribute__((aligned(128)));
+static FeRegisters given __attribute__((aligned(128)));
 static uint32_t shared_at;
 static FeRegion regions[LINE / sizeof(FeRegion) + 1] __attribute__((aligned(128)));
 
@@ -41,14 +42,14 @@ static uint32_t out_base, out_pos, out_sent;
 static uint32_t copy_open;
 
 // The registers: what the stream has set, what the GP thread has, and which differ or may.
-#define BP_SLOTS 272 // 256-271: the TEV registers 0xE0-0xE7 by their set, then register
-#define XF_WORDS (XF_MEM_SIZE + XF_REG_COUNT)
+#define BP_SLOTS FE_BP_SLOTS
+#define XF_WORDS FE_XF_WORDS
 #define XF_GROUPS (XF_WORDS / 4)
-static uint32_t bp[256], bp_mask = 0xFFFFFF;
-static uint32_t bp_want[BP_SLOTS], bp_sent[BP_SLOTS], bp_dirty[BP_SLOTS / 32 + 1], bp_known[BP_SLOTS / 32 + 1];
-static uint32_t cp_want[256], cp_sent[256], cp_dirty[8], cp_known[8];
+static uint32_t bp[256], bp_mask;
+static uint32_t bp_want[BP_SLOTS], bp_sent[BP_SLOTS], bp_dirty[BP_SLOTS / 32 + 1];
+static uint32_t cp_want[256], cp_sent[256], cp_dirty[8];
 static uint32_t xf_want[XF_WORDS] __attribute__((aligned(16))), xf_sent[XF_WORDS] __attribute__((aligned(16)));
-static uint32_t xf_dirty[XF_GROUPS / 32 + 1], xf_known[XF_GROUPS / 32 + 1];
+static uint32_t xf_dirty[XF_GROUPS / 32 + 1];
 static uint32_t any_dirty;
 static uint16_t vtx_size[8];
 static uint32_t vtx_known;
@@ -133,11 +134,6 @@ static inline void set_bit(uint32_t* map, uint32_t i)
     map[i >> 5] |= 0x80000000u >> (i & 31);
 }
 
-static inline uint32_t get_bit(const uint32_t* map, uint32_t i)
-{
-    return map[i >> 5] << (i & 31) >> 31;
-}
-
 static void send_cp(void)
 {
     uint32_t w;
@@ -150,12 +146,11 @@ static void send_cp(void)
             uint32_t b = __builtin_clz(bits), i = w * 32 + b, v = cp_want[i];
 
             bits &= ~(0x80000000u >> b);
-            if (cp_sent[i] != v || !get_bit(cp_known, i)) {
+            if (cp_sent[i] != v) {
                 uint8_t c[6] = { OP_LOAD_CP, i, v >> 24, v >> 16, v >> 8, v };
 
                 put(c, 6);
                 cp_sent[i] = v;
-                set_bit(cp_known, i);
                 spu.kept++;
             }
         }
@@ -186,19 +181,15 @@ static void send_xf(void)
             uint32_t b = __builtin_clz(bits), g = w * 32 + b, a = 4 * g, z = a + 4;
 
             bits &= ~(0x80000000u >> b);
-            if (get_bit(xf_known, g)) {
-                // Only the words that changed: a register beside them may cost the GP thread work.
-                while (a < z && xf_want[a] == xf_sent[a]) {
-                    a++;
-                }
-                if (a == z) {
-                    continue;
-                }
-                while (xf_want[z - 1] == xf_sent[z - 1]) {
-                    z--;
-                }
-            } else {
-                set_bit(xf_known, g);
+            // Only the words that changed: a register beside them may cost the GP thread work.
+            while (a < z && xf_want[a] == xf_sent[a]) {
+                a++;
+            }
+            if (a == z) {
+                continue;
+            }
+            while (xf_want[z - 1] == xf_sent[z - 1]) {
+                z--;
             }
             // A command with its 5 bytes is worth no more than the two words between runs.
             if (end != 0 && a - end < 2 && z - first <= 256 && (first < XF_MEM_SIZE) == (z <= XF_MEM_SIZE) &&
@@ -238,10 +229,9 @@ static void send_bp(void)
             uint32_t b = __builtin_clz(bits), i = w * 32 + b;
 
             bits &= ~(0x80000000u >> b);
-            if (bp_want[i] != bp_sent[i] || !get_bit(bp_known, i)) {
+            if (bp_want[i] != bp_sent[i]) {
                 send_bp_value(i < 256 ? i : BP_TEV_REGISTER + (i & 7), bp_want[i]);
                 bp_sent[i] = bp_want[i];
-                set_bit(bp_known, i);
             }
         }
     }
@@ -397,6 +387,28 @@ static void wait_copies(void)
     }
 }
 
+// The PPU starts the reader, or stops it. It has read every command, so all of its state is new at a start.
+static void turn(Src* s)
+{
+    if (ppu.turn & 1) {
+        vxio_get(&given, ppu.registers_ea, sizeof(given));
+        memcpy(bp, given.bp, sizeof(bp));
+        memcpy(bp_want, given.slots, sizeof(bp_want));
+        memcpy(bp_sent, given.slots, sizeof(bp_sent));
+        memcpy(cp_want, given.cp, sizeof(cp_want));
+        memcpy(cp_sent, given.cp, sizeof(cp_sent));
+        memcpy(xf_want, given.xf, sizeof(xf_want));
+        memcpy(xf_sent, given.xf, sizeof(xf_sent));
+        bp_mask = given.bp_mask;
+        vtx_known = 0;
+        copy_open = 0;
+        s->pos = s->start = s->end = ppu.in_head;
+        out_base = out_pos = out_sent = 0;
+    }
+    spu.done = ppu.turn;
+    publish();
+}
+
 // The stream's bytes from s->pos on, at least one that buf does not hold yet.
 static void read_stream(Src* s)
 {
@@ -405,12 +417,20 @@ static void read_stream(Src* s)
 
     // What is read so far goes back to the game.
     read_shared();
-    if (ppu.in_head == have) {
+    if ((ppu.turn & 1) == 0 || ppu.in_head == have) {
         // Nothing more: the GP thread gets all there is meanwhile.
         send_registers();
         publish();
         for (;;) {
             read_shared();
+            if (ppu.turn != spu.done) {
+                turn(s);
+                return;
+            }
+            if ((spu.done & 1) == 0) {
+                vxio_wait_us(200);
+                continue;
+            }
             if (ppu.in_head != have) {
                 break;
             }
@@ -582,7 +602,7 @@ static const uint8_t* pass(Src* s, uint32_t n)
 static void run(Src* s)
 {
     const uint8_t* p;
-    uint32_t n;
+    uint32_t n, i;
 
     while ((p = peek(s, 1)) != NULL) {
         uint32_t op = p[0];
@@ -641,6 +661,18 @@ static void run(Src* s)
             if ((p = peek(s, n)) != NULL && !s->list) {
                 call_list(p);
             }
+            break;
+        case OP_PS3_READER:
+            n = 2;
+            send_registers();
+            // The GP thread goes on by itself: it needs the last write of the registers that share a number, and the mask.
+            for (i = BP_TEV_REGISTER; i < BP_TEV_REGISTER + 8; i++) {
+                send_bp_value(i, bp[i]);
+            }
+            if (bp_mask != 0xFFFFFF) {
+                send_bp_value(BP_MASK, bp_mask);
+            }
+            p = pass(s, n);
             break;
         case OP_PS3_MEM_CHANGED:
             n = 9;

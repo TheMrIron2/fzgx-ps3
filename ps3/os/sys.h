@@ -21,6 +21,8 @@ unsigned ps3_sys_free_mb(void);
 // A setting for tests: the first line of the file <name>.txt beside the program (the host reads FZGX_HOST_<NAME>).
 // Returns false with none.
 bool ps3_sys_setting(const char* name, char* text, unsigned size);
+// Replaces that file by one line. The host keeps nothing.
+bool ps3_sys_setting_write(const char* name, const char* text);
 
 // Runs the XMB callbacks. Returns true once the XMB has asked the game to quit.
 bool ps3_sys_poll(void);

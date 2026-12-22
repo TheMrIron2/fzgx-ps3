@@ -93,6 +93,9 @@ void gp_post_mem_changed(const void* p, u32 size);
 // The GX thread only: in stream order the GP thread copies size bytes of src (the port's memory) to dst, then tells
 // the backend dst changed. Returns the copy's number for gp_wait_copy.
 u32 gp_post_copy(void* dst, const void* src, u32 size);
+// The GX thread only, not in a display list: whether an SPU reads the commands before the GP thread does (fe.h). It waits
+// for the work so far. Returns whether it does now: a new reader may need some time to be ready.
+bool gp_use_reader(bool on);
 // Not on the GP thread: waits until the GP thread has made copy n, so its source may be written again.
 void gp_wait_copy(u32 n);
 // The registers, for tests and logs: read them only while the GP thread is idle (after gp_fifo_sync).

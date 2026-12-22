@@ -21,7 +21,8 @@
 
 static u8* arena;
 static u32* results; // shared by the two processes: a hash per event
-static u32 events, seed;
+static u32 events, seed, switches;
+static bool switching;
 
 static u32 rnd(u32 n)
 {
@@ -190,7 +191,14 @@ static void stream(void)
             __GXPipeFlush();
         } else if (k < 22) {
             __GXPipeWaitIdle();
-        } else if (k < 23) {
+        } else if (k == 22 && rnd(4) == 0) {
+            // The reader comes and goes.
+            bool on = rnd(4) != 0;
+
+            if (switching) {
+                switches += on != gp_use_reader(on) ? 1000000 : 1;
+            }
+        } else if (k < 24) {
             // New array words, through the stream.
             static u32 words[64][16];
             static u32 used;
@@ -230,28 +238,35 @@ static u32 run(u32 first, bool off)
 
     pthread_create(&dog, NULL, watchdog, NULL);
     seed = first;
-    fe_off = off;
+    switching = !off;
     ps3_intr_init();
     arena = memalign(128, ARENA_SIZE);
     memset(arena, 0, ARENA_SIZE);
     ps3_mem_add_region(arena, ARENA_SIZE);
     gp_init(&backend, RING_SIZE);
+    while (switching && !gp_use_reader(true)) {
+        usleep(100);
+    }
     stream();
     gp_get_stats(&st);
-    if (fe_counts(&read, &kept, &idle) == off) {
+    gp_use_reader(!off);
+    fe_counts(&read, &kept, &idle);
+    if ((read != 0) == off || switches >= 1000000) {
         printf("FAIL: the reader is the wrong one\n");
         _exit(2);
     }
-    printf("%s: %u events, %u commands on the GP thread, register writes %u -> %u\n", off ? "PPE" : "SPU", events,
-           st.commands, read, kept);
+    printf("%s: %u events, %u commands on the GP thread, register writes %u -> %u, %u times switched\n",
+           off ? "PPE" : "SPU", events, st.commands, read, kept, switches);
     fflush(stdout);
     return events;
 }
 
 #include <sys/mman.h>
 
-int main(void)
+// The first of three seeds may be given.
+int main(int argc, char** argv)
 {
+    int first = argc > 1 ? atoi(argv[1]) : 1000;
     u32* all = mmap(NULL, 6 * CHECKS * 4ull + 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     u32* counts = all + 6 * CHECKS;
     pid_t child[6];
@@ -261,7 +276,7 @@ int main(void)
         child[i] = fork();
         if (child[i] == 0) {
             results = all + i * CHECKS;
-            counts[i] = run(1000 + i / 2, i & 1);
+            counts[i] = run(first + i / 2, i & 1);
             _exit(0);
         }
     }
@@ -276,11 +291,11 @@ int main(void)
         CHECK(counts[i] == counts[i + 1] && counts[i] > 1000);
         for (n = 0; n < counts[i]; n++) {
             if (a[n] != b[n] && wrong++ == 0) {
-                printf("FAIL: seed %d differs from event %u on\n", 1000 + i / 2, n);
+                printf("FAIL: seed %d differs from event %u on\n", first + i / 2, n);
                 failures++;
             }
         }
-        printf("seed %d: %u events, %u wrong\n", 1000 + i / 2, counts[i], wrong);
+        printf("seed %d: %u events, %u wrong\n", first + i / 2, counts[i], wrong);
     }
     finish();
 }

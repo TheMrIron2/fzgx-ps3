@@ -11,16 +11,19 @@
 // The reader's window on the ring, twice (fespu.c's WIN).
 #define SMALLEST_RING (32u << 10)
 
-bool fe_off;
 static FeShared* shared;
 
-FeShared* fe_init(u8* ring, u32 size)
+FeShared* fe_get(u8* ring, u32 size)
 {
+    static bool tried;
     FeShared* s;
     u8* out;
 
-    if (fe_off || fe_start == NULL || size < SMALLEST_RING) {
-        ps3_log("gp: the GP thread reads the commands\n");
+    if (tried) {
+        return shared;
+    }
+    tried = true;
+    if (fe_start == NULL || size < SMALLEST_RING) {
         return NULL;
     }
     s = memalign(128, sizeof(*s));
@@ -34,18 +37,19 @@ FeShared* fe_init(u8* ring, u32 size)
     s->out_ea = (u32) (uintptr_t) out;
     s->in_size = s->out_size = size;
     s->regions_ea = (u32) (uintptr_t) ps3_mem_regions();
+    // Even: it rests. Its answer to this first turn says that it runs.
+    s->turn = 2;
     if (!fe_start(s)) {
         ps3_log("gp: the command reader did not start\n");
         return NULL;
     }
-    ps3_log("gp: an SPU reads the commands\n");
     shared = s;
     return s;
 }
 
 bool fe_counts(u32* read, u32* kept, u32* idle_us)
 {
-    if (shared == NULL) {
+    if (shared == NULL || !(shared->turn & 1)) {
         return false;
     }
     *read = __atomic_load_n(&shared->commands, __ATOMIC_RELAXED);
