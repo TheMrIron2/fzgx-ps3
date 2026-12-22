@@ -4,7 +4,7 @@ Every toolchain or SDK problem that this port meets is recorded here, so that th
 [PSL1GHT](https://github.com/ps3dev/PSL1GHT), [ps3toolchain](https://github.com/ps3dev/ps3toolchain) or
 [ps3libraries](https://github.com/ps3dev/ps3libraries).
 
-Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12-17` (PPU GCC 13.2.0, newlib 1.20.0).
+Checked against: PSL1GHT `4c139d963` (2026-12-22), ps3toolchain `nightly-2026-12-17` (PPU GCC 13.2.0, newlib 1.20.0).
 
 ## Rules
 
@@ -36,7 +36,8 @@ Each of `fp-contract-on`, `os-register-helpers` and `mptr32` applies alone (chec
 `mlong32` needs `mptr32` first. The whole toolchain, with C++ and newlib, has not been built with them yet: this port
 builds only the C compiler and its driver again.
 
-The state of each entry is also in the Patches tab of [board.html](../plan/board.html).
+The state of each entry is also in the Patches tab of [board.html](../plan/board.html), which saves to
+[patches.js](../plan/patches.js).
 
 ## Summary
 
@@ -56,7 +57,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Passed on a PS3, 2026-12-22 | Patch ready, corrected 2026-12-22 |
 | 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | Patch ready |
 | 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Passed on a PS3, 2026-12-22 | Patch ready (`-mlong32`) |
-| 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Read | No | Patch ready |
+| 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Tested | Passed on a PS3, 2026-12-22 | PR open: PSL1GHT #204 |
+| 16 | ps3dev releases | `pkg-config`, libtool and `*-config` files name the build machine's folder | Tested | n/a | Patch ready |
 
 ## Details
 
@@ -238,6 +240,18 @@ returns (1); the type with an OK button is `MSG_DIALOG_BTN_TYPE_OK` (32). The tw
 programs may have copied the mistake.
 
 **Patch:** [msgdialog-ok-button.patch](../upstream/psl1ght/msgdialog-ok-button.patch). The sample is its own test.
+
+### 16. Paths in the ps3dev releases
+
+The `.pc` and `.la` files, `sdl2-config.cmake` and scripts such as `sdl2-config` in `ps3dev-linux-X64.tar.gz` name the
+folder of the build machine, `/home/runner/work/...`. There are 34 `.pc` and 46 `.la` files (nightly-2026-12-18). With the
+release unpacked, `pkg-config --cflags libpng` gives a folder that does not exist, and the program does not compile.
+Builds from source are not affected.
+
+**Patch:** [release-paths.patch](../upstream/ps3dev/release-paths.patch), for the release workflow of `ps3dev/ps3dev`. It
+puts the default folder, `/usr/local/ps3dev`, in these files. Its command was run on the Linux release: the same program
+then compiles. The workflow itself has not run. The releases of ps3toolchain and ps3libraries have separate workflows,
+which were not checked. For another folder, `pkg-config --define-prefix` works with the files as they are.
 
 ## Not shortcomings
 

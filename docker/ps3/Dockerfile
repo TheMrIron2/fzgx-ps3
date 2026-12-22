@@ -1,6 +1,6 @@
 # PS3 toolchain: a pinned ps3dev nightly (PPU GCC 13.2, SPU GCC 9.5) with a pinned PSL1GHT built over it.
 # Its C compiler and driver are built again with the patches of upstream/ps3toolchain that the game's files need.
-# In the repository: docker build -t fzgx-ps3dev:3 --build-context upstream=upstream docker/ps3
+# In the repository: docker build -t fzgx-ps3dev:4 --build-context upstream=upstream docker/ps3
 # To update: change the nightly tag and its sha256, and PSL1GHT_REV, then use a new image tag.
 FROM ubuntu:24.04 AS base
 ENV DEBIAN_FRONTEND=noninteractive
@@ -39,7 +39,7 @@ FROM base
 COPY --from=gcc /cc1 $PS3DEV/ppu/libexec/gcc/powerpc64-ps3-elf/13.2.0/cc1
 COPY --from=gcc /xgcc $PS3DEV/ppu/bin/powerpc64-ps3-elf-gcc
 RUN cp $PS3DEV/ppu/bin/powerpc64-ps3-elf-gcc $PS3DEV/ppu/bin/powerpc64-ps3-elf-gcc-13.2.0
-ARG PSL1GHT_REV=939fba25e8a3c983427e34bd61cdecca38ad7dca
+ARG PSL1GHT_REV=4c139d9632e5ae610e71a5849813f7d9763bbe13
 RUN git init -q /tmp/psl1ght && cd /tmp/psl1ght \
     && git fetch -q --depth 1 https://github.com/ps3dev/PSL1GHT.git $PSL1GHT_REV && git checkout -q FETCH_HEAD \
     && make install-ctrl && make -j8 && make install \

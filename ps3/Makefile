@@ -1,6 +1,6 @@
-# The PS3 port. In docker/ps3 (fzgx-ps3dev:3): "make -j check spu" compiles the platform layer and its SPU programs;
+# The PS3 port. In docker/ps3 (fzgx-ps3dev:4): "make -j check spu" compiles the platform layer and its SPU programs;
 # "make -j -k game" compiles each file of the decompilation, and "make -j eboot" links the whole game.
-# In docker/host (ppc64-qemu-test:5): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, and
+# In docker/host (ppc64-qemu-test:6): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, and
 # "make -j TOOLCHAIN=linux game_host" links the whole game for the PC, as
 # big-endian PowerPC programs with a 4 GB guest space, as the PS3's user addresses.
 #
