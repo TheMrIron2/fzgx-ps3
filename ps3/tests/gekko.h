@@ -26,6 +26,8 @@ int gekko_load(const char* disc);
 // Loads one of the disc's REL modules at an address above GEKKO_FREE, for code that uses only itself and main.dol; other
 // imports stay 0. Gives each section's address. Returns 0, or prints the reason and returns -1.
 int gekko_load_rel(const char* disc, const char* name, u32 base, u32 sections[32]);
+// Reads a file of the disc, the first with that name in any folder. Returns its size, or prints the reason and returns 0.
+u32 gekko_load_file(const char* disc, const char* name, u32 address);
 // Calls the function at an address, with the registers as they are. The stack is at the end of memory.
 void gekko_call(Gekko* g, u32 address);
 void gekko_set_float(Gekko* g, int reg, f32 x);

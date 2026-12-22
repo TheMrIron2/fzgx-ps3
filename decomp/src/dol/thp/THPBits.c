@@ -78,6 +78,6 @@ u32 fn_8003D42C(THPDecoder *decoder) {
     }
     byte = decoder->bitBuffer;
     decoder->bitPos = bitPos + 1;
-    return ((byte << bitPos) >> 31) & 1U;
+    return (byte >> (32 - bitPos)) & 1U;
 }
 #endif

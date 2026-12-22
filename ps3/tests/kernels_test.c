@@ -348,6 +348,74 @@ static void idct(u32 round)
     differ(tiled ? "tiled picture" : "picture", picture, LINES, sizeof(picture), round);
 }
 
+// The whole decoder, with the pictures of Mute City's screens.
+#define ARCHIVE 0x81600000u
+#define PLANES 0x81100000u
+static u32 archive_size, archive_at;
+extern int fn_8003BE1C(void* data, void* info);
+extern int fn_8003C1A4(void* handle, u8* status, void* work, void* data, void* info);
+extern void fn_8003CE74(void* handle, u8* out, u8 alpha);
+
+// What the decoder calls besides: the performance monitor and the cache.
+void PPCMtmmcr0(u32 value) {}
+void PPCMtmmcr1(u32 value) {}
+u32 PPCMfpmc1(void) { return 0; }
+u32 PPCMfpmc2(void) { return 0; }
+u32 PPCMfpmc3(void) { return 0; }
+u32 PPCMfpmc4(void) { return 0; }
+void DCStoreRange(void* start, u32 size) {}
+u32 GXGetTexBufferSize(u16 width, u16 height, u32 format, u8 mipmap, u8 max_lod) { return width * height * 4; }
+
+static void jpeg(u32 round)
+{
+    static u8 work[0x4000] __attribute__((aligned(32))), out[0x10000] __attribute__((aligned(32)));
+    static u8 theirs[0x10000];
+    u32 info[2], handle[2], i, bad = 0, first = 0;
+    u8 status = 0, *data;
+
+    if (round >= 6) {
+        return;
+    }
+    while (archive_at + 3 < archive_size && (WORD(ARCHIVE + archive_at) >> 8) != 0xFFD8FF) {
+        archive_at += 4;
+    }
+    data = AT(ARCHIVE + archive_at);
+    CHECK(archive_at + 3 < archive_size);
+    memset(out, 0, sizeof(out));
+    CHECK(fn_8003BE1C(data, info) == 1);
+    CHECK(info[0] == 0x00800080);
+    CHECK(fn_8003C1A4(handle, &status, work, data, info) == 1);
+    fn_8003CE74(handle, out, 0xFF);
+
+    gekko.r[3] = ARCHIVE + archive_at;
+    gekko.r[4] = LINES;
+    gekko_call(&gekko, 0x8003BE1C);
+    CHECK(gekko.r[3] == 1);
+    gekko.r[3] = LINES + 0x20;
+    gekko.r[4] = LINES + 0x40;
+    gekko.r[5] = WORK;
+    gekko.r[6] = ARCHIVE + archive_at;
+    gekko.r[7] = LINES;
+    gekko_call(&gekko, 0x8003C1A4);
+    CHECK(gekko.r[3] == 1);
+    gekko.r[3] = LINES + 0x20;
+    gekko.r[4] = PLANES;
+    gekko.r[5] = 0xFF;
+    gekko_call(&gekko, 0x8003CE74);
+    memcpy(theirs, AT(PLANES), sizeof(theirs));
+    for (i = 0; i < sizeof(out); i++) {
+        if (out[i] != theirs[i] && bad++ == 0) {
+            first = i;
+        }
+    }
+    if (bad != 0) {
+        printf("JPEG picture %u: %u bytes differ, the first at %#x: %02X, not %02X\n", round, bad, first, out[first],
+               theirs[first]);
+        failures++;
+    }
+    archive_at += 4;
+}
+
 static void colours(u32 round)
 {
     static u8 in[4][64], out[0x100] __attribute__((aligned(4)));
@@ -379,7 +447,6 @@ static void colours(u32 round)
 
 // The movie player's converters from YCbCr 4:2:0 to a texture. The module's sections: 1 is the code.
 #define MODULE 0x81200000u
-#define PLANES 0x81100000u
 #define TEXTURE 0x81140000u
 #define TABLES 0x81180000u
 static u32 module[32];
@@ -442,12 +509,13 @@ static void movie(u32 round)
 
 int main(int argc, char** argv)
 {
-    static void (*const tests[])(u32) = { crosstalk, chorus, skinning, idct, colours, movie };
+    static void (*const tests[])(u32) = { crosstalk, chorus, skinning, idct, colours, movie, jpeg };
     u32 i, round;
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc < 2 || gekko_load(argv[1]) != 0 ||
-        gekko_load_rel(argv[1], "fze.movie_module.rel", MODULE, module) != 0) {
+        gekko_load_rel(argv[1], "fze.movie_module.rel", MODULE, module) != 0 ||
+        (archive_size = gekko_load_file(argv[1], "compo.arc", ARCHIVE)) == 0) {
         return 1;
     }
     // The registers as the decoder sets them; the other kernels use only the first.
@@ -462,14 +530,14 @@ int main(int argc, char** argv)
             reverb(i, round);
         }
     }
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < 7; i++) {
         int before = failures;
 
         for (round = 0; round < 400 && failures < before + 4; round++) {
             tests[i](round);
         }
     }
-    printf("reverbs, cross talk, chorus, skinning, JPEG transforms and colours, movie pictures\n");
+    printf("reverbs, cross talk, chorus, skinning, JPEG transforms, colours and pictures, movie pictures\n");
     finish();
     return 0;
 }

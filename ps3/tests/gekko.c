@@ -49,7 +49,7 @@ int gekko_load(const char* disc)
     return 0;
 }
 
-// Reads a file of the disc's root folder to an address. Returns its size, or 0.
+// Reads a file of the disc, the first with that name in any folder, to an address. Returns its size, or 0.
 static u32 read_file(FILE* f, const char* name, u32 address)
 {
     static u8 fst[1 << 20];
@@ -73,6 +73,20 @@ static u32 read_file(FILE* f, const char* name, u32 address)
         }
     }
     return 0;
+}
+
+u32 gekko_load_file(const char* disc, const char* name, u32 address)
+{
+    FILE* f = fopen(disc, "rb");
+    u32 size = f != NULL ? read_file(f, name, address) : 0;
+
+    if (f != NULL) {
+        fclose(f);
+    }
+    if (size == 0) {
+        printf("cannot load %s\n", name);
+    }
+    return size;
 }
 
 int gekko_load_rel(const char* disc, const char* name, u32 base, u32 sections[32])
@@ -427,6 +441,7 @@ static u32* special(Gekko* g, u32 op, u32 pc)
         case 912 ... 919: return &g->gqr[n - 912];
         case 920: zero = 0; return &zero;  // HID2: no DMA is waiting
         case 922: return &g->dmau;
+        case 952 ... 954: case 956 ... 958: zero = 0; return &zero;  // the performance monitor
     }
     stop(pc, op, "unknown register");
     return NULL;
@@ -754,6 +769,7 @@ void gekko_call(Gekko* g, u32 address)
             case 14: *rd = (op >> 16 & 31 ? ra : 0) + si; break;
             case 15: *rd = (op >> 16 & 31 ? ra : 0) + (ui << 16); break;
             case 16: pc = branch(g, op, pc, (op & 2 ? 0 : pc) + (s16) (op & 0xFFFC)); continue;
+            case 17: break;  // sc: the end of a cache flush
             case 18:
                 if (op & 1) {
                     g->lr = pc + 4;

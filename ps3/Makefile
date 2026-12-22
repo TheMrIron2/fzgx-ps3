@@ -175,7 +175,7 @@ $(BUILD)/mathutil_test: $(call objs,tests/gekko.c math/mathutil.c os/mem.c) \
                         $(addprefix $(BUILD)/decomp/src/dol/av/,mathutil.o mathutil_quat.o mathutil_vec.o) $(MSL_MATH_OBJS)
 # avdisp.c calls much of the game, which this test does not reach.
 $(BUILD)/kernels_test: $(call objs,tests/gekko.c math/mathutil.c os/mem.c) $(addprefix $(BUILD)/decomp/src/dol/,\
-                       axfx/chorus.o axfx/reverb_hi.o axfx/reverb_std.o av/avdisp.o thp/THPDec.o thp/THPBits.o) \
+                       axfx/chorus.o axfx/reverb_hi.o axfx/reverb_std.o av/avdisp.o thp/THPDec.o thp/THPDec_draw.o thp/THPBits.o) \
                        $(BUILD)/decomp/src/rel/movie_module/cftyp422_ppc.o
 $(BUILD)/kernels_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
 # All modules, without the DOL that they call: only the loader and the modules' variables matter here.
