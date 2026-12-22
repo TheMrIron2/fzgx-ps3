@@ -152,9 +152,11 @@ $(BUILD)/spu/%.elf:
 # The host tests. stdio_host.c goes into each one.
 objs = $(patsubst %.c,$(BUILD)/ps3/%.o,$(1))
 OS_OBJS := $(call objs,os/intr.c os/thread.c os/globals.c os/sync_host.c)
-TESTS := runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
+TESTS := ax_test runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: $(BUILD)/decomp/src/dol/runtime/runtime.o
+# The mixer beside the DSP program that it replaces.
+$(BUILD)/ax_test: $(call objs,tests/dsp.c) $(BUILD)/decomp/src/dol/ax/DSPCode.o
 $(BUILD)/thread_test: $(OS_OBJS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp/src/dol/os/heap.o
 $(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c os/mem.c)

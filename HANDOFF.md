@@ -106,8 +106,8 @@ The main rule comes from Melee: **replace the GameCube hardware, not the game.**
 3. **Missing graphics effects.** Melee's backend does not draw indirect textures, logic operations, constant destination
    alpha or TEV compare stages. GX has code for the first three. It also reads pixels and depth back from the screen.
 4. **Replays.** A replay stores controller input, not positions. Small float differences can send the replay off course.
-5. **Audio filter.** GX USA uses DSP program `07f88145`. Melee uses `4e8a8b21`. GX voices carry low-pass filter data,
-   and the Melee code has no filter for it.
+5. **Audio filter.** GX USA uses DSP program `07f88145`. Melee uses `4e8a8b21`. The port now matches
+   `07f88145` bit for bit (`ps3/tests/ax_test.c`). Its low-pass filter never runs in the USA game.
 6. **Movies and streamed music.** The CRI ADX and Sofdec code compiles. Its speed on the PS3 is unknown.
 
 One thing is easier than on a PC: the PS3 and the GameCube use the same byte order, so assets need no byte swap.

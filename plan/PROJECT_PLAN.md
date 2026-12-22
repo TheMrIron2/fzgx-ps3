@@ -220,21 +220,21 @@ ppu-gcc reports 3,689 pointer and integer cast warnings in 214 files. Proof: a c
 
 ### P4: Boot on the PC (M4)
 
-**GXP-19: Start the main loop** · S8 · 5 pts · Critical
+**GXP-19: Start the main loop** · S8 · 5 pts · Critical · **Done**
 
 Run the host program in ppc64-qemu-test:2. Proof: a check on the PC, in Docker. Depends on: GXP-18.
 
 - AC1: The game starts and makes its memory heaps.
 - AC2: It runs 1,000 frames without a fault.
 
-**GXP-20: Read the disc** · S8 · 3 pts · Critical
+**GXP-20: Read the disc** · S8 · 3 pts · Critical · **Done**
 
 Read files from the user's disc image. Proof: a check on the PC, in Docker. Depends on: GXP-19.
 
 - AC1: The game opens files from the disc image.
 - AC2: Compressed files unpack correctly.
 
-**GXP-21: Reach the title screen** · S9 · 5 pts · Critical
+**GXP-21: Reach the title screen** · S9 · 5 pts · Critical · **In progress**
 
 Use scripted input and the software renderer. Proof: a check on the PC, in Docker. Depends on: GXP-20.
 
@@ -349,20 +349,18 @@ Compare the port with the original game. Proof: a check on a real console. Depen
 
 ### P8: Sound and movies (M8)
 
-**GXP-36: Play sound effects** · S16 · 5 pts · Critical
+**GXP-36: Play sound effects** · S16 · 5 pts · Critical · **In progress**
 
 Use the Melee AX program on an SPU. Proof: a check on a real console. Depends on: GXP-35.
 
 - AC1: Engine, boost and menu sounds play with correct pitch and position.
 - AC2: A person confirms it on a real PS3.
 
-**GXP-37: Add the low-pass filter** · S16 · 3 pts · High
+**GXP-37: Find out if the game uses the low-pass filter** · S16 · 3 pts · High · **Done**
 
-GX USA uses DSP program 07f88145. Its voices carry filter data that the Melee code does not use. Proof: a check on a real console. Depends on: GXP-36.
+Not needed for the USA game: its DSP program 07f88145 has the filter's code but always jumps over it. Only the PAL library gives a voice filter data. Proof: the original program. Depends on: GXP-36.
 
-- AC1: A filter test passes on the PC.
-- AC2: Filtered sounds match the original by ear.
-- AC3: A person confirms it on a real PS3.
+- AC1: The original program shows whether the filter runs.
 
 **GXP-38: Play streamed music and voices** · S17 · 5 pts · Critical
 
@@ -496,3 +494,9 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-22 | GXP-36 | Claude | The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19. |
 | 2026-12-22 | GXP-6 | Claude | Development environment brought up to date. WSL: ps3dev nightly-2026-12-18 with PSL1GHT 4c139d963 in /usr/local/ps3dev (GCC 7.2 before, 13.2 now); all 45 samples build. Docker: fzgx-ps3dev:4 and ppc64-qemu-test:6 with the same PSL1GHT. All checks and both links give the same results as before. New upstream finding: entry 16 of docs/PSL1GHT-fixes.md. |
 | 2026-12-22 | GXP-6 | Claude | The owner tested the msgdialog patch on a PS3 and opened PSL1GHT pull request 204. The Patches tab has buttons for the PS3 result and the pull request, and saves to plan/patches.js. |
+| 2026-12-22 | GXP-36 | Claude | The mixer now does exactly what the game's own sound program does. tests/dsp.c runs that original program (after Dolphin's DSP interpreter, GPL-2.0-or-later), and tests/ax_test.c gives both the same random voices and commands: 120 cases of 12 frames in 13 groups, every buffer and voice the same bit for bit. The SPU program has 41 KB. Not heard on a PS3 yet. |
+| 2026-12-22 | GXP-36 | Claude | What F-Zero's program does differently from Melee's: voices of 236 bytes, other mixer bits, samples between the two newest ones, a delay of up to 32 samples between the ears, a compressor for loud frames, and the Pro Logic 2 commands. The filter type of the resampler (type 0) is not there, as no call for it was found in the game. |
+| 2026-12-22 | GXP-37 | Claude | Not needed. The original USA sound program has the filter's code but always jumps over it, and the USA library has no filter fields in a voice; only the PAL version has them. |
+| 2026-12-22 | GXP-19 | Claude | Done. The whole game runs on the PC with sound: 2,397 frames in 110 seconds, no fault, 0 dropped draws, 200 sound command lists a second and no silent ones. The PC build now plays sound at real speed, and FZGX_HOST_SOUND=file saves it. |
+| 2026-12-22 | GXP-20 | Claude | Done. The game opens its files from the disc image, and the compressed ones unpack: the logo, the menus and the name entry screen are drawn from them. |
+| 2026-12-22 | GXP-21 | Claude | In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title. |

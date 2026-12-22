@@ -529,7 +529,7 @@ const TASKS = [
   {"id": "GXP-34", "epic": "P7", "sprint": 14, "pts": 8, "prio": "High", "deps": ["GXP-31"], "title": "Add screen reads and copies", "desc": "The game uses GXPeekZ, GXPeekARGB and GXCopyTex. Proof: a check on a real console.", "ac": ["Pixel and depth reads work.", "Shadows, reflections and screen effects are correct.", "A person confirms it on a real PS3."]},
   {"id": "GXP-35", "epic": "P7", "sprint": 15, "pts": 5, "prio": "High", "deps": ["GXP-32", "GXP-33", "GXP-34"], "title": "Check each course", "desc": "Compare the port with the original game. Proof: a check on a real console.", "ac": ["Each course is compared with the original.", "Each difference is fixed or accepted in writing.", "A person confirms it on a real PS3."]},
   {"id": "GXP-36", "epic": "P8", "sprint": 16, "pts": 5, "prio": "Critical", "deps": ["GXP-35"], "title": "Play sound effects", "desc": "Use the Melee AX program on an SPU. Proof: a check on a real console.", "ac": ["Engine, boost and menu sounds play with correct pitch and position.", "A person confirms it on a real PS3."]},
-  {"id": "GXP-37", "epic": "P8", "sprint": 16, "pts": 3, "prio": "High", "deps": ["GXP-36"], "title": "Add the low-pass filter", "desc": "GX USA uses DSP program 07f88145. Its voices carry filter data that the Melee code does not use. Proof: a check on a real console.", "ac": ["A filter test passes on the PC.", "Filtered sounds match the original by ear.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-37", "epic": "P8", "sprint": 16, "pts": 3, "prio": "High", "deps": ["GXP-36"], "title": "Find out if the game uses the low-pass filter", "desc": "Not needed for the USA game: its DSP program 07f88145 has the filter's code but always jumps over it. Only the PAL library gives a voice filter data. Proof: the original program.", "ac": ["The original program shows whether the filter runs."]},
   {"id": "GXP-38", "epic": "P8", "sprint": 17, "pts": 5, "prio": "Critical", "deps": ["GXP-36"], "title": "Play streamed music and voices", "desc": "The game uses CRI ADX and AHX. Proof: a check on a real console.", "ac": ["Music loops correctly.", "A 30-minute session has no gaps.", "A person confirms it on a real PS3."]},
   {"id": "GXP-39", "epic": "P8", "sprint": 17, "pts": 5, "prio": "High", "deps": ["GXP-38"], "title": "Play movies", "desc": "The game uses CRI Sofdec. Its speed on the PS3 is unknown. Proof: a check on a real console.", "ac": ["All movies play to the end with sound in time with the picture.", "A person confirms it on a real PS3."]},
   {"id": "GXP-40", "epic": "P9", "sprint": 18, "pts": 5, "prio": "Critical", "deps": ["GXP-39"], "title": "Save and load", "desc": "Store the memory card on the PS3 disk. Proof: a check on a real console.", "ac": ["Progress, settings, ghosts and custom machines survive a restart.", "A failed write does not damage the old save.", "A person confirms it on a real PS3."]},
@@ -560,9 +560,14 @@ const SEED_STATUS = {
   "GXP-11": "done",
   "GXP-12": "done",
   "GXP-14": "prog",
+  "GXP-19": "done",
+  "GXP-20": "done",
+  "GXP-21": "prog",
+  "GXP-36": "prog",
+  "GXP-37": "done",
   "GXP-49": "done"
 };
-const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true], "GXP-9": [true, true], "GXP-10": [true, true], "GXP-11": [true, true], "GXP-12": [true, true, true], "GXP-14": [true, false], "GXP-49": [true, true, true]};
+const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true], "GXP-9": [true, true], "GXP-10": [true, true], "GXP-11": [true, true], "GXP-12": [true, true, true], "GXP-14": [true, false], "GXP-19": [true, true], "GXP-20": [true, true], "GXP-21": [true, false], "GXP-37": [true], "GXP-49": [true, true, true]};
 const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-1", "who": "Claude", "text": "Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4."},
   {"date": "2026-12-21", "task": "GXP-2", "who": "Claude", "text": "Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3."},
@@ -606,7 +611,13 @@ const ACTIVITY = [
   {"date": "2026-12-22", "task": "GXP-19", "who": "Claude", "text": "First run of the whole game on the PC: it starts, draws 5 frames, loads the strings, the font, bmp_com.tpl.lz and cardata.lz, and stops when the sound starts (see GXP-36)."},
   {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19."},
   {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "Development environment brought up to date. WSL: ps3dev nightly-2026-12-18 with PSL1GHT 4c139d963 in /usr/local/ps3dev (GCC 7.2 before, 13.2 now); all 45 samples build. Docker: fzgx-ps3dev:4 and ppc64-qemu-test:6 with the same PSL1GHT. All checks and both links give the same results as before. New upstream finding: entry 16 of docs/PSL1GHT-fixes.md."},
-  {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "The owner tested the msgdialog patch on a PS3 and opened PSL1GHT pull request 204. The Patches tab has buttons for the PS3 result and the pull request, and saves to plan/patches.js."}
+  {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "The owner tested the msgdialog patch on a PS3 and opened PSL1GHT pull request 204. The Patches tab has buttons for the PS3 result and the pull request, and saves to plan/patches.js."},
+  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "The mixer now does exactly what the game's own sound program does. tests/dsp.c runs that original program (after Dolphin's DSP interpreter, GPL-2.0-or-later), and tests/ax_test.c gives both the same random voices and commands: 120 cases of 12 frames in 13 groups, every buffer and voice the same bit for bit. The SPU program has 41 KB. Not heard on a PS3 yet."},
+  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "What F-Zero's program does differently from Melee's: voices of 236 bytes, other mixer bits, samples between the two newest ones, a delay of up to 32 samples between the ears, a compressor for loud frames, and the Pro Logic 2 commands. The filter type of the resampler (type 0) is not there, as no call for it was found in the game."},
+  {"date": "2026-12-22", "task": "GXP-37", "who": "Claude", "text": "Not needed. The original USA sound program has the filter's code but always jumps over it, and the USA library has no filter fields in a voice; only the PAL version has them."},
+  {"date": "2026-12-22", "task": "GXP-19", "who": "Claude", "text": "Done. The whole game runs on the PC with sound: 2,397 frames in 110 seconds, no fault, 0 dropped draws, 200 sound command lists a second and no silent ones. The PC build now plays sound at real speed, and FZGX_HOST_SOUND=file saves it."},
+  {"date": "2026-12-22", "task": "GXP-20", "who": "Claude", "text": "Done. The game opens its files from the disc image, and the compressed ones unpack: the logo, the menus and the name entry screen are drawn from them."},
+  {"date": "2026-12-22", "task": "GXP-21", "who": "Claude", "text": "In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title."}
 ];
 
 /* ---------- Upstream patches ---------- */

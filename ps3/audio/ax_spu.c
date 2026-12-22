@@ -1,5 +1,6 @@
-// The audio SPU program: the AX DSP microcode of CRC 4e8a8b21 (Melee's) and the AI, after Dolphin's AX
-// HLE. Each AI period sends the AI buffer to the audio port, then runs that frame's command list.
+// The audio SPU program: the AX DSP microcode of F-Zero GX USA (CRC 07f88145) and the AI, after Dolphin's AX HLE and
+// melee-ps3. Each AI period sends the AI buffer to the audio port, then runs that frame's command list.
+// tests/ax_test.c compares it with the microcode itself.
 #include <string.h>
 
 #include "ax_shared.h"
@@ -27,7 +28,7 @@ enum {
     CMD_SET_LR = 0x07,
     CMD_UNK_08 = 0x08,
     CMD_MIX_AUXB_NOWRITE = 0x09,
-    CMD_COMPRESSOR_TABLE_ADDR = 0x0A,
+    CMD_UNK_0A = 0x0A,
     CMD_UNK_0B = 0x0B,
     CMD_UNK_0C = 0x0C,
     CMD_MORE = 0x0D,
@@ -35,35 +36,14 @@ enum {
     CMD_END = 0x0F,
     CMD_MIX_AUXB_LR = 0x10,
     CMD_SET_OPPOSITE_LR = 0x11,
-    CMD_UNK_12 = 0x12,
+    CMD_COMPRESSOR = 0x12,
     CMD_SEND_AUX_AND_MIX = 0x13,
-};
-
-enum {
-    MIX_L = 1 << 0,
-    MIX_L_RAMP = 1 << 1,
-    MIX_R = 1 << 2,
-    MIX_R_RAMP = 1 << 3,
-    MIX_S = 1 << 4,
-    MIX_S_RAMP = 1 << 5,
-    MIX_AUXA_L = 1 << 6,
-    MIX_AUXA_L_RAMP = 1 << 7,
-    MIX_AUXA_R = 1 << 8,
-    MIX_AUXA_R_RAMP = 1 << 9,
-    MIX_AUXA_S = 1 << 10,
-    MIX_AUXA_S_RAMP = 1 << 11,
-    MIX_AUXB_L = 1 << 12,
-    MIX_AUXB_L_RAMP = 1 << 13,
-    MIX_AUXB_R = 1 << 14,
-    MIX_AUXB_R_RAMP = 1 << 15,
-    MIX_AUXB_S = 1 << 16,
-    MIX_AUXB_S_RAMP = 1 << 17,
 };
 
 enum { FORMAT_ADPCM = 0x00, FORMAT_PCM16 = 0x0A, FORMAT_PCM8 = 0x19 };
 enum { SRC_POLYPHASE = 0, SRC_LINEAR = 1, SRC_NEAREST = 2 };
 
-// The GameCube AXPB, 0xC0 bytes, with Dolphin's field names.
+// The AXPB of the game's AX library, with Dolphin's field names. The voices are 4-byte aligned.
 typedef struct Pb {
     uint16_t next_pb_hi, next_pb_lo, this_pb_hi, this_pb_lo;
     uint16_t src_type, coef_select, mixer_control, running, is_stream;
@@ -74,7 +54,9 @@ typedef struct Pb {
         uint16_t auxB_surround, auxB_surround_delta, surround, surround_delta;
         uint16_t auxA_surround, auxA_surround_delta;
     } mixer;
-    uint16_t itd[7];
+    struct {
+        uint16_t on, buffer_hi, buffer_lo, shift_left, shift_right, target_left, target_right;
+    } itd;
     struct {
         uint16_t num_updates[5];
         uint16_t data_hi, data_lo;
@@ -105,10 +87,12 @@ typedef struct Pb {
         uint16_t pred_scale;
         int16_t yn1, yn2;
     } adpcm_loop;
-    uint16_t pad[3];
-} __attribute__((aligned(16))) Pb;
+    uint16_t pad[10];
+    uint16_t stream_loops; // counts the ends of a stream's buffers
+    uint16_t pad2[14];
+} Pb;
 
-_Static_assert(sizeof(Pb) == 0xC0, "AXPB is 0xC0 bytes");
+_Static_assert(sizeof(Pb) == 0xEC, "AXPB is 0xEC bytes");
 
 #define HILO(name) (((uint32_t) name##_hi << 16) | name##_lo)
 
@@ -179,257 +163,248 @@ static uint8_t aram_byte(uint32_t addr)
 }
 
 // The DSP accelerator: decodes the next sample and handles the loop and end addresses.
-static uint32_t acc_loop_addr, acc_end_addr;
-static uint32_t* acc_cur_addr;
+static uint32_t acc_loop_addr, acc_end_addr, acc_cur_addr;
+static int acc_stopped; // after the end of a voice, until the next millisecond
 static Pb* acc_pb;
 
 static int16_t acc_sample(void)
 {
+    const int16_t* coefs = &acc_pb->adpcm.coefs[(acc_pb->adpcm.pred_scale >> 4 & 7) * 2];
+    int32_t history = coefs[0] * acc_pb->adpcm.yn1;
+    int32_t history2 = coefs[1] * acc_pb->adpcm.yn2;
+    uint32_t step = 2;
     int16_t ret;
-    uint32_t step = 0;
 
-    switch (acc_pb->audio_addr.sample_format) {
-    case FORMAT_ADPCM: {
-        int scale;
-        int coef_idx;
-        int temp;
-        int val;
-
-        if ((*acc_cur_addr & 15) == 0) {
-            acc_pb->adpcm.pred_scale = aram_byte((*acc_cur_addr & ~15u) >> 1);
-            *acc_cur_addr += 2;
-        }
-        switch (acc_end_addr & 15) {
-        case 0:
-            step = 1;
-            break;
-        case 1:
-            step = 0;
-            break;
-        default:
-            step = 2;
-            break;
-        }
-        scale = 1 << (acc_pb->adpcm.pred_scale & 0xF);
-        coef_idx = (acc_pb->adpcm.pred_scale >> 4) & 7;
-        temp = (*acc_cur_addr & 1) ? (aram_byte(*acc_cur_addr >> 1) & 0xF)
-                                   : (aram_byte(*acc_cur_addr >> 1) >> 4);
-        if (temp >= 8) {
-            temp -= 16;
-        }
-        val = scale * temp + ((0x400 + acc_pb->adpcm.coefs[coef_idx * 2] * acc_pb->adpcm.yn1 +
-                               acc_pb->adpcm.coefs[coef_idx * 2 + 1] * acc_pb->adpcm.yn2) >>
-                              11);
-        val = clamp(val, -0x7FFF, 0x7FFF);
-        acc_pb->adpcm.yn2 = acc_pb->adpcm.yn1;
-        acc_pb->adpcm.yn1 = (int16_t) val;
-        *acc_cur_addr += 1;
-        ret = (int16_t) val;
-        break;
-    }
-    case FORMAT_PCM16:
-        ret = (int16_t) ((aram_byte(*acc_cur_addr * 2) << 8) | aram_byte(*acc_cur_addr * 2 + 1));
-        acc_pb->adpcm.yn2 = acc_pb->adpcm.yn1;
-        acc_pb->adpcm.yn1 = ret;
-        step = 2;
-        *acc_cur_addr += 1;
-        break;
-    case FORMAT_PCM8:
-        ret = (int16_t) (aram_byte(*acc_cur_addr) << 8);
-        acc_pb->adpcm.yn2 = acc_pb->adpcm.yn1;
-        acc_pb->adpcm.yn1 = ret;
-        step = 2;
-        *acc_cur_addr += 1;
-        break;
-    default:
+    if (acc_stopped) {
         return 0;
     }
+    if (acc_pb->audio_addr.sample_format == FORMAT_ADPCM) {
+        int32_t raw = aram_byte(acc_cur_addr >> 1);
+
+        raw = acc_cur_addr & 1 ? raw & 0xF : raw >> 4;
+        raw = raw >= 8 ? raw - 16 : raw;
+        ret = (int16_t) clamp((raw << (acc_pb->adpcm.pred_scale & 0xF)) + ((0x400 + history + history2) >> 11),
+                              -0x8000, 0x7FFF);
+        acc_cur_addr++;
+        // Each 16 half-bytes start with a header of two, except where the voice ends.
+        if ((acc_end_addr & 15) == 0 && acc_cur_addr == acc_end_addr) {
+            acc_cur_addr = acc_loop_addr + 1;
+        } else if ((acc_end_addr & 15) == 1 && acc_cur_addr == acc_end_addr - 1) {
+            acc_cur_addr = acc_loop_addr;
+        } else if ((acc_cur_addr & 15) == 0) {
+            acc_pb->adpcm.pred_scale = aram_byte(acc_cur_addr >> 1);
+            acc_cur_addr += 2;
+            step += 2;
+        }
+    } else {
+        int32_t raw;
+        int shift;
+
+        if (acc_pb->audio_addr.sample_format == FORMAT_PCM16) {
+            raw = (int16_t) (aram_byte(acc_cur_addr * 2) << 8 | aram_byte(acc_cur_addr * 2 + 1));
+            shift = 11;
+        } else if (acc_pb->audio_addr.sample_format == FORMAT_PCM8) {
+            raw = aram_byte(acc_cur_addr);
+            shift = 0;
+        } else {
+            return 0;
+        }
+        ret = (int16_t) ((((int16_t) acc_pb->adpcm.gain * raw) >> shift) + (history >> shift) + (history2 >> shift));
+        acc_cur_addr++;
+    }
+    acc_pb->adpcm.yn2 = acc_pb->adpcm.yn1;
+    acc_pb->adpcm.yn1 = ret;
     // The end address raised an exception that the microcode handled like this.
-    if (*acc_cur_addr == acc_end_addr + step - 1) {
-        *acc_cur_addr = acc_loop_addr;
+    if (acc_cur_addr == acc_end_addr + step - 1) {
+        acc_cur_addr = acc_loop_addr;
         if (acc_pb->audio_addr.looping) {
             acc_pb->adpcm.pred_scale = acc_pb->adpcm_loop.pred_scale;
-            // The microcode keeps the history of a one-shot voice over its loop.
-            if (!acc_pb->is_stream) {
+            // A stream's next buffer continues with the history.
+            if (acc_pb->is_stream) {
+                acc_pb->stream_loops++;
+            } else {
                 acc_pb->adpcm.yn1 = acc_pb->adpcm_loop.yn1;
                 acc_pb->adpcm.yn2 = acc_pb->adpcm_loop.yn2;
             }
         } else {
             acc_pb->running = 0;
+            acc_stopped = 1;
         }
     }
     return ret;
 }
 
-// Linear interpolation, as Dolphin's AX HLE also does for the polyphase type.
-static void get_input_samples(Pb* pb, int16_t* out, uint32_t count)
+static int32_t round_even(int32_t v)
 {
-    uint32_t cur_addr = HILO(pb->audio_addr.cur_addr);
+    // v has 16 fraction bits.
+    return (v + 0x7FFF + (v >> 16 & 1)) >> 16;
+}
+
+// Linear interpolation between the two newest samples. The game does not use the third type, a filter with a table from the
+// DSP's ROM.
+static void get_input_samples(Pb* pb, int16_t* out)
+{
     uint32_t pos = pb->src.cur_addr_frac;
     uint32_t ratio = HILO(pb->src.ratio);
-    int16_t temp[4];
-    uint32_t idx = 0;
+    int32_t before = pb->src.last_samples[2];
+    int32_t now = pb->src.last_samples[3];
     uint32_t i;
 
     acc_pb = pb;
     acc_loop_addr = HILO(pb->audio_addr.loop_addr);
     acc_end_addr = HILO(pb->audio_addr.end_addr);
-    acc_cur_addr = &cur_addr;
+    acc_cur_addr = HILO(pb->audio_addr.cur_addr);
+    acc_stopped = 0;
 
     if (pb->src_type == SRC_NEAREST) {
-        for (i = 0; i < count; i++) {
+        for (i = 0; i < MS_SAMPLES; i++) {
             out[i] = acc_sample();
         }
-        memcpy(pb->src.last_samples, out + count - 4, sizeof(pb->src.last_samples));
+        memcpy(pb->src.last_samples, out + MS_SAMPLES - 4, sizeof(pb->src.last_samples));
+        pb->src.cur_addr_frac = 0;
     } else {
-        for (i = 0; i < 4; i++) {
-            temp[idx++ & 3] = pb->src.last_samples[i];
-        }
-        for (i = 0; i < count; i++) {
-            uint16_t frac;
-
+        for (i = 0; i < MS_SAMPLES; i++) {
             pos += ratio;
             while (pos >= 0x10000) {
-                temp[idx++ & 3] = acc_sample();
+                before = now;
+                now = acc_sample();
                 pos -= 0x10000;
             }
-            frac = (uint16_t) pos;
-            if (frac != 0) {
-                int32_t s0 = temp[idx++ & 3];
-                int32_t s1 = temp[idx++ & 3];
-                out[i] = (int16_t) ((s0 * (uint16_t) -frac + s1 * frac) >> 16);
-                idx += 2;
-            } else {
-                out[i] = temp[idx++ & 3];
-                idx += 3;
-            }
+            // The difference is limited to 16 bits, and the product is rounded half to even.
+            out[i] = (int16_t) clamp(before + round_even(clamp(now - before, -0x8000, 0x7FFF) * (int32_t) pos), -0x8000, 0x7FFF);
         }
-        for (i = 4; i-- > 0;) {
-            pb->src.last_samples[i] = temp[--idx & 3];
-        }
+        pb->src.last_samples[2] = (int16_t) before;
+        pb->src.last_samples[3] = (int16_t) now;
         pb->src.cur_addr_frac = (uint16_t) pos;
     }
-    pb->audio_addr.cur_addr_hi = (uint16_t) (cur_addr >> 16);
-    pb->audio_addr.cur_addr_lo = (uint16_t) cur_addr;
+    pb->audio_addr.cur_addr_hi = (uint16_t) (acc_cur_addr >> 16);
+    pb->audio_addr.cur_addr_lo = (uint16_t) acc_cur_addr;
 }
 
-static void mix_add(int32_t* out, const int16_t* in, uint32_t count, uint16_t* vol, int16_t* dpop,
-                    int ramp)
+// Adds a voice to one buffer. The sums have 32 bits, and only the output is clamped.
+static void mix_add(int32_t* out, const int16_t* in, uint16_t* vol, int16_t* dpop, int ramp)
 {
     uint16_t delta = ramp ? vol[1] : 0;
+    int32_t s = 0;
     uint32_t i;
 
-    for (i = 0; i < count; i++) {
-        int32_t s = clamp((int32_t) (((int64_t) in[i] * vol[0]) >> 15), -32767, 32767);
-        out[i] += (int16_t) s;
+    for (i = 0; i < MS_SAMPLES; i++) {
+        s = (in[i] * vol[0]) >> 15;
+        out[i] += s;
         vol[0] += delta;
-        *dpop = (int16_t) s;
     }
+    *dpop = (int16_t) s;
 }
 
-// Mixer control bits of this microcode version, as Dolphin maps them.
-static uint32_t mixer_control(uint16_t mc)
-{
-    uint32_t ret = MIX_L | MIX_R;
+// The voice's samples of this frame, after the last 32 of the frame before. With the delay on, left and right each read from
+// up to 32 samples earlier, which places the sound beside the listener.
+static int16_t delay[MS_SAMPLES * 6] __attribute__((aligned(16)));
+static uint32_t delay_pos;  // where the next millisecond goes
+static uint32_t delay_last; // where the last one went
 
-    if (mc & 1) {
-        ret |= MIX_AUXA_L | MIX_AUXA_R;
-    }
-    if (mc & 2) {
-        ret |= MIX_AUXB_L | MIX_AUXB_R;
-    }
-    if (mc & 4) {
-        ret |= MIX_S;
-        if (ret & MIX_AUXA_L) {
-            ret |= MIX_AUXA_S;
-        }
-        if (ret & MIX_AUXB_L) {
-            ret |= MIX_AUXB_S;
-        }
-    }
-    if (mc & 8) {
-        ret |= MIX_L_RAMP | MIX_R_RAMP;
-        if (ret & MIX_AUXA_L) {
-            ret |= MIX_AUXA_L_RAMP | MIX_AUXA_R_RAMP;
-        }
-        if (ret & MIX_AUXB_L) {
-            ret |= MIX_AUXB_L_RAMP | MIX_AUXB_R_RAMP;
-        }
-        if (ret & MIX_AUXA_S) {
-            ret |= MIX_AUXA_S_RAMP;
-        }
-        if (ret & MIX_AUXB_S) {
-            ret |= MIX_AUXB_S_RAMP;
-        }
-    }
-    return ret;
+static void delay_step(uint16_t* shift, uint16_t target)
+{
+    *shift += *shift < target ? 1 : *shift > target ? -1 : 0;
 }
 
 // One millisecond of one voice; off is the sample offset in the frame buffers.
-static void process_voice(Pb* pb, uint32_t off, uint32_t mc)
+static void process_voice(Pb* pb, uint32_t off)
 {
-    int16_t s[MS_SAMPLES];
+    uint32_t mc = pb->mixer_control;
+    int16_t* s = delay + delay_pos;
+    const int16_t* left = s;
+    const int16_t* right = s;
+    const int16_t* aux_b_left;
+    const int16_t* aux_b_right;
+    int16_t kept = pb->dpop.auxB_surround;
     uint32_t i;
 
-    if (!pb->running) {
+    if (pb->running != 1) {
         return;
     }
-    get_input_samples(pb, s, MS_SAMPLES);
+    get_input_samples(pb, s);
     for (i = 0; i < MS_SAMPLES; i++) {
-        s[i] = (int16_t) clamp((s[i] * (int32_t) pb->vol_env.cur_volume) >> 15, -32767, 32767);
+        s[i] = (int16_t) clamp((s[i] * (int16_t) pb->vol_env.cur_volume) >> 15, -0x8000, 0x7FFF);
         pb->vol_env.cur_volume += pb->vol_env.cur_volume_delta;
     }
-#define MIX(on, ramp, out, vol, last)                                                              \
-    if (mc & (on)) {                                                                               \
-        mix_add(out + off, s, MS_SAMPLES, &pb->mixer.vol, &pb->dpop.last, (mc & (ramp)) != 0);     \
+    if (pb->itd.on) {
+        left = s - MS_SAMPLES + pb->itd.shift_left;
+        right = s - MS_SAMPLES + pb->itd.shift_right;
     }
-    MIX(MIX_L, MIX_L_RAMP, MAIN_L, left, left)
-    MIX(MIX_R, MIX_R_RAMP, MAIN_R, right, right)
-    MIX(MIX_S, MIX_S_RAMP, MAIN_S, surround, surround)
-    MIX(MIX_AUXA_L, MIX_AUXA_L_RAMP, AUXA_L, auxA_left, auxA_left)
-    MIX(MIX_AUXA_R, MIX_AUXA_R_RAMP, AUXA_R, auxA_right, auxA_right)
-    MIX(MIX_AUXA_S, MIX_AUXA_S_RAMP, AUXA_S, auxA_surround, auxA_surround)
-    MIX(MIX_AUXB_L, MIX_AUXB_L_RAMP, AUXB_L, auxB_left, auxB_left)
-    MIX(MIX_AUXB_R, MIX_AUXB_R_RAMP, AUXB_R, auxB_right, auxB_right)
-    MIX(MIX_AUXB_S, MIX_AUXB_S_RAMP, AUXB_S, auxB_surround, auxB_surround)
+    // With Pro Logic 2, AUX B is the rear pair, without the delay.
+    aux_b_left = mc & 0x4000 ? s : left;
+    aux_b_right = mc & 0x4000 ? s : right;
+#define MIX(on, ramp, in, out, name)                                                               \
+    if (mc & (on)) {                                                                               \
+        mix_add(out + off, in, &pb->mixer.name, &pb->dpop.name, (mc & (ramp)) != 0);               \
+    }
+    MIX(0x0001, 0x0008, left, MAIN_L, left)
+    MIX(0x0002, 0x0008, right, MAIN_R, right)
+    MIX(0x0004, 0x0008, s, MAIN_S, surround)
+    MIX(0x0010, 0x0040, left, AUXA_L, auxA_left)
+    MIX(0x0020, 0x0040, right, AUXA_R, auxA_right)
+    MIX(0x0080, 0x0100, s, AUXA_S, auxA_surround)
+    MIX(0x0200, 0x0800, aux_b_left, AUXB_L, auxB_left)
+    MIX(0x0400, 0x0800, aux_b_right, AUXB_R, auxB_right)
+    MIX(0x1000, 0x2000, s, AUXB_S, auxB_surround)
 #undef MIX
+    if ((mc & 0x3600) == 0x3000) {
+        pb->dpop.auxB_surround = kept; // the original forgets to store this one
+    }
+    delay_last = delay_pos;
+    delay_pos += MS_SAMPLES;
+    if (pb->itd.on) {
+        delay_step(&pb->itd.shift_left, pb->itd.target_left);
+        delay_step(&pb->itd.shift_right, pb->itd.target_right);
+    }
 }
 
 static void process_pb_list(uint32_t addr)
 {
-    static Pb pb;
+    // The quadwords around a voice. Only this program writes to the voices while a command list runs.
+    static uint8_t window[256] __attribute__((aligned(16)));
     static uint16_t updates[MAX_UPDATES * 2];
 
     while (addr != 0) {
-        uint32_t mc;
+        uint32_t lead = addr & 15;
+        uint32_t size = (lead + sizeof(Pb) + 15) & ~15u;
+        Pb* pb = (Pb*) (window + lead);
         uint32_t total = 0;
         uint32_t start = 0;
         uint32_t ms;
         uint32_t i;
 
-        io_get(&pb, addr, sizeof(pb));
+        io_get(window, addr - lead, size);
         for (ms = 0; ms < 5; ms++) {
-            total += pb.updates.num_updates[ms];
+            total += pb->updates.num_updates[ms];
         }
         if (total > MAX_UPDATES) {
             total = MAX_UPDATES;
         }
         if (total != 0) {
-            get_any(updates, HILO(pb.updates.data), total * 4);
+            get_any(updates, HILO(pb->updates.data), total * 4);
         }
+        if (pb->itd.on) {
+            get_any(delay, HILO(pb->itd.buffer), MS_SAMPLES * 2);
+        }
+        delay_pos = MS_SAMPLES;
         for (ms = 0; ms < 5; ms++) {
             // Updates name a PB word and its new value, for this millisecond.
-            for (i = start; i < start + pb.updates.num_updates[ms] && i < total; i++) {
-                if (updates[2 * i] < sizeof(pb) / 2) {
-                    ((uint16_t*) &pb)[updates[2 * i]] = updates[2 * i + 1];
+            uint32_t end = start + pb->updates.num_updates[ms];
+
+            for (i = start; i < end && i < total; i++) {
+                if (updates[2 * i] < sizeof(Pb) / 2) {
+                    ((uint16_t*) pb)[updates[2 * i]] = updates[2 * i + 1];
                 }
             }
-            start += pb.updates.num_updates[ms];
-            mc = mixer_control(pb.mixer_control);
-            process_voice(&pb, ms * MS_SAMPLES, mc);
+            start = end;
+            process_voice(pb, ms * MS_SAMPLES);
         }
-        io_put(&pb, addr, sizeof(pb));
-        addr = HILO(pb.next_pb);
+        if (pb->itd.on) {
+            io_put(delay + delay_last, HILO(pb->itd.buffer), MS_SAMPLES * 2);
+        }
+        io_put(window, addr - lead, size);
+        addr = HILO(pb->next_pb);
     }
 }
 
@@ -530,8 +505,8 @@ static void output(uint32_t surround_addr, uint32_t lr_addr)
     io_put(MAIN_S, surround_addr, sizeof(buf[0]));
     // The AI takes right, then left.
     for (i = 0; i < BUF_SAMPLES; i++) {
-        lr[2 * i] = (int16_t) clamp(MAIN_R[i], -32767, 32767);
-        lr[2 * i + 1] = (int16_t) clamp(MAIN_L[i], -32767, 32767);
+        lr[2 * i] = (int16_t) clamp(MAIN_R[i], -0x8000, 0x7FFF);
+        lr[2 * i + 1] = (int16_t) clamp(MAIN_L[i], -0x8000, 0x7FFF);
     }
     io_put(lr, lr_addr, sizeof(lr));
 }
@@ -548,7 +523,8 @@ static void mix_auxb_lr(uint32_t up_addr, uint32_t down_addr)
         get_any(in, down_addr + b * sizeof(in), sizeof(in));
         for (i = 0; i < BUF_SAMPLES; i++) {
             auxb[b][i] = in[i];
-            buf[b][i] += in[i];
+            // The rear right is out of phase, which a Pro Logic 2 receiver decodes.
+            buf[b][i] += b == 0 ? in[i] : -in[i];
         }
     }
 }
@@ -565,6 +541,35 @@ static void send_aux_and_mix(uint32_t auxa_up, uint32_t auxb_s_up, const uint32_
     for (i = 0; i < 4; i++) {
         int32_t* const one[3] = { dst[i], NULL, NULL };
         download_add(one, down[i]);
+    }
+}
+
+// Lowers a frame that is too loud with a curve from the table: 11 curves to start with, by the frame before, then one for
+// each frame of the release.
+static uint32_t compressor_pos;
+
+static void compress(uint16_t threshold, uint16_t release_frames, uint32_t table)
+{
+    static uint16_t curve[BUF_SAMPLES] __attribute__((aligned(16)));
+    int loud = 0;
+    int i;
+
+    for (i = 0; i < BUF_SAMPLES; i++) {
+        loud |= MAIN_L[i] > threshold || MAIN_L[i] < -threshold || MAIN_R[i] > threshold || MAIN_R[i] < -threshold;
+    }
+    if (loud) {
+        table += compressor_pos * sizeof(curve);
+        compressor_pos = release_frames;
+    } else if (compressor_pos != 0) {
+        compressor_pos--;
+        table += (11 + compressor_pos) * sizeof(curve);
+    } else {
+        return;
+    }
+    get_any(curve, table, sizeof(curve));
+    for (i = 0; i < BUF_SAMPLES; i++) {
+        MAIN_L[i] = (int32_t) (((int64_t) MAIN_L[i] * curve[i]) >> 15);
+        MAIN_R[i] = (int32_t) (((int64_t) MAIN_R[i] * curve[i]) >> 15);
     }
 }
 
@@ -630,9 +635,7 @@ static void run_cmdlist(uint32_t addr, uint32_t words)
             mix_aux(1, 0, ARG32(i));
             i += 2;
             break;
-        case CMD_COMPRESSOR_TABLE_ADDR:
-            i += 2;
-            break;
+        case CMD_UNK_0A:
         case CMD_UNK_0B:
         case CMD_UNK_0C:
             break;
@@ -655,7 +658,8 @@ static void run_cmdlist(uint32_t addr, uint32_t words)
             set_lr(ARG32(i), 1);
             i += 2;
             break;
-        case CMD_UNK_12:
+        case CMD_COMPRESSOR:
+            compress(cmdlist[i], cmdlist[i + 1], ARG32(i + 2));
             i += 4;
             break;
         case CMD_SEND_AUX_AND_MIX: {

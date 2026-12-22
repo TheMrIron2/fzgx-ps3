@@ -1,6 +1,7 @@
 // The lv2 side of the OS layer for the host game build (see sys.h), and the build's settings.
 #include "../os/sys.h"
 #include "../os/udplog.h"
+#include "audio_host.h"
 
 #include <pthread.h>
 #include <signal.h>
@@ -58,6 +59,7 @@ static void on_fault(int sig, siginfo_t* info, void* context)
 
 // FZGX_HOST_SECONDS: quit after that long. FZGX_HOST_DRAW=1: draw in software, 2: only dumped frames.
 // FZGX_HOST_DUMP=prefix: every FZGX_HOST_DUMP_EVERY-th present (default 60), from FZGX_HOST_DUMP_FROM, to PPM.
+// FZGX_HOST_SOUND=file: the sound as 48 kHz stereo big-endian floats.
 void ps3_sys_init(void)
 {
     const char* seconds = getenv("FZGX_HOST_SECONDS");
@@ -82,6 +84,10 @@ void ps3_sys_init(void)
     ps3_log("fzgx: host boot, %u MB free\n", ps3_sys_free_mb());
     if (seconds != NULL) {
         quit_at = now() + atof(seconds);
+    }
+    host_audio_realtime = true;
+    if (getenv("FZGX_HOST_SOUND") != NULL) {
+        host_audio_file = fopen(getenv("FZGX_HOST_SOUND"), "wb");
     }
     soft_drop = draw == NULL || draw[0] != '1';
     soft_sparse = draw != NULL && draw[0] == '2';

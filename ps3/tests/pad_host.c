@@ -1,4 +1,4 @@
-// The pads for the host game build (see pad_cell.h): none, or pad 0 playing the MELEE_HOST_PAD script.
+// The pads for the host game build (see pad_cell.h): none, or pad 0 playing the FZGX_HOST_PAD script.
 #include "../pad/gcadapter.h"
 #include "../pad/pad_cell.h"
 
@@ -72,7 +72,7 @@ static bool parse_input(const char* name, Step* s)
 }
 
 // Comma-separated "retrace:inputs[:retraces]", inputs joined by '+', held 6 retraces by default.
-// Example: MELEE_HOST_PAD=600:START,700:A,760:SD:4.
+// Example: FZGX_HOST_PAD=600:START,700:A,760:SD:4.
 static void parse(const char* script)
 {
     char buf[4096];
@@ -112,7 +112,7 @@ static void parse(const char* script)
 
 void ps3_pad_init(void)
 {
-    const char* script = getenv("MELEE_HOST_PAD");
+    const char* script = getenv("FZGX_HOST_PAD");
 
     if (script != NULL) {
         scripted = true;

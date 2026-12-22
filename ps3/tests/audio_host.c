@@ -22,6 +22,8 @@ static pthread_t spu_thread, port_thread;
 
 float host_capture[HOST_CAPTURE_FRAMES * 2];
 volatile uint32_t host_captured;
+bool host_audio_realtime;
+FILE* host_audio_file;
 
 static pthread_mutex_t mb_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t mb_cond = PTHREAD_COND_INITIALIZER;
@@ -100,30 +102,30 @@ static void* spu_main(void* arg)
 static void* port_main(void* arg)
 {
     uint64_t k = 1;
-#ifdef HOST_AUDIO_REALTIME
     struct timespec start;
 
     clock_gettime(CLOCK_MONOTONIC, &start);
-#endif
 
     for (;;) {
         uint64_t written = (uint64_t) __atomic_load_n(&shared->ticks, __ATOMIC_ACQUIRE) * AX_OUT_FRAMES;
         bool due = true;
-#ifdef HOST_AUDIO_REALTIME
-        // The host game build plays at 48 kHz, as the console's port, so the game's AX frames keep their pace.
-        struct timespec t;
-        int64_t ns;
+        if (host_audio_realtime) {
+            struct timespec t;
+            int64_t ns;
 
-        clock_gettime(CLOCK_MONOTONIC, &t);
-        ns = (int64_t) (t.tv_sec - start.tv_sec) * 1000000000 + (t.tv_nsec - start.tv_nsec);
-        due = (uint64_t) ns * 48 / 1000000 >= (k - 1) * AX_PORT_BLOCK;
-#endif
+            clock_gettime(CLOCK_MONOTONIC, &t);
+            ns = (int64_t) (t.tv_sec - start.tv_sec) * 1000000000 + (t.tv_nsec - start.tv_nsec);
+            due = (uint64_t) ns * 48 / 1000000 >= (k - 1) * AX_PORT_BLOCK;
+        }
         if (due && written >= k * AX_PORT_BLOCK + PLAY_LAG) {
             uint32_t at = (uint32_t) (k % PORT_BLOCKS) * AX_PORT_BLOCK * 2;
             __atomic_store_n(&read_index, k % PORT_BLOCKS, __ATOMIC_RELEASE);
             if (host_captured + AX_PORT_BLOCK <= HOST_CAPTURE_FRAMES) {
                 memcpy(host_capture + host_captured * 2, ring + at, AX_PORT_BLOCK * 2 * sizeof(float));
                 __atomic_store_n(&host_captured, host_captured + AX_PORT_BLOCK, __ATOMIC_RELEASE);
+            }
+            if (host_audio_file != NULL) {
+                fwrite(ring + at, 8, AX_PORT_BLOCK, host_audio_file);
             }
             k++;
         } else {
