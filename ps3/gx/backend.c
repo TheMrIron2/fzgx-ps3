@@ -76,7 +76,7 @@ typedef struct TexEntry {
     // The ps3_mem_stamp the data was hashed at: hashed again only after a write to it.
     u32 stamp;
     void* mem;
-    u32 offset, pitch;
+    u32 offset, pitch, kind;
     u32 frame;
 } TexEntry;
 
@@ -165,7 +165,6 @@ static struct {
 } tex_memo[8];
 static u32 tlut_loads;
 static u32* tex_temp;
-static u32* tex_swz;
 static u8 tmem_tlut[0x80000];
 static u32 frame;
 
@@ -337,6 +336,7 @@ static FpEntry* fp_build(FpEntry* e, int slots)
     e->depth = fp_scratch.depth;
     e->used = true;
     stats.fragment_programs++;
+    ps3_prof.program_builds++;
     return e;
 }
 
@@ -428,6 +428,7 @@ static VpEntry* vp_get(const XfKey* key)
             e->key = *key;
             e->used = true;
             stats.vertex_programs++;
+            ps3_prof.program_builds++;
             vp_recent_add(recent, e);
             return e;
         }
@@ -1799,45 +1800,17 @@ static u32 log2u(u32 v)
     return n;
 }
 
-// Decodes and uploads a texture; mipmapped ones are swizzled, the others linear.
+// Converts a texture to a form the RSX reads and sends it to local memory.
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
-    u32 w = e->width, h = e->height, level, size = 0, x, y;
+    u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, src, e->fmt, e->width, e->height, e->levels, tlut,
+                           e->tlut_fmt, tlut_entries);
 
-    if (e->levels > 1) {
-        u32 lw = log2u(w), lh = log2u(h), dst = 0;
-
-        for (level = 0; level < e->levels; level++) {
-            u32 sw = w >> level ? w >> level : 1, sh = h >> level ? h >> level : 1;
-            u32 slw = lw > level ? lw - level : 0, slh = lh > level ? lh - level : 0;
-
-            tex_decode(tex_temp, sw * 4, src, e->fmt, sw, sh, tlut, e->tlut_fmt, tlut_entries);
-            for (y = 0; y < sh; y++) {
-                for (x = 0; x < sw; x++) {
-                    tex_swz[dst + tex_swizzle(x, y, slw, slh)] = tex_temp[y * sw + x];
-                }
-            }
-            dst += sw * sh;
-            src += tex_size(e->fmt, sw, sh);
-        }
-        size = dst * 4;
-        e->pitch = 0;
-        e->mem = tex_alloc(size, &e->offset);
-        if (e->mem == NULL) {
-            return false;
-        }
-        dev_write_local(e->mem, tex_swz, size);
-    } else {
-        // Linear textures keep a 64-byte aligned pitch.
-        e->pitch = (w * 4 + 63) & ~63u;
-        tex_decode(tex_temp, e->pitch, src, e->fmt, w, h, tlut, e->tlut_fmt, tlut_entries);
-        e->mem = tex_alloc(e->pitch * h, &e->offset);
-        if (e->mem == NULL) {
-            return false;
-        }
-        dev_write_local(e->mem, tex_temp, e->pitch * h);
-        size = e->pitch * h;
+    e->mem = tex_alloc(size, &e->offset);
+    if (e->mem == NULL) {
+        return false;
     }
+    dev_write_local(e->mem, tex_temp, size);
     stats.texture_uploads++;
     ps3_prof.upload_bytes += size;
     return true;
@@ -1987,7 +1960,8 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
     d->width = (u16) e->width;
     d->height = (u16) e->height;
     d->levels = (u8) e->levels;
-    d->swizzled = e->levels > 1;
+    d->swizzled = e->pitch == 0;
+    d->kind = (u8) e->kind;
     d->wrap_s = wrap[mode0 & 3];
     d->wrap_t = wrap[(mode0 >> 2) & 3];
     d->mag_filter = (mode0 >> 4) & 1 ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
@@ -2053,6 +2027,7 @@ static const DevTexture* white_for(const DevTexture* d)
     w.width = w.height = 16;
     w.levels = 1;
     w.swizzled = 0;
+    w.kind = TEX_ARGB8;
     return &w;
 }
 
@@ -3882,9 +3857,8 @@ bool gx_rsx_init(void)
     efb_color = dev_local_alloc(128, EFB_PITCH * EFB_HEIGHT, &efb_target.color_offset);
     // As tall as the largest XFB copy, whose target borrows this depth buffer.
     efb_depth = dev_local_alloc(128, EFB_PITCH * XFB_MAX_HEIGHT, &off);
-    tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4);
-    tex_swz = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
-    if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL || tex_swz == NULL) {
+    tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
+    if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL) {
         OSReport("GX RSX: no memory for the EFB and texture buffers\n");
         return false;
     }

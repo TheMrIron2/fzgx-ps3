@@ -47,12 +47,16 @@ typedef struct DevTarget {
     uint16_t width, height;
 } DevTarget;
 
-// An A8R8G8B8 texture in local memory: linear (pitch bytes per row, one level) or swizzled (power-of-two sides,
-// the levels one after the other).
+// How the RSX keeps a texture: 32 bits a texel; DXT1 blocks; one byte, read as all four channels; a byte of alpha and
+// one read as the three colours; 16 bits, opaque.
+enum { TEX_ARGB8, TEX_DXT1, TEX_I8, TEX_AI8, TEX_RGB565, TEX_RGB555, TEX_KINDS };
+
+// A texture in local memory: linear (pitch bytes per row, one level) or swizzled (power-of-two sides, the levels one
+// after the other).
 typedef struct DevTexture {
     uint32_t offset, pitch;
     uint16_t width, height;
-    uint8_t levels, swizzled;
+    uint8_t levels, swizzled, kind;
     uint8_t wrap_s, wrap_t, min_filter, mag_filter;
     uint16_t min_lod, max_lod; // 4.8 fixed point
     int16_t lod_bias;         // 4.8 fixed point, signed

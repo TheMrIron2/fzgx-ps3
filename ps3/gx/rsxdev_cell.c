@@ -452,7 +452,11 @@ void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, b
 
 void dev_texture(int unit, const DevTexture* t)
 {
+    static const u8 formats[TEX_KINDS] = { GCM_TEXTURE_FORMAT_A8R8G8B8, GCM_TEXTURE_FORMAT_DXT1, GCM_TEXTURE_FORMAT_B8,
+                                           GCM_TEXTURE_FORMAT_G8B8, GCM_TEXTURE_FORMAT_R5G6B5,
+                                           GCM_TEXTURE_FORMAT_A1R5G5B5 };
     gcmTexture g;
+    bool grey, opaque;
 
     rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
     if (t == NULL) {
@@ -460,7 +464,9 @@ void dev_texture(int unit, const DevTexture* t)
         return;
     }
     memset(&g, 0, sizeof(g));
-    g.format = GCM_TEXTURE_FORMAT_A8R8G8B8 | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN);
+    grey = t->kind == TEX_I8 || t->kind == TEX_AI8;
+    opaque = t->kind == TEX_RGB565 || t->kind == TEX_RGB555;
+    g.format = formats[t->kind] | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN);
     // A level count, not a flag.
     g.mipmap = t->levels ? t->levels : 1;
     g.dimension = GCM_TEXTURE_DIMS_2D;
@@ -468,11 +474,14 @@ void dev_texture(int unit, const DevTexture* t)
     g.remap = (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_B_SHIFT) |
               (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_G_SHIFT) |
               (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_R_SHIFT) |
-              (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_A_SHIFT) |
+              ((opaque ? GCM_TEXTURE_REMAP_TYPE_ONE : GCM_TEXTURE_REMAP_TYPE_REMAP) << GCM_TEXTURE_REMAP_TYPE_A_SHIFT) |
               (GCM_TEXTURE_REMAP_COLOR_B << GCM_TEXTURE_REMAP_COLOR_B_SHIFT) |
-              (GCM_TEXTURE_REMAP_COLOR_G << GCM_TEXTURE_REMAP_COLOR_G_SHIFT) |
-              (GCM_TEXTURE_REMAP_COLOR_R << GCM_TEXTURE_REMAP_COLOR_R_SHIFT) |
-              (GCM_TEXTURE_REMAP_COLOR_A << GCM_TEXTURE_REMAP_COLOR_A_SHIFT);
+              ((grey ? GCM_TEXTURE_REMAP_COLOR_B : GCM_TEXTURE_REMAP_COLOR_G) << GCM_TEXTURE_REMAP_COLOR_G_SHIFT) |
+              ((grey ? GCM_TEXTURE_REMAP_COLOR_B : GCM_TEXTURE_REMAP_COLOR_R) << GCM_TEXTURE_REMAP_COLOR_R_SHIFT) |
+              ((t->kind == TEX_I8    ? GCM_TEXTURE_REMAP_COLOR_B
+                : t->kind == TEX_AI8 ? GCM_TEXTURE_REMAP_COLOR_G
+                                     : GCM_TEXTURE_REMAP_COLOR_A)
+               << GCM_TEXTURE_REMAP_COLOR_A_SHIFT);
     g.width = t->width;
     g.height = t->height;
     g.depth = 1;

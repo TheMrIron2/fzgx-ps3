@@ -15,9 +15,14 @@ enum { TL_IA8 = 0, TL_RGB565 = 1, TL_RGB5A3 = 2 };
 // Bytes of one level in GX memory (whole tiles).
 u32 tex_size(u32 fmt, u32 width, u32 height);
 bool tex_is_ci(u32 fmt);
-// One level into dst (pitch bytes per row). tlut: the palette in GX memory for C4, C8 and C14X2.
+// One level into dst texel by texel, for the tests to compare with (pitch bytes per row). tlut: the palette in GX memory for C4, C8 and C14X2.
 void tex_decode(u32* dst, u32 pitch, const u8* src, u32 fmt, u32 width, u32 height, const u8* tlut, u32 tlut_fmt,
                 u32 tlut_entries);
+// All levels of a texture as the RSX reads them, into dst, with their TEX_ kind (rsxdev.h); returns the bytes. pitch is 0 for a swizzled texture
+// (power-of-two sides), else the bytes per row of a linear one of a single level. dst holds 4 bytes a texel.
+u32 tex_convert(void* dst, u32* kind, u32* pitch, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
+                const u8* tlut, u32 tlut_fmt, u32 tlut_entries);
+
 // The RSX swizzled (Morton) offset of texel (x, y) in a 2^lw x 2^lh texture, in texels.
 u32 tex_swizzle(u32 x, u32 y, u32 lw, u32 lh);
 

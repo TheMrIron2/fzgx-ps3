@@ -1,6 +1,8 @@
 // GX texture decoding. Tile layouts and colour expansion as Dolphin's TextureDecoder_Common.
 #include "texdec.h"
 
+#include "rsxdev.h"
+
 static const u8 tile_w[16] = { 8, 8, 8, 4, 4, 4, 4, 0, 8, 8, 4, 0, 0, 0, 8, 0 };
 static const u8 tile_h[16] = { 8, 4, 4, 4, 4, 4, 4, 0, 8, 4, 4, 0, 0, 0, 8, 0 };
 // Bytes per tile.
@@ -196,4 +198,223 @@ u32 tex_swizzle(u32 x, u32 y, u32 lw, u32 lh)
         }
     }
     return offset;
+}
+
+// CMPR is DXT1 in 8x8 tiles, big-endian, with the first texel in the high bits. The two in-between colours are at thirds
+// in DXT1 and at 3/8 and 5/8 here. A transparent texel keeps a colour here and is black in DXT1, which filtering brings
+// out as dark edges: such a texture gives 0, and is decoded.
+static u32 to_dxt1(u32* dst, const u8* src, u32 width, u32 height, u32 levels)
+{
+    const u32* s = (const u32*) src;
+    u32 level, total = 0;
+
+    for (level = 0; level < levels; level++) {
+        u32 w = width >> level ? width >> level : 1, h = height >> level ? height >> level : 1;
+        u32 bw = (w + 3) / 4, bh = (h + 3) / 4, tx, ty, i;
+
+        for (ty = 0; ty < bh; ty += 2) {
+            for (tx = 0; tx < bw; tx += 2) {
+                for (i = 0; i < 4; i++, s += 2) {
+                    u32 x = tx + (i & 1), y = ty + (i >> 1), c = s[0], b = s[1];
+                    u32* d = dst + (y * bw + x) * 2;
+
+                    if (x >= bw || y >= bh) {
+                        continue;
+                    }
+                    if ((c >> 16) <= (c & 0xFFFF) && (b & (b >> 1) & 0x55555555) != 0) {
+                        return 0;
+                    }
+                    b = (b & 0x33333333) << 2 | ((b >> 2) & 0x33333333);
+                    d[0] = (c & 0x00FF00FF) << 8 | ((c >> 8) & 0x00FF00FF);
+                    d[1] = (b & 0x0F0F0F0F) << 4 | ((b >> 4) & 0x0F0F0F0F);
+                }
+            }
+        }
+        dst += bw * bh * 2;
+        total += bw * bh * 8;
+    }
+    return total;
+}
+
+static u32 kind_of(const u8* src, u32 fmt, u32 bytes)
+{
+    const u32* s = (const u32*) src;
+    u32 all = 0x80008000, i;
+
+    switch (fmt) {
+    case TF_I4:
+    case TF_I8:
+        return TEX_I8;
+    case TF_IA4:
+    case TF_IA8:
+        return TEX_AI8;
+    case TF_RGB565:
+        return TEX_RGB565;
+    case TF_RGB5A3:
+        // The top bit marks an opaque texel of 5 bits a colour; the others have 4, and an alpha.
+        for (i = 0; i < bytes / 4 && all == 0x80008000; i++) {
+            all &= s[i];
+        }
+        return all == 0x80008000 ? TEX_RGB555 : TEX_ARGB8;
+    default:
+        return TEX_ARGB8;
+    }
+}
+
+// Where column x and row y of a level go: at xs[x] + ys[y].
+#define MAX_SIDE 1024
+static u32 xs[MAX_SIDE], ys[MAX_SIDE];
+
+static u32 log2_of(u32 v)
+{
+    u32 n = 0;
+
+    while ((1u << n) < v) {
+        n++;
+    }
+    return n;
+}
+
+// The texels of one level, tile by tile, straight to their places.
+static void place(void* dst, u32 kind, const u8* s, u32 fmt, u32 w, u32 h, const u32* pal)
+{
+    const u32 tw = tile_w[fmt], th = tile_h[fmt], step = tile_bytes[fmt];
+    u8* d8 = dst;
+    u16* d16 = dst;
+    u32* d32 = dst;
+    u32 tx, ty, x, y;
+
+    for (ty = 0; ty < h; ty += th) {
+        for (tx = 0; tx < w; tx += tw, s += step) {
+            const u32 xn = w - tx < tw ? w - tx : tw, yn = h - ty < th ? h - ty : th;
+            const u32* xt = xs + tx;
+
+            if (fmt == TF_CMPR) {
+                u32 t[64];
+
+                cmpr_block(t, 32, s, 0, 0, 8, 8);
+                cmpr_block(t, 32, s + 8, 4, 0, 8, 8);
+                cmpr_block(t, 32, s + 16, 0, 4, 8, 8);
+                cmpr_block(t, 32, s + 24, 4, 4, 8, 8);
+                for (y = 0; y < yn; y++) {
+                    for (x = 0; x < xn; x++) {
+                        d32[xt[x] + ys[ty + y]] = t[y * 8 + x];
+                    }
+                }
+                continue;
+            }
+            for (y = 0; y < yn; y++) {
+                const u32 yt = ys[ty + y];
+                const u8* p = s + step / th * y;
+                const u16* p16 = (const u16*) p;
+
+                switch (fmt) {
+                case TF_I4:
+                    for (x = 0; x < xn; x++) {
+                        d8[xt[x] + yt] = (u8) (((x & 1) ? p[x >> 1] & 15 : p[x >> 1] >> 4) * 17);
+                    }
+                    break;
+                case TF_I8:
+                    for (x = 0; x < xn; x++) {
+                        d8[xt[x] + yt] = p[x];
+                    }
+                    break;
+                case TF_IA4:
+                    for (x = 0; x < xn; x++) {
+                        d16[xt[x] + yt] = (u16) ((p[x] >> 4) * 0x1100 | (p[x] & 15) * 17);
+                    }
+                    break;
+                case TF_IA8:
+                case TF_RGB565:
+                    for (x = 0; x < xn; x++) {
+                        d16[xt[x] + yt] = p16[x];
+                    }
+                    break;
+                case TF_RGB5A3:
+                    if (kind == TEX_RGB555) {
+                        for (x = 0; x < xn; x++) {
+                            d16[xt[x] + yt] = p16[x];
+                        }
+                    } else {
+                        for (x = 0; x < xn; x++) {
+                            d32[xt[x] + yt] = rgb5a3(p16[x]);
+                        }
+                    }
+                    break;
+                case TF_RGBA8:
+                    // 32 bytes of AR pairs, then 32 bytes of GB pairs.
+                    p16 = (const u16*) (s + 8 * y);
+                    for (x = 0; x < xn; x++) {
+                        d32[xt[x] + yt] = (u32) p16[x] << 16 | p16[16 + x];
+                    }
+                    break;
+                case TF_C4:
+                    for (x = 0; x < xn; x++) {
+                        d32[xt[x] + yt] = pal[(x & 1) ? p[x >> 1] & 15 : p[x >> 1] >> 4];
+                    }
+                    break;
+                case TF_C8:
+                    for (x = 0; x < xn; x++) {
+                        d32[xt[x] + yt] = pal[p[x]];
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}
+
+u32 tex_convert(void* dst, u32* kind, u32* pitch, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
+                const u8* tlut, u32 tlut_fmt, u32 tlut_entries)
+{
+    static const u8 texel_bytes[TEX_KINDS] = { 4, 0, 1, 2, 2, 2 };
+    const bool swizzled = (width & (width - 1)) == 0 && (height & (height - 1)) == 0;
+    u32 pal[256], bytes = 0, texels = 0, level, i, unit;
+
+    if (fmt == TF_CMPR && swizzled && (bytes = to_dxt1(dst, src, width, height, levels)) != 0) {
+        *kind = TEX_DXT1;
+        *pitch = 0;
+        return bytes;
+    }
+    for (level = 0; level < levels; level++) {
+        bytes += tex_size(fmt, width >> level ? width >> level : 1, height >> level ? height >> level : 1);
+    }
+    *kind = kind_of(src, fmt, bytes);
+    unit = texel_bytes[*kind];
+    if (fmt == TF_C4 || fmt == TF_C8) {
+        for (i = 0; i < (fmt == TF_C4 ? 16u : 256u); i++) {
+            pal[i] = palette(tlut, tlut_fmt, tlut_entries, i);
+        }
+    }
+    *pitch = swizzled ? 0 : (width * unit + 63) & ~63u;
+    for (level = 0; level < levels; level++) {
+        u32 w = width >> level ? width >> level : 1, h = height >> level ? height >> level : 1;
+        u32 lw = log2_of(w), lh = log2_of(h), row = *pitch / unit;
+        u8* to = (u8*) dst + texels * unit;
+
+        if (fmt == TF_C14X2) {
+            // Too large a palette to expand first; no texture of the game has it.
+            u32 x, y;
+
+            for (y = 0; y < h; y++) {
+                for (x = 0; x < w; x++) {
+                    const u16* tile = (const u16*) (src + ((y / 4) * ((w + 3) / 4) + x / 4) * 32);
+                    u32 at = swizzled ? tex_swizzle(x, y, lw, lh) : y * row + x;
+
+                    ((u32*) to)[at] = palette(tlut, tlut_fmt, tlut_entries, tile[(y & 3) * 4 + (x & 3)] & 0x3FFF);
+                }
+            }
+        } else {
+            for (i = 0; i < w; i++) {
+                xs[i] = swizzled ? tex_swizzle(i, 0, lw, lh) : i;
+            }
+            for (i = 0; i < h; i++) {
+                ys[i] = swizzled ? tex_swizzle(0, i, lw, lh) : i * row;
+            }
+            place(to, *kind, src, fmt, w, h, pal);
+        }
+        texels += swizzled ? w * h : row * h;
+        src += tex_size(fmt, w, h);
+    }
+    return (texels * unit + 3) & ~3u;
 }

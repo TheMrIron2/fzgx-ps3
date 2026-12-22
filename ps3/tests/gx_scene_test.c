@@ -5,6 +5,8 @@
 #include "../gx/backend.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
+#include "../gx/rsxdev.h"
+#include "../gx/texdec.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
 #include "gx_api.h"
@@ -17,6 +19,7 @@
 void soft_set_dump(const char* prefix);
 const u32* soft_screen(void);
 extern u32 soft_draws, soft_pixels;
+uint32_t soft_texel(const DevTexture* t, uint32_t x, uint32_t y);
 
 // Expects the screen pixel at (x, y) within tol of rgb.
 static void expect(const char* what, u32 x, u32 y, u32 rgb, int tol)
@@ -33,6 +36,101 @@ static void expect(const char* what, u32 x, u32 y, u32 rgb, int tol)
             return;
         }
     }
+}
+
+static u32 next_random(void)
+{
+    static u32 r = 1;
+
+    r = r * 1664525 + 1013904223;
+    return r >> 8;
+}
+
+// Every texel of every level that tex_convert makes, read back as the RSX would, against tex_decode's.
+static void check_textures(void)
+{
+    static const struct {
+        u32 fmt, set, kind, tol;
+    } cases[] = {
+        { TF_I4, 0, TEX_I8, 0 },           { TF_I8, 0, TEX_I8, 0 },
+        { TF_IA4, 0, TEX_AI8, 0 },         { TF_IA8, 0, TEX_AI8, 0 },
+        { TF_RGB565, 0, TEX_RGB565, 0 },   { TF_RGB5A3, 0, TEX_ARGB8, 0 },
+        { TF_RGB5A3, 1, TEX_RGB555, 0 },   { TF_RGBA8, 0, TEX_ARGB8, 0 },
+        { TF_C4, 0, TEX_ARGB8, 0 },        { TF_C8, 0, TEX_ARGB8, 0 },
+        { TF_C14X2, 0, TEX_ARGB8, 0 },     { TF_CMPR, 0, TEX_ARGB8, 0 },
+        // Opaque blocks: the in-between colours are 1/24 of the way apart.
+        { TF_CMPR, 2, TEX_DXT1, 11 },
+    };
+    static const u16 sizes[][3] = { { 64, 64, 7 }, { 128, 16, 8 }, { 8, 32, 6 }, { 32, 32, 1 }, { 4, 4, 1 }, { 40, 28, 1 },
+                                    { 20, 64, 1 } };
+    const u32 most = 128 * 128 * 4 * 2;
+    u32 *src = memalign(32, most), *out = memalign(128, most), *want = malloc(most), offset, c, z, i, bad = 0, seen = 0;
+    u8* mem = dev_local_alloc(128, most, &offset);
+    static u16 tlut[16384];
+
+    for (i = 0; i < 16384; i++) {
+        tlut[i] = (u16) next_random();
+    }
+    for (c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+        for (z = 0; z < sizeof(sizes) / sizeof(sizes[0]); z++) {
+            u32 w = sizes[z][0], h = sizes[z][1], levels = sizes[z][2], kind, pitch, size, level, x, y, k, at = offset;
+            const u8* s = (const u8*) src;
+            const bool swizzled = (w & (w - 1)) == 0 && (h & (h - 1)) == 0;
+
+            for (i = 0; i < most / 4; i++) {
+                src[i] = next_random() << 16 | (next_random() & 0xFFFF);
+                if (cases[c].set == 1) {
+                    src[i] |= 0x80008000;
+                } else if (cases[c].set == 2 && !(i & 1)) {
+                    src[i] |= 0x80000000;
+                    src[i] &= 0xFFFF7FFF;
+                }
+            }
+            size = tex_convert(out, &kind, &pitch, s, cases[c].fmt, w, h, levels, (const u8*) tlut, TL_RGB5A3, 16384);
+            if (kind != (swizzled || cases[c].kind != TEX_DXT1 ? cases[c].kind : TEX_ARGB8) || size > most) {
+                printf("FAIL texture format %u, %ux%u: kind %u, %u bytes\n", cases[c].fmt, w, h, kind, size);
+                failures++;
+                continue;
+            }
+            dev_write_local(mem, out, size);
+            for (level = 0; level < levels; level++) {
+                static const u8 bits[TEX_KINDS] = { 32, 4, 8, 16, 16, 16 };
+                u32 lw = w >> level ? w >> level : 1, lh = h >> level ? h >> level : 1;
+                DevTexture t = { 0 };
+
+                t.offset = at;
+                t.pitch = pitch;
+                t.width = (u16) lw;
+                t.height = (u16) lh;
+                t.levels = 1;
+                t.swizzled = pitch == 0;
+                t.kind = (u8) kind;
+                tex_decode(want, lw * 4, s, cases[c].fmt, lw, lh, (const u8*) tlut, TL_RGB5A3, 16384);
+                for (y = 0; y < lh; y++) {
+                    for (x = 0; x < lw; x++, seen++) {
+                        u32 a = soft_texel(&t, x, y), b = want[y * lw + x];
+
+                        for (k = 0; k < 32; k += 8) {
+                            int d = (int) ((a >> k) & 0xFF) - (int) ((b >> k) & 0xFF);
+
+                            if ((u32) (d < 0 ? -d : d) > cases[c].tol && bad++ < 10) {
+                                printf("FAIL texture format %u, %ux%u level %u: (%u, %u) is %08x, want %08x\n",
+                                       cases[c].fmt, w, h, level, x, y, a, b);
+                                failures++;
+                            }
+                        }
+                    }
+                }
+                at += kind == TEX_DXT1 ? (lw + 3) / 4 * ((lh + 3) / 4) * 8 : lw * lh * bits[kind] / 8;
+                s += tex_size(cases[c].fmt, lw, lh);
+            }
+        }
+    }
+    printf("textures: %u texels, %u channels differ\n", seen, bad);
+    dev_local_free(mem);
+    free(src);
+    free(out);
+    free(want);
 }
 
 int main(int argc, char** argv)
@@ -90,6 +188,7 @@ int main(int argc, char** argv)
         printf("FAIL: presents %u, dropped draws %u\n", st.presents, st.dropped_draws);
         failures++;
     }
+    check_textures();
     printf("%s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures != 0;
 }

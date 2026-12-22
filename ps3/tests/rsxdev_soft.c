@@ -1,6 +1,7 @@
 // The device layer in software for the host tests: draws run at once on the ucode interpreters. Big-endian hosts
 // only (qemu-ppc64): vertex and texel data are read as the RSX reads them.
 #include "../gx/rsxdev.h"
+#include "../gx/texdec.h"
 
 #include <math.h>
 #include <pthread.h>
@@ -442,28 +443,72 @@ static u32 log2u(u32 v)
     return n;
 }
 
+static u32 rgb16(u32 c, bool six)
+{
+    u32 r = six ? c >> 11 : (c >> 10) & 31, g = six ? (c >> 5) & 63 : (c >> 5) & 31, b = c & 31;
+
+    g = six ? g << 2 | g >> 4 : g << 3 | g >> 2;
+    return 0xFF000000 | (r << 3 | r >> 2) << 16 | g << 8 | (b << 3 | b >> 2);
+}
+
+static u32 dxt1(const u8* p, u32 i)
+{
+    u32 c0 = p[0] | p[1] << 8, c1 = p[2] | p[3] << 8, a = rgb16(c0, true), b = rgb16(c1, true), v = 0xFF, k;
+    u32 pick = (p[4 + i / 4] >> (2 * (i & 3))) & 3;
+
+    if (pick < 2) {
+        return pick == 0 ? a : b;
+    }
+    if (c0 <= c1 && pick == 3) {
+        return 0;
+    }
+    for (k = 16; k < 24; k -= 8) {
+        u32 x = (a >> k) & 0xFF, y = (b >> k) & 0xFF;
+
+        v = v << 8 | (c0 <= c1 ? (x + y) / 2 : pick == 2 ? (2 * x + y) / 3 : (x + 2 * y) / 3);
+    }
+    return v;
+}
+
+// Texel (x, y) of the texture's first level, as A8R8G8B8.
+static u32 read_texel(const DevTexture* t, u32 x, u32 y)
+{
+    static const u8 bytes[TEX_KINDS] = { 4, 0, 1, 2, 2, 2 };
+    const u8* p = local + t->offset;
+    u32 at, v;
+
+    if (t->kind == TEX_DXT1) {
+        return dxt1(p + ((y / 4) * ((t->width + 3u) / 4) + x / 4) * 8, (y & 3) * 4 + (x & 3));
+    }
+    at = t->swizzled ? tex_swizzle(x, y, log2u(t->width), log2u(t->height)) * bytes[t->kind]
+                     : y * t->pitch + x * bytes[t->kind];
+    p += at;
+    switch (t->kind) {
+    case TEX_I8:
+        return p[0] * 0x01010101u;
+    case TEX_AI8:
+        return (u32) p[0] << 24 | p[1] * 0x010101u;
+    case TEX_RGB565:
+    case TEX_RGB555:
+        return rgb16((u32) p[0] << 8 | p[1], t->kind == TEX_RGB565);
+    default:
+        memcpy(&v, p, 4);
+        return v;
+    }
+}
+
+uint32_t soft_texel(const DevTexture* t, uint32_t x, uint32_t y)
+{
+    return read_texel(t, x, y);
+}
+
 static void texel(const DevTexture* t, int x, int y, float out[4])
 {
-    u32 v, off;
+    u32 v;
 
     x = x < 0 ? 0 : x >= t->width ? t->width - 1 : x;
     y = y < 0 ? 0 : y >= t->height ? t->height - 1 : y;
-    if (t->swizzled) {
-        u32 lw = log2u(t->width), lh = log2u(t->height), s = 0, bit = 0, i;
-
-        for (i = 0; i < (lw > lh ? lw : lh); i++) {
-            if (i < lw) {
-                s |= (((u32) x >> i) & 1) << bit++;
-            }
-            if (i < lh) {
-                s |= (((u32) y >> i) & 1) << bit++;
-            }
-        }
-        off = t->offset + s * 4;
-    } else {
-        off = t->offset + (u32) y * t->pitch + (u32) x * 4;
-    }
-    memcpy(&v, local + off, 4);
+    v = read_texel(t, (u32) x, (u32) y);
     out[0] = (float) ((v >> 16) & 0xFF) / 255.0f;
     out[1] = (float) ((v >> 8) & 0xFF) / 255.0f;
     out[2] = (float) (v & 0xFF) / 255.0f;
