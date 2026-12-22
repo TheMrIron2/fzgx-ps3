@@ -78,7 +78,7 @@ $(call units_with,-char unsigned): GAME_CFLAGS += -funsigned-char
 $(BUILD)/ps3/math/%.o $(BUILD)/ps3/tests/mathutil_test.o $(BUILD)/ps3/tests/kernels_test.o $(BUILD)/ps3/tests/gekko.o: CFLAGS += -ffp-contract=off -fno-math-errno
 
 .SECONDARY:
-.PHONY: check spu game eboot test abicheck clean
+.PHONY: check spu game eboot pkg test abicheck clean FORCE
 check: $(LAYER_OBJS)
 	@echo "$(words $^) objects compiled"
 
@@ -134,7 +134,31 @@ $(BUILD)/fzgx.elf: $(BUILD)/game/layout.ld $(filter $(BUILD)/ps3/%,$(LAYER_OBJS)
                    $(BUILD)/vx_spu.o melee.ld
 	$(call imports,$(filter %.o,$^))
 	$(CC) -mcpu=cell -L$(<D) -T melee.ld -Wl,-Map,$@.map,--emit-stub-syms -o $@ $(filter %.o,$^) $(PLACED_OBJS) $(PS3_LIBS)
+	@! $(PPU)readelf -SW $@ | grep -E ' \.(lib\.stub|data\.sceFStub|rodata\.sceFNID)\.' || \
+	  { echo "melee.ld misses a section of PSL1GHT's lv2.ld: the system would not link its imports"; rm $@; exit 1; }
 	python3 $(LAYOUT) check $(<D)/layout.map $(PPU) $@
+
+# "make -j pkg LOG_IP=<address>" makes the package, which has no game data: the disc image goes to
+# /dev_hdd0/game/$(APPID)/USRDIR/games (dvd/dvd.c). With LOG_IP the game sends its log there (tools/ps3log.py).
+APPID := FZGX00001
+CONTENTID := UP0001-$(APPID)_00-0000000000000000
+$(BUILD)/log_ip: FORCE
+	@mkdir -p $(@D)
+	@echo '$(LOG_IP)' | cmp -s - $@ || echo '$(LOG_IP)' > $@
+$(BUILD)/ps3/os/udplog_cell.o: $(BUILD)/log_ip
+$(BUILD)/ps3/os/udplog_cell.o: CFLAGS += $(if $(LOG_IP),-DPS3_UDPLOG -DPS3_LOG_IP='"$(LOG_IP)"')
+pkg: $(BUILD)/fzgx.pkg
+$(BUILD)/fzgx.pkg: $(BUILD)/fzgx.elf
+	rm -rf $(BUILD)/pkg
+	mkdir -p $(BUILD)/pkg/USRDIR
+	$(PPU)strip -o $(BUILD)/fzgx.strip.elf $<
+	$(PS3DEV)/bin/sprxlinker $(BUILD)/fzgx.strip.elf
+	$(PS3DEV)/bin/make_self_npdrm $(BUILD)/fzgx.strip.elf $(BUILD)/pkg/USRDIR/EBOOT.BIN $(CONTENTID) > /dev/null
+	$(PS3DEV)/bin/fself $(BUILD)/fzgx.strip.elf $(BUILD)/fzgx.fake.self
+	cp $(PS3DEV)/bin/ICON0.PNG $(BUILD)/pkg/
+	$(PS3DEV)/bin/sfo --title "F-Zero GX" --appid $(APPID) -f $(PS3DEV)/bin/sfo.xml $(BUILD)/pkg/PARAM.SFO
+	$(PS3DEV)/bin/pkg --contentid $(CONTENTID) $(BUILD)/pkg/ $@ > /dev/null
+	@ls -l $@
 
 # No structure or variable may differ between the files that share it.
 abicheck:

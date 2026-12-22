@@ -94,8 +94,10 @@ SECTIONS
 	.eh_frame       : ONLY_IF_RO { KEEP (*(.eh_frame)) }
 	.gcc_except_table   : ONLY_IF_RO { *(.gcc_except_table .gcc_except_table.*) }
 
-	.rodata.sceResident : { KEEP (*(.rodata.sceResident)) }
-	.rodata.sceFNID     : { KEEP (*(.rodata.sceFNID .rodata.sceFNID.*)) }
+	/* As PSL1GHT's lv2.ld since each imported function has sections of its own: the names of FNIDs and slots sorted
+	   alike, and the import records of .lib.stub.gc within the import table. */
+	.rodata.sceResident : { *(.rodata.sceResident) }
+	.rodata.sceFNID     : { KEEP (*(.rodata.sceFNID)) *(SORT(.rodata.sceFNID.*)) }
 	.rodata.sceVNID     : { KEEP (*(.rodata.sceVNID .rodata.sceVNID.*)) }
 	.rodata.sceTNID     : { KEEP (*(.rodata.sceTNID .rodata.sceTNID.*)) }
 	.rodata.sceVStub    : { KEEP (*(.rodata.sceVStub)) KEEP (*(SORT(.rodata.sceVStub.*))) }
@@ -108,7 +110,7 @@ SECTIONS
 
 	PROVIDE (__libstubstart = .);
 	.lib.stub.top : { KEEP (*(.lib.stub.top)) }
-	.lib.stub	  : { KEEP (*(.lib.stub)) }
+	.lib.stub	  : { KEEP (*(.lib.stub)) *(.lib.stub.gc) }
 	.lib.stub.btm : { KEEP (*(.lib.stub.btm)) }
 	PROVIDE (__libstubend = .);
 
@@ -176,7 +178,7 @@ SECTIONS
 	.data.rel.ro : { *(.data.rel.ro.local*) *(.data.rel.ro*) }
 	.dynamic        : { *(.dynamic) }
 
-	.data.sceFStub      : { KEEP (*(.data.sceFStub)) KEEP (*(SORT(.data.sceFStub.*))) }
+	.data.sceFStub      : { KEEP (*(.data.sceFStub)) *(SORT(.data.sceFStub.*)) }
 	
 	.toc1		  : ALIGN(8) { *(.toc1) }
 	.opd		  : ALIGN(8) { KEEP (*(.opd)) }

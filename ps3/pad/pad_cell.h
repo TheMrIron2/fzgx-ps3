@@ -36,4 +36,11 @@ void ps3_pad_read(Ps3Pad* pads, int n);
 // Rumble on the pad that the last read gave as pads[index].
 void ps3_pad_rumble(int index, bool on);
 
+// Plays a script (pad_script.c) from now on.
+void ps3_pad_script(const char* script);
+// The pad as the script has it at that frame. False without a script.
+bool ps3_pad_script_play(unsigned frame, Ps3Pad* pad);
+// The frames shown so far (pad.c).
+unsigned ps3_pad_frame(void);
+
 #endif

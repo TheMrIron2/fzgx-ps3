@@ -4,6 +4,7 @@
 
 #include <ps3_dolphin.h>
 
+#include "../gx/backend.h"
 #include "../os/diag.h"
 #include "gcadapter.h"
 #include "pad_cell.h"
@@ -124,6 +125,14 @@ BOOL PADInit(void)
         ps3_gcadapter_init();
     }
     return TRUE;
+}
+
+unsigned ps3_pad_frame(void)
+{
+    GxRsxStats stats;
+
+    gx_rsx_get_stats(&stats);
+    return stats.presents;
 }
 
 u32 PADRead(PADStatus* status)

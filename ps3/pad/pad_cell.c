@@ -1,6 +1,7 @@
 // DS3 pads through PSL1GHT's ioPad. See pad_cell.h.
 #include "pad_cell.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <io/pad.h>
@@ -8,18 +9,35 @@
 #include "../os/diag.h"
 #include "../os/sync.h"
 
+#ifndef PS3_APP_DIR
+#define PS3_APP_DIR "/dev_hdd0/game/FZGX00001/USRDIR"
+#endif
 #define PORTS 7
 #define MAX_READ 4
 
 static PsMutex lock = PS_MUTEX_INIT;
 static padData last[PORTS];
 static bool pressure_on[PORTS];
+static bool scripted;
 static int read_port[MAX_READ] = { -1, -1, -1, -1 };
 static int chan_port[MAX_READ] = { -1, -1, -1, -1 };
 
 void ps3_pad_init(void)
 {
+    FILE* f = fopen(PS3_APP_DIR "/pad.txt", "r");
+
     ioPadInit(PORTS);
+    // For tests: a script drives the first pad until somebody presses a button.
+    if (f != NULL) {
+        static char script[4096];
+
+        if (fgets(script, sizeof(script), f) != NULL) {
+            script[strcspn(script, "\r\n")] = '\0';
+            ps3_pad_script(script);
+            scripted = true;
+        }
+        fclose(f);
+    }
 }
 
 static unsigned char digital(unsigned pressed)
@@ -96,6 +114,13 @@ void ps3_pad_read(Ps3Pad* pads, int n)
         if (read_port[c] >= 0) {
             convert(&last[read_port[c]], &pads[c]);
             used++;
+        }
+    }
+    if (scripted && n > 0) {
+        if (pads[0].buttons != 0) {
+            scripted = false;
+        } else if (ps3_pad_script_play(ps3_pad_frame(), &pads[0])) {
+            used = used == 0 ? 1 : used;
         }
     }
     ps3_diag.pads = (unsigned) used;
