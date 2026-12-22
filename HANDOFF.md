@@ -11,7 +11,8 @@ open-source PSL1GHT SDK. The player supplies their own disc image.
 **Verdict:** the port is very doable. The game code already compiles with the PS3 compiler, and the Melee PS3 port
 supplies most of the platform layer.
 
-**State:** the study is finished. No port code exists yet. Nothing has been linked or run.
+**State (2026-12-22):** the whole game links for the PS3 and for the PC. On the PC it starts and stops when the sound starts.
+On the PS3, only the graphics test and the compiler tests have run. The text below is from the study, before the port's code.
 
 **Next step:** task GXP-8 on the board.
 
@@ -138,7 +139,9 @@ questions that need a real PS3.
 > `docker build -t ppc64-qemu-test:5 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
 > layer, compile the game's files and run the host tests. ps3dev's GCC compiles the game's files for the host tests too,
 > because only it has 4-byte pointers (`-mptr32`, from `upstream/ps3toolchain/`). The start of `ps3/Makefile` says which
-> files have them; `make abicheck` checks what the two kinds share.
+> files have them; `make abicheck` checks what the two kinds share. `make eboot` links the game for the PS3, and
+> `make TOOLCHAIN=linux game_host` for the PC: `qemu-ppc64 -R 0x100000000 game_host <disc image>`, with the settings in
+> `ps3/tests/sys_host.c`.
 > `python3 tools/callcheck.py`, in `fzgx-ps3dev:3`, lists the calls that only work on the GameCube (GXP-49).
 
 ### The two images

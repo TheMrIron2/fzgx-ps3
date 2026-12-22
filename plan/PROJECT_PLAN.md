@@ -160,7 +160,7 @@ The game ships as one DOL and 15 REL modules. The port links them as one program
 - AC1: Each module has its own _prolog and _epilog names.
 - AC2: The loader calls them in the original order.
 
-**GXP-12: Link the game** · S4 · 5 pts · Critical
+**GXP-12: Link the game** · S4 · 5 pts · Critical · **Done**
 
 Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker. Depends on: GXP-8, GXP-9, GXP-10, GXP-11, GXP-49.
 
@@ -489,3 +489,8 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-22 | GXP-14 | Claude | Testing the option with GCC's own tests (about 1,650 C programs, in QEMU) found faults in the prototype, now fixed: a compiler crash for 64-bit constants (123 tests at -O0), constructors, thread-local variables and their debug information. Two tests still fail only with -mptr32: they give __builtin_setjmp a buffer of 5 pointers, which is too small. The same tests showed that the patch for -Os, listed as ready, was wrong: a function that keeps a float over a call never returned. It is fixed too. build/gcc-tests.pkg runs the patches' tests on a PS3; it has not run yet. |
 | 2026-12-22 | GXP-12 | Claude | ax/DSPCode.c, the program of the GameCube's sound chip, is left out: audio/ax_spu.c replaces it, and both defined axDspSlave. |
 | 2026-12-22 | GXP-14 | Claude | On 2026-12-22 the user ran build/gcc-tests.pkg on a PS3 (CECHH00): all 8 tests of the -mptr32, -mlong32 and -Os patches passed. These three are ready to submit, and so is -ffp-contract=on, which only changes generated code and was checked in QEMU. The board has a Patches tab with the state of each upstream fix. |
+| 2026-12-22 | GXP-12 | Claude | Done. make eboot (PS3) and make TOOLCHAIN=linux game_host (PC) link the whole game: 0 undefined symbols, 0 duplicates, .got 12 KB, 0 r2off stubs. sdk/stubs.c is the list of the calls that do nothing. The PS3 program has not run. |
+| 2026-12-22 | GXP-12 | Claude | tools/layout.py puts 8,111 variables at their original distances from each other, and checks each linked program: 0 are elsewhere. ps3/layout.txt has the offsets, from the matching build. 90 have no place: 65 are not in the original (GCC's switch tables, for example), and 25 are local constants with the same name. Still open: GCC may assume that an access past the end of one variable does not reach the next one, and change the order of such accesses. |
+| 2026-12-22 | GXP-12 | Claude | Found and fixed on the way: files had a copy of __OSBusClock and __OSCoreClock each, with the value 0; the game's strlen called itself; sinf with cosf, and malloc with memset, became calls to the system's library; som.c returned the address of a local variable, which GCC makes NULL; the game writes to a string (ja.gmo becomes en.gmo). The game's C library now has names of its own (msl_), and the build fails if the game uses another function of the system's than memcpy and memset. |
+| 2026-12-22 | GXP-19 | Claude | First run of the whole game on the PC: it starts, draws 5 frames, loads the strings, the font, bmp_com.tpl.lz and cardata.lz, and stops when the sound starts (see GXP-36). |
+| 2026-12-22 | GXP-36 | Claude | The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19. |
