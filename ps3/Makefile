@@ -1,6 +1,6 @@
-# The PS3 port. In docker/ps3 (fzgx-ps3dev:1): "make -j check spu" compiles the platform layer and its SPU programs;
+# The PS3 port. In docker/ps3 (fzgx-ps3dev:2): "make -j check spu" compiles the platform layer and its SPU programs;
 # "make -j -k game" compiles each file of the decompilation.
-# In docker/host (ppc64-qemu-test:3): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, as
+# In docker/host (ppc64-qemu-test:4): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, as
 # big-endian PowerPC programs with a 4 GB guest space, as the PS3's user addresses.
 TOOLCHAIN ?= ppu
 ROOT := ..
@@ -29,7 +29,14 @@ CFLAGS := -std=gnu11 -O2 $(ARCH) -ffunction-sections -fdata-sections -fno-strict
           -Wall -Wno-unused -Wno-parentheses -Werror=implicit-function-declaration -Werror=int-conversion \
           $(DEFINES) $(SYS_INCS) $(EXTRA_CFLAGS)
 # The game's files, always with ps3dev's GCC: other GCCs refuse the 4-byte pointers, mode(SI).
-GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float -mminimal-toc -fno-strict-aliasing -fno-common -w $(DEFINES)
+# As the original's compiler: char is signed, signed integers wrap, code may read past the end of a declared array, and a
+# multiply and an add are fused within one expression (which needs the patched GCC of docker/ps3).
+GAME_WARNINGS := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-builtin-declaration-mismatch \
+                 -Wno-discarded-qualifiers -Wno-multichar -Wno-overflow -Wno-return-local-addr \
+                 -Werror=implicit-function-declaration -Werror=implicit-int
+GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float -mminimal-toc -fno-strict-aliasing -fno-common -fsigned-char \
+               -fwrapv -fno-delete-null-pointer-checks -fno-aggressive-loop-optimizations -fno-math-errno \
+               -ffp-contract=on $(GAME_WARNINGS) $(DEFINES)
 
 # The GameCube addresses of the SDK's globals, which the decompilation's headers name.
 SDK_ADDRESSES := $(BUILD)/include/sdk_addresses.h
@@ -41,10 +48,20 @@ HEADERS := Makefile $(SDK_ADDRESSES) $(wildcard include/*.h */*.h) $(shell find 
 
 # The layer. The *_cell.c files are its PSL1GHT side; the *spu*.c ones run on an SPU; sync_host.c is for the tests.
 LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
-              $(wildcard audio/*.c dvd/*.c gx/*.c os/*.c pad/*.c sdk/*.c vi/*.c))
+              $(wildcard audio/*.c dvd/*.c gx/*.c math/*.c os/*.c pad/*.c sdk/*.c vi/*.c))
 # The game files that the layer needs changes in.
 LAYER_GAME_SRCS := src/dol/os/heap.c src/dol/adx/adx_mgc.c
 LAYER_OBJS := $(LAYER_SRCS:%.c=$(BUILD)/ps3/%.o) $(LAYER_GAME_SRCS:%.c=$(BUILD)/decomp/%.o)
+
+# The files that the matching build compiles with other settings: no fused multiply-add, unsigned char.
+UNITS := $(DECOMP)/config/GFZE01/units.json
+units_with = $(shell python3 -c "import json; [print('$(BUILD)/decomp/src/' + u['source'][:-2] + '.o') for u in \
+             json.load(open('$(UNITS)')) if '$(1)' in ' '.join(u.get('extra_cflags') or [])]")
+$(call units_with,-fp_contract off): GAME_CFLAGS += -ffp-contract=off
+$(call units_with,-char unsigned): GAME_CFLAGS += -funsigned-char
+
+# Fuses only what the original does (math/mathutil.c).
+$(BUILD)/ps3/math/%.o $(BUILD)/mathutil_test $(BUILD)/kernels_test: CFLAGS += -ffp-contract=off -fno-math-errno
 
 .PHONY: check spu game test clean
 check: $(LAYER_OBJS)
@@ -76,15 +93,29 @@ $(BUILD)/spu/%.elf:
 
 # The host tests.
 OS_SRCS := os/intr.c os/thread.c os/globals.c os/sync_host.c
-TESTS := runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test)
+TESTS := runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: tests/runtime_test.c $(BUILD)/decomp/src/dol/runtime/runtime.o
 # ps3dev's long double has 64 bits, so its GCC marks each file that passes a double; the host's libc has 128.
-$(BUILD)/runtime_test: LINK_FLAGS := -Wl,--no-warn-mismatch
+$(BUILD)/runtime_test $(BUILD)/mathutil_test: LINK_FLAGS := -Wl,--no-warn-mismatch
 $(BUILD)/thread_test: tests/thread_test.c $(OS_SRCS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: tests/os_test.c $(OS_SRCS) os/alarm.c os/ostime.c $(BUILD)/decomp/src/dol/os/heap.o
 $(BUILD)/dvd_test: tests/dvd_test.c $(OS_SRCS) dvd/dvd.c os/mem.c
 $(BUILD)/prog_test: tests/prog_test.c tests/rsx_interp.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c
+MSL_MATH_OBJS := $(addprefix $(BUILD)/decomp/src/dol/mtx/,mtx.o mtx44.o) $(patsubst %,$(BUILD)/decomp/src/dol/runtime/%.test.o,e_acos e_log \
+                 e_pow e_rem_pio2 k_cos k_rem_pio2 k_sin k_tan float s_copysign s_cos s_floor s_frexp s_ldexp s_modf s_sin s_tan \
+                 w_acos w_log w_pow math_ppc)
+# The host's C library has another errno.
+%.test.o: %.o
+	powerpc64-linux-gnu-objcopy --redefine-sym errno=game_errno --redefine-sym .errno=.game_errno $< $@
+# These run the original's machine code, from the disc, beside the port's.
+$(BUILD)/mathutil_test: tests/mathutil_test.c tests/gekko.c math/mathutil.c os/mem.c \
+                        $(addprefix $(BUILD)/decomp/src/dol/av/,mathutil.o mathutil_quat.o mathutil_vec.o) $(MSL_MATH_OBJS)
+# avdisp.c calls much of the game, which this test does not reach.
+$(BUILD)/kernels_test: tests/kernels_test.c tests/gekko.c math/mathutil.c os/mem.c $(addprefix $(BUILD)/decomp/src/dol/,\
+                       axfx/chorus.o axfx/reverb_hi.o axfx/reverb_std.o av/avdisp.o thp/THPDec.o thp/THPBits.o) \
+                       $(BUILD)/decomp/src/rel/movie_module/cftyp422_ppc.o
+$(BUILD)/kernels_test: LINK_FLAGS := -Wl,--no-warn-mismatch,--unresolved-symbols=ignore-all
 GX_SRCS := $(OS_SRCS) os/mem.c os/ppcarch.c os/ostime.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c
 GX_OBJS := $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.o,$(wildcard $(DECOMP)/src/dol/gx/*.c))
 $(BUILD)/gx_test: tests/gx_test.c $(GX_SRCS) $(GX_OBJS)
@@ -102,6 +133,9 @@ run-%: $(BUILD)/%
 	@$(QEMU) $< > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/$*: /'; exit $$r
 run-dvd_test: $(BUILD)/dvd_test $(BUILD)/disc.txt
 	@$(QEMU) $< "$(DISC)" < $(BUILD)/disc.txt > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/dvd_test: /'; exit $$r
+
+run-mathutil_test run-kernels_test: run-%: $(BUILD)/%
+	@$(QEMU) $< "$(DISC)" > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/$*: /'; exit $$r
 
 -include $(LAYER_OBJS:.o=.d) $(GAME_SRCS:%.c=$(BUILD)/decomp/%.d)
 

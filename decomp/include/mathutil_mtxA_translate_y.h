@@ -72,7 +72,7 @@ static inline void mathutil_mtxA_translate_y_at(register f32 *mtxA, register f32
 /* Other compilers (ports): matrix A's translation column += column 1 * d. */
 static inline void mathutil_mtxA_translate_y(f32 d) {
     f32 (*m)[4] = mathutilData->mtxA;
-    f32 x = m[0][1] * d + m[0][3], y = m[1][1] * d + m[1][3], z = m[2][1] * d + m[2][3];
+    f32 x = __builtin_fmaf(m[0][1], d, m[0][3]), y = __builtin_fmaf(m[1][1], d, m[1][3]), z = __builtin_fmaf(m[2][1], d, m[2][3]);
     m[0][3] = x;
     m[1][3] = y;
     m[2][3] = z;
@@ -80,7 +80,7 @@ static inline void mathutil_mtxA_translate_y(f32 d) {
 
 static inline void mathutil_mtxA_translate_y_at(f32 *mtxA, f32 d) {
     f32 (*m)[4] = (f32 (*)[4])mtxA;
-    f32 x = m[0][1] * d + m[0][3], y = m[1][1] * d + m[1][3], z = m[2][1] * d + m[2][3];
+    f32 x = __builtin_fmaf(m[0][1], d, m[0][3]), y = __builtin_fmaf(m[1][1], d, m[1][3]), z = __builtin_fmaf(m[2][1], d, m[2][3]);
     m[0][3] = x;
     m[1][3] = y;
     m[2][3] = z;

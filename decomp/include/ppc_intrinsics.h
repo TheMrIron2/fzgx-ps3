@@ -43,9 +43,14 @@ static inline f32 ppc_fabsf(f32 x) {
     return (f32)__builtin_fabs((f64)x);
 }
 
+#ifdef TARGET_PS3
+extern f64 ps3_frsqrte(f64 x); /* the Gekko's estimate: ps3/math/mathutil.c */
+#define ppc_frsqrte ps3_frsqrte
+#else
 static inline f64 ppc_frsqrte(f64 x) {
     return 1.0 / __builtin_sqrt(x);
 }
+#endif
 
 static inline s32 ppc_abs(s32 x) {
     return x < 0 ? -x : x;

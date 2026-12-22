@@ -5,7 +5,11 @@
 #define __kernel_tan(a, b, c) (__kernel_tan)(b, c, a)
 #endif
 /* --- dol/tan.c --- */
+#ifdef TARGET_PS3
+extern f64 __kernel_tan(s32, f64, f64); /* -1 must reach the definition's int with its sign */
+#else
 extern f64 __kernel_tan(u32, f64, f64);
+#endif
 extern u32 __ieee754_rem_pio2(f64, f64 *);
 
 f64 tan(f64 value) {

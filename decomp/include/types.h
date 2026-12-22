@@ -51,6 +51,17 @@ typedef __INTPTR_TYPE__ intptr_t;
 #define FZGX_WEAK
 #endif
 
+/* A float that can be negative, to u32. The original's compiler gives 0 below 0 and 0xFFFFFFFF from 2^32 up; GCC keeps the
+   low 32 bits of a 64-bit integer. */
+#ifdef TARGET_PS3
+static inline u32 ps3_f32_to_u32(f64 x) {
+    return x < 0.0 ? 0u : !(x < 4294967296.0) ? 0xFFFFFFFFu : (u32)x;
+}
+#define F32_TO_U32(x) ps3_f32_to_u32(x)
+#else
+#define F32_TO_U32(x) (x)
+#endif
+
 /* A pointer field of a structure whose GameCube layout matters: 4 bytes on the PS3 too. Only ps3dev's GCC has 4-byte
    pointers; the PS3 port's host tests compile this header with another GCC, and get an integer. */
 #if !defined(TARGET_PS3)

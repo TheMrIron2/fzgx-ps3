@@ -309,7 +309,12 @@ double __ieee754_pow(double x, double y)
 	z       = u + v;
 	w       = v - (z - u);
 	t       = z * z;
+#ifdef TARGET_PS3 /* the original does not fuse this subtraction */
+	t1      = t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
+	t1      = z - t1;
+#else
 	t1      = z - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
+#endif
 	r       = (z * t1) / (t1 - two) - (w + z * w);
 	z       = one - (r - z);
 	j       = __HI(z);

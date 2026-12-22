@@ -47,9 +47,11 @@ static inline void mathutil_cross_3(const Vec3 *a, const Vec3 *b, f32 *out) {
 #else
 
 static inline void mathutil_cross_3(const Vec3 *a, const Vec3 *b, f32 *out) {
-    out[0] = a->y * b->z - a->z * b->y;
-    out[1] = a->z * b->x - a->x * b->z;
-    out[2] = a->x * b->y - a->y * b->x;
+    f32 ax = a->x, ay = a->y, az = a->z, bx = b->x, by = b->y, bz = b->z;
+    f32 x = ay * bz, y = az * bx, z = ax * by;
+    out[0] = -__builtin_fmaf(az, by, -x);
+    out[1] = -__builtin_fmaf(ax, bz, -y);
+    out[2] = -__builtin_fmaf(ay, bx, -z);
 }
 
 #endif /* __MWERKS__ */

@@ -430,7 +430,64 @@ L_80024C04:
     blr
 }
 #else
-void HandleReverb_reverb_std(s32 *input, Fn800244C8_ReverbStd *rv) { (void)input; (void)rv; }
+/* Puts x in a delay line and takes the sample that comes out. The points are byte offsets. */
+static inline f32 DLstep(AXFX_REVSTD_DELAYLINE *dl, f32 x) {
+    f32 out;
+
+    *(f32 *)((u8 *)dl->inputs + dl->inPoint) = x;
+    out = *(f32 *)((u8 *)dl->inputs + dl->outPoint);
+    dl->inPoint += 4;
+    if (dl->inPoint == dl->length) {
+        dl->inPoint = 0;
+    }
+    dl->outPoint += 4;
+    if (dl->outPoint == dl->length) {
+        dl->outPoint = 0;
+    }
+    return out;
+}
+
+static inline f32 comb(AXFX_REVSTD_DELAYLINE *dl, f32 x, f32 coef) {
+    return dl->lastOutput = DLstep(dl, __builtin_fmaf(coef, dl->lastOutput, x));
+}
+
+static inline f32 allpass(AXFX_REVSTD_DELAYLINE *dl, f32 x, f32 coef) {
+    f32 v = __builtin_fmaf(coef, dl->lastOutput, x);
+
+    x = -__builtin_fmaf(coef, v, -dl->lastOutput);
+    dl->lastOutput = DLstep(dl, v);
+    return x;
+}
+
+/* The three channels' 160 samples follow each other at input. */
+void HandleReverb_reverb_std(s32 *input, Fn800244C8_ReverbStd *rv) {
+    f32 wet = rv->level * value0_6, dry = value0_6 - wet;
+    int i, k;
+
+    for (k = 0; k < 3; k++) {
+        AXFX_REVSTD_DELAYLINE *C = &rv->C[k * 2], *AP = &rv->AP[k * 2];
+        f32 *line = rv->preDelayLine[k], *p = rv->preDelayPtr[k];
+
+        for (i = 0; i < 160; i++, input++) {
+            f32 in = (f32)*input, x = in, y;
+
+            if (rv->preDelayTime != 0) {
+                x = *p;
+                *p++ = in;
+                if (p == line + rv->preDelayTime - 1) {
+                    p = line;
+                }
+            }
+            y = comb(&C[0], x, rv->combCoef[k * 2]);
+            y = y + comb(&C[1], x, rv->combCoef[k * 2 + 1]);
+            y = allpass(&AP[0], y, rv->allPassCoeff);
+            y = rv->lpLastout[k] = __builtin_fmaf(rv->damping, rv->lpLastout[k], y * value0_3);
+            y = allpass(&AP[1], y, rv->allPassCoeff);
+            *input = (s32)__builtin_fmaf(wet, y, dry * in);
+        }
+        rv->preDelayPtr[k] = p;
+    }
+}
 #endif
 
 #if VERSION == VERSION_PAL

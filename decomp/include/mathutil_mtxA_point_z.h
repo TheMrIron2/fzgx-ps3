@@ -46,9 +46,9 @@ static inline void mathutil_mtxA_point_z(register f32 scale, register Vec3 *v) {
 
 /* Other compilers (ports): v = matrix A's z column * scale + its translation column. */
 static inline void mathutil_mtxA_point_z(f32 scale, Vec3 *v) {
-    v->x = mathutilData->mtxA[0][2] * scale + mathutilData->mtxA[0][3];
-    v->y = mathutilData->mtxA[1][2] * scale + mathutilData->mtxA[1][3];
-    v->z = mathutilData->mtxA[2][2] * scale + mathutilData->mtxA[2][3];
+    v->x = __builtin_fmaf(mathutilData->mtxA[0][2], scale, mathutilData->mtxA[0][3]);
+    v->y = __builtin_fmaf(mathutilData->mtxA[1][2], scale, mathutilData->mtxA[1][3]);
+    v->z = __builtin_fmaf(mathutilData->mtxA[2][2], scale, mathutilData->mtxA[2][3]);
 }
 
 #endif  /* __MWERKS__ */

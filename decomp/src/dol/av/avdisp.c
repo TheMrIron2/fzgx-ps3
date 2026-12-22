@@ -644,7 +644,48 @@ L_800786A4:
     blr
 }
 #else
-void fn_80078538(void *skin) { (void)skin; }
+/* One matrix's part in a vertex. The normal is stored with the weight in it already. */
+typedef struct SkinInfluence {
+    f32 pos[3];
+    f32 nrm[3];
+    u16 matrix;
+    u16 unk_1A;
+    f32 weight;
+} SkinInfluence;
+
+/* Skins a model's vertices: each is the sum of its influences, count of them, which follow each other in the list. The
+ * sums are in the order of the original's paired singles. */
+void fn_80078538(void *skin) {
+    const u32 *header = (const u32 *)skin; /* vertex count, then the offsets of the influences and the vertices */
+    const SkinInfluence *in = (const SkinInfluence *)((u8 *)skin + header[1]);
+    u8 *out = (u8 *)skin + header[2];
+    u32 left = header[0];
+
+    do {
+        f32 pos[3] = { 0.0f, 0.0f, 0.0f }, nrm[3] = { 0.0f, 0.0f, 0.0f };
+        s32 n = out[0x34];
+        int i;
+
+        do {
+            const f32 *m = (const f32 *)lbl_801A6DA4[in->matrix];
+
+            for (i = 0; i < 3; i++, m += 4) {
+                /* A product in its own statement is rounded before the sum. */
+                f32 px = m[0] * in->pos[0], py = m[1] * in->pos[1];
+                f32 nx = m[0] * in->nrm[0], ny = m[1] * in->nrm[1], nz = m[2] * in->nrm[2];
+
+                pos[i] = __builtin_fmaf(__builtin_fmaf(m[2], in->pos[2], px) + (m[3] + py), in->weight, pos[i]);
+                nrm[i] = nz + (nx + ny) + nrm[i];
+            }
+            in++;
+        } while (--n > 0);
+        for (i = 0; i < 3; i++) {
+            ((f32 *)out)[i] = pos[i];
+            ((f32 *)(out + 0xC))[i] = nrm[i];
+        }
+        out += 0x40;
+    } while (--left != 0);
+}
 #endif
 
 void fn_800786B0(AvModel *model, AvSkinList *skin, AvTexture *textures) {

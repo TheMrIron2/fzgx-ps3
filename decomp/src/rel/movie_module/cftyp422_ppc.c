@@ -972,31 +972,42 @@ static inline u8 cft_clamp_u8(f32 v) {
     return (u8)iv;
 }
 
+/* The two converters write a GX texture: tiles of 4 by 4 pixels, first alpha and red, then green and blue 32 bytes on. As
+ * in the original the picture is as wide as the luma's rows, and cb_stride is the stride of both chroma planes. */
+#define CFT_TILES(src, dst, alpha, y_red, cr_red, cr_green, cb_green, cb_blue) \
+    do { \
+        s32 tiles = (src)->y_stride / 4, rows = (s32)(dst)->plane.height / 4, row, tile, i; \
+        u32 y_step = (src)->y_stride & ~3, c_step = (src)->cb_stride & ~1; \
+        s32 gap = (((s32)(dst)->plane.pitch - (src)->y_stride) & ~3) * 16; \
+        const u8 *y_row = (src)->y, *cb_row = (src)->cb, *cr_row = (src)->cr; \
+        u8 *out = (u8 *)(dst)->plane.pixels; \
+        for (row = 0; row < rows; row++) { \
+            for (tile = 0; tile < tiles; tile++) { \
+                for (i = 0; i < 16; i++) { \
+                    u32 y = y_row[tile * 4 + (i & 3) + (i >> 2) * y_step]; \
+                    u32 c = tile * 2 + ((i & 3) >> 1) + (i >> 3) * c_step; \
+                    u32 cb = cb_row[c], cr = cr_row[c]; \
+                    f32 luma = (y_red), green = (cr_green) + (cb_green); \
+                    out[i * 2] = cft_clamp_u8(alpha); \
+                    out[i * 2 + 1] = cft_clamp_u8(luma + (cr_red)); \
+                    out[i * 2 + 0x20] = cft_clamp_u8(luma + green); \
+                    out[i * 2 + 0x21] = cft_clamp_u8(luma + (cb_blue)); \
+                } \
+                out += 0x40; \
+            } \
+            y_row += y_step * 4; \
+            cb_row += c_step * 2; \
+            cr_row += c_step * 2; \
+            out += gap; \
+        } \
+    } while (0)
+
 void fn_12_3CB74(const CFTYcc420Planar *src, CFTArgb8888Output *dst, const CFTArgbTable *table) {
-    s32 w = dst->plane.width;
-    s32 h = dst->plane.height;
-    u8 *out_row = (u8 *)dst->plane.pixels;
-    const u8 *y_row = src->y;
-    const u8 *cb_row = src->cb;
-    const u8 *cr_row = src->cr;
-    s32 row;
-    s32 col;
-    for (row = 0; row < h; row++) {
-        u8 *out = out_row;
-        const u8 *cb = cb_row + (row >> 1) * src->cb_stride;
-        const u8 *cr = cr_row + (row >> 1) * src->cr_stride;
-        for (col = 0; col < w; col++) {
-            const f32 *ye = &table->planes.y[y_row[col] * CFT_CHANNELS];
-            const f32 *cbe = &table->planes.cb[cb[col >> 1] * CFT_CHANNELS];
-            const f32 *cre = &table->planes.cr[cr[col >> 1] * CFT_CHANNELS];
-            out[col * 4 + 0] = cft_clamp_u8(ye[CFT_ALPHA] + cbe[CFT_ALPHA] + cre[CFT_ALPHA]);
-            out[col * 4 + 1] = cft_clamp_u8(ye[CFT_RED] + cbe[CFT_RED] + cre[CFT_RED]);
-            out[col * 4 + 2] = cft_clamp_u8(ye[CFT_GREEN] + cbe[CFT_GREEN] + cre[CFT_GREEN]);
-            out[col * 4 + 3] = cft_clamp_u8(ye[CFT_BLUE] + cbe[CFT_BLUE] + cre[CFT_BLUE]);
-        }
-        y_row += src->y_stride;
-        out_row += dst->plane.pitch;
-    }
+    const f32 *ty = table->planes.y, *tcb = table->planes.cb, *tcr = table->planes.cr;
+
+    CFT_TILES(src, dst, ty[y * CFT_CHANNELS + CFT_ALPHA], ty[y * CFT_CHANNELS + CFT_RED],
+              tcr[cr * CFT_CHANNELS + CFT_RED], tcr[cr * CFT_CHANNELS + CFT_GREEN],
+              tcb[cb * CFT_CHANNELS + CFT_GREEN], tcb[cb * CFT_CHANNELS + CFT_BLUE]);
 }
 #endif
 
@@ -1337,30 +1348,8 @@ extern f32 lbl_12_bss_1D080[256];
 extern f32 lbl_12_bss_1CC80[256];
 
 void fn_12_3D144(const CFTYcc420Planar *src, CFTArgb8888Output *dst) {
-    s32 w = dst->plane.width;
-    s32 h = dst->plane.height;
-    u8 *out_row = (u8 *)dst->plane.pixels;
-    const u8 *y_row = src->y;
-    const u8 *cb_row = src->cb;
-    const u8 *cr_row = src->cr;
-    s32 row;
-    s32 col;
-    for (row = 0; row < h; row++) {
-        u8 *out = out_row;
-        const u8 *cb = cb_row + (row >> 1) * src->cb_stride;
-        const u8 *cr = cr_row + (row >> 1) * src->cr_stride;
-        for (col = 0; col < w; col++) {
-            f32 yv = lbl_12_bss_1DC80[y_row[col]];
-            u8 cbi = cb[col >> 1];
-            u8 cri = cr[col >> 1];
-            out[col * 4 + 0] = 255;
-            out[col * 4 + 1] = cft_clamp_u8(yv + lbl_12_bss_1CC80[cri]);
-            out[col * 4 + 2] = cft_clamp_u8(yv + lbl_12_bss_1D880[cbi] + lbl_12_bss_1D080[cri]);
-            out[col * 4 + 3] = cft_clamp_u8(yv + lbl_12_bss_1D480[cbi]);
-        }
-        y_row += src->y_stride;
-        out_row += dst->plane.pitch;
-    }
+    CFT_TILES(src, dst, 255.0f, lbl_12_bss_1DC80[y], lbl_12_bss_1CC80[cr], lbl_12_bss_1D080[cr], lbl_12_bss_1D880[cb],
+              lbl_12_bss_1D480[cb]);
 }
 #endif
 

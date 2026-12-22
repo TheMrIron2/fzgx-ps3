@@ -39,7 +39,9 @@ static inline f32 mathutil_vec_dot_prod(register Vec3 *a, register Vec3 *b) {
 #else
 
 /* Other compilers (ports). */
-static inline f32 mathutil_vec_dot_prod(Vec3 *a, Vec3 *b) { return a->x * b->x + a->y * b->y + a->z * b->z; }
+static inline f32 mathutil_vec_dot_prod(Vec3 *a, Vec3 *b) {
+    return __builtin_fmaf(a->z, b->z, __builtin_fmaf(a->y, b->y, a->x * b->x));
+}
 
 #endif  /* __MWERKS__ */
 

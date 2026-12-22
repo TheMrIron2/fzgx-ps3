@@ -1,3 +1,22 @@
+#ifdef TARGET_PS3
+/* The PS3's kernel has the page tables, so the port has no mapping and no page protection. */
+#include "dolphin/os/OSError.h"
+#include <ps3_mapped.h>
+
+u32 ps3_mapped_table;
+
+void fn_800071B8(void) {}
+
+void fn_800074C4(u32 mapped, u32 data, u32 size, u32 arg3, u32 arg4, u32 arg5) {
+    if (mapped != 0x23800000) {
+        OSPanic("mmu.c", 1, "mapping at %08X\n", mapped);
+    }
+    ps3_mapped_table = data;
+}
+
+u32 fn_800075AC(u32 address, u32 size, u32 writable) { return address; }
+
+#else
 #include "types.h"
 #include "dolphin/os/OSArena.h"
 #include "msl/string.h"
@@ -378,4 +397,4 @@ u32 fn_80007A00(u32 value) {
     result = ((((value >> 12) & 0xffff) ^ (result & 0x7ffff)) << 6);
     return (result ^ 0x01ff0000) ^ 0xffc0;
 }
-
+#endif /* TARGET_PS3 */

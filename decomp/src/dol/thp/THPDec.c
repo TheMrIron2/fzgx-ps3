@@ -302,6 +302,146 @@ s32 fn_8003A91C(ThpDec *d) {
 
 /* IDCT workspace: one 8x8 block of pass-1 results as paired singles */
 f32 lbl_801788C0[64] __attribute__((aligned(32)));
+
+#ifndef __MWERKS__
+/* The inverse transform of the assembly blocks below, for other compilers, with the same rounding. A pair is what the
+ * original has in one register. */
+typedef struct Pair {
+    f32 a, b;
+} Pair;
+
+static inline Pair pair(f32 a, f32 b) {
+    Pair p;
+    p.a = a;
+    p.b = b;
+    return p;
+}
+static inline Pair p_add(Pair x, Pair y) { return pair(x.a + y.a, x.b + y.b); }
+static inline Pair p_sub(Pair x, Pair y) { return pair(x.a - y.a, x.b - y.b); }
+static inline Pair p_scale(Pair x, f32 k) { return pair(x.a * k, x.b * k); }
+/* x * k + y, x * k - y and y - x * k, rounded once */
+static inline Pair p_madd(Pair x, f32 k, Pair y) {
+    return pair(__builtin_fmaf(x.a, k, y.a), __builtin_fmaf(x.b, k, y.b));
+}
+static inline Pair p_msub(Pair x, f32 k, Pair y) {
+    return pair(__builtin_fmaf(x.a, k, -y.a), __builtin_fmaf(x.b, k, -y.b));
+}
+static inline Pair p_nmsub(Pair x, f32 k, Pair y) {
+    return pair(-__builtin_fmaf(x.a, k, -y.a), -__builtin_fmaf(x.b, k, -y.b));
+}
+
+#define IDCT_SQRT2 1.4142135f
+#define IDCT_C2 1.847759f
+#define IDCT_C6 1.0823922f
+#define IDCT_C8 (-2.613126f)
+
+/* The first pass, on one row of coefficients: the shorter ways are for rows that end in zeros. */
+static void idct_row(const s16 *in, const f32 *q, f32 *out) {
+    Pair d01, d23, e0, e1, o0, o1, t, sum0, sum1;
+
+    if ((in[1] | in[2] | in[3] | in[4] | in[5] | in[6] | in[7]) == 0) {
+        s32 i;
+        for (i = 0; i < 8; i++) {
+            out[i] = q[0] * in[0];
+        }
+        return;
+    }
+    d01 = pair(in[0] * q[0], in[1] * q[1]);
+    if ((in[2] | in[3] | in[4] | in[5] | in[6] | in[7]) == 0) {
+        f32 x = d01.b, s7 = __builtin_fmaf(x, IDCT_C2, -x), s6 = __builtin_fmaf(x, IDCT_SQRT2, -s7);
+        e0 = e1 = pair(d01.a, d01.a);
+        o0 = pair(x, s7);
+        o1 = pair(s6, -__builtin_fmaf(x, IDCT_C2 - IDCT_C6, -s6));
+    } else {
+        d23 = pair(in[2] * q[2], in[3] * q[3]);
+        if ((in[4] | in[5] | in[6] | in[7]) == 0) {
+            Pair diff = p_sub(d01, d23), sum = p_add(d01, d23), half = p_scale(diff, IDCT_C2);
+            f32 s3, s1, s2;
+            e0 = pair(sum.a, __builtin_fmaf(d23.a, IDCT_SQRT2, diff.a));
+            e1 = pair(-__builtin_fmaf(d23.a, IDCT_SQRT2, -sum.a), diff.a);
+            s3 = -__builtin_fmaf(d23.b, IDCT_C8, -half.b) - sum.b;
+            s1 = __builtin_fmaf(diff.b, IDCT_SQRT2, -s3);
+            s2 = -__builtin_fmaf(d01.b, IDCT_C6, -half.b) - s1;
+            o0 = pair(sum.b, s3);
+            o1 = pair(s1, s2);
+        } else {
+            Pair d03 = pair(d01.a, d23.b), d21 = pair(d23.a, d01.b), s5, s4, s3, s2, all, odd, s7;
+            f32 k, n3, n4, n5;
+            s5 = pair(__builtin_fmaf(in[4] * 1.0f, q[4], d03.a), __builtin_fmaf(in[5] * 1.0f, q[5], d03.b));
+            s4 = pair(-__builtin_fmaf(in[4] * 1.0f, q[4], -d03.a), -__builtin_fmaf(in[5] * 1.0f, q[5], -d03.b));
+            s3 = pair(__builtin_fmaf(in[6] * 1.0f, q[6], d21.a), __builtin_fmaf(in[7] * 1.0f, q[7], d21.b));
+            s2 = pair(-__builtin_fmaf(in[6] * 1.0f, q[6], -d21.a), -__builtin_fmaf(in[7] * 1.0f, q[7], -d21.b));
+            all = p_add(s5, s3);
+            odd = p_sub(s5, s3);
+            s7 = p_msub(s2, IDCT_SQRT2, s3);
+            k = (s2.b - s4.b) * IDCT_C2;
+            e0 = pair(all.a, s4.a + s7.a);
+            e1 = pair(s4.a - s7.a, odd.a);
+            n3 = -__builtin_fmaf(s4.b, IDCT_C8, -k) - all.b;
+            n4 = __builtin_fmaf(odd.b, IDCT_SQRT2, n3);
+            n5 = __builtin_fmaf(s2.b, IDCT_C6, -k) - n4;
+            /* Here the second pair is subtracted for the first outputs. */
+            sum0 = p_add(e0, pair(all.b, n3));
+            t = p_sub(e0, pair(all.b, n3));
+            sum1 = p_sub(e1, pair(n4, n5));
+            e1 = p_add(e1, pair(n4, n5));
+            out[0] = sum0.a, out[1] = sum0.b;
+            out[2] = sum1.a, out[3] = sum1.b;
+            out[4] = e1.b, out[5] = e1.a;
+            out[6] = t.b, out[7] = t.a;
+            return;
+        }
+    }
+    sum0 = p_add(e0, o0);
+    sum1 = p_add(e1, o1);
+    e0 = p_sub(e0, o0);
+    e1 = p_sub(e1, o1);
+    out[0] = sum0.a, out[1] = sum0.b;
+    out[2] = sum1.a, out[3] = sum1.b;
+    out[4] = e1.b, out[5] = e1.a;
+    out[6] = e0.b, out[7] = e0.a;
+}
+
+static inline u8 idct_pixel(f32 x) {
+    s32 i = (s32)(x * 0.125f);
+    return i < 0 ? 0 : i > 255 ? 255 : i;
+}
+
+/* The second pass, on one column of eight rows. */
+static void idct_column(const f32 *w, u8 *const *out) {
+    f32 s = (w[0] + w[32]) + 1024.0f, d = (w[0] - w[32]) + 1024.0f, t = w[16] + w[48];
+    f32 u = __builtin_fmaf(w[16] - w[48], IDCT_SQRT2, -t);
+    f32 e0 = s + t, e3 = s - t, e1 = d + u, e2 = d - u;
+    f32 a = w[40] + w[24], b = w[40] - w[24], c = w[8] + w[56], e = w[8] - w[56];
+    f32 o0 = c + a, k = (b + e) * IDCT_C2;
+    f32 o1 = __builtin_fmaf(b, IDCT_C8, k) - o0;
+    f32 o2 = __builtin_fmaf(c - a, IDCT_SQRT2, -o1);
+    f32 o3 = __builtin_fmaf(e, IDCT_C6, -k) + o2;
+
+    *out[0] = idct_pixel(e0 + o0);
+    *out[1] = idct_pixel(e1 + o1);
+    *out[2] = idct_pixel(e2 + o2);
+    *out[3] = idct_pixel(e3 - o3);
+    *out[4] = idct_pixel(e3 + o3);
+    *out[5] = idct_pixel(e2 - o2);
+    *out[6] = idct_pixel(e1 - o1);
+    *out[7] = idct_pixel(e0 - o0);
+}
+
+/* A block from the workspace: rows 0 to 3 are at out and rows 4 to 7 at out2, each step bytes from the one before. */
+static void idct_columns(u8 *out, u8 *out2, u32 step) {
+    s32 x, y;
+
+    for (x = 0; x < 8; x++) {
+        u8 *rows[8];
+        for (y = 0; y < 4; y++) {
+            rows[y] = out + y * step + x;
+            rows[y + 4] = out2 + y * step + x;
+        }
+        idct_column(&lbl_801788C0[x], rows);
+    }
+}
+#endif
 void fn_8003B63C(u8 *self, u8 idx, s16 *out);
 
 u8 fn_8003AB08(THPDecoder *dec) {
@@ -479,6 +619,11 @@ u8 fn_8003AB08(THPDecoder *dec) {
                             psq_stu f9, 0x8(ws), 0, 0
                         pass1_next:
                         }
+#else
+                        idct_row(in, q, ws + 2);
+                        in += 8;
+                        q += 8;
+                        ws += 8;
 #endif
                     }
                     stride = dec->comps[c].w8;
@@ -539,6 +684,11 @@ u8 fn_8003AB08(THPDecoder *dec) {
                             addi off, off, 0x2
                             psq_stux f8, out, stride, 0, 6
                             psq_stux f9, out, stride, 0, 6
+                        }
+#else
+                        if (i == 0) {
+                            out = obase + off;
+                            idct_columns(out, out + stride * 4, stride);
                         }
 #endif
                     }
@@ -769,6 +919,10 @@ u8 fn_8003B010(THPDecoder *dec) {
                         bdnz p1_1
                     p1_done:
                     }
+#else
+                    for (cnt = 0; cnt < 8; cnt++) {
+                        idct_row(in + cnt * 8, q + cnt * 8, ws + 2 + cnt * 8);
+                    }
 #endif
                     stride = dec->comps[c].w8;
                     ws = wsbase;
@@ -887,6 +1041,9 @@ u8 fn_8003B010(THPDecoder *dec) {
                         psq_st f3, 0x0(out2), 0, 6
                         psq_st f2, 0x8(out2), 0, 6
                     }
+#else
+                    out = (u8 *)in + stride * y + xoff; /* the texture's tiles have 8 x 4 pixels */
+                    idct_columns(out, out + stride * 4, 8);
 #endif
                     xoff += 32;
                 }
@@ -1140,7 +1297,27 @@ asm void fn_8003BCE4(register u8 *out, register u8 *y, register u8 *u, register 
     blr
 }
 #else
-void fn_8003BCE4(u8 *out, u8 *y, u8 *u, u8 *v, u8 *alpha) { (void)out; (void)y; (void)u; (void)v; (void)alpha; }
+static inline u8 ycbcr_byte(f32 x) {
+    s32 i = (s32)x;
+    return i < 0 ? 0 : i > 255 ? 255 : i;
+}
+
+/* One pixel of an RGBA8 tile: alpha and red at out, green and blue 0x20 further. */
+static inline void ycbcr_pixel(u8 *out, u8 luma, u8 cb, u8 cr, u8 alpha) {
+    f32 y = luma, u = cb - sYCbCrBias, v = cr - sYCbCrBias;
+
+    out[0] = alpha;
+    out[1] = ycbcr_byte(__builtin_fmaf(sCrToR, v, y));
+    out[0x20] = ycbcr_byte(__builtin_fmaf(sCbToG, u, __builtin_fmaf(sCrToG, v, y)));
+    out[0x21] = ycbcr_byte(__builtin_fmaf(sCbToB, u, y));
+}
+
+void fn_8003BCE4(u8 *out, u8 *y, u8 *u, u8 *v, u8 *alpha) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        ycbcr_pixel(out + i * 2, y[i], u[i / 2], v[i / 2], alpha[0]);
+    }
+}
 #endif
 
 #ifdef __MWERKS__
@@ -1189,5 +1366,10 @@ asm void fn_8003BD78(register u8 *out, register u8 *y, register u8 *u, register 
     blr
 }
 #else
-void fn_8003BD78(u8 *out, u8 *y, u8 *u, u8 *v, u8 *alpha) { (void)out; (void)y; (void)u; (void)v; (void)alpha; }
+void fn_8003BD78(u8 *out, u8 *y, u8 *u, u8 *v, u8 *alpha) {
+    s32 i;
+    for (i = 0; i < 4; i++) {
+        ycbcr_pixel(out + i * 2, y[i], u[i], v[i], alpha[0]);
+    }
+}
 #endif

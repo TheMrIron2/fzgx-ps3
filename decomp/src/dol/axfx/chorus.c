@@ -158,7 +158,50 @@ L_80024FCC:
     blr
 }
 #else
-void do_src1(void *info) { (void)info; }
+/* What the kernels take: the end of AXFXChorus from unk_6c. */
+typedef struct ChorusSrcInfo {
+    s32 *dst;
+    s32 *src;
+    s32 *old; /* the last three samples */
+    u32 posLo;
+    u32 posHi;
+    u32 pitchLo;
+    u32 pitchHi;
+    u32 trigger; /* where the position goes back to target */
+    u32 target;
+} ChorusSrcInfo;
+
+/* 160 samples through the four-tap filter, moving step whole samples each time and the fraction's carry. */
+static void chorus_resample(ChorusSrcInfo *info, int step) {
+    const s32 *src = (const s32 *)info->src;
+    s32 *dst = (s32 *)info->dst, *old = (s32 *)info->old;
+    u32 pos = info->posHi, lo = info->posLo;
+    f32 a = (f32)old[0], b = (f32)old[1], c = (f32)old[2], d = (f32)src[pos];
+    int i, n;
+
+    for (i = 0; i < 160; i++) {
+        /* The original rotates by 7, not 11, so the row comes from the position's top three and bottom four bits. */
+        const f32 *k = &lbl_80128190[((lo << 7 | lo >> 25) & 0x7F0) / 4];
+        dst[i] = (s32)__builtin_fmaf(d, k[3], __builtin_fmaf(c, k[2], __builtin_fmaf(b, k[1], a * k[0])));
+        lo += info->pitchLo;
+        for (n = step + (lo < info->pitchLo); n != 0; n--) {
+            if (++pos == info->trigger) {
+                pos = info->target;
+            }
+            a = b;
+            b = c;
+            c = d;
+            d = (f32)src[pos];
+        }
+    }
+    old[0] = (s32)a;
+    old[1] = (s32)b;
+    old[2] = (s32)c;
+    info->posLo = lo;
+    info->posHi = pos;
+}
+
+void do_src1(void *info) { chorus_resample((ChorusSrcInfo *)info, 0); }
 #endif
 
 #ifdef __MWERKS__
@@ -295,7 +338,7 @@ L_800251B0:
     blr
 }
 #else
-void do_src2(void *info) { (void)info; }
+void do_src2(void *info) { chorus_resample((ChorusSrcInfo *)info, 1); }
 #endif
 
 u32 AXFXChorusSettings(AXFXChorus *arg0);

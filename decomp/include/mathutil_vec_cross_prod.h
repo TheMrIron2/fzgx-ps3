@@ -49,9 +49,10 @@ static inline void mathutil_vec_cross_prod(register Vec3 *a, register Vec3 *b, r
 /* Other compilers (ports): out = a x b, every input read before out is written. */
 static inline void mathutil_vec_cross_prod(Vec3 *a, Vec3 *b, Vec3 *out) {
     f32 ax = a->x, ay = a->y, az = a->z, bx = b->x, by = b->y, bz = b->z;
-    out->x = ay * bz - az * by;
-    out->y = az * bx - ax * bz;
-    out->z = ax * by - ay * bx;
+    f32 x = ay * bz, y = az * bx, z = ax * by;
+    out->x = -__builtin_fmaf(az, by, -x);
+    out->y = -__builtin_fmaf(ax, bz, -y);
+    out->z = -__builtin_fmaf(ay, bx, -z);
 }
 
 #endif  /* __MWERKS__ */

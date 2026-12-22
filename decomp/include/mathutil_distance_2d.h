@@ -30,7 +30,7 @@ static inline f32 mathutil_distance_2d(register f32 x1, register f32 y1, registe
     f32 dx = x2 - x1;
     f32 dy = y2 - y1;
 
-    return lbl_8006D0B4(dx * dx + dy * dy);
+    return lbl_8006D0B4(__builtin_fmaf(dy, dy, dx * dx));
 #endif
 }
 

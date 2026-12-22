@@ -27,7 +27,8 @@
 
 #else
 
-#define MATHUTIL_DOT_3(r, ax, ay, az, bx, by, bz) ((r) = (ax) * (bx) + (ay) * (by) + (az) * (bz))
+#define MATHUTIL_DOT_3(r, ax, ay, az, bx, by, bz) \
+    ((r) = __builtin_fmaf((az), (bz), __builtin_fmaf((ay), (by), (ax) * (bx))))
 
 #endif /* __MWERKS__ */
 

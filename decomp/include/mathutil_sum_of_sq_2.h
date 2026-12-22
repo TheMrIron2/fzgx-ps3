@@ -29,7 +29,7 @@ static inline f32 mathutil_sum_of_sq_2(register f32 a, register f32 b) {
 #else
 
 /* Other compilers (ports). */
-static inline f32 mathutil_sum_of_sq_2(f32 a, f32 b) { return a * a + b * b; }
+static inline f32 mathutil_sum_of_sq_2(f32 a, f32 b) { return __builtin_fmaf(b, b, a * a); }
 
 #endif /* __MWERKS__ */
 

@@ -294,7 +294,32 @@ L_80023C08:
     blr
 }
 #else
-void DoCrossTalk(u32 left, u32 right, f32 a, f32 b) { (void)left; (void)right; (void)a; (void)b; }
+/* To the nearest integer. */
+static inline s32 round_sample(f32 x) {
+#ifdef __powerpc__
+    union {
+        f64 f;
+        s64 i;
+    } v;
+
+    __asm__("fctiw %0,%1" : "=d"(v.f) : "d"((f64)x));
+    return (s32)v.i;
+#else
+    return (s32)__builtin_lrintf(x);
+#endif
+}
+
+void DoCrossTalk(u32 left, u32 right, f32 a, f32 b) {
+    s32 *l = (s32 *)left, *r = (s32 *)right;
+    int i;
+
+    for (i = 0; i < 160; i++) {
+        f32 x = (f32)l[i], y = (f32)r[i];
+
+        l[i] = round_sample(x * b + y * a);
+        r[i] = round_sample(x * a + y * b);
+    }
+}
 #endif
 
 #ifdef __MWERKS__
@@ -654,7 +679,61 @@ L_80024164:
     blr
 }
 #else
-void HandleReverb_reverb_hi(u32 input, u32 rv, u32 channel) { (void)input; (void)rv; (void)channel; }
+/* Puts x in a delay line and takes the sample that comes out. The points are byte offsets. */
+static inline f32 DLstep(AXFX_REVHI_DELAYLINE *dl, f32 x) {
+    f32 out;
+
+    *(f32 *)((u8 *)dl->inputs + dl->inPoint) = x;
+    out = *(f32 *)((u8 *)dl->inputs + dl->outPoint);
+    dl->inPoint += 4;
+    if (dl->inPoint == dl->length) {
+        dl->inPoint = 0;
+    }
+    dl->outPoint += 4;
+    if (dl->outPoint == dl->length) {
+        dl->outPoint = 0;
+    }
+    return out;
+}
+
+static inline f32 comb(AXFX_REVHI_DELAYLINE *dl, f32 x, f32 coef) {
+    return dl->lastOutput = DLstep(dl, __builtin_fmaf(coef, dl->lastOutput, x));
+}
+
+static inline f32 allpass(AXFX_REVHI_DELAYLINE *dl, f32 x, f32 coef) {
+    f32 v = __builtin_fmaf(coef, dl->lastOutput, x);
+
+    x = -__builtin_fmaf(coef, v, -dl->lastOutput);
+    dl->lastOutput = DLstep(dl, v);
+    return x;
+}
+
+void HandleReverb_reverb_hi(u32 input, u32 work, u32 k) {
+    s32 *sample = (s32 *)input;
+    AXFX_REVHI_WORK *rv = (AXFX_REVHI_WORK *)work;
+    AXFX_REVHI_DELAYLINE *C = &rv->C[k * 3], *AP = &rv->AP[k * 3];
+    f32 wet = rv->level * lbl_801A6FB8, dry = lbl_801A6FB8 - wet;
+    int i;
+
+    for (i = 0; i < 160; i++, sample++) {
+        f32 in = (f32)*sample, x = in, y;
+
+        /* The original steps the pointer but stores it to preDelayLine[k] + 0x1B8 instead of preDelayPtr[k], so the
+         * delay is one sample, whatever its setting. This leaves out that store, which can be past the line's end. */
+        if (rv->preDelayTime != 0) {
+            x = *rv->preDelayPtr[k];
+            *rv->preDelayPtr[k] = in;
+        }
+        y = comb(&C[0], x, rv->combCoef[k * 3]);
+        y = y + comb(&C[1], x, rv->combCoef[k * 3 + 1]);
+        y = y + comb(&C[2], x, rv->combCoef[k * 3 + 2]);
+        y = allpass(&AP[0], y, rv->allPassCoeff);
+        y = allpass(&AP[1], y, rv->allPassCoeff);
+        y = rv->lpLastout[k] = __builtin_fmaf(rv->damping, rv->lpLastout[k], y * lbl_801A6FB4);
+        y = allpass(&AP[2], y, rv->allPassCoeff);
+        *sample = (s32)__builtin_fmaf(wet, y, dry * in);
+    }
+}
 #endif
 
 #if VERSION == VERSION_PAL

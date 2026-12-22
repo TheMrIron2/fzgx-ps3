@@ -31,6 +31,9 @@ extern void fn_8006E2B0(void *, void *);
 extern f64 sin(f64);
 extern f64 acos(f64);
 extern s16 lbl_8006D2AC(f32);
+#ifdef TARGET_PS3
+extern f32 lbl_8006D0B4(f32);
+#endif
 void _return_zero(void);
 void _return_inf(void);
 void _sqrt_return_special(void);
@@ -60,6 +63,7 @@ void fn_8006E2D8(void);
 void mathutil_mtxA_rotate_x_s_c(void);
 void mathutil_mtxA_rotate_z_s_c(void);
 
+/* TARGET_PS3: these kernels are in ps3/math/mathutil.c. */
 #ifdef __MWERKS__
 asm void mathutil_init(void) {
     nofralloc
@@ -83,7 +87,7 @@ asm void mathutil_init(void) {
     mtspr GQR7, r3
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void mathutil_init(void) {  }
 #endif
 
@@ -113,7 +117,7 @@ entry _rsqrt_return_special
     blt cr1, _return_inf
     b float_return_values
 }
-#else
+#elif !defined(TARGET_PS3)
 void float_return_values(void) {  }
 #endif
 
@@ -132,7 +136,7 @@ asm void approx_rsqrt(void) {
     fmuls f1, f1, f5
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void approx_rsqrt(void) {  }
 #endif
 
@@ -153,7 +157,7 @@ asm f32 lbl_8006D0B4(register f32 p0) {
     fmuls f1, f1, f0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 f32 lbl_8006D0B4(f32 p0) { (void)p0; return 0; }
 #endif
 
@@ -173,7 +177,7 @@ asm f32 lbl_8006D0E8(register f32 p0) {
     mtlr r3
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 f32 lbl_8006D0E8(f32 p0) { (void)p0; return 0; }
 #endif
 
@@ -213,7 +217,7 @@ L_8006D178:
     lfs f1, 0x98(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D118(void) {  }
 #endif
 
@@ -234,7 +238,7 @@ L_8006D198:
     fneg f1, f1
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 f32 lbl_8006D188(s16 p0) { (void)p0; return 0; }
 #endif
 
@@ -273,7 +277,7 @@ L_8006D20C:
     stfs f2, 0x0(r5)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D1B8(void) {  }
 #endif
 
@@ -294,7 +298,7 @@ L_8006D244:
     lfsx f1, r5, r4
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D21C(void) {  }
 #endif
 
@@ -416,7 +420,7 @@ L_8006D3C8:
     mtcrf 255, r6
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 s32 lbl_8006D24C(f32 p0, f32 p1) { (void)p0; (void)p1; return 0; }
 #endif
 
@@ -500,7 +504,7 @@ asm void lbl_8006D534(void) {
     fmuls f1, f1, f7
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D534(void) {  }
 #endif
 
@@ -545,7 +549,7 @@ L_8006D654:
     stfs f6, 0x8(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D5F0(void) {  }
 #endif
 
@@ -591,7 +595,7 @@ L_8006D6E8:
     stfs f1, 0x8(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 f32 lbl_8006D668(void *p0) { (void)p0; return 0; }
 #endif
 
@@ -622,7 +626,7 @@ asm void lbl_8006D6FC(void) {
     fmuls f1, f1, f0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D6FC(void) {  }
 #endif
 
@@ -641,7 +645,7 @@ asm void lbl_8006D758(void) {
     psq_st f2, 0x28(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D758(void) {  }
 #endif
 
@@ -660,7 +664,7 @@ asm void lbl_8006D784(void) {
     psq_st f2, 0x28(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D784(void) {  }
 #endif
 
@@ -679,7 +683,7 @@ asm void lbl_8006D7B0(void) {
     psq_st f2, 0x28(r3), 1, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D7B0(void) {  }
 #endif
 
@@ -710,7 +714,7 @@ L_8006D800:
     psq_st f6, 0x0(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D7DC(void *p0) { (void)p0; }
 #endif
 
@@ -745,7 +749,7 @@ L_8006D86C:
     psq_st f7, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void fn_8006D830(void) {  }
 #endif
 
@@ -772,7 +776,7 @@ entry lbl_8006D89C
     psq_st f10, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D890(s16 angle) { (void)angle; }
 #endif
 
@@ -798,7 +802,7 @@ entry lbl_8006D8E4
     psq_st f5, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D8D8() {  }
 #endif
 
@@ -822,7 +826,7 @@ asm void lbl_8006D91C(register s16 angle) {
     psq_st f4, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D91C(s16 angle) { (void)angle; }
 #endif
 
@@ -845,7 +849,7 @@ asm void lbl_8006D95C(void) {
     stfs f2, 0x28(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D95C(void) {  }
 #endif
 
@@ -869,7 +873,7 @@ asm void lbl_8006D998(void) {
     psq_st f4, 0x28(r4), 1, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D998(void) {  }
 #endif
 
@@ -909,7 +913,7 @@ L_8006D9F8:
     psq_st f9, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006D9D8(void) {  }
 #endif
 
@@ -956,7 +960,7 @@ asm void lbl_8006DA50(void) {
     stfs f11, 0x28(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DA50(void) {  }
 #endif
 
@@ -981,7 +985,7 @@ asm void lbl_8006DAEC() {
     stw r4, 0x94(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DAEC() {  }
 #endif
 
@@ -1006,7 +1010,7 @@ asm void lbl_8006DB30(void) {
     stw r4, 0x94(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DB30(void) {  }
 #endif
 
@@ -1028,7 +1032,7 @@ asm void lbl_8006DB74(void) {
     psq_st f5, 0x28(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DB74(void) {  }
 #endif
 
@@ -1050,7 +1054,7 @@ asm void lbl_8006DBAC(register void *p0) {
     psq_st f5, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DBAC(void *p0) { (void)p0; }
 #endif
 
@@ -1073,7 +1077,7 @@ asm void lbl_8006DBE4(void) {
     psq_st f5, 0x28(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DBE4(void) {  }
 #endif
 
@@ -1086,7 +1090,7 @@ asm void lbl_8006DC20(void) {
     stw r4, 0x94(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DC20(void) {  }
 #endif
 
@@ -1108,7 +1112,7 @@ asm u32 lbl_8006DC34(register u32 p0) {
     stfs f5, 0x28(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 u32 lbl_8006DC34(u32 p0) { (void)p0; return 0; }
 #endif
 
@@ -1130,7 +1134,7 @@ asm void lbl_8006DC6C(void) {
     stfs f5, 0x28(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DC6C(void) {  }
 #endif
 
@@ -1152,7 +1156,7 @@ asm void lbl_8006DCA4(void) {
     psq_st f5, 0x28(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DCA4(void) {  }
 #endif
 
@@ -1174,7 +1178,7 @@ asm void lbl_8006DCDC(void) {
     psq_st f5, 0x58(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DCDC(void) {  }
 #endif
 
@@ -1195,7 +1199,7 @@ asm void lbl_8006DD14(void) {
     psq_st f5, 0x28(r4), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DD14(void) {  }
 #endif
 
@@ -1216,7 +1220,7 @@ asm void lbl_8006DD48(void) {
     stfs f5, 0x28(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DD48(void) {  }
 #endif
 
@@ -1338,7 +1342,7 @@ asm void lbl_8006DD7C(void) {
     lfd f24, 0xe8(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DD7C(void) {  }
 #endif
 
@@ -1378,7 +1382,7 @@ asm void lbl_8006DF44(void) {
     stfs f0, 0x2c(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DF44(void) {  }
 #endif
 
@@ -1446,7 +1450,7 @@ L_8006E000:
     psq_st f10, 0x28(r5), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006DFC4(void) {  }
 #endif
 
@@ -1497,7 +1501,7 @@ L_8006E0F0:
     stfs f8, 0x2c(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006E0A4(void) {  }
 #endif
 
@@ -1537,7 +1541,7 @@ L_8006E164:
     stfs f8, 0x28(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006E13C(void) {  }
 #endif
 
@@ -1590,7 +1594,7 @@ L_8006E204:
     stfs f8, 0x8(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void lbl_8006E1B0(void *p0, void *p1) { (void)p0; (void)p1; }
 #endif
 
@@ -1659,7 +1663,7 @@ L_8006E318:
     stfs f5, 0x8(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void fn_8006E250(void) {  }
 #endif
 
@@ -1697,7 +1701,7 @@ entry mathutil_mtxA_rotate_x_s_c
     stfs f8, 0x28(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void mathutil_mtxA_rotate_x(s16 p0) { (void)p0; }
 #endif
 
@@ -1740,7 +1744,7 @@ asm void mathutil_mtxA_rotate_y(register s16 angle) {
     stfs f8, 0x20(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void mathutil_mtxA_rotate_y(s16 angle) { (void)angle; }
 #endif
 
@@ -1778,7 +1782,7 @@ entry mathutil_mtxA_rotate_z_s_c
     stfs f8, 0x24(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void mathutil_mtxA_rotate_z(void) {  }
 #endif
 
@@ -1828,7 +1832,7 @@ asm void mathutil_mtxA_from_quat(register void *p0) {
     stfs f2, 0x10(r4)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void mathutil_mtxA_from_quat(void *p0) { (void)p0; }
 #endif
 
@@ -1865,7 +1869,7 @@ asm void mathutil_quat_mult(void) {
     stfs f3, 0xc(r3)
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void mathutil_quat_mult(void) {  }
 #endif
 
@@ -1893,6 +1897,6 @@ L_8006E5F0:
     psq_st f1, 0x8(r3), 0, 0
     blr
 }
-#else
+#elif !defined(TARGET_PS3)
 void func_80008378(void) {  }
 #endif

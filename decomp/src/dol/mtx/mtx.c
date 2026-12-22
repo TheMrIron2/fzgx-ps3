@@ -169,7 +169,36 @@ asm void PSMTXQuat(register Mtx m, register const Quaternion *q) {
     blr
 }
 #else
-void PSMTXQuat(Mtx m, const Quaternion *q) { f32 s = 2.0f / (q->x*q->x + q->y*q->y + q->z*q->z + q->w*q->w); f32 xs=q->x*s, ys=q->y*s, zs=q->z*s; f32 wx=q->w*xs, wy=q->w*ys, wz=q->w*zs, xx=q->x*xs, xy=q->x*ys, xz=q->x*zs, yy=q->y*ys, yz=q->y*zs, zz=q->z*zs; m[0][0]=1.0f-(yy+zz); m[0][1]=xy-wz; m[0][2]=xz+wy; m[0][3]=0.0f; m[1][0]=xy+wz; m[1][1]=1.0f-(xx+zz); m[1][2]=yz-wx; m[1][3]=0.0f; m[2][0]=xz-wy; m[2][1]=yz+wx; m[2][2]=1.0f-(xx+yy); m[2][3]=0.0f; }
+#ifdef TARGET_PS3
+extern f32 ps3_fres(f32 x); /* the Gekko's estimate: ps3/math/mathutil.c */
+#else
+static inline f32 ps3_fres(f32 x) { return 1.0f / x; }
+#endif
+
+/* The original's steps, with its one step of Newton's method from the estimate. A product that has its own statement is
+ * rounded before the sum. */
+void PSMTXQuat(Mtx m, const Quaternion *q) {
+    f32 x = q->x, y = q->y, z = q->z, w = q->w;
+    f32 xx = x * x, yy = y * y, zz = z * z, yw = y * w, xw = x * w, zw = z * w;
+    f32 xxzz = __builtin_fmaf(z, z, xx);
+    f32 norm = xxzz + __builtin_fmaf(w, w, yy);
+    f32 r = ps3_fres(norm);
+    f32 s = r * -__builtin_fmaf(norm, r, -2.0f) * 2.0f;
+    f32 xz = __builtin_fmaf(x, z, yw), yz = __builtin_fmaf(y, z, xw);
+
+    m[0][0] = -__builtin_fmaf(zz + yy, s, -1.0f);
+    m[0][1] = __builtin_fmaf(x, y, -zw) * s;
+    m[0][2] = xz * s;
+    m[0][3] = 0.0f;
+    m[1][0] = __builtin_fmaf(x, y, zw) * s;
+    m[1][1] = -__builtin_fmaf(xxzz, s, -1.0f);
+    m[1][2] = -__builtin_fmaf(xw, 2.0f, -yz) * s;
+    m[1][3] = 0.0f;
+    m[2][0] = -__builtin_fmaf(yw, 2.0f, -xz) * s;
+    m[2][1] = yz * s;
+    m[2][2] = -__builtin_fmaf(xx + yy, s, -1.0f);
+    m[2][3] = 0.0f;
+}
 #endif
 
 void C_MTXLightFrustum(Mtx m, f32 t, f32 b, f32 l, f32 r, f32 n, f32 scaleS, f32 scaleT, f32 transS, f32 transT) {
