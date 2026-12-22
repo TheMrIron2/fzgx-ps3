@@ -36,7 +36,7 @@ CFLAGS := -std=gnu11 -O2 -mcpu=cell -ffunction-sections -fdata-sections -fno-str
           -Wall -Wno-unused -Wno-parentheses -Werror=implicit-function-declaration -Werror=int-conversion \
           $(DEFINES) $(SYS_INCS) $(EXTRA_CFLAGS)
 WIDE_SRCS := %_cell.c %_host.c gx_eboot.c tests/rsxdev_soft.c tests/rsx_interp.c
-layer_cc = $(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32 $(HOST_INCS))
+layer_cc = $(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32 $(HOST_INCS) -include include/ptr32_libc.h)
 # The game's files. As with the original's compiler: pointers and long have 4 bytes, char is signed, signed integers
 # wrap, code may read past the end of a declared array, and a multiply and an add are fused within one expression.
 # Each variable has a section of its own, for tools/layout.py to put it back at its original place. That place can have
