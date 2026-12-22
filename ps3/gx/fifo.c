@@ -422,6 +422,7 @@ void gp_fifo_sync(void)
 
 void __GXPipeWaitIdle(void)
 {
+    uint64_t t = ps3_prof_now();
     bool released;
 
     if (__GXPipeIdle()) {
@@ -432,4 +433,5 @@ void __GXPipeWaitIdle(void)
     if (released) {
         ps3_thread_acquire();
     }
+    ps3_prof_lap(PROF_MAIN_RING, &t);
 }

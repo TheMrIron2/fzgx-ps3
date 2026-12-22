@@ -179,6 +179,13 @@ static inline void GXWaitDrawDone(void) {
     OSRestoreInterrupts(enabled);
 }
 
+#ifdef TARGET_PS3
+/* For the wait of avframe.c, which loops on the original. */
+void ps3_gx_wait_draw_done(void) {
+    GXWaitDrawDone();
+}
+#endif
+
 void GXDrawDone(void) {
     GXSetDrawDone();
     GXWaitDrawDone();

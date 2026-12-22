@@ -95,12 +95,22 @@ void fn_8006FCB4(void) {
     lbl_801A6CD4 = 0;
 }
 
+/* The original waits here for the GP to end the FIFO of the frame before, and gives it this frame's: the GP draws a frame
+ * while the CPU builds the next. The port has one FIFO, which the GP reads as it fills, so the same wait would be for
+ * this frame. fn_8006FDEC, at the end of the next frame, waits for this one's end: no more than one is ever open. That
+ * has to include the copy to the display buffer, which the next retrace shows. */
+#if defined(TARGET_PS3) && !defined(PS3_SERIAL_FRAMES)
+#define PS3_NEXT_FRAME_OVERLAPS
+#endif
+
 void fn_8006FD1C(void) {
     u32 value_c;
     u32 value_8;
 
     lbl_801A6CB4 = 0;
+#ifndef PS3_NEXT_FRAME_OVERLAPS
     GXSetDrawDone();
+#endif
 
     if ((lbl_801A6CE0 & 0x04) != 0) {
         GXGetFifoPtrs(GXGetGPFifo(), &value_c, &value_8);
@@ -110,7 +120,9 @@ void fn_8006FD1C(void) {
         GXGetCPUFifo();
         GXSaveCPUFifo();
 #endif
+#ifndef PS3_NEXT_FRAME_OVERLAPS
         fn_800700B4();
+#endif
         GXSetGPFifo(lbl_801A6D30->fifos[(u32)fn_80070068()]);
     }
 
@@ -119,6 +131,9 @@ void fn_8006FD1C(void) {
     fn_80072B28(1);
     fn_8007001C();
     GXCopyDisp((void *)lbl_801A6D30->currentBuffer, 1);
+#ifdef PS3_NEXT_FRAME_OVERLAPS
+    GXSetDrawDone();
+#endif
     fn_80070100();
     lbl_801A6CCC = VIGetRetraceCount();
     lbl_801A6CC8 = OSGetTick();
@@ -129,6 +144,10 @@ void fn_8006FD1C(void) {
     lbl_801A6CBC = 0;
 }
 
+#ifdef TARGET_PS3
+extern void ps3_gx_wait_draw_done(void);
+#endif
+
 s32 fn_8006FDEC(void) {
     u32 value_c;
     u32 value_8;
@@ -138,6 +157,12 @@ s32 fn_8006FDEC(void) {
     ret = 0;
     t0 = OSGetTime();
 
+#ifdef TARGET_PS3
+    /* A loop would take half of the PPU core from the thread that draws. */
+    if (lbl_801A6CB4 == 0) {
+        ps3_gx_wait_draw_done();
+    }
+#endif
     while (lbl_801A6CB4 == 0) {
         if (OSGetTime() - t0 > (OSTime)OS_TIMER_CLOCK) {
             OSReport("\t[warning]\tGP WAIT Timeout... (sending object %d/%d)\n"
