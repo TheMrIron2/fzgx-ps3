@@ -27,6 +27,19 @@ static bool ended = true;
 
 static u32 count, late, last_retrace, first_retrace, window, worst, worst_at;
 static u32 us[KINDS][MAX_PICTURES]; // microseconds
+// The slowest pictures, with what the GP thread did in them.
+#define SLOWEST 6
+enum { LISTS, TEXTURES, KB, PROGRAMS, COUNTS };
+
+typedef struct Slow {
+    u32 at, whole;
+    uint64_t ticks[PROF_COUNT];
+    u32 counts[COUNTS];
+} Slow;
+
+static Slow slow[SLOWEST];
+static u32 last_counts[COUNTS];
+
 static u32 start_left;
 static uint64_t start_now;
 static uint64_t last_now, last_ticks[PROF_COUNT];
@@ -124,6 +137,56 @@ static int compare(const void* a, const void* b)
     return x < y ? -1 : x > y;
 }
 
+static void read_counts(u32* c)
+{
+    c[LISTS] = ps3_prof.list_builds;
+    c[TEXTURES] = ps3_prof.tex_hashes;
+    c[KB] = (u32) (ps3_prof.upload_bytes >> 10);
+    c[PROGRAMS] = ps3_prof.program_builds;
+}
+
+static void keep_slow(u32 picture, u32 whole, const uint64_t* d)
+{
+    Slow* least = &slow[0];
+    u32 now[COUNTS];
+    int i;
+
+    for (i = 1; i < SLOWEST; i++) {
+        if (slow[i].whole < least->whole) {
+            least = &slow[i];
+        }
+    }
+    if (whole <= least->whole) {
+        return;
+    }
+    read_counts(now);
+    least->at = picture;
+    least->whole = whole;
+    memcpy(least->ticks, d, sizeof(least->ticks));
+    for (i = 0; i < COUNTS; i++) {
+        least->counts[i] = now[i] - last_counts[i];
+    }
+}
+
+static void report_slow(void)
+{
+    int i;
+
+    for (i = 0; i < SLOWEST; i++) {
+        const Slow* w = &slow[i];
+        const uint64_t* t = w->ticks;
+
+        OSReport("bench: course %d: slow picture %u: %u us; GP: TEV %u, XF %u, state %u, vertices %u, constants %u, "
+                 "textures %u, copies %u, presents %u; waits for data %u, RSX %u, flip %u; %u lists converted, "
+                 "%u textures read, %u KB sent, %u programs built\n",
+                 courses[at], w->at, w->whole, to_us(t[PROF_DRAW_TEV]), to_us(t[PROF_DRAW_XF]),
+                 to_us(t[PROF_DRAW_STATE]), to_us(t[PROF_DRAW_VTX]), to_us(t[PROF_DRAW_CONST]),
+                 to_us(t[PROF_DRAW_TEX]), to_us(t[PROF_COPY]), to_us(t[PROF_PRESENT]), to_us(t[PROF_GP_IDLE]),
+                 to_us(t[PROF_GP_RSX]), to_us(t[PROF_GP_FLIP]), w->counts[LISTS], w->counts[TEXTURES], w->counts[KB],
+                 w->counts[PROGRAMS]);
+    }
+}
+
 static void report(void)
 {
     u32 retraces = last_retrace - first_retrace;
@@ -145,6 +208,7 @@ static void report(void)
                  kind_names[k], (u32) (sum / count), us[k][count / 2], us[k][count - 1 - count / 100],
                  us[k][count - 1]);
     }
+    report_slow();
 }
 
 static u32 less(uint64_t span, uint64_t waits)
@@ -181,6 +245,7 @@ int ps3_bench_picture(void)
         us[MAIN][count] = less(span, d[PROF_MAIN_SLEEP] + d[PROF_MAIN_RING]);
         us[GP][count] = less(span, d[PROF_GP_IDLE] + d[PROF_GP_RSX] + d[PROF_GP_FLIP]);
         us[RSX][count] = to_us(d[PROF_GP_RSX]);
+        keep_slow(count, us[WHOLE][count], d);
         late += n > 1;
         window += us[WHOLE][count];
         if (count >= WINDOW) {
@@ -195,11 +260,13 @@ int ps3_bench_picture(void)
     for (i = 0; i < PROF_COUNT; i++) {
         last_ticks[i] = ps3_prof.ticks[i];
     }
+    read_counts(last_counts);
     last_now = now;
     last_retrace = retrace;
     if (count == 0) {
         first_retrace = retrace;
         late = worst = worst_at = window = 0;
+        memset(slow, 0, sizeof(slow));
         OSReport("bench: course %d: the first %u pictures took %u ms\n", courses[at], START, to_us(now - start_now) / 1000);
         return 0;
     }
