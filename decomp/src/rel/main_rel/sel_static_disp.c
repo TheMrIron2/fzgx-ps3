@@ -4934,8 +4934,8 @@ void fn_1_13C1A0(u8 *arg0) {
         } else {
             var_f31 = 1.5f;
         }
-        fn_1_7B558(1, 1, left * fn_1_A5D88(), top, right * fn_1_A5D88(),
-                   (fn_1_A5DB0() - top) - 1.0e1f, var_f31);
+        fn_1_7B558(1, 1, F32_TO_U32(left * fn_1_A5D88()), F32_TO_U32(top), F32_TO_U32(right * fn_1_A5D88()),
+                   F32_TO_U32((fn_1_A5DB0() - top) - 1.0e1f), var_f31);
 #if VERSION == VERSION_JPN
         sprintf(buf, lbl_1_data_41DE4, loc_B8.words[(s8)tempbyte]);
 #else

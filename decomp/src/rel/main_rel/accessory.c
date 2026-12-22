@@ -1942,6 +1942,9 @@ extern void fn_8006E978(void *, void *, void *);
 extern void *fn_80077B14(void *);
 extern void *fn_80077B64(void *);
 extern f32 lbl_8006D0E8(f32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D118(a, b) (lbl_8006D118)(b, a)
+#endif
 extern f32 lbl_8006D118(f32, f32 *);
 extern f32 lbl_8006D188(s32);
 extern u32 lbl_801A63C0;
@@ -11564,7 +11567,12 @@ void fn_1_12295C(Rope_10DDE4 *rope) {
 #define REL_MAIN_REL_GLOBALS_H
 
 
+#ifdef TARGET_PS3
+#undef lbl_8006D118
+#define lbl_8006D118(p) (lbl_8006D118)((p), *(p))
+#else
 #define lbl_8006D118(p) (lbl_8006D118)(*(p), (p))
+#endif
 
 #define BONE(r, n) ((r)->model->bones->data + (n) * 0x18c + 0x88)
 
@@ -11825,6 +11833,9 @@ void fn_1_123050(SimRope *r) {
 #undef REL_MAIN_REL_ACCESSORY_H
 #undef REL_MAIN_REL_GLOBALS_H
 #undef lbl_8006D118
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D118(a, b) (lbl_8006D118)(b, a)
+#endif
 #undef BONE
 #undef MODELROOT
 #undef BONEID

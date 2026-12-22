@@ -324,6 +324,9 @@ extern void fn_1_6F288(struct EffectCar *arg0);
 extern void fn_1_106EA4(f32 arg0);
 extern void *fn_1_86254(int index);
 extern void fn_1_8658C(int, void *);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D5F0(a, b, c) (lbl_8006D5F0)(b, c, a)
+#endif
 extern void lbl_8006D5F0(f32, void *, void *);
 extern void fn_1_A33F0(s32 arg0, f32 arg1);
 extern void fn_1_6CF3C(struct fn_1_6CF3C_Arg0 *arg0, struct fn_1_6CF3C_Vec *arg1, f32 arg2, f32 arg3);

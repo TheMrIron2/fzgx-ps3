@@ -150,17 +150,17 @@ void AXART3DSound(AXART_3D *articulator) {
     }
     angle = articulator->hAngle;
     if (angle > 0.0f) {
-        hAngle = 360.0f * (angle / 6.283185f);
+        hAngle = F32_TO_U32(360.0f * (angle / 6.283185f));
     } else if (angle < 0.0f) {
-        hAngle = 360.0f + 360.0f * (angle / 6.283185f);
+        hAngle = F32_TO_U32(360.0f + 360.0f * (angle / 6.283185f));
     } else {
         hAngle = 0;
     }
     angle = articulator->vAngle;
     if (angle > 0.0f) {
-        vAngle = 360.0f * (angle / 6.283185f);
+        vAngle = F32_TO_U32(360.0f * (angle / 6.283185f));
     } else if (angle < 0.0f) {
-        vAngle = 360.0f + 360.0f * (angle / 6.283185f);
+        vAngle = F32_TO_U32(360.0f + 360.0f * (angle / 6.283185f));
     } else {
         vAngle = 0;
     }

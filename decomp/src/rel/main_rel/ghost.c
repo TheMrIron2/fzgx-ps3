@@ -5303,9 +5303,9 @@ s32 fn_1_F0E00(s32 idx, s32 *out) {
         hi += hiw[i + 1] * 0xFFFF;
         b = tbl[i + 1] - t0;
         r = (f32)a / b;
-        cur = lo * (1.0f - r) + hi * r;
+        cur = F32_TO_U32(lo * (1.0f - r) + hi * r);
     }
-    target = 65535.0f * (lbl_1_bss_7EA20 + lbl_1_bss_7EA24);
+    target = F32_TO_U32(65535.0f * (lbl_1_bss_7EA20 + lbl_1_bss_7EA24));
     if (target > cur) {
         GhostKey *keys = ((GhostKey *)lbl_1_bss_7C864);
         u32 n = lbl_1_bss_7C9A0;

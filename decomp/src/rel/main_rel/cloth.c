@@ -81,6 +81,9 @@ extern void avline_set_blend(u32, u32, u32, u32);
 extern void avline_queue_seg(fn_1_1018BC_Vertex *, fn_1_1018BC_Vertex *);
 extern void *camera_get_state_object(void);
 extern f32 lbl_8006D188(u32);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D118(a, b) (lbl_8006D118)(b, a)
+#endif
 extern f32 lbl_8006D118(f32, f32 *);
 extern void mathutil_mtxA_rotate_y(s32);
 extern void mathutil_mtxA_rotate_z(s32);

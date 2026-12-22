@@ -712,7 +712,11 @@ void fn_1_F8CA0(s32 value) {
 }
 // Clears the bit selected by value from the spline state mask.
 void fn_1_F8CCC(s32 value) {
+#ifdef TARGET_PS3 /* both callers pass more than 31: the shift uses the low bits, and GCC would remove it */
+    lbl_1_bss_7F0C0.music_owned &= ~(((u32)1 << 31) >> ((31 - value) & 31));
+#else
     lbl_1_bss_7F0C0.music_owned &= ~(((u32)1 << 31) >> (31 - value));
+#endif
 }
 u8 fn_1_F8CF0(s32 shift) {
     u32 val = lbl_1_bss_7F0C0.music_owned;

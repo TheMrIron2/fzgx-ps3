@@ -1352,6 +1352,9 @@ typedef struct {
 } fn_1_D9D8C_Vertex;
 
 
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D118(a, b) (lbl_8006D118)(b, a)
+#endif
 extern f32 lbl_8006D118(f32, f32 *);
 extern u32 lbl_801A63C0;
 

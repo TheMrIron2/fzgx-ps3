@@ -1,4 +1,7 @@
 #include "types.h"
+#ifdef TARGET_PS3
+#include <ps3_mapped.h>
+#endif
 #include "game/hud_source.h"
 #include "game/movie_display.h"
 #include "game/race_select.h"
@@ -800,6 +803,9 @@ void fn_1_95C(void) {
 
         /* the 41 machines, last id first, each taking the next name from 0x23801CE0 */
         name = (char *)(calc_linear_offset(458, 0x140000, 0x645892, 0x1C5892) + 0x1CE0);
+#ifdef TARGET_PS3
+        name = (char *)PS3_MAPPED(name);
+#endif
         for (i = 0; i < calc_linear_offset(10, 8, 54, 15); i++) {
             machine = (u32 *)(data + calc_linear_offset(3, 8, 4, 20) * 0xB4 - i * 0xB4);
             for (w = 0, dst = machine; w < 45; dst++, w++) {
@@ -813,6 +819,9 @@ void fn_1_95C(void) {
 
         /* the custom parts from 0x1F04: 25 bodies, 25 cockpits, 25 boosters, all named 0x238053C0 */
         name = (char *)(calc_linear_offset(458, 0x140000, 0x645892, 0x1C5892) + 0x53C0);
+#ifdef TARGET_PS3
+        name = (char *)PS3_MAPPED(name);
+#endif
         size = (u32)data + 0x1F04; /* size is free again: it holds the parts base (retail register order) */
         for (j = 0; j < 3; j++) {
             group = (u8 *)size + j * calc_linear_offset(6, 2, j + 7, j + 20) * 0xB4;

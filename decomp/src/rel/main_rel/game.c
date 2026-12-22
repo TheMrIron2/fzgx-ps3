@@ -3190,8 +3190,8 @@ void disp_ticket_message(TicketMessage *box) {
     fn_1_4955C(1.0f, 1.0f);
     fn_1_4A0D8("\x83\x9F");
 
-    w = box->width * scale;
-    h = box->height * scale;
+    w = F32_TO_U32(box->width * scale);
+    h = F32_TO_U32(box->height * scale);
     text = lbl_1_rodata_26F8;
     text.x = box->x;
     text.y = (box->y - 10) + (f32)(0.5f * box->height);
@@ -3199,7 +3199,7 @@ void disp_ticket_message(TicketMessage *box) {
     text.flags = 10;
     text.alpha = box->open;
     text.image = 2;
-    fn_1_50A90(&text, 18.0f * fade, 45.0f * fade, w, h);
+    fn_1_50A90(&text, F32_TO_U32(18.0f * fade), F32_TO_U32(45.0f * fade), w, h);
 }
 /* fzgx:end disp_ticket_message */
 

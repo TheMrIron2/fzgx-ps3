@@ -1824,7 +1824,7 @@ void fn_1_5233C(const struct FontDrawPacket *arg0, struct FontVertex *arg1) {
     struct ShadowEntry *entry;
     f32 dx, dy;
 
-    entry = &table[(u32)arg0->unk_54];
+    entry = &table[(u32)F32_TO_U32(arg0->unk_54)];
     if (!(arg0->flags & 0x10000000)) {
 #if VERSION != VERSION_PAL
         packet = *arg0;

@@ -168,6 +168,7 @@ def main():
     srcs = sorted(os.path.relpath(os.path.join(d, f)) for d, _, fs in os.walk(".") for f in fs
                   if f.endswith(".c") and "dol/trk" not in d)
     srcs = [s for s in srcs if s not in REPLACED]
+    srcs += ["../../ps3/math/mathutil.c"]  # the C versions of the assembly functions
     found = collections.defaultdict(lambda: collections.defaultdict(set))
     with tempfile.TemporaryDirectory() as tmp:
         with open(os.path.join(DECOMP, "config/GFZE01/ldscript.tpl")) as f, \

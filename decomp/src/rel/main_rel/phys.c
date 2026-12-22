@@ -141,6 +141,9 @@ extern void fn_1_E50F0(void *base, Cb arg);
 extern void fn_1_E5164(void *arg0, Cb arg1);
 extern void fn_1_E52F8(PhysObj *, void (*)(const char *, ...));
 extern f32 lbl_8006D534(Vec3 *a, Vec3 *b);
+#ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
+#define lbl_8006D5F0(a, b, c) (lbl_8006D5F0)(b, c, a)
+#endif
 extern void lbl_8006D5F0(f32 scale, Vec3 *a, Vec3 *out);
 extern u32 lbl_801A63C0;
 extern void fn_1_E5840(void *base, const void *value);

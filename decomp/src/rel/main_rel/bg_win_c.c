@@ -174,16 +174,16 @@ void GameResultDisp(void) {
 void fn_1_15C4EC(const FontDrawPacket *arg0) {
     s32 index = arg0->unk_54;
 
-    fn_80074188(lbl_1_bss_8FD68[index][0], lbl_1_bss_8FD68[index][1], lbl_1_bss_8FD68[index][2],
-                lbl_1_bss_8FD68[index][3]);
+    fn_80074188(F32_TO_U32(lbl_1_bss_8FD68[index][0]), F32_TO_U32(lbl_1_bss_8FD68[index][1]),
+                F32_TO_U32(lbl_1_bss_8FD68[index][2]), F32_TO_U32(lbl_1_bss_8FD68[index][3]));
 }
 
 /* Vertex callback of the FontDrawPacket family (like fn_1_15C4EC). */
 void fn_1_15C5A4(const FontDrawPacket *packet, FontVertex *v) {
     s32 index = packet->unk_54 / 1000000.0f;
 
-    fn_80074188(lbl_1_bss_8FD68[index][0], lbl_1_bss_8FD68[index][1], lbl_1_bss_8FD68[index][2],
-                lbl_1_bss_8FD68[index][3]);
+    fn_80074188(F32_TO_U32(lbl_1_bss_8FD68[index][0]), F32_TO_U32(lbl_1_bss_8FD68[index][1]),
+                F32_TO_U32(lbl_1_bss_8FD68[index][2]), F32_TO_U32(lbl_1_bss_8FD68[index][3]));
     v[0].x += packet->unk_54 - (f32)(index * 1000000);
     v[1].x += packet->unk_54 - (f32)(index * 1000000);
 }

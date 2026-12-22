@@ -1,4 +1,7 @@
 /* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
+#ifdef TARGET_PS3
+#include <ps3_mapped.h>
+#endif
 #include "game/machine_parameters.h"
 #include "game/machine_record.h"
 #include "types.h"
@@ -1094,16 +1097,32 @@ MachineParameterRecord *fn_1_14F608(s16 part) {
 
     switch (kind) {
     case PART_BODY:
+#ifdef TARGET_PS3
+        base = (MachineParameterRecord *)PS3_MAPPED(0x23801F04);
+#else
         base = (MachineParameterRecord *)0x23801F04; /* fzgx-allow: A2 table base literal matches retail */
+#endif
         break;
     case PART_COCKPIT:
+#ifdef TARGET_PS3
+        base = (MachineParameterRecord *)PS3_MAPPED(0x23803098);
+#else
         base = (MachineParameterRecord *)0x23803098; /* fzgx-allow: A2 table base literal matches retail */
+#endif
         break;
     case PART_BOOSTER:
+#ifdef TARGET_PS3
+        base = (MachineParameterRecord *)PS3_MAPPED(0x2380422C);
+#else
         base = (MachineParameterRecord *)0x2380422C; /* fzgx-allow: A2 table base literal matches retail */
+#endif
         break;
     default:
+#ifdef TARGET_PS3
+        base = (MachineParameterRecord *)PS3_MAPPED(0x23801F04);
+#else
         base = (MachineParameterRecord *)0x23801F04; /* fzgx-allow: A2 table base literal matches retail */
+#endif
         break;
     }
     return &base[fn_1_14F118(part, kind)];

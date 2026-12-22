@@ -1,3 +1,6 @@
+#ifdef TARGET_PS3
+#include <ps3_mapped.h>
+#endif
 #include "game/light.h"
 #include "game/machine_parameters.h"
 #include "rel/main_rel/course_background.h"
@@ -5139,7 +5142,11 @@ void *fn_1_82EDC(s16 arg0, s16 arg1, void *arg2) {
 
     if (arg1 < 41) {
         dst = arg2;
+#ifdef TARGET_PS3
+        src = (u32 *)PS3_MAPPED(0x23800000 + arg1 * 0xB4);
+#else
         src = (u32 *)(0x23800000 + arg1 * 0xB4);
+#endif
         for (i = 0; i < 45; i++) {
             dst[i] = src[i];
         }
@@ -9010,7 +9017,7 @@ static inline void fn_1_8A1B4_split(CarTime *t) {
             t->sec = frames / 60;
             frames -= frames / 60 * 60;
             frac = (frames + frac) / 60.0f;
-            ms = frac * 1000.0f;
+            ms = F32_TO_U32(frac * 1000.0f);
             if (ms > 999) {
                 ms = 999;
             }

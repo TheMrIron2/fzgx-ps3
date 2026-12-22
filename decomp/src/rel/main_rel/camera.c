@@ -735,7 +735,7 @@ void fn_1_5948(u32 arg0) {
         camera_set_viewport_scale_y((CamViewport *)lbl_1_bss_F68, arg0, v13);
         v13 *= v10;
         GXSetViewport(v14, v11, v12, v13, v15, v16);
-        fn_80074188(v14, v11, v12, v13);
+        fn_80074188(F32_TO_U32(v14), F32_TO_U32(v11), F32_TO_U32(v12), F32_TO_U32(v13));
     }
     if ((arg0 == 0 && (CAM_MODE == 9 || (u8)(CAM_MODE - 9) <= 1)) ||
         (arg0 == 3 && CAM_MODE == 6)) {
