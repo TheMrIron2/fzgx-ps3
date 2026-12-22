@@ -13,7 +13,7 @@ Handoff: [HANDOFF.md](../HANDOFF.md). Read it first.
 1. The work runs in **phases**. Each phase must pass its exit gate before the next phase starts.
 2. Each phase holds one or more **sprints**. The sprint dates and story points are placeholders, not a measured schedule.
 3. Each phase ends at a **milestone** (`M0` to `M10`). A milestone is a hard checkpoint.
-4. Work is cut into **tasks** (`GXP-1` to `GXP-49`). Every task has acceptance criteria (AC).
+4. Work is cut into **tasks** (`GXP-1` to `GXP-52`). Every task has acceptance criteria (AC).
 5. Story points use the scale 1, 2, 3, 5, 8, 13.
 6. If a gate fails, go back to the phase that caused the failure and add a task there.
 
@@ -73,6 +73,20 @@ Use **Blocked** when a dependency stalls a task.
 | P8 | Sound and movies | S16–S17 | **M8**: A full race has complete sound, and the M6 speed is still met |
 | P9 | Full game | S18–S20 | **M9**: Every mode is complete, with no known crash |
 | P10 | Release | S21 | **M10**: The owner approves the release |
+
+### Speed targets
+
+The owner set three targets on 2026-12-22. They come one after the other, and each has a task.
+
+| Target | Resolution | Speed | Task |
+|---|---|---|---|
+| **T1** | 640x448, as the original | Sustained 60 FPS | GXP-50 |
+| **T2** | 1280x720 | Sustained 60 FPS | GXP-51 |
+| **T3** | 1920x1080, the final goal | Sustained 60 FPS | GXP-52 |
+
+- "Sustained" means 60 pictures in every second of a race with 30 machines, in the console's log. Loading does not count.
+- Only a real PS3 passes a target. RPCS3 compares builds while the console is off.
+- When a target is not met: profile, find the cause, change one thing, and measure again on the same scene.
 
 ---
 
@@ -308,6 +322,14 @@ If the speed is not met, accept a lower frame rate, reduce the scope, or end the
 
 - AC1: A written decision is based on the measurements.
 
+**GXP-50: T1: 60 FPS at 640x448** · S12 · 13 pts · Critical
+
+The original experience at its own resolution. Set by the owner. Proof: a check on a real console. Depends on: GXP-28.
+
+- AC1: The console log shows 60 pictures in every second of a full race with 30 machines, from the countdown to the finish, on at least 3 courses.
+- AC2: No seconds are left out but loading, and the log has no dropped draws.
+- AC3: A person confirms it on a real PS3.
+
 ### P7: Graphics (M7)
 
 **GXP-31: List the missing effects** · S13 · 3 pts · Critical
@@ -414,6 +436,22 @@ Find freezes and memory loss. Proof: a check on a real console. Depends on: GXP-
 
 - AC1: A 2-hour session has no freeze and no steady memory loss.
 - AC2: A person confirms it on a real PS3.
+
+**GXP-51: T2: 60 FPS at 1280x720** · S20 · 13 pts · High
+
+High definition. Starts when T1 has passed. Proof: a check on a real console. Depends on: GXP-50.
+
+- AC1: The game draws at 1280x720, not a scaled 640x448 picture.
+- AC2: The T1 test passes at this resolution.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-52: T3: 60 FPS at 1920x1080** · S20 · 13 pts · High
+
+The final goal. Starts when T2 has passed. Proof: a check on a real console. Depends on: GXP-51.
+
+- AC1: The game draws at 1920x1080, not a scaled picture.
+- AC2: The T1 test passes at this resolution.
+- AC3: A person confirms it on a real PS3.
 
 ### P10: Release (M10)
 
@@ -523,3 +561,6 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-22 | GXP-23 | Claude | From the console's log of that race: 60 pictures a second for most of it, 39 to 53 at the start with 30 machines, and 41 to 43 where most of the course is visible in the final lap. No silent audio. 887 draws were counted as dropped after the finish; the log now separates draws that the game itself hides from real failures. |
 | 2026-12-22 | GXP-23 | Claude | Less drawing for the same picture: at the start of the race 900 of 2,100 draws a frame were second passes that only wrote a fixed alpha. Opaque surfaces now need one pass, which removes about 80% of them in a race and 90% in the title demo. The host check drew 729 visible items both ways: no pixel differs in colour, alpha or depth. The gain on a PS3 is not measured yet. |
 | 2026-12-22 | GXP-23 | Claude | Open: in a race, one draw a frame uses two textures at address 0. The music can still stop for up to 0.37 s in two places. |
+| 2026-12-22 | GXP-50 | Claude | The owner set three speed targets, to be met in order: T1 is 640x448, T2 is 1280x720 and T3 is 1920x1080, each at a sustained 60 pictures a second. The owner calls them M1 to M3; the plan already uses those names. When a target is not met: profile, find the cause, change one thing, measure again. |
+| 2026-12-22 | GXP-50 | Claude | Until the PS3 is available again, RPCS3 gives the figures. They compare two builds and find wasted work, but they do not pass a target. |
+| 2026-12-22 | GXP-52 | Claude | Duskdega reaches 60 pictures a second at 1080p, but its game runs at 30 Hz and an SPU makes every second picture. F-Zero GX runs its game code 60 times a second, so only part of that method applies. |
