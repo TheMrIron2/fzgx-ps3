@@ -17,6 +17,10 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
    [AI policy](https://github.com/ps3dev/PSL1GHT/blob/master/AI_POLICY.md) needs AI use to be disclosed, and a
    submitter who understands the change. For RSX fixes, reviewers have asked for a PSL1GHT sample that shows the
    problem on a real PS3.
+6. From entry 14 on, a new bug gets a small test program for a real PS3 as well as its patch. It shows the result with the
+   old and the new code. Earlier entries get one when their patch is prepared.
+7. Submit patches one at a time during development, not all at the end. Towards the end, go through this list again and
+   submit what is left.
 
 ## Summary
 
@@ -186,5 +190,7 @@ they are small fixes for GCC:
 
 ## Not shortcomings
 
+- `ppu-gcc` turns on `-fdata-sections` and `-ffunction-sections` by default. Renaming `.data` or `.bss` with `objcopy` then
+  finds nothing and gives no warning. `-fno-data-sections` brings the plain sections back.
 - `libpthread` comes from ps3libraries, not from the toolchain. The Melee makefile asks for it but does not need it.
 - `dsp_task.c` failed only with GCC 7.2. GCC 13.2 accepts a parameter with no name.

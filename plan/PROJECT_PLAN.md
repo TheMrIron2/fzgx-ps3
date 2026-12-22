@@ -139,12 +139,12 @@ Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. P
 - AC1: gx, os, dvd, pad, vi, audio and sdk compile with GX's SDK headers.
 - AC2: Licence notices are kept.
 
-**GXP-9: Fix the last 2 source files** · S3 · 2 pts · High
+**GXP-9: Fix the last 2 source files** · S3 · 2 pts · High · **Done**
 
 boot_picture.c needs a boot image. dsp_task.c has a parameter with no name on line 31. Proof: a check on the PC, in Docker. Depends on: GXP-5.
 
 - AC1: 505 of 505 files compile.
-- AC2: The boot image comes from the user's disc at build time.
+- AC2: The boot image comes from the user's disc, and the program does not hold it.
 
 **GXP-10: Write the 24 maths functions in C** · S3 · 8 pts · Critical · **Done**
 
@@ -153,7 +153,7 @@ They are extra entry points inside assembly in src/dol/av/mathutil.c. Proof: a c
 - AC1: Each function has a test against the behaviour of the original assembly, with normal and edge values.
 - AC2: All tests pass.
 
-**GXP-11: Join the RELs into one program** · S4 · 3 pts · High
+**GXP-11: Join the RELs into one program** · S4 · 3 pts · High · **Done**
 
 The game ships as one DOL and 15 REL modules. The port links them as one program. Proof: a check on the PC, in Docker. Depends on: GXP-5.
 
@@ -481,3 +481,7 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-22 | GXP-10 | Claude | Kept as in the original: the hi reverb's delay is one sample whatever its setting, because the original stores its pointer in the wrong place, and the chorus takes its filter row from the wrong bits. Not the same: the GameCube replaces denormal results with 0 and the port does not; no effect is known. |
 | 2026-12-22 | GXP-49 | Claude | Done. With the maths functions in C the checker found 5 more files with floats in another order: phys.c and effect_car.c (lbl_8006D5F0), accessory.c, bg_san.c and cloth.c (lbl_8006D118). They are fixed and tools/callcheck.py reports nothing. Matching build: 16 files OK. |
 | 2026-12-22 | GXP-14 | Claude | For the decision on 4-byte pointers before P3: more code that only works with them. avdisp.c allocates its pointer table as count * 4 and THPDec.c uses fixed byte offsets into a structure with pointers. The ADX sound library uses long for 4-byte fields, which -mptr32 does not change. |
+| 2026-12-22 | GXP-9 | Claude | Done. All 505 source files are accounted for: 498 compile and the port replaces 7 (6 SDK files, and the loader of the encrypted main module). dsp_task.c needed no change with GCC 13.2. Changed: the boot picture comes from main.dol on the user's disc each time the program starts, not at build time, so the program never holds it. module_test compares it with the disc, byte for byte. |
+| 2026-12-22 | GXP-11 | Claude | Done. All modules are compiled into the program, each with entry points and variables of its own. The game's loader is unchanged: it still reads each module's file from the disc and calls OSLink, and ps3/os/module.c then resets that module's variables and returns its entry points. module_test loads all 13 module files from the disc with the game's own code, 12 modes and 3 rounds, and checks the order of the calls and that the variables are fresh each time. It found 6 of 6 faults put into copies. A PS3 link with ps3/melee.ld puts the variables in the right place. The modules' own code does not run in this test, and nothing ran on a PS3. |
+| 2026-12-22 | GXP-12 | Claude | Found for the link: the game reads past the end of one variable into the next, at 275 places in 29 files (GCC's -Warray-bounds and -Wstringop warnings; car.c has 62, som.c 30, camera.c 25). It needs the original order and distance of the variables, which GCC and the linker do not keep. Most names hold their original offset (lbl_1_data_1F1D8), so a linker script can put each one back. That is only exact if variables keep their size, so it needs the 4-byte pointers of GXP-14 first. |
+| 2026-12-22 | GXP-14 | Claude | More evidence for -mptr32 across the whole game: the 275 places in GXP-12 need the original distances between variables, and an 8-byte pointer in a table moves all that follows. Recommended: make -mptr32 complete enough for the game before P3. |

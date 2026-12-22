@@ -64,6 +64,9 @@ All 505 GX source files were compiled one by one with `ppu-gcc`.
 | Names defined more than once | 14. The game ones are only `_prolog` and `_epilog` |
 | Pointer/integer cast warnings | 3,689 in 214 files |
 
+These are the numbers at the start. Since then every file compiles or is replaced by `ps3/`, the maths functions are in C,
+and each module has entry points of its own; see the activity in `plan/`.
+
 A file that compiles can still be wrong at run time. These numbers show that the start is good, not that the game works.
 
 ## 4. How the port works
