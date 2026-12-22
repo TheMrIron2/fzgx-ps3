@@ -13,6 +13,8 @@
 
 #define MAX_STEPS 256
 
+u32 soft_presents(void); // rsxdev_soft.c
+
 typedef struct Step {
     u32 at, length;
     unsigned buttons;
@@ -71,7 +73,8 @@ static bool parse_input(const char* name, Step* s)
     return true;
 }
 
-// Comma-separated "retrace:inputs[:retraces]", inputs joined by '+', held 6 retraces by default.
+// Comma-separated "frame:inputs[:frames]", inputs joined by '+', held 6 frames by default. A frame is one that the game
+// showed, as in the names of the dumped pictures.
 // Example: FZGX_HOST_PAD=600:START,700:A,760:SD:4.
 static void parse(const char* script)
 {
@@ -122,7 +125,7 @@ void ps3_pad_init(void)
 
 void ps3_pad_read(Ps3Pad* pads, int n)
 {
-    u32 now = VIGetRetraceCount();
+    u32 now = soft_presents();
     int i;
 
     memset(pads, 0, sizeof(*pads) * (size_t) n);

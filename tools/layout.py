@@ -89,13 +89,18 @@ def module_of(path):
     return m[1] if m else "dol"
 
 
-def find(table, path, name):
-    """The original places of a variable: a static one has GCC's .N or the original compiler's $N after its name."""
+def find(table, path, name, sources=()):
+    """The original places of a variable: a static one has GCC's .N or the original compiler's $N after its name.
+
+    sources: the module's other files. A static variable of one of them is not this file's, whatever its name."""
     base = re.sub(r"\.\d+$", "", name)
     names = table[module_of(path)]
-    found = names.get(name) or names.get(base) or [v for k, vs in names.items() if k.startswith(base + "$") for v in vs]
+    # A variable inside a function is static, so a global one with its name is another.
+    found = names.get(name) or [v for v in names.get(base, []) if v[3] or name == base] or \
+        [v for k, vs in names.items() if k.startswith(base + "$") for v in vs]
+    source = os.path.basename(path)[:-2]
+    found = [v for v in found if not v[3] or v[3].rsplit(".", 1)[0] == source or v[3].rsplit(".", 1)[0] not in sources]
     if len(found) > 1:
-        source = os.path.basename(path)[:-2]
         found = [v for v in found if v[3] and v[3].rsplit(".", 1)[0] == source] or found
     return found
 
@@ -120,6 +125,9 @@ def place(args):
     with open(f"{out}/msl.syms", "w") as f:
         f.write(renames)
 
+    sources = collections.defaultdict(set)
+    for path in objects + libc:
+        sources[module_of(path)].add(os.path.basename(path)[:-2])
     places = {m: collections.defaultdict(dict) for m in MODULES}
     unplaced = []
     commands = []
@@ -134,7 +142,7 @@ def place(args):
             old, section_type, _, section_size = sections[int(section)]
             if old in renamed or not re.match(r"\.(data|bss|rodata|sdata|sbss)", old):
                 continue
-            found = find(table, path, name)
+            found = find(table, path, name, sources[module])
             if len(found) != 1:
                 unplaced.append(f"{path} {name} {size}: " + ("not in the original" if not found else "several"))
                 continue

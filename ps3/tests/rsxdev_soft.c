@@ -108,6 +108,11 @@ const u32* soft_screen(void)
 }
 
 // A pixel of the current target, for the tests.
+u32 soft_presents(void)
+{
+    return presents;
+}
+
 u32 soft_target_pixel(u32 x, u32 y)
 {
     return *(u32*) (local + target.color_offset + y * target.color_pitch + x * 4);
@@ -501,7 +506,7 @@ typedef struct Vert {
     float x, y, z, iw; // window position, 1/w
 } Vert;
 
-static void shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float b1, float b2, int px, int py)
+static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float b1, float b2, int px, int py)
 {
     float in[16][4], col[4], dst[4], z, iw;
     u32* cp = (u32*) (local + target.color_offset + (u32) py * target.color_pitch + (u32) px * 4);
@@ -512,7 +517,7 @@ static void shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, floa
     z = clamp01(b0 * v0->z + b1 * v1->z + b2 * v2->z + depth_bias / 16777215.0f);
     // With depth export the test waits for the program's depth.
     if (!fp_depth && zp != NULL && depth_test && !compare(depth_func, z, (float) (*zp >> 8) / 16777215.0f)) {
-        return;
+        return 0;
     }
     iw = b0 * v0->iw + b1 * v1->iw + b2 * v2->iw;
     memset(in, 0, sizeof(in));
@@ -543,14 +548,14 @@ static void shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, floa
     if (fp_depth) {
         z = clamp01(z);
         if (zp != NULL && depth_test && !compare(depth_func, z, (float) (*zp >> 8) / 16777215.0f)) {
-            return;
+            return 0;
         }
     }
     for (i = 0; i < 4; i++) {
         col[i] = clamp01(col[i]);
     }
     if (alpha_on && !compare(alpha_func, floorf(col[3] * 255.0f + 0.5f), (float) alpha_ref)) {
-        return;
+        return 0;
     }
     dst[0] = (float) ((*cp >> 16) & 0xFF) / 255.0f;
     dst[1] = (float) ((*cp >> 8) & 0xFF) / 255.0f;
@@ -576,13 +581,105 @@ static void shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, floa
     if (zp != NULL && depth_test && depth_write) {
         *zp = (u32) (z * 16777215.0f) << 8 | (*zp & 0xFF);
     }
-    soft_pixels++;
+    return 1;
+}
+
+// One triangle's rows go to the threads in turn: each pixel belongs to one row, so the picture stays the same.
+#define THREADS 8
+#define MIN_SHARED 1024 // pixels; a smaller triangle is not worth the wake-up
+static struct {
+    const Vert *a, *b, *c;
+    float area;
+    int x0, x1, y0, y1;
+} job;
+static pthread_mutex_t job_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t job_start = PTHREAD_COND_INITIALIZER, job_end = PTHREAD_COND_INITIALIZER;
+static u32 job_number, job_left, job_pixels;
+
+static u32 rows(int first, int step)
+{
+    const Vert *a = job.a, *b = job.b, *c = job.c;
+    u32 pixels = 0;
+    int x, y;
+
+    for (y = job.y0 + first; y < job.y1; y += step) {
+        for (x = job.x0; x < job.x1; x++) {
+            float px = (float) x + 0.5f, py = (float) y + 0.5f;
+            float w0 = ((b->x - px) * (c->y - py) - (c->x - px) * (b->y - py)) / job.area;
+            float w1 = ((c->x - px) * (a->y - py) - (a->x - px) * (c->y - py)) / job.area;
+            float w2 = 1.0f - w0 - w1;
+
+            if (w0 >= 0.0f && w1 >= 0.0f && w2 >= 0.0f) {
+                pixels += shade(a, b, c, w0, w1, w2, x, y);
+            }
+        }
+    }
+    return pixels;
+}
+
+static void* worker(void* arg)
+{
+    int first = (int) (uintptr_t) arg;
+    u32 seen = 0;
+
+    pthread_mutex_lock(&job_lock);
+    for (;;) {
+        u32 pixels;
+
+        while (job_number == seen) {
+            pthread_cond_wait(&job_start, &job_lock);
+        }
+        seen = job_number;
+        pthread_mutex_unlock(&job_lock);
+        pixels = rows(first, THREADS);
+        pthread_mutex_lock(&job_lock);
+        job_pixels += pixels;
+        if (--job_left == 0) {
+            pthread_cond_signal(&job_end);
+        }
+    }
+    return NULL;
+}
+
+static void rasterize(void)
+{
+    static bool started;
+    u32 pixels;
+    int i;
+
+    if (job.x1 <= job.x0 || job.y1 <= job.y0) {
+        return;
+    }
+    if ((job.x1 - job.x0) * (job.y1 - job.y0) < MIN_SHARED) {
+        soft_pixels += rows(0, 1);
+        return;
+    }
+    for (i = 1; i < THREADS && !started; i++) {
+        pthread_t thread;
+
+        pthread_create(&thread, NULL, worker, (void*) (uintptr_t) i);
+        pthread_detach(thread);
+    }
+    started = true;
+    pthread_mutex_lock(&job_lock);
+    job_left = THREADS - 1;
+    job_pixels = 0;
+    job_number++;
+    pthread_cond_broadcast(&job_start);
+    pthread_mutex_unlock(&job_lock);
+    pixels = rows(0, THREADS);
+    pthread_mutex_lock(&job_lock);
+    while (job_left != 0) {
+        pthread_cond_wait(&job_end, &job_lock);
+    }
+    soft_pixels += pixels + job_pixels;
+    pthread_mutex_unlock(&job_lock);
 }
 
 static void triangle(const Vert* a, const Vert* b, const Vert* c)
 {
     float area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
-    int x0, x1, y0, y1, x, y;
+    int x0, x1, y0, y1;
 
     if (a->iw <= 0.0f || b->iw <= 0.0f || c->iw <= 0.0f || area == 0.0f) {
         return;
@@ -601,18 +698,15 @@ static void triangle(const Vert* a, const Vert* b, const Vert* c)
     y1 = y1 > (int) (sc_y + sc_h) ? (int) (sc_y + sc_h) : y1;
     x1 = x1 > target.width ? target.width : x1;
     y1 = y1 > target.height ? target.height : y1;
-    for (y = y0; y < y1; y++) {
-        for (x = x0; x < x1; x++) {
-            float px = (float) x + 0.5f, py = (float) y + 0.5f;
-            float w0 = ((b->x - px) * (c->y - py) - (c->x - px) * (b->y - py)) / area;
-            float w1 = ((c->x - px) * (a->y - py) - (a->x - px) * (c->y - py)) / area;
-            float w2 = 1.0f - w0 - w1;
-
-            if (w0 >= 0.0f && w1 >= 0.0f && w2 >= 0.0f) {
-                shade(a, b, c, w0, w1, w2, x, y);
-            }
-        }
-    }
+    job.a = a;
+    job.b = b;
+    job.c = c;
+    job.area = area;
+    job.x0 = x0;
+    job.x1 = x1;
+    job.y0 = y0;
+    job.y1 = y1;
+    rasterize();
 }
 
 static const u8* vertex_mem(u32 offset)

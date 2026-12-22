@@ -43,12 +43,15 @@ layer_cc = $(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32
 # less alignment than GCC wants, which only AltiVec's loads and stores need.
 # The game writes to some of its strings, so equal ones may not share their place.
 # GCC may not make one call to sincosf, floorf or calloc from calls to these functions of the game's own C library.
+# The game reads and writes some of its static variables through a neighbour's address. GCC must not drop those that it sees
+# only written, or replace those that it sees only read by their first value.
 GAME_WARNINGS := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-builtin-declaration-mismatch \
                  -Wno-discarded-qualifiers -Wno-multichar -Wno-overflow -Werror=return-local-addr \
                  -Werror=implicit-function-declaration -Werror=implicit-int
 GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float -mptr32 -mlong32 -mminimal-toc -fno-strict-aliasing -fno-common -fsigned-char \
                -fwrapv -fno-delete-null-pointer-checks -fno-aggressive-loop-optimizations -fno-math-errno \
                -ffp-contract=on -fdata-sections -fno-merge-constants -fno-ipa-icf-variables -mno-altivec \
+               -fno-toplevel-reorder -fno-ipa-reference -fno-ipa-reference-addressable \
                $(addprefix -fno-builtin-,sin cos sinf cosf floor malloc) $(GAME_WARNINGS) $(DEFINES) $(EXTRA_CFLAGS)
 
 # The GameCube addresses of the SDK's globals, which the decompilation's headers name.
