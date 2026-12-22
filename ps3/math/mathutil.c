@@ -600,19 +600,24 @@ void lbl_8006DF44(void)  // the inverse of a rotation and translation
 // out = a * b; out may be either.
 void lbl_8006DFFC(void* left, void* right, void* out)
 {
+    // All of it in registers: a result that goes through memory stalls the PPE at each load.
     Mtx34 a = left, b = right;
-    f32 m[3][4];
-    int i, j;
+    const f32 b00 = b[0][0], b01 = b[0][1], b02 = b[0][2], b03 = b[0][3];
+    const f32 b10 = b[1][0], b11 = b[1][1], b12 = b[1][2], b13 = b[1][3];
+    const f32 b20 = b[2][0], b21 = b[2][1], b22 = b[2][2], b23 = b[2][3];
+// The original adds 0 * z to the third: it decides the sign of a 0.
+#define ROW(i)                                                                        \
+    const f32 x##i = a[i][0], y##i = a[i][1], z##i = a[i][2];                         \
+    const f32 m##i##0 = madd(b20, z##i, madd(b10, y##i, b00 * x##i));                 \
+    const f32 m##i##1 = madd(b21, z##i, madd(b11, y##i, b01 * x##i));                 \
+    const f32 m##i##2 = madd(0.0f, z##i, madd(b22, z##i, madd(b12, y##i, b02 * x##i))); \
+    const f32 m##i##3 = madd(1.0f, a[i][3], madd(b23, z##i, madd(b13, y##i, b03 * x##i)))
 
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 4; j++) {
-            m[i][j] = madd(b[2][j], a[i][2], madd(b[1][j], a[i][1], b[0][j] * a[i][0]));
-        }
-        // The original adds 0 * a[i][2] here: it decides the sign of a 0.
-        m[i][2] = madd(0.0f, a[i][2], m[i][2]);
-        m[i][3] = madd(1.0f, a[i][3], m[i][3]);
-    }
-    copy(out, m);
+    ROW(0);
+    ROW(1);
+    ROW(2);
+#undef ROW
+    set(out, m00, m01, m02, m03, m10, m11, m12, m13, m20, m21, m22, m23);
 }
 
 void lbl_8006DFC4(void* mtx)  // A = A * mtx

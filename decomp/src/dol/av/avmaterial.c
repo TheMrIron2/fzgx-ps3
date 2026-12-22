@@ -296,6 +296,27 @@ void fn_80075080(AvMaterial *material) {
     } else if (material->flags & 0x80) {
         useMaterial = 1;
     }
+#ifdef TARGET_PS3
+    /* A scale of 1 keeps each byte: no conversions, which go through memory on the Cell and stall it. */
+    {
+        const u32 *scale = (const u32 *)lbl_8019F130;
+
+        if (((scale[0] ^ 0x3F800000) | (scale[1] ^ 0x3F800000) | (scale[2] ^ 0x3F800000) | (scale[3] ^ 0x3F800000)) == 0) {
+            color.r = color.g = color.b = ambient.r = ambient.g = ambient.b = ambient.a = 0xFF;
+            if (useAmbient) {
+                ambient = material->ambient;
+                ambient.a = 0xFF;
+            }
+            if (useMaterial) {
+                color = material->material;
+            }
+            color.a = material->alpha;
+            fn_80072614(ambient);
+            fn_800725DC(color);
+            return;
+        }
+    }
+#endif
     alpha = lbl_8019F130[3];
     if (useAmbient) {
         r = material->ambient.r;
