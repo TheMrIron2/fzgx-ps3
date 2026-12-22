@@ -1,11 +1,14 @@
 // The port's sync objects on pthreads, for the host tests. See sync.h.
 #include "sync.h"
 
+#define _GNU_SOURCE
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <time.h>
+#include <unistd.h>
 
 typedef char mutex_fits[sizeof(pthread_mutex_t) <= sizeof(((PsMutex*) 0)->storage) ? 1 : -1];
 typedef char cond_fits[sizeof(pthread_cond_t) <= sizeof(((PsCond*) 0)->storage) ? 1 : -1];
@@ -118,6 +121,59 @@ static void* entry(void* arg)
     return NULL;
 }
 
+// Stacks where lv2 puts them, from 0xD0000000 on. A local variable's address then has its top bit set, as on the PS3,
+// and one that passes through an int comes out as another address.
+#define STACK_BASE 0xD0000000ull
+#define STACK_SIZE (1024 * 1024)
+#define STACKS 256
+
+static int start_high(pthread_t* t, void* (*fn)(void*), void* arg)
+{
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static struct {
+        bool mapped, used;
+        pthread_t thread;
+    } stacks[STACKS];
+    pthread_attr_t attr;
+    void* want;
+    int i, err;
+
+    pthread_mutex_lock(&lock);
+    // A stack is free again once its thread can be joined.
+    for (i = 0; i < STACKS && stacks[i].used && pthread_tryjoin_np(stacks[i].thread, NULL) != 0; i++) {
+    }
+    if (i == STACKS) {
+        abort();
+    }
+    want = (void*) (STACK_BASE + (unsigned long long) i * STACK_SIZE);
+    if (!stacks[i].mapped && mmap(want, STACK_SIZE, PROT_READ | PROT_WRITE,
+                                  MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0) != want) {
+        abort();
+    }
+    stacks[i].mapped = true;
+    pthread_attr_init(&attr);
+    pthread_attr_setstack(&attr, want, STACK_SIZE);
+    err = pthread_create(t, &attr, fn, arg);
+    pthread_attr_destroy(&attr);
+    stacks[i].used = err == 0;
+    stacks[i].thread = *t;
+    pthread_mutex_unlock(&lock);
+    return err;
+}
+
+__attribute__((noreturn)) void ps_host_main(void* (*fn)(void*), void* arg)
+{
+    pthread_t t;
+
+    if (start_high(&t, fn, arg) != 0) {
+        abort();
+    }
+    // fn ends the process.
+    for (;;) {
+        pause();
+    }
+}
+
 int ps_thread_start(void (*fn)(void* arg), void* arg, const char* name)
 {
     Start* s = malloc(sizeof(*s));
@@ -131,11 +187,10 @@ int ps_thread_start(void (*fn)(void* arg), void* arg, const char* name)
     s->fn = fn;
     s->arg = arg;
     s->name = name;
-    err = pthread_create(&t, NULL, entry, s);
+    err = start_high(&t, entry, s);
     if (err != 0) {
         free(s);
         return err;
     }
-    pthread_detach(t);
     return 0;
 }

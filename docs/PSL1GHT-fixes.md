@@ -160,6 +160,10 @@ A structure or a variable that holds a pointer does not, so these need care in a
 - `argv`: an array of 8-byte pointers. Keep `main` in a file with 8-byte pointers.
 - Calls that store a pointer through an argument, such as `strtok_r` and `strtol` with an end pointer: they write 8 bytes
   over a 4-byte variable. GCC gives no warning. Tested: the variable behind it was lost and the program crashed.
+- A pointer passed as an `int`, through a cast function pointer or a declaration that differs from the definition. A pointer
+  is extended with zeros and an `int` with its sign, so an address from `0x80000000` on comes out wrong. lv2's stacks are
+  at `0xD0000000`, so the address of a local variable fails where one of a global works. `-Wcast-function-type` finds the
+  casts. Tested: F-Zero GX's movie player stopped a PS3 this way.
 - A back chain or a saved register on the stack is 8 bytes, so `uintptr_t` is too small to read one.
 - Structures of PSL1GHT without `ATTRIBUTE_PRXPTR`.
 

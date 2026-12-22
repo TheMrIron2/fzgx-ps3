@@ -217,6 +217,11 @@ int SFTRN_CallTrtTrif(SfdHandle *handle, int transport, int callback, int parame
     if (callbacks == 0) {
         return 0;
     }
+#ifdef TARGET_PS3 /* get_write and get_read take a pointer, which an int would sign-extend */
+    if (callback == 9 || callback == 11) {
+        return ((SfdTransportBufferFn)callbacks[callback])(handle, (void *)parameter);
+    }
+#endif
     return callbacks[callback](handle, parameter, value, 0);
 }
 

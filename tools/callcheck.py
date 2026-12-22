@@ -5,13 +5,16 @@ The decompilation declares functions again in each file, and some declarations d
 GameCube a missing argument was still in its register, and floats did not take the place of integers. On the PS3
 neither holds: the PPC64 ABI skips one integer register for each float argument. The GameCube's compiler also extended
 an 8-bit or 16-bit argument in the function and a result in the caller; on the PS3 each side trusts the other to do it.
+A pointer of 4 bytes is extended with zeros and an int with its sign, so a pointer passed as an int goes wrong where its
+top bit is set: the PS3's stacks are at 0xD0000000.
 
 Usage, in docker/ps3 with the repository at /r:
     python3 /r/tools/callcheck.py [--all]
 
 It compiles each file of decomp/src with ps3dev's GCC, and compares the declarations and calls with the definitions.
 --all lists every place, not the first few. It leaves out a missing argument that the function never reads, and the
-places in HARMLESS. It cannot see calls through a pointer cast to a function without parameters, or a
+places in HARMLESS. A pointer passed as an int is harmless below 0x80000000, where the heaps and variables are: look
+for the address of a local variable. It cannot see calls through a pointer cast to a function without parameters, or a
 structure passed instead of its address where the declaration names no parameters.
 """
 import collections
@@ -103,6 +106,11 @@ def narrow(t):
     return NARROW.get(" ".join(words[:2])) or NARROW.get(" ".join(words[:1]))
 
 
+def signed(t):
+    """Whether a type is a 32-bit integer that the ABI extends with its sign."""
+    return re.search(r"[*\[(]|\bunsigned\b", t) is None and re.search(r"\b(int|s32|BOOL|long)\b", t) is not None
+
+
 def kind(t, structs=()):
     """How the ABI passes a type: Float, Pointer, Long, Struct, Integer, Void, or '.' for varargs."""
     if "..." in t:
@@ -151,7 +159,8 @@ def compile_one(job):
         if m and m.group(3) == "extern" and (m.group(1) == "N" or m.group(2) == "F"):
             args = split(m.group(6))
             sig = [kind(a, structs) for a in args]
-            narrows[m.group(5), m.group(2) == "F"] = (narrow(m.group(4)), [narrow(a) for a in args])
+            narrows[m.group(5), m.group(2) == "F"] = (narrow(m.group(4)), [narrow(a) for a in args],
+                                                         [signed(a) for a in args])
             (defs if m.group(2) == "F" else decls).append((m.group(5), kind(m.group(4), structs), sig))
     # A declaration that the file never uses does no harm.
     used_names = set(re.findall(r"\w+", "\n".join(read(".gimple"))))
@@ -223,7 +232,9 @@ def main():
                 found["structure result against another kind"][name].add(src)
             if "V" not in (ret, dret) and (ret == "F") != (dret == "F"):
                 found["float result against integer"][name].add(src)
-            (nret, nargs), (dnret, dnargs) = narrows[name, False], def_narrows[name]
+            (nret, nargs, sargs), (dnret, dnargs, _) = narrows[name, False], def_narrows[name]
+            if any(is_signed and b == "P" for is_signed, b in zip(sargs, dsig)):
+                found["pointer passed as an int"][name].add(src)
             wrong = [(i, d) for i, (a, b, n, d) in enumerate(zip(sig, dsig, nargs, dnargs)) if a in "IL" and d and n != d]
             if wrong:
                 found["another width of an argument"][name].add(src + "".join(f",{i}={d}" for i, d in wrong))

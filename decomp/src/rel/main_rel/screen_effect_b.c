@@ -230,7 +230,12 @@ extern s32 fn_1_79C88(EffectManager *manager, u32 *out, s32 reverse, f32 value);
 extern void stcoli_preload(char *arg0, int arg1);
 extern void fn_1_46EA8(u32 value);
 extern void fn_1_12620(s32 arg0);
+#ifdef TARGET_PS3 /* the definition takes a pointer, here to the stack, which an s32 would sign-extend */
+extern s32 fn_1_46DC4(const char *path);
+#define fn_1_46DC4(value) fn_1_46DC4((const char *)(value))
+#else
 extern s32 fn_1_46DC4(s32 value);
+#endif
 extern s16 fn_1_6B48(s32 index);
 extern s32 fn_1_6F84(void);
 extern u32 fn_1_1FB80(void *pos, u32 mask);
