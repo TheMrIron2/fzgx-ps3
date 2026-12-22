@@ -1,0 +1,39 @@
+diff --git a/ppu/include/rsx/commands_inc.h b/ppu/include/rsx/commands_inc.h
+index 2774297..566f5bf 100644
+--- a/ppu/include/rsx/commands_inc.h
++++ b/ppu/include/rsx/commands_inc.h
+@@ -193,6 +193,12 @@ void RSX_FUNC(SetColorMaskMrt)(gcmContextData *context,u32 mask);
+ 
+ void RSX_FUNC(SetPointSpriteControl)(gcmContextData *context,u32 enable,u32 rmode,u32 texcoordMask);
+ void RSX_FUNC(SetPointSize)(gcmContextData *context,f32 size);
++
++/*! \brief Set the width of lines.
++\param context Pointer to the context object.
++\param width Width in pixels, from 0 to 63.875 in steps of 1/8. Values outside are clamped.
++*/
++void RSX_FUNC(SetLineWidth)(gcmContextData *context,f32 width);
+ void RSX_FUNC(SetAntialiasingControl)(gcmContextData *context,u32 enable,u32 alphaToCoverage,u32 alphaToOne,u32 sampleMask);
+ void RSX_FUNC(SetCylindricalWrap)(gcmContextData *context,u32 enable);
+ void RSX_FUNC(SetStencilFunc)(gcmContextData *context,u32 func,u32 ref,u32 mask);
+diff --git a/ppu/librsx/commands_impl.h b/ppu/librsx/commands_impl.h
+index 364163f..805ac74 100644
+--- a/ppu/librsx/commands_impl.h
++++ b/ppu/librsx/commands_impl.h
+@@ -1735,6 +1735,17 @@ void RSX_FUNC(SetPointSize)(gcmContextData *context,f32 size)
+ 	RSX_CONTEXT_CURRENT_END(2);
+ }
+ 
++void RSX_FUNC(SetLineWidth)(gcmContextData *context,f32 width)
++{
++	// unsigned fixed point, 6.3 bits
++	u32 fixed = width>0.0f ? (width<63.875f ? (u32)(width*8.0f + 0.5f) : 0x1ff) : 0;
++
++	RSX_CONTEXT_CURRENT_BEGIN(2);
++	RSX_CONTEXT_CURRENTP[0] = RSX_METHOD(NV40TCL_LINE_WIDTH,1);
++	RSX_CONTEXT_CURRENTP[1] = fixed;
++	RSX_CONTEXT_CURRENT_END(2);
++}
++
+ static inline __attribute__((always_inline)) void RSX_FUNC_INTERNAL(SetTransferData)(gcmContextData *context,u32 dstOffset,s32 dstPitch,u32 srcOffset,s32 srcPitch,u32 bytesPerRow,u32 rowCount)
+ {
+ 	const s32 MIN_PITCH = -32768;

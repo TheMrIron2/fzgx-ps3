@@ -1,0 +1,13 @@
+diff --git a/ppu/librsx/init.c b/ppu/librsx/init.c
+index 79a32f6..ee92fba 100644
+--- a/ppu/librsx/init.c
++++ b/ppu/librsx/init.c
+@@ -61,7 +61,7 @@ void rsxSetDefaultCommandBuffer(gcmContextData **context)
+ 
+ void rsxSetUserCallback(gcmContextCallback cb)
+ {
+-	sUserContext.callback = cb;
++	sUserContext.callback = (gcmContextCallback)__get_opd32(cb);
+ }
+ 
+ u32* rsxGetCurrentBuffer()

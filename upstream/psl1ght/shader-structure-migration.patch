@@ -1,0 +1,33 @@
+diff --git a/ppu/include/rsx/rsx_program.h b/ppu/include/rsx/rsx_program.h
+index 0897a37..e9b28ae 100644
+--- a/ppu/include/rsx/rsx_program.h
++++ b/ppu/include/rsx/rsx_program.h
+@@ -4,6 +4,28 @@
+ Vertex and fragment programs are rsxShaderProgram containers (rsx_shader_program.h), as the
+ shader compiler rsx-cgc writes them (\c .vpo, \c .fpo, or at run time through librsxcgc). The
+ container maps directly onto the PPU: a pointer to the file's first byte is the program.
++
++Code that reads or fills the structures of the old compiler, cgcomp, needs these changes:
++
++<table>
++<tr><th>rsxVertexProgram<th>now
++<tr><td>num_regs<td>program.vertex.registerCount
++<tr><td>num_insn<td>program.vertex.instructionCount
++<tr><td>insn_start<td>program.vertex.instructionSlot
++<tr><td>input_mask<td>program.vertex.inputMask
++<tr><td>output_mask<td>program.vertex.outputMask
++<tr><td>ucode_off<td>ucode, and ucodeSize in bytes
++<tr><td>const_off, num_const<td>parameters, parameterCount; literals are in constants, constantCount
++<tr><td>attr_off, num_attr<td>parameters, parameterCount
++<tr><th>rsxFragmentProgram<th>now
++<tr><td>num_regs<td>program.fragment.registerCount
++<tr><td>num_insn<td>ucodeSize / 16, embedded constants included
++<tr><td>fp_control<td>program.fragment.flags, RSX_SHADER_FP_* and not the register's bits: 0x40 (colour
++in R0) is now the absence of RSX_SHADER_FP_COLOR_H0, and 0xE is RSX_SHADER_FP_DEPTH
++<tr><td>texcoords<td>program.fragment.texCoordsInputMask
++<tr><td>texcoord2D<td>program.fragment.texCoords2D
++<tr><td>texcoord3D<td>program.fragment.texCoordsCentroid (the same bits, which never meant 3D)
++</table>
+ */
+ 
+ #ifndef __RSX_PROGRAM_H__

@@ -1,0 +1,19 @@
+diff --git a/ppu/include/rsx/gcm_sys.h b/ppu/include/rsx/gcm_sys.h
+index 18876f2..866f438 100644
+--- a/ppu/include/rsx/gcm_sys.h
++++ b/ppu/include/rsx/gcm_sys.h
+@@ -482,8 +482,13 @@
+ #define GCM_VERTEX_ATTRIB_TEX7						15
+ #define GCM_VERTEX_ATTRIB_BINORMAL					15	/*alias*/
+ 
++#define GCM_VERTEX_DATA_TYPE_S16_NORM				1	/* -32767..32767 becomes -1..1 */
+ #define GCM_VERTEX_DATA_TYPE_F32					2
+-#define GCM_VERTEX_DATA_TYPE_U8						4
++#define GCM_VERTEX_DATA_TYPE_F16					3
++#define GCM_VERTEX_DATA_TYPE_U8						4	/* 0..255 becomes 0..1 */
++#define GCM_VERTEX_DATA_TYPE_S16					5	/* keeps its integer value */
++#define GCM_VERTEX_DATA_TYPE_S11_S11_S10_NORM		6	/* x, y and z in one word, x in the low bits; -1..1 */
++#define GCM_VERTEX_DATA_TYPE_U8_INT					7	/* keeps its integer value */
+ 
+ #define GCM_INDEX_TYPE_32B							0
+ #define GCM_INDEX_TYPE_16B							1

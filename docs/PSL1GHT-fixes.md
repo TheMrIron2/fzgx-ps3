@@ -22,6 +22,9 @@ Checked against: PSL1GHT `4c139d963` (2026-12-22), ps3toolchain `nightly-2026-12
 7. Submit patches one at a time during development, not all at the end. Towards the end, go through this list again and
    submit what is left.
 8. `upstream/ps3toolchain/hwtest` makes a package that runs the tests of the GCC patches on a PS3 and shows the results.
+   `upstream/psl1ght/hwtest` does the same for entries 1 to 5 and 7 to 10. It has the old and the patched code in one
+   program, draws with both, reads the picture back, and writes the details to `/dev_hdd0/tmp/psl1ght-tests.txt`.
+9. RPCS3 is a first check only. A result from it is not hardware proof.
 
 ## How to submit the GCC patches
 
@@ -41,22 +44,23 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 
 | # | Where | Problem | Known by | Hardware proof | State |
 |---|---|---|---|---|---|
-| 1 | librsx | `rsxSetVertexProgramConstants` writes wrong constants and a corrupt command stream | Tested in QEMU | No | Patch ready |
-| 2 | newlib | `setjmp`/`longjmp` lose the upper half of 64-bit registers | Read | No | Needs a patch |
-| 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Read | No | Needs a patch |
-| 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Read | No | Needs a patch |
-| 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | Needs a check |
+| 1 | librsx | `rsxSetVertexProgramConstants` writes wrong constants and a corrupt command stream | Tested in QEMU and RPCS3 | No | Patch and PS3 test ready |
+| 2 | newlib | `setjmp`/`longjmp` lose the upper half of 64-bit registers | Tested in RPCS3 | No | Patch and PS3 test ready |
+| 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Tested in RPCS3 | No | Patch and PS3 test ready |
+| 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Tested in RPCS3 | No | Patch and PS3 test ready |
+| 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | PS3 test ready |
 | 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Passed on a PS3, 2026-12-22 | Patch ready for C (`-mptr32`); known as ps3toolchain #129 |
-| 7 | librsx | No call to set the line width | Read | n/a | Needs a patch |
-| 8 | librsx | Only two vertex data types have names | Read | n/a | Needs a patch |
-| 9 | net | `sendto` fails if `sin_len` is 0 | Reported | Reported by melee-ps3 | Needs a check |
-| 10 | librsx | Draws after a flip are lost until state is bound again | Reported | Reported by melee-ps3 | Needs a check |
-| 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Needs a note |
+| 7 | librsx | No call to set the line width | Read | No | Patch and PS3 test ready |
+| 8 | librsx | Only two vertex data types have names | Read | No | Patch and PS3 test ready |
+| 9 | net | `sendto` fails if `sin_len` is 0 | Reported; not so in RPCS3 | Reported by melee-ps3 | PS3 test ready |
+| 10 | librsx | Draws after a flip are lost until state is bound again | Tested in RPCS3 | Reported by melee-ps3 | PS3 test ready |
+| 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Patch ready |
 | 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Passed on a PS3, 2026-12-22 | Patch ready, corrected 2026-12-22 |
 | 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | Patch ready |
 | 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Passed on a PS3, 2026-12-22 | Patch ready (`-mlong32`) |
-| 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Tested | Passed on a PS3, 2026-12-22 | PR open: PSL1GHT #204 |
+| 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Tested | Passed on a PS3, 2026-12-22 | Merged: PSL1GHT #204 |
 | 16 | ps3dev releases | `pkg-config`, libtool and `*-config` files name the build machine's folder | Tested | n/a | Patch ready |
+| 17 | sprxlinker | Accepts a program whose imports the linker script left out; it then crashes | Tested | n/a | Patch ready |
 
 ## Details
 
@@ -70,7 +74,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
   that the RSX reads as commands.
 
 **Test:** the old and the new function, compiled for big-endian PPC64, wrote 1 to 512 floats. The stream was then decoded.
-The old function was wrong for 512 of 512 sizes, the new one for 0. This does not test a real RSX.
+The old function was wrong for 512 of 512 sizes, the new one for 0. The test package draws with the constants instead: in
+RPCS3 the old function gives wrong colours for all of 7 sizes, the new one for none.
 
 **Patch:** [rsxSetVertexProgramConstants.patch](../upstream/psl1ght/rsxSetVertexProgramConstants.patch).
 
@@ -85,7 +90,12 @@ The disassembly of `libc.a` shows `stw`/`stwu` for r1, r2, r13 to r31 and LR, an
 compiler uses 64-bit registers, so a `u64` or `s64` that is live in r14 to r31 loses its upper 32 bits after `longjmp`.
 Addresses survive, because PS3 user addresses are below 4 GB. That can hide the fault.
 
-**Fix:** `std` and `ld`, with a check that `jmp_buf` is large enough. This belongs in ps3toolchain's newlib patch.
+**Patch:** [newlib-1.20.0-setjmp-64bit.patch](../upstream/ps3toolchain/newlib-1.20.0-setjmp-64bit.patch). newlib fixed this
+itself in 2022; the patch has its current `setjmp.S` and buffer size. It applies after `newlib-1.20.0-PS3.patch` and can be
+folded into it. `jmp_buf` grows from 512 to 560 bytes, so libraries that keep one in a structure must be built again.
+
+**Test:** the package fills r14 to r30, f14 to f31 and v20 to v31, and compares them after `longjmp`. In RPCS3 the old code
+loses the upper half of all 17 general registers, the new code nothing.
 
 **In this port:** Melee has a 64-bit version in `ps3/os/setjmp.S`. This port will use it when that layer is copied (GXP-8).
 
@@ -95,16 +105,23 @@ Addresses survive, because PS3 user addresses are below 4 GB. That can hide the 
 bytes, so the end is about 4 times too far away. Writes can pass the end of the buffer before the callback runs.
 `rsxSetCurrentBuffer`, in the same file, casts to `u64` first and is correct. Cruslan also reported this in #172 and #173.
 
+**Patch:** [rsxSetupContextData-end.patch](../upstream/psl1ght/rsxSetupContextData-end.patch).
+
 ### 4. `rsxSetUserCallback`
 
 `ppu/librsx/init.c`: it stores `cb` directly. `rsxSetupContextData` stores `__get_opd32(cb)`, which is the 32-bit
 descriptor that `rsxContextCallback` reads. With the direct pointer, the first full buffer would jump to a wrong address.
+
+**Patch:** [rsxSetUserCallback.patch](../upstream/psl1ght/rsxSetUserCallback.patch).
 
 ### 5. `usbRegisterExtraLdd`
 
 `ppu/sprx/libusb/usb_wrapper.c`: the `usbLddOpsEx` structure is a local variable. If the system library keeps the pointer,
 it points to dead stack. Melee's `ps3/pad/gcadapter_cell.c` uses its own static copy for this reason. Not shown yet: that
 the library does keep the pointer. The driver name is also always `"desc"`, and the caller's name is ignored.
+
+**Test:** the package registers a driver and unregisters it with a copy of the structure. If that fails and the original
+works, the library knows the driver by its address and so keeps it. RPCS3 accepts the copy, which says nothing about a PS3.
 
 ### 6. 8-byte pointers
 
@@ -154,10 +171,16 @@ libstdc++, and PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_o
 `NV40TCL_LINE_WIDTH` is in `nv40.h`, but there is no `rsxSetLineWidth`. Melee writes the method by hand in
 `dev_line_width` (`ps3/gx/rsxdev_cell.c`): 6.3 fixed point, limited to 0x1FF. GX games need it for `GXSetLineWidth`.
 
+**Patch:** [rsxSetLineWidth.patch](../upstream/psl1ght/rsxSetLineWidth.patch). The package draws lines of 1 to 32 pixels and
+counts them. RPCS3 loses the first line after a clear, whatever its width; the package shows if a PS3 does too.
+
 ### 8. Vertex data types
 
 `gcm_sys.h` names only `GCM_VERTEX_DATA_TYPE_F32` (2) and `GCM_VERTEX_DATA_TYPE_U8` (4). Melee also uses 5 (s16) and
 7 (u8), both not normalised, by number (`ps3/gx/vtx.h`).
+
+**Patch:** [vertex-data-types.patch](../upstream/psl1ght/vertex-data-types.patch) names all seven. The package draws one tile
+with each type.
 
 ### 9. `sin_len`
 
@@ -169,11 +192,18 @@ Most portable code never sets it. PSL1GHT #179 changed address lengths; check wh
 Melee's `ps3/gx/rsxdev_cell.c` says that draws are dropped after a flip unless the program, attributes and textures are
 bound again. This may be how the RSX works. If so, the documentation should say it.
 
+**Test, in RPCS3:** after `gcmSetFlip`, a draw is lost unless the surface with its viewport and the vertex attributes are both
+set again. The programs, their constants and the other state survive. If a PS3 does the same, a sentence at `gcmSetFlip` in
+the headers is the fix.
+
 ### 11. Shader structures
 
 PSL1GHT `90882e3` (rsx-cgc) replaced the fields of `rsxVertexProgram` and `rsxFragmentProgram`. Code that fills them at
 run time no longer compiles. A table of old and new names would help: `num_insn` is now `program.vertex.instructionCount`,
 `fp_control` is now `program.fragment.flags`, and `texcoord3D` is now `program.fragment.texCoordsCentroid`.
+
+**Patch:** [shader-structure-migration.patch](../upstream/psl1ght/shader-structure-migration.patch), a table in
+`rsx_program.h`.
 
 **In this port:** [melee-ps3-psl1ght-shader-program.patch](../patches/melee-ps3-psl1ght-shader-program.patch).
 
@@ -250,6 +280,21 @@ Builds from source are not affected.
 puts the default folder, `/usr/local/ps3dev`, in these files. Its command was run on the Linux release: the same program
 then compiles. The workflow itself has not run. The releases of ps3toolchain and ps3libraries have separate workflows,
 which were not checked. For another folder, `pkg-config --define-prefix` works with the files as they are.
+
+### 17. Lost imports
+
+Since the import sections were split per function, a library's import record is in `.lib.stub.gc`. A project with its own
+linker script, made from an older `lv2.ld`, still links. The records are then outside the import table, the system never
+resolves the functions, and the program jumps to a wrong address at its first system call. Nothing says why. This port's
+script, from melee-ps3, had this fault.
+
+**Patch:** [sprxlinker-stray-imports.patch](../upstream/psl1ght/sprxlinker-stray-imports.patch). `sprxlinker` stops with a
+message if import sections are left outside the table.
+
+**Test:** the same program linked in three ways. The current script passes, one that leaves `.lib.stub.gc` out is refused,
+and one with the `.lib.stub.btm` section of a PRX passes. The old `sprxlinker` accepts the bad one.
+
+**In this port:** `ps3/melee.ld` follows the current `lv2.ld`, and `ps3/Makefile` has its own check.
 
 ## Not shortcomings
 
