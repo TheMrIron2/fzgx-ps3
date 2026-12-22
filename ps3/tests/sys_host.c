@@ -21,6 +21,8 @@ extern uint32_t soft_ahead;
 extern uint32_t soft_also[2];
 extern uint32_t soft_dump_from;
 
+void profile_write(void); // profile.c
+
 static double quit_at;
 static pthread_t main_thread;
 static int exit_code = 1;
@@ -180,5 +182,8 @@ void ps3_sys_exit(void)
     }
     ps3_log("fzgx: exit (%d)\n", exit_code);
     fflush(stdout);
+#ifdef FZGX_PROFILE
+    profile_write();
+#endif
     exit(exit_code);
 }

@@ -54,6 +54,27 @@ GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float -mptr32 -mlong32 -mminimal
                -fno-toplevel-reorder -fno-ipa-reference -fno-ipa-reference-addressable \
                $(addprefix -fno-builtin-,sin cos sinf cosf floor malloc) $(GAME_WARNINGS) $(DEFINES) $(EXTRA_CFLAGS)
 
+# How often each branch of the game runs, for GCC to lay the code out by: profile.tar.xz, from races on the host. To make
+# it anew: "make TOOLCHAIN=linux game_host PROFILE_RECORD=1" in a BUILD of its own, runs with FZGX_HOST_PROFILE=<folder>
+# each, then tools/profile.py add. PROFILE= builds without it. A changed function, or a static one that moved, has none.
+# GCC takes the counts from <-fprofile-use>/<this folder>/<-dumpdir><source name>.gcda, with a # for each / after the
+# first folder, and says nothing here if there is no such file. -dumpdir is also part of a static function's
+# name there, so it is the same in all builds.
+PROFILE ?= profile.tar.xz
+PROFILE_DIR := $(BUILD)/profile$(subst /,_,$(CURDIR))
+profile_name = -dumpdir $(dir $(@:$(BUILD)/%=%)) -MF $(@:.o=.d)
+ifneq ($(PROFILE_RECORD),)
+profile_flags = -fprofile-arcs -fprofile-info-section=gcov_info $(profile_name)
+CFLAGS += -DFZGX_PROFILE='"$(CURDIR)/"'
+else ifneq ($(wildcard $(PROFILE)),)
+$(shell [ $(PROFILE_DIR)/.done -nt $(PROFILE) ] || { rm -rf $(PROFILE_DIR); mkdir -p $(PROFILE_DIR); \
+        python3 $(ROOT)/tools/profile.py extract $(PROFILE) $(PROFILE_DIR) $(CURDIR) >&2 && touch $(PROFILE_DIR)/.done; })
+PROFILED := $(shell tar tf $(PROFILE))
+profile_flags = $(if $(filter $(@:$(BUILD)/%.o=%.gcda),$(PROFILED)),-fprofile-use=$(abspath $(PROFILE_DIR)) \
+                -fprofile-correction -Wno-missing-profile -Wno-coverage-mismatch $(profile_name))
+$(BUILD)/ps3/%.o $(BUILD)/decomp/%.o: $(PROFILE)
+endif
+
 # The GameCube addresses of the SDK's globals, which the decompilation's headers name.
 SDK_ADDRESSES := $(BUILD)/include/sdk_addresses.h
 $(SDK_ADDRESSES): $(DECOMP)/config/GFZE01/ldscript.tpl
@@ -84,10 +105,10 @@ check: $(LAYER_OBJS)
 
 $(BUILD)/ps3/%.o: %.c Makefile $(SDK_ADDRESSES)
 	@mkdir -p $(dir $@)
-	$(call layer_cc,$<) $(CFLAGS) -MMD -MP -c $< -o $@
+	$(call layer_cc,$<) $(CFLAGS) $(if $(filter $(WIDE_SRCS) tests/%,$<),,$(profile_flags)) -MMD -MP -c $< -o $@
 $(BUILD)/decomp/%.o: $(DECOMP)/%.c Makefile $(SDK_ADDRESSES)
 	@mkdir -p $(dir $@)
-	$(PPU_CC) $(GAME_CFLAGS) -MMD -MP -c $< -o $@
+	$(PPU_CC) $(GAME_CFLAGS) $(profile_flags) -MMD -MP -c $< -o $@
 
 # The game's REL modules. Each has entry points of its own. tools/layout.py gives each one's variables sections of its own,
 # so that os/module.c can give them their first values each time that the game loads the module.
@@ -226,7 +247,7 @@ $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 
 # The whole game on the PC, with the host's side of the layer.
 HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c \
-             pad_host.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c udplog_host.c vxspu_host.c))
+             pad_host.c profile.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c udplog_host.c vxspu_host.c))
 game_host: $(BUILD)/game_host
 $(BUILD)/game_host: $(BUILD)/game/layout.ld $(HOST_OBJS)
 	$(call imports,$(HOST_OBJS))

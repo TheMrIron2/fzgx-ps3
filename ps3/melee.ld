@@ -73,6 +73,8 @@ SECTIONS
 		KEEP (*(.init))
 	} = 0x60000000
 	.text           : {
+		*(.text.unlikely .text.unlikely.*)
+		*(.text.hot .text.hot.*)
 		*(.text .stub .text.* .gnu.linkonce.t.*)
 		KEEP (*(.text.*personality*))
 		/* .gnu.warning sections are handled specially by elf32.em.  */
