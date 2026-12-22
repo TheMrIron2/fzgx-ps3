@@ -14,7 +14,8 @@
 
 void soft_set_dump(const char* prefix);
 void soft_set_dump_every(uint32_t n);
-extern bool soft_drop, soft_sparse;
+extern bool soft_drop;
+extern uint32_t soft_ahead;
 extern uint32_t soft_dump_from;
 
 static double quit_at;
@@ -57,7 +58,8 @@ static void on_fault(int sig, siginfo_t* info, void* context)
     }
 }
 
-// FZGX_HOST_SECONDS: quit after that long. FZGX_HOST_DRAW=1: draw in software, 2: only dumped frames.
+// FZGX_HOST_SECONDS: quit after that long. FZGX_HOST_DRAW=1: draw in software, 2: only dumped frames, and the
+// FZGX_HOST_AHEAD (default 3) frames before each.
 // FZGX_HOST_DUMP=prefix: every FZGX_HOST_DUMP_EVERY-th present (default 60), from FZGX_HOST_DUMP_FROM, to PPM.
 // FZGX_HOST_SOUND=file: the sound as 48 kHz stereo big-endian floats.
 void ps3_sys_init(void)
@@ -90,7 +92,9 @@ void ps3_sys_init(void)
         host_audio_file = fopen(getenv("FZGX_HOST_SOUND"), "wb");
     }
     soft_drop = draw == NULL || draw[0] != '1';
-    soft_sparse = draw != NULL && draw[0] == '2';
+    if (draw != NULL && draw[0] == '2') {
+        soft_ahead = getenv("FZGX_HOST_AHEAD") != NULL ? (uint32_t) atoi(getenv("FZGX_HOST_AHEAD")) : 3;
+    }
     if (dump != NULL) {
         soft_set_dump(dump);
         soft_set_dump_every(every != NULL ? (uint32_t) atoi(every) : 60);

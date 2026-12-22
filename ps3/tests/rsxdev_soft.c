@@ -82,13 +82,14 @@ static void run_flush_hook(void)
 u32 soft_draws, soft_pixels;
 // Draws and clears are counted, not drawn: the host game build runs the backend at speed.
 bool soft_drop;
-// With soft_drop: the 3 frames before a dump are drawn (the XFB shown is an earlier frame's copy).
-bool soft_sparse;
+// With soft_drop: the frames before a dump that are drawn. 3 are enough for the picture shown, which is an earlier
+// frame's copy; a texture that the game copied from an older frame needs more, or shows unwritten memory. 0: none.
+u32 soft_ahead;
 
 static bool dropping(void)
 {
     return soft_drop &&
-           !(soft_sparse && dump_prefix[0] != 0 && presents >= soft_dump_from && dump_every - presents % dump_every <= 3);
+           !(dump_prefix[0] != 0 && presents + soft_ahead >= soft_dump_from && dump_every - presents % dump_every <= soft_ahead);
 }
 
 void soft_set_dump(const char* prefix)
@@ -589,7 +590,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
 #define MIN_SHARED 1024 // pixels; a smaller triangle is not worth the wake-up
 static struct {
     const Vert *a, *b, *c;
-    float area;
+    double area; // double, as a corner clipped at the camera is far outside the window
     int x0, x1, y0, y1;
 } job;
 static pthread_mutex_t job_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -603,14 +604,19 @@ static u32 rows(int first, int step)
     int x, y;
 
     for (y = job.y0 + first; y < job.y1; y += step) {
-        for (x = job.x0; x < job.x1; x++) {
-            float px = (float) x + 0.5f, py = (float) y + 0.5f;
-            float w0 = ((b->x - px) * (c->y - py) - (c->x - px) * (b->y - py)) / job.area;
-            float w1 = ((c->x - px) * (a->y - py) - (a->x - px) * (c->y - py)) / job.area;
-            float w2 = 1.0f - w0 - w1;
+        bool inside = false;
 
-            if (w0 >= 0.0f && w1 >= 0.0f && w2 >= 0.0f) {
-                pixels += shade(a, b, c, w0, w1, w2, x, y);
+        for (x = job.x0; x < job.x1; x++) {
+            double px = x + 0.5, py = y + 0.5;
+            double w0 = ((b->x - px) * (c->y - py) - (c->x - px) * (b->y - py)) / job.area;
+            double w1 = ((c->x - px) * (a->y - py) - (a->x - px) * (c->y - py)) / job.area;
+            double w2 = ((a->x - px) * (b->y - py) - (b->x - px) * (a->y - py)) / job.area;
+
+            if (w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0) {
+                pixels += shade(a, b, c, (float) w0, (float) w1, (float) w2, x, y);
+                inside = true;
+            } else if (inside) {
+                break; // a row's pixels are in one piece
             }
         }
     }
@@ -676,16 +682,16 @@ static void rasterize(void)
     pthread_mutex_unlock(&job_lock);
 }
 
-static void triangle(const Vert* a, const Vert* b, const Vert* c)
+static void visible_triangle(const Vert* a, const Vert* b, const Vert* c)
 {
-    float area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+    double area = ((double) b->x - a->x) * ((double) c->y - a->y) - ((double) c->x - a->x) * ((double) b->y - a->y);
     int x0, x1, y0, y1;
 
-    if (a->iw <= 0.0f || b->iw <= 0.0f || c->iw <= 0.0f || area == 0.0f) {
+    if (a->iw <= 0.0f || b->iw <= 0.0f || c->iw <= 0.0f || area == 0.0) {
         return;
     }
     // y points down: a positive area is clockwise on the screen.
-    if ((area > 0.0f && cull_cw) || (area < 0.0f && cull_ccw)) {
+    if ((area > 0.0 && cull_cw) || (area < 0.0 && cull_ccw)) {
         return;
     }
     x0 = (int) floorf(fminf(a->x, fminf(b->x, c->x)));
@@ -707,6 +713,52 @@ static void triangle(const Vert* a, const Vert* b, const Vert* c)
     job.y0 = y0;
     job.y1 = y1;
     rasterize();
+}
+
+static void project(Vert* v)
+{
+    float w = v->out[0][3];
+
+    v->iw = w != 0.0f ? 1.0f / w : 0.0f;
+    v->x = v->out[0][0] * v->iw * vp_scale[0] + vp_offset[0];
+    v->y = v->out[0][1] * v->iw * vp_scale[1] + vp_offset[1];
+    v->z = v->out[0][2] * v->iw * vp_scale[2] + vp_offset[2];
+}
+
+#define MIN_W 1e-5f
+
+// Clips a triangle as the RSX does with rsxdev_cell.c's settings: at w = 0, behind which a vertex has no window position.
+// The near and far planes do not clip: the depth is clamped.
+static void triangle(const Vert* a, const Vert* b, const Vert* c)
+{
+    const Vert* from[3] = { a, b, c };
+    Vert poly[4];
+    int n = 0, i, k;
+
+    if (a->out[0][3] >= MIN_W && b->out[0][3] >= MIN_W && c->out[0][3] >= MIN_W) {
+        visible_triangle(a, b, c);
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        const Vert *p = from[i], *q = from[(i + 1) % 3];
+        float dp = p->out[0][3] - MIN_W, dq = q->out[0][3] - MIN_W;
+
+        if (dp >= 0.0f) {
+            poly[n++] = *p;
+        }
+        if ((dp >= 0.0f) != (dq >= 0.0f)) {
+            float t = dp / (dp - dq);
+
+            for (k = 0; k < 16 * 4; k++) {
+                poly[n].out[k / 4][k % 4] = p->out[k / 4][k % 4] + t * (q->out[k / 4][k % 4] - p->out[k / 4][k % 4]);
+            }
+            poly[n].out[0][3] = MIN_W;
+            project(&poly[n++]);
+        }
+    }
+    for (i = 1; i + 1 < n; i++) {
+        visible_triangle(&poly[0], &poly[i], &poly[i + 1]);
+    }
 }
 
 static const u8* vertex_mem(u32 offset)
@@ -746,16 +798,11 @@ static void fetch(u32 index, float in[16][4])
 static void transform(u32 index, Vert* v)
 {
     float in[16][4];
-    float w;
 
     fetch(index, in);
     memset(v->out, 0, sizeof(v->out));
     vp_run((const u32(*)[4]) vp_code[vp_start], (int) vp_n, (const float(*)[4]) vconst, (const float(*)[4]) in, v->out);
-    w = v->out[0][3];
-    v->iw = w != 0.0f ? 1.0f / w : 0.0f;
-    v->x = v->out[0][0] * v->iw * vp_scale[0] + vp_offset[0];
-    v->y = v->out[0][1] * v->iw * vp_scale[1] + vp_offset[1];
-    v->z = v->out[0][2] * v->iw * vp_scale[2] + vp_offset[2];
+    project(v);
 }
 
 // Points, and lines too: squares of the point size.
@@ -775,8 +822,8 @@ static void point(const Vert* v, bool sprite)
         q[k].x += (k == 1 || k == 2) ? h : -h;
         q[k].y += (k >= 2) ? h : -h;
     }
-    triangle(&q[0], &q[1], &q[2]);
-    triangle(&q[0], &q[2], &q[3]);
+    visible_triangle(&q[0], &q[1], &q[2]);
+    visible_triangle(&q[0], &q[2], &q[3]);
     sprite_x = -1.0f;
 }
 
