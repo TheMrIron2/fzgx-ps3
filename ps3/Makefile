@@ -82,7 +82,7 @@ $(SDK_ADDRESSES): $(DECOMP)/config/GFZE01/ldscript.tpl
 	sed -nE 's/^\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+)\s*;.*/#define FZGX_ADDR_\1 \2/p' $< > $@
 
 # The layer. The *_cell.c files are its PSL1GHT side; the *spu*.c ones run on an SPU; sync_host.c is for the tests.
-LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
+LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/fespu.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
               $(wildcard audio/*.c dvd/*.c gx/*.c math/*.c os/*.c pad/*.c sdk/*.c vi/*.c))
 # The game files that the layer needs changes in.
 LAYER_GAME_SRCS := src/dol/os/heap.c src/dol/adx/adx_mgc.c
@@ -152,7 +152,7 @@ $(BUILD)/%_spu.o: $(BUILD)/spu/%_spu.elf
 	echo '.section .spu_image,"a"; .balign 128; .globl $*_spu_elf; $*_spu_elf: .incbin "$<"' | $(CC) -x assembler -c - -o $@
 eboot: $(BUILD)/fzgx.elf
 $(BUILD)/fzgx.elf: $(BUILD)/game/layout.ld $(filter $(BUILD)/ps3/%,$(LAYER_OBJS)) $(BUILD)/ps3/game_eboot.o $(BUILD)/ax_spu.o \
-                   $(BUILD)/vx_spu.o melee.ld
+                   $(BUILD)/vx_spu.o $(BUILD)/fe_spu.o melee.ld
 	$(call imports,$(filter %.o,$^))
 	$(CC) -mcpu=cell -L$(<D) -T melee.ld -Wl,-Map,$@.map,--emit-stub-syms -o $@ $(filter %.o,$^) $(PLACED_OBJS) $(PS3_LIBS)
 	@! $(PPU)readelf -SW $@ | grep -E ' \.(lib\.stub|data\.sceFStub|rodata\.sceFNID)\.' || \
@@ -186,12 +186,14 @@ abicheck:
 	$(MAKE) game $(if $(filter linux,$(TOOLCHAIN)),tests,check) BUILD=$(BUILD)/abi EXTRA_CFLAGS="$(EXTRA_CFLAGS) -g"
 	python3 $(ROOT)/tools/abicheck.py $(BUILD)/abi $(PS3DEV)/ppu/bin/ppu-readelf
 
-# The SPU programs: the AX mixer and the vertex converter.
+# The SPU programs: the AX mixer, the vertex converter and the GX command reader.
 SPU_CC := $(PS3DEV)/spu/bin/spu-gcc
 SPU_CFLAGS := -O2 -Wall -ffunction-sections -fdata-sections -I$(PS3DEV)/spu/include
-spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf
+spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf
 $(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c $(wildcard audio/*.h)
 $(BUILD)/spu/vx_spu.elf: gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
+$(BUILD)/spu/fe_spu.elf: gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
+$(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf: SPU_CFLAGS += -DSPU_MAIN=$(*F)_main
 $(BUILD)/spu/%.elf:
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -Wl,--gc-sections -s $(filter %.c,$^) -L$(PS3DEV)/spu/lib -lsputhread -o $@
@@ -200,7 +202,7 @@ $(BUILD)/spu/%.elf:
 # The host tests. stdio_host.c goes into each one.
 objs = $(patsubst %.c,$(BUILD)/ps3/%.o,$(1))
 OS_OBJS := $(call objs,os/intr.c os/thread.c os/globals.c os/sync_host.c)
-TESTS := ax_test runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
+TESTS := ax_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: $(BUILD)/decomp/src/dol/runtime/runtime.o
 # The mixer beside the DSP program that it replaces.
@@ -234,19 +236,20 @@ comma := ,
 $(BUILD)/module_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all,--wrap=fn_1_451C,--wrap=fn_1_45D0,--wrap=fn_1_46B4 \
                                     $(foreach m,$(MODULE_NAMES),-Wl$(comma)--wrap=$(m)_prolog$(comma)--wrap=$(m)_epilog) \
                                     -T $(BUILD)/modules/layout.ld $(patsubst src/%.c,$(BUILD)/modules/%.o,$(MODULE_SRCS))
-GX_LAYER := $(OS_OBJS) $(call objs,os/mem.c os/ppcarch.c os/ostime.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c)
+GX_LAYER := $(OS_OBJS) $(call objs,os/mem.c os/ppcarch.c os/ostime.c gx/fe.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c)
 GX_OBJS := $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.o,$(wildcard $(DECOMP)/src/dol/gx/*.c))
 $(BUILD)/gx_test: $(GX_LAYER) $(GX_OBJS)
+$(BUILD)/fe_test: $(GX_LAYER) $(call objs,gx/fespu.c gx/vxspu.c tests/vxspu_host.c)
 # These two files call much of the game, which this test does not reach.
 $(BUILD)/gx_game_test: $(GX_LAYER) $(GX_OBJS) $(addprefix $(BUILD)/decomp/src/dol/av/,avdisp.o gxutil.o)
 $(BUILD)/gx_game_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
 $(BUILD)/gx_scene_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
-                        tests/vxspu_host.c $(filter-out %_cell.c gx/fifo.c gx/gp.c,$(wildcard gx/*.c)))
+                        tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c,$(wildcard gx/*.c)))
 $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 	$(CC) -static -Wl,--no-warn-mismatch $(LINK_FLAGS) -o $@ $(filter %.o,$^) -lpthread -lm
 
 # The whole game on the PC, with the host's side of the layer.
-HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c \
+HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/fespu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c \
              pad_host.c profile.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c udplog_host.c vxspu_host.c))
 game_host: $(BUILD)/game_host
 $(BUILD)/game_host: $(BUILD)/game/layout.ld $(HOST_OBJS)

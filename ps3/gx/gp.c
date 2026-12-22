@@ -15,32 +15,13 @@
 #include "../os/prof.h"
 #include "../os/sync.h"
 #include "../os/udplog.h"
+#include "fe_shared.h"
 #include "fifo.h"
-
-#define OP_NOP 0x00
-#define OP_LOAD_CP 0x08
-#define OP_LOAD_XF 0x10
-#define OP_LOAD_INDX_A 0x20
-#define OP_LOAD_INDX_D 0x38
-#define OP_CALL_DL 0x40
-#define OP_METRICS 0x44
-#define OP_INVL_VC 0x48
-#define OP_LOAD_BP 0x61
-// The port's own, opcodes the GameCube does not have: a copy into game memory (gp_post_copy), and a memory range
-// the CPU rewrote (gp_post_mem_changed).
-#define OP_PS3_COPY 0x7D
-#define OP_PS3_MEM_CHANGED 0x7E
-#define OP_DRAW 0x80
 
 // PE token register, __peReg[7].
 #define PE_TOKEN_PADDR 0x0C00100E
 
 #define VTX_SIZE_UNKNOWN 0xFFFF
-
-// Bytes per component: u8, s8, u16, s16, f32.
-static const u8 comp_size[8] = { 1, 1, 2, 2, 4, 0, 0, 0 };
-// Direct colours: RGB565, RGB8, RGBX8, RGBA4, RGBA6, RGBA8.
-static const u8 color_size[8] = { 2, 3, 4, 2, 3, 4, 0, 0 };
 
 static GpState state;
 static const GpBackend* backend;
@@ -86,68 +67,12 @@ static void invalidate_vtx_sizes(void)
     memset(state.vtx_size, 0xFF, sizeof(state.vtx_size));
 }
 
-// Texture coordinate n's count bit and format, from VAT A to C.
-static void tex_format(const GpState* s, int vat, int n, u32* count, u32* fmt)
-{
-    static const u8 word[8] = { 0, 1, 1, 1, 1, 2, 2, 2 };
-    static const u8 shift[8] = { 21, 0, 9, 18, 27, 5, 14, 23 };
-    u32 v = word[n] == 0 ? s->vat_a[vat] : word[n] == 1 ? s->vat_b[vat] : s->vat_c[vat];
-
-    *count = (v >> shift[n]) & 1;
-    *fmt = (v >> (shift[n] + 1)) & 7;
-}
-
 u32 gp_vertex_size(GpState* s, int vat)
 {
-    u32 lo = s->vcd_lo, hi = s->vcd_hi, a = s->vat_a[vat];
-    u32 size = 0, t;
-    int i;
-
-    if (s->vtx_size[vat] != VTX_SIZE_UNKNOWN) {
-        return s->vtx_size[vat];
+    if (s->vtx_size[vat] == VTX_SIZE_UNKNOWN) {
+        s->vtx_size[vat] = (u16) gx_vertex_size(s->vcd_lo, s->vcd_hi, s->vat_a[vat], s->vat_b[vat], s->vat_c[vat]);
     }
-    // Matrix indices: one byte each, direct only.
-    for (i = 0; i < 9; i++) {
-        size += (lo >> i) & 1;
-    }
-    t = (lo >> 9) & 3;
-    if (t == 1) {
-        size += comp_size[(a >> 1) & 7] * ((a & 1) ? 3 : 2);
-    } else if (t >= 2) {
-        size += t - 1;
-    }
-    t = (lo >> 11) & 3;
-    if (t != 0) {
-        bool nbt = (a >> 9) & 1;
-
-        if (t == 1) {
-            size += comp_size[(a >> 10) & 7] * (nbt ? 9 : 3);
-        } else {
-            // NBT with NormalIndex3 has an index for each of the three vectors.
-            size += (t - 1) * ((nbt && (a >> 31)) ? 3 : 1);
-        }
-    }
-    for (i = 0; i < 2; i++) {
-        t = (lo >> (13 + 2 * i)) & 3;
-        if (t == 1) {
-            size += color_size[(a >> (14 + 4 * i)) & 7];
-        } else if (t >= 2) {
-            size += t - 1;
-        }
-    }
-    for (i = 0; i < 8; i++) {
-        u32 count, fmt;
-
-        t = (hi >> (2 * i)) & 3;
-        if (t == 1) {
-            tex_format(s, vat, i, &count, &fmt);
-            size += comp_size[fmt] * (count ? 2 : 1);
-        } else if (t >= 2) {
-            size += t - 1;
-        }
-    }
-    s->vtx_size[vat] = (u16) size;
-    return size;
+    return s->vtx_size[vat];
 }
 
 u32 gp_list_draws(GpState* s, const u8* p, u32 size, GpListDraw* out, u32 max)
@@ -396,13 +321,6 @@ static const u8 bp_class[256] = {
     [0x40 ... 0x42] = BC_RASTER, [0x43] = BC_TEV | BC_RASTER, [0x59] = BC_RASTER,          [0x80 ... 0xBF] = BC_TEX,
     [0xC0 ... 0xE7] = BC_TEV,    [0xEE ... 0xF2] = BC_TEV,    [0xF3] = BC_RASTER,          [0xF4 ... 0xFD] = BC_TEV,
 };
-
-// The BP registers whose write does more than store the value (bp_write).
-static inline bool bp_has_effect(u32 reg)
-{
-    return reg == BP_PE_DONE || reg == BP_PE_TOKEN || reg == BP_PE_TOKEN_INT || reg == BP_EFB_COPY ||
-           reg == BP_LOAD_TLUT1 || reg == BP_TEX_INVALIDATE;
-}
 
 // Stores a BP write under the mask: its register.
 static inline u32 bp_store(Gens* g, u32 v)

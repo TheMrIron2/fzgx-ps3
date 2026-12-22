@@ -1,4 +1,4 @@
-// Host stand-ins for the vertex program: a thread instead of an SPU, DMA as memcpy. Addresses below 4 GB, as
+// Host stand-ins for the vertex program and the command reader: a thread instead of an SPU, DMA as memcpy. Addresses below 4 GB, as
 // under qemu-ppc64 -R 0x100000000.
 #include <pthread.h>
 #include <stdbool.h>
@@ -6,10 +6,12 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "../gx/fe_shared.h"
 #include "../gx/vx_shared.h"
 #include "../gx/vxspu_io.h"
 
 bool vx_start(VxShared* shared);
+bool fe_start(FeShared* shared);
 
 void vxio_get(void* ls, uint32_t ea, uint32_t size)
 {
@@ -51,4 +53,17 @@ bool vx_start(VxShared* shared)
     pthread_t t;
 
     return pthread_create(&t, NULL, thread_main, shared) == 0;
+}
+
+static void* fe_main(void* arg)
+{
+    fe_spu_main((uint32_t) (uintptr_t) arg);
+    return NULL;
+}
+
+bool fe_start(FeShared* shared)
+{
+    pthread_t t;
+
+    return pthread_create(&t, NULL, fe_main, shared) == 0;
 }

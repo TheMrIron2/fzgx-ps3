@@ -6,9 +6,11 @@
 
 #include <ps3_dolphin.h>
 
+#include "../gx/fe.h"
 #include "../gx/backend.h"
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
+#include "../os/bench.h"
 #include "../os/diag.h"
 #include "../os/intr.h"
 #include "../os/prof.h"
@@ -326,6 +328,7 @@ void VIInit(void)
     if (!gx_rsx_init()) {
         OSPanic(__FILE__, __LINE__, "the RSX did not start\n");
     }
+    fe_off = ps3_option("no-reader");
     gp_init(gx_rsx_backend(), GP_RING_SIZE);
     ps3_intr_set_handler(PS3_INTR_VI, retrace);
     dev_set_vblank(raise_retrace);

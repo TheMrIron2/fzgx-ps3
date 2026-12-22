@@ -16,4 +16,10 @@ void ps3_bench_restart(void);
 // Once a picture of the demo race. Returns 1 on a course's first picture, 2 once it has shown them all, 0 otherwise.
 int ps3_bench_picture(void);
 
+// For measurements: whether the setting "options" has this word. "no-reader": the GP thread reads the GX commands, not an
+// SPU. "no-overlap": the game waits for the end of each picture's drawing before it goes on.
+int ps3_option(const char* word);
+// The second, for the game's files.
+int ps3_frames_apart(void);
+
 #endif

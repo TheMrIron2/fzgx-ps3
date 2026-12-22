@@ -1,5 +1,5 @@
 // The GameCube GP behind the SDK's GX library: the GP thread decodes the FIFO the library writes and keeps
-// the CP, XF and BP registers; a backend draws from them. Register numbers as in Dolphin's VideoCommon.
+// the CP, XF and BP registers; a backend draws from them.
 #ifndef PS3_GX_GP_H
 #define PS3_GX_GP_H
 
@@ -7,34 +7,7 @@
 
 #include <dolphin/types.h>
 
-// CP registers.
-#define CP_MATINDEX_A 0x30
-#define CP_MATINDEX_B 0x40
-#define CP_VCD_LO 0x50
-#define CP_VCD_HI 0x60
-#define CP_VAT_A 0x70
-#define CP_VAT_B 0x80
-#define CP_VAT_C 0x90
-#define CP_ARRAY_BASE 0xA0
-#define CP_ARRAY_STRIDE 0xB0
-
-// XF memory and registers (addresses 0x1000 and up).
-#define XF_MEM_SIZE 0x680
-#define XF_NRM_MTX 0x400
-#define XF_DUALTEX_MTX 0x500
-#define XF_LIGHTS 0x600
-#define XF_REG_BASE 0x1000
-#define XF_REG_COUNT 0x58
-
-// BP registers with side effects.
-#define BP_PE_DONE 0x45
-#define BP_PE_TOKEN 0x47
-#define BP_PE_TOKEN_INT 0x48
-#define BP_EFB_COPY 0x52
-#define BP_LOAD_TLUT1 0x65
-#define BP_TEX_INVALIDATE 0x66
-#define BP_TEV_REGISTER 0xE0
-#define BP_MASK 0xFE
+#include "gx_regs.h"
 
 // Primitive types, from the draw opcodes 0x80-0xB8.
 enum {

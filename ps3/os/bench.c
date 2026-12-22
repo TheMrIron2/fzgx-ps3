@@ -8,6 +8,7 @@
 #include <dolphin/os.h>
 #include <dolphin/vi.h>
 
+#include "../gx/fe.h"
 #include "prof.h"
 #include "sys.h"
 
@@ -40,7 +41,7 @@ typedef struct Slow {
 static Slow slow[SLOWEST];
 static u32 last_counts[COUNTS];
 
-static u32 start_left;
+static u32 start_left, first_read, first_kept, first_idle;
 static uint64_t start_now;
 static uint64_t last_now, last_ticks[PROF_COUNT];
 
@@ -79,6 +80,27 @@ static void read_setting(void)
     }
     ended = false;
     OSReport("bench: %d courses, %u pictures each\n", ncourses, pictures);
+}
+
+int ps3_option(const char* word)
+{
+    char text[128];
+
+    if (!ps3_sys_setting("options", text, sizeof(text)) || strstr(text, word) == NULL) {
+        return 0;
+    }
+    OSReport("option: %s\n", word);
+    return 1;
+}
+
+int ps3_frames_apart(void)
+{
+    static int apart = -1;
+
+    if (apart < 0) {
+        apart = ps3_option("no-overlap");
+    }
+    return apart;
 }
 
 void ps3_bench_seed(unsigned* seed)
@@ -189,7 +211,7 @@ static void report_slow(void)
 
 static void report(void)
 {
-    u32 retraces = last_retrace - first_retrace;
+    u32 retraces = last_retrace - first_retrace, read, kept, idle;
     int k;
 
     // Late: on the screen for more than one retrace. The slowest second: the WINDOW pictures that took the longest.
@@ -207,6 +229,10 @@ static void report(void)
         OSReport("bench: course %d: %s, us a picture: mean %u, median %u, 99%% %u, most %u\n", courses[at],
                  kind_names[k], (u32) (sum / count), us[k][count / 2], us[k][count - 1 - count / 100],
                  us[k][count - 1]);
+    }
+    if (fe_counts(&read, &kept, &idle)) {
+        OSReport("bench: course %d: command reader, a picture: %u register writes read, %u passed on, %u us idle\n",
+                 courses[at], (read - first_read) / count, (kept - first_kept) / count, (idle - first_idle) / count);
     }
     report_slow();
 }
@@ -265,6 +291,7 @@ int ps3_bench_picture(void)
     last_retrace = retrace;
     if (count == 0) {
         first_retrace = retrace;
+        fe_counts(&first_read, &first_kept, &first_idle);
         late = worst = worst_at = window = 0;
         memset(slow, 0, sizeof(slow));
         OSReport("bench: course %d: the first %u pictures took %u ms\n", courses[at], START, to_us(now - start_now) / 1000);

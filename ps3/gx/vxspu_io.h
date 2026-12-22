@@ -1,4 +1,4 @@
-// What the vertex program (vxspu.c) needs from where it runs: an SPU (vxspu_cell.c), or a thread in the host
+// What the vertex program (vxspu.c) and the command reader (fespu.c) need from where they run: an SPU (vxspu_cell.c), or a thread in the host
 // builds (tests/vxspu_host.c). Each call waits until its transfer is done.
 #ifndef PS3_GX_VXSPU_IO_H
 #define PS3_GX_VXSPU_IO_H
@@ -20,5 +20,7 @@ void vxio_wait_us(uint32_t us);
 
 // The program; shared_ea is the VxShared block's address.
 void vx_spu_main(uint32_t shared_ea);
+// The same for the FeShared block.
+void fe_spu_main(uint32_t shared_ea);
 
 #endif

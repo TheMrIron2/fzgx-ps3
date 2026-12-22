@@ -1,4 +1,4 @@
-// vxspu_io on a real SPU: MFC DMA and list DMA (spu-gcc only).
+// vxspu_io on a real SPU: MFC DMA and list DMA (spu-gcc only). SPU_MAIN is the program.
 #include <spu_intrinsics.h>
 #include <spu_mfcio.h>
 #include <sys/spu_thread.h>
@@ -59,7 +59,7 @@ void vxio_wait_us(uint32_t us)
 int main(uint64_t arg)
 {
     spu_write_decrementer(0xFFFFFFFF);
-    vx_spu_main((uint32_t) arg);
+    SPU_MAIN((uint32_t) arg);
     spu_thread_exit(0);
     return 0;
 }

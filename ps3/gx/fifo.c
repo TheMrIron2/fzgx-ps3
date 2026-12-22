@@ -1,4 +1,5 @@
 // The GP ring between the write-gather pipe and the GP thread. See fifo.h.
+#include "fe.h"
 #include "fifo.h"
 
 #include <malloc.h>
@@ -36,6 +37,13 @@ static u64 prod_base;
 static u64 cons_base;
 static u64 published;
 static u64 consumed;
+
+// With the command reader on an SPU (fespu.c) between the two sides, the GP thread reads a stream and ring of its own:
+// consumed, cons_base and gp_fifo_* are of that one. The positions the SPU writes are the low 32 bits.
+static FeShared* fe;
+static u8* cons_ring;
+// Waits for the SPU look again after this long: it cannot wake a thread.
+#define FE_POLL_US 30
 
 static PsMutex lock = PS_MUTEX_INIT;
 static PsCond data_cond = PS_COND_INIT;
@@ -94,9 +102,11 @@ void gp_fifo_init(u32 size)
     }
     __GXPipeWp = ring;
     __GXPipeLimit = ring;
-    gp_fifo_rp = ring;
-    gp_fifo_avail = ring;
-    gp_fifo_released = ring;
+    fe = fe_init(ring, size);
+    cons_ring = fe != NULL ? (u8*) (uintptr_t) fe->out_ea : ring;
+    gp_fifo_rp = cons_ring;
+    gp_fifo_avail = cons_ring;
+    gp_fifo_released = cons_ring;
 #ifdef GX_PIPE_HASH
     atexit(hash_report);
 #endif
@@ -107,12 +117,46 @@ static u64 load(u64* p)
     return __atomic_load_n(p, __ATOMIC_SEQ_CST);
 }
 
+// The bytes of the game's stream that are read.
+static u64 read_so_far(void)
+{
+    u64 pub;
+    u32 tail;
+
+    if (fe == NULL) {
+        return load(&consumed);
+    }
+    // In this order: the SPU has not read more than this pub.
+    tail = __atomic_load_n(&fe->in_tail, __ATOMIC_SEQ_CST);
+    pub = load(&published);
+    return pub - (u32) ((u32) pub - tail);
+}
+
+// The bytes there are for the GP thread, which has taken pos of them.
+static u64 ready(u64 pos)
+{
+    return fe == NULL ? load(&published) : pos + (u32) (__atomic_load_n(&fe->out_head, __ATOMIC_SEQ_CST) - (u32) pos);
+}
+
+// Whether the GP thread waits, with nothing on its way to it. The SPU's in_tail before its out_head: once the first has
+// all, the second is final.
+static bool all_done(u64 pos)
+{
+    u64 done;
+
+    if (!__atomic_load_n(&cons_waiting, __ATOMIC_SEQ_CST) || read_so_far() < pos) {
+        return false;
+    }
+    done = load(&consumed);
+    return fe == NULL || ready(done) == done;
+}
+
 static void wait_consumed(u64 pos)
 {
     uint64_t t;
     bool released;
 
-    if (load(&consumed) >= pos) {
+    if (read_so_far() >= pos) {
         return;
     }
     // The GameCube suspended the writer of a full FIFO, and the other threads ran.
@@ -121,8 +165,12 @@ static void wait_consumed(u64 pos)
     ps_mutex_lock(&lock);
     __atomic_store_n(&prod_waiting, 1, __ATOMIC_SEQ_CST);
     ps3_diag.ring_space_wait = 1;
-    while (load(&consumed) < pos) {
-        ps_cond_wait(&space_cond, &lock);
+    while (read_so_far() < pos) {
+        if (fe != NULL) {
+            ps_cond_timedwait(&space_cond, &lock, FE_POLL_US);
+        } else {
+            ps_cond_wait(&space_cond, &lock);
+        }
     }
     ps3_diag.ring_space_wait = 0;
     __atomic_store_n(&prod_waiting, 0, __ATOMIC_SEQ_CST);
@@ -136,6 +184,9 @@ static void wait_consumed(u64 pos)
 static void publish(u64 pos)
 {
     __atomic_store_n(&published, pos, __ATOMIC_SEQ_CST);
+    if (fe != NULL) {
+        __atomic_store_n(&fe->in_head, (u32) pos, __ATOMIC_SEQ_CST);
+    }
     if (__atomic_load_n(&cons_waiting, __ATOMIC_SEQ_CST)) {
         ps_mutex_lock(&lock);
         ps_cond_signal(&data_cond);
@@ -232,7 +283,7 @@ u32 __GXPipeRecordEnd(void)
 int __GXPipeIdle(void)
 {
     __GXPipeFlush();
-    return __atomic_load_n(&cons_waiting, __ATOMIC_SEQ_CST) && load(&consumed) >= load(&published);
+    return all_done(load(&published));
 }
 
 void __GXPipeMakeRoom(void)
@@ -250,7 +301,7 @@ void __GXPipeMakeRoom(void)
     pos = wrap_and_publish();
     for (;;) {
         // A store at pos must not reach bytes the GP has not taken.
-        u64 limit = load(&consumed) + ring_size - SLACK;
+        u64 limit = read_so_far() + ring_size - SLACK;
 
         if (limit > prod_base + ring_size) {
             limit = prod_base + ring_size;
@@ -262,7 +313,7 @@ void __GXPipeMakeRoom(void)
             __GXPipeLimit = ring + (limit - prod_base);
             return;
         }
-        wait_consumed(load(&consumed) + 1);
+        wait_consumed(read_so_far() + 1);
     }
 }
 
@@ -276,13 +327,17 @@ void __GXPipeFlush(void)
 // The consumer's stream position.
 static u64 cons_pos(void)
 {
-    return cons_base + (u64) (gp_fifo_rp - ring);
+    return cons_base + (u64) (gp_fifo_rp - cons_ring);
 }
 
 void gp_fifo_release(void)
 {
     gp_fifo_released = gp_fifo_rp;
     __atomic_store_n(&consumed, cons_pos(), __ATOMIC_SEQ_CST);
+    if (fe != NULL) {
+        __atomic_store_n(&fe->out_tail, (u32) consumed, __ATOMIC_RELEASE);
+        return;
+    }
     if (__atomic_load_n(&prod_waiting, __ATOMIC_SEQ_CST)) {
         ps_mutex_lock(&lock);
         ps_cond_signal(&space_cond);
@@ -290,18 +345,47 @@ void gp_fifo_release(void)
     }
 }
 
+// While the SPU has commands of the game's to read, its output is a moment away: worth no sleep. Returns as ready.
+static u64 wait_reader(u64 pos)
+{
+    uint64_t t = ps3_prof_now();
+    u32 spins;
+    u64 pub = pos;
+
+    for (spins = 0; spins < 2000 && !__atomic_load_n(&kicked, __ATOMIC_RELAXED); spins++) {
+        bool at_end = read_so_far() >= load(&published);
+
+        if ((pub = ready(pos)) > pos || at_end) {
+            break;
+        }
+        // Low, then medium SMT priority: the main thread gets the core's issue slots meanwhile.
+        __asm__ volatile("or 1,1,1\n\tor 2,2,2");
+    }
+    ps3_prof_lap(PROF_GP_IDLE, &t);
+    return pub;
+}
+
 // Waits until the stream holds more than pos; returns the published position.
 static u64 wait_published(u64 pos)
 {
-    u64 pub = load(&published);
+    u64 pub = ready(pos);
 
     if (pub > pos) {
+        return pub;
+    }
+    if (fe != NULL && (pub = wait_reader(pos)) > pos) {
         return pub;
     }
     ps_mutex_lock(&lock);
     __atomic_store_n(&cons_waiting, 1, __ATOMIC_SEQ_CST);
     ps3_diag.gp_wait = 1;
-    while ((pub = load(&published)) <= pos) {
+    for (;;) {
+        // In this order, as in all_done.
+        bool at_end = fe == NULL || read_so_far() >= load(&published);
+
+        if ((pub = ready(pos)) > pos) {
+            break;
+        }
         // Not idle while it runs, for gp_fifo_sync.
         if (kicked) {
             kicked = 0;
@@ -316,7 +400,11 @@ static u64 wait_published(u64 pos)
         {
             uint64_t t = ps3_prof_now();
 
-            ps_cond_wait(&data_cond, &lock);
+            if (at_end) {
+                ps_cond_wait(&data_cond, &lock);
+            } else {
+                ps_cond_timedwait(&data_cond, &lock, FE_POLL_US);
+            }
             ps3_prof_lap(PROF_GP_IDLE, &t);
         }
     }
@@ -328,8 +416,8 @@ static u64 wait_published(u64 pos)
 
 static void wrap_reader(void)
 {
-    if (gp_fifo_rp == ring + ring_size) {
-        gp_fifo_rp = ring;
+    if (gp_fifo_rp == cons_ring + ring_size) {
+        gp_fifo_rp = cons_ring;
         cons_base += ring_size;
     }
 }
@@ -338,7 +426,7 @@ static void update_avail(u64 pub)
 {
     u64 end = pub - cons_base;
 
-    gp_fifo_avail = ring + (end < ring_size ? end : ring_size);
+    gp_fifo_avail = cons_ring + (end < ring_size ? end : ring_size);
 }
 
 const u8* gp_fifo_take_slow(u32 n)
@@ -349,9 +437,9 @@ const u8* gp_fifo_take_slow(u32 n)
     // The bytes taken so far are parsed; giving them back lets the producer go on while this waits.
     gp_fifo_release();
     wrap_reader();
-    if (n <= MAX_DIRECT_READ(ring_size) && n <= (u32) (ring + ring_size - gp_fifo_rp)) {
+    if (n <= MAX_DIRECT_READ(ring_size) && n <= (u32) (cons_ring + ring_size - gp_fifo_rp)) {
         u64 pos = cons_pos();
-        u64 pub = load(&published);
+        u64 pub = ready(pos);
 
         while (pub < pos + n) {
             pub = wait_published(pub);
@@ -381,8 +469,8 @@ const u8* gp_fifo_take_slow(u32 n)
         if (chunk > pub - pos) {
             chunk = (u32) (pub - pos);
         }
-        if (chunk > (u32) (ring + ring_size - gp_fifo_rp)) {
-            chunk = (u32) (ring + ring_size - gp_fifo_rp);
+        if (chunk > (u32) (cons_ring + ring_size - gp_fifo_rp)) {
+            chunk = (u32) (cons_ring + ring_size - gp_fifo_rp);
         }
         memcpy(scratch + done, gp_fifo_rp, chunk);
         gp_fifo_rp += chunk;
@@ -390,7 +478,7 @@ const u8* gp_fifo_take_slow(u32 n)
         gp_fifo_release();
     }
     wrap_reader();
-    update_avail(load(&published));
+    update_avail(ready(cons_pos()));
     return scratch;
 }
 
@@ -414,7 +502,7 @@ void gp_fifo_sync(void)
     __GXPipeFlush();
     pos = load(&published);
     ps_mutex_lock(&lock);
-    while (!(__atomic_load_n(&cons_waiting, __ATOMIC_SEQ_CST) && load(&consumed) >= pos)) {
+    while (!all_done(pos)) {
         ps_cond_wait(&idle_cond, &lock);
     }
     ps_mutex_unlock(&lock);

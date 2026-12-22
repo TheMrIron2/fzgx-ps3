@@ -101,6 +101,8 @@ void fn_8006FCB4(void) {
  * has to include the copy to the display buffer, which the next retrace shows. */
 #if defined(TARGET_PS3) && !defined(PS3_SERIAL_FRAMES)
 #define PS3_NEXT_FRAME_OVERLAPS
+extern int ps3_frames_apart(void);
+extern void ps3_gx_wait_draw_done(void);
 #endif
 
 void fn_8006FD1C(void) {
@@ -133,6 +135,9 @@ void fn_8006FD1C(void) {
     GXCopyDisp((void *)lbl_801A6D30->currentBuffer, 1);
 #ifdef PS3_NEXT_FRAME_OVERLAPS
     GXSetDrawDone();
+    if (ps3_frames_apart()) {
+        ps3_gx_wait_draw_done();
+    }
 #endif
     fn_80070100();
     lbl_801A6CCC = VIGetRetraceCount();

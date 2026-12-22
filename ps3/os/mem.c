@@ -7,6 +7,8 @@
 
 #include <dolphin/os.h>
 
+#include "../gx/fe_shared.h"
+
 #define MAX_REGIONS 8
 #define MMIO_BASE 0x0C000000
 #define MMIO_SIZE 0x9000
@@ -18,16 +20,12 @@
 // Physical 0 stays unmapped, so a null pointer never translates to a valid address.
 #define PHYS_START 0x8000
 
-typedef struct Region {
-    uintptr_t base;
-    u32 size;
-    u32 phys;
-} Region;
+_Static_assert(MAX_REGIONS == FE_REGIONS && sizeof(uintptr_t) == 4, "the SPU reads the table");
 
 // hw_regs.h: where the game's LC_BASE points.
 u8 __LCMemory[0x4000] __attribute__((aligned(128)));
 
-static Region regions[MAX_REGIONS];
+static FeRegion regions[MAX_REGIONS] __attribute__((aligned(128)));
 static int nregions;
 static u32 phys_next = PHYS_START;
 static u16 mmio[MMIO_SIZE / 2] __attribute__((aligned(32)));
@@ -38,7 +36,7 @@ bool ps3_mem_add_region(void* base, u32 size)
     // 32-byte aligned on both sides, so GX's 32-byte units keep their meaning.
     uintptr_t start = (uintptr_t) base & ~(uintptr_t) 31;
     u64 len = (u64) ((uintptr_t) base - start) + size;
-    Region* r;
+    FeRegion* r;
 
     if (nregions == MAX_REGIONS || (u64) phys_next + len > PS3_PHYS_LIMIT) {
         OSReport("ps3_mem_add_region: no room for %p + 0x%x\n", base, size);
@@ -46,11 +44,17 @@ bool ps3_mem_add_region(void* base, u32 size)
     }
     r = &regions[nregions];
     r->base = start;
-    r->size = (u32) len;
     r->phys = phys_next;
+    // Last: an SPU may read the entry meanwhile, and one without a size maps nothing.
+    __atomic_store_n(&r->size, (u32) len, __ATOMIC_RELEASE);
     phys_next = (u32) ((phys_next + len + 0xFFF) & ~0xFFFull);
     __atomic_store_n(&nregions, nregions + 1, __ATOMIC_RELEASE);
     return true;
+}
+
+const FeRegion* ps3_mem_regions(void)
+{
+    return regions;
 }
 
 volatile u16* ps3_mmio16(u32 paddr)

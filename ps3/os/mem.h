@@ -12,6 +12,8 @@
 // Maps [base, base + size) to the next free physical range. Returns false when the physical range is full.
 // Only before the threads that translate addresses start (OSInit): the translations read regions unordered.
 bool ps3_mem_add_region(void* base, u32 size);
+// The table of the regions, FE_REGIONS entries in one 128-byte line, for the SPU (gx/fespu.c).
+const struct FeRegion* ps3_mem_regions(void);
 // The flipper's MMIO registers (CP, PE, PI, MEM) as plain memory, by GameCube physical address.
 volatile u16* ps3_mmio16(u32 paddr);
 
