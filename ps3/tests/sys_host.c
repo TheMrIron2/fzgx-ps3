@@ -3,11 +3,13 @@
 #include "../os/udplog.h"
 #include "audio_host.h"
 
+#include <ctype.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
@@ -146,6 +148,24 @@ bool ps3_sys_poll(void)
 }
 
 // No XMB on the host.
+bool ps3_sys_setting(const char* name, char* text, unsigned size)
+{
+    char variable[64] = "FZGX_HOST_";
+    size_t i, n = strlen(variable);
+    const char* value;
+
+    for (i = 0; name[i] != '\0' && n < sizeof(variable) - 1; i++) {
+        variable[n++] = (char) toupper((unsigned char) name[i]);
+    }
+    variable[n] = '\0';
+    value = getenv(variable);
+    if (value == NULL) {
+        return false;
+    }
+    snprintf(text, size, "%s", value);
+    return true;
+}
+
 bool ps3_sys_overlay(void)
 {
     return false;

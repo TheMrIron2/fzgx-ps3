@@ -956,11 +956,18 @@ void fn_1_F47A0(u32 value) {
     lbl_1_bss_7F020 = value;
 }
 
+#ifdef TARGET_PS3
+extern void ps3_bench_seed(u32 *seed); /* ps3/os/bench.h */
+#endif
+
 u32 fn_1_F47AC(void) {
     u32 tick;
     u8 flags;
 
     tick = OSGetTick();
+#ifdef TARGET_PS3
+    ps3_bench_seed(&tick);
+#endif
     flags = lbl_1_bss_7EFD4;
     if ((flags & 1) == 0) {
         return tick;

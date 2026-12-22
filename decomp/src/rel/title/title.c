@@ -415,6 +415,17 @@ static void draw_press_start(void) {
 
 /* Byte offset of a texel in the tiled 16x16 I8 fire texture; buf picks the buffer.
    Tiles past the end of a buffer give texel zero. */
+#ifdef TARGET_PS3
+/* the port's benchmark (ps3/os/bench.h) */
+extern int ps3_bench_course(int chosen);
+extern int ps3_bench_on(void);
+extern int ps3_bench_picture(void);
+extern void ps3_bench_restart(void);
+#define FIRE_TICK() (ps3_bench_on() ? lbl_801A66A0 : OSGetTick()) /* the same pictures every time */
+#else
+#define FIRE_TICK() OSGetTick()
+#endif
+
 static inline u32 fire_offset(u32 x, u32 y, u32 buf) {
     u32 tile = ((x / 8) + (y / 4) * 2) * 32;
     u32 tile_x = x % 8;
@@ -451,7 +462,7 @@ void fn_8_0(const FontDrawPacket *packet, FontVertex *vertices) {
     /* the bottom rows: one hot texel in eight, the others cool down */
     for (i = 0; i < 16; i++) {
         texel = fire_offset(i, 14, lbl_8_bss_C);
-        if (i % 8 == (OSGetTick() & 7)) {
+        if (i % 8 == (FIRE_TICK() & 7)) {
             heat = 255;
         } else if (lbl_8_bss_20[texel] > 40) {
             heat = lbl_8_bss_20[texel] - 40;
@@ -481,8 +492,21 @@ void fn_8_0(const FontDrawPacket *packet, FontVertex *vertices) {
         }
     }
 
+#ifdef TARGET_PS3
+    /* The next frame heats the bottom rows of this buffer while the GP may still draw it. On the original those bytes
+     * stay in the CPU's cache, where the GP does not see them. */
+    {
+        static u8 drawn[2][256] __attribute__((aligned(32)));
+        u8 *copy = drawn[lbl_8_bss_C];
+
+        memcpy(copy, lbl_8_bss_20 + next, 256);
+        DCFlushRange(copy, 256);
+        GXInitTexObj(tex_obj, copy, 16, 16, 1, 2, 2, 0);
+    }
+#else
     DCFlushRange(lbl_8_bss_20 + next, 256);
     GXInitTexObj(tex_obj, lbl_8_bss_20 + next, 16, 16, 1, 2, 2, 0);
+#endif
     fn_80073778(tex_obj, 1);
     lbl_8_bss_C ^= 1;
     lbl_8006DAEC();
@@ -560,6 +584,9 @@ static void start_demo(void) {
     }
     lbl_1_bss_58.opening = (lbl_1_bss_58.opening + 1) & 3;
     if (lbl_1_bss_96A == 0x9C) {
+#ifdef TARGET_PS3
+        ps3_bench_restart();
+#endif
         fn_1_3EF8C(6);
         fn_1_3ED8C(0, 3, 1, lbl_8_bss_224, 10, 30, 0);
         fn_1_3EB78(0, 0, 0, 0);
@@ -582,6 +609,19 @@ static s32 check_start(GamePad *pad, PADStatus *status, s32 count) {
 }
 
 int fn_8_4D8(u32 *flags) {
+#ifdef TARGET_PS3
+    switch (ps3_bench_picture()) {
+    case 1:
+        ps3_bench_restart();
+        break;
+    case 2:
+        /* the end of the race, from its last fade on */
+        if (lbl_8_bss_22C == 0 && lbl_8_bss_228 > 16) {
+            lbl_8_bss_228 = 16;
+        }
+        break;
+    }
+#endif
     if (lbl_8_bss_228 != 0) {
         lbl_8_bss_228--;
     } else {
@@ -802,6 +842,14 @@ void fn_8_BE4(void) {
     case 14: lbl_8_bss_224 = 27; break;
     default: lbl_8_bss_224 = 1; break;
     }
+#ifdef TARGET_PS3
+    lbl_8_bss_224 = ps3_bench_course(lbl_8_bss_224);
+    if (ps3_bench_on()) {
+        /* straight to the demo race, with neither the memory card nor the films */
+        lbl_801A66BA = 0;
+        lbl_1_bss_58.opening = 0;
+    }
+#endif
 
     if (lbl_1_bss_58.opening == 0 || lbl_1_bss_58.opening == 2) {
         s8 i;

@@ -18,6 +18,10 @@ long long ps3_sys_local_time(void);
 // The largest memory container lv2 grants now, in MB: the free user memory.
 unsigned ps3_sys_free_mb(void);
 
+// A setting for tests: the first line of the file <name>.txt beside the program (the host reads FZGX_HOST_<NAME>).
+// Returns false with none.
+bool ps3_sys_setting(const char* name, char* text, unsigned size);
+
 // Runs the XMB callbacks. Returns true once the XMB has asked the game to quit.
 bool ps3_sys_poll(void);
 

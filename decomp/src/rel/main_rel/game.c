@@ -4459,6 +4459,10 @@ static void game_save_heap_free(u32 heap)
 }
 /* fzgx:end car_status_check */
 
+#ifdef TARGET_PS3
+extern void ps3_bench_restart(void); /* ps3/os/bench.h */
+#endif
+
 /* fzgx:begin fn_1_30054 */
 static inline void *fn_1_30054_name(u8 id)
 {
@@ -4487,6 +4491,9 @@ void fn_1_30054(void)
     u32 t;
     void *name;
 
+#ifdef TARGET_PS3
+    ps3_bench_restart(); /* the loading before took a varying number of frames */
+#endif
     fn_1_435C(lbl_1_bss_25CA4);
     name = fn_1_30054_name(lbl_1_bss_3C30.unk_6);
     lbl_1_bss_25CA8 = fn_1_3F8C("GameCalcLight", GameCalcLight, name, 5);
@@ -6364,6 +6371,9 @@ void fn_1_3522C(void) {
     s32 random;
     u32 created;
 
+#ifdef TARGET_PS3
+    ps3_bench_restart(); /* the loading before took a varying number of frames */
+#endif
     lbl_1_bss_3C30.unk_8 = lbl_1_bss_3C00;
     if (lbl_1_bss_3C30.unk_9 > 30) {
         lbl_1_bss_3C30.unk_9 = 30;

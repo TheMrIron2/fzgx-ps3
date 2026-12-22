@@ -2,7 +2,9 @@
 #include "sys.h"
 #include "udplog.h"
 
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <ppu-asm.h>
 #include <sys/memory.h>
@@ -12,6 +14,10 @@
 
 // The game's main thread, below the port's threads (1001).
 SYS_PROCESS_PARAM(1100, 0x100000);
+
+#ifndef PS3_APP_DIR
+#define PS3_APP_DIR "/dev_hdd0/game/FZGX00001/USRDIR"
+#endif
 
 static volatile bool quit;
 static volatile bool overlay;
@@ -44,6 +50,25 @@ unsigned long long ps3_sys_timebase(void)
 unsigned long long ps3_sys_timebase_freq(void)
 {
     return sysGetTimebaseFrequency();
+}
+
+bool ps3_sys_setting(const char* name, char* text, unsigned size)
+{
+    char path[128];
+    FILE* f;
+    bool read;
+
+    snprintf(path, sizeof(path), PS3_APP_DIR "/%s.txt", name);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return false;
+    }
+    read = fgets(text, (int) size, f) != NULL;
+    fclose(f);
+    if (read) {
+        text[strcspn(text, "\r\n")] = '\0';
+    }
+    return read;
 }
 
 long long ps3_sys_local_time(void)

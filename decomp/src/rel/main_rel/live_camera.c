@@ -2079,6 +2079,15 @@ static void update_mode(struct fn_1_EE44_Arg0 *arg0) {
     }
 }
 
+#ifdef TARGET_PS3
+/* The title's demo cuts on the beat of its music, which no two runs hit on the same frame. The benchmark (ps3/os/bench.h)
+ * needs the same race every time, so it has only the cut after 240 frames. */
+extern int ps3_bench_on(void);
+#define LIVE_CAMERA_BEAT() (!ps3_bench_on() && fn_1_A5848())
+#else
+#define LIVE_CAMERA_BEAT() fn_1_A5848()
+#endif
+
 void LiveCameraExec(struct fn_1_EE44_Arg0 *arg0, f32 arg1) {
     u16 v1;
     u8 v2;
@@ -2118,7 +2127,7 @@ void LiveCameraExec(struct fn_1_EE44_Arg0 *arg0, f32 arg1) {
             v3 = arg0->unk_6A;
             arg0->unk_6A = v3 + 1;
             arg0->unk_C &= 0xFFDFFFFF;
-            if (fn_1_A5848()) {
+            if (LIVE_CAMERA_BEAT()) {
                 if (lbl_1_bss_17C0)
                     lbl_1_bss_17C0--;
                 else {

@@ -103,6 +103,9 @@ extern s32 CARDSetDiskID(s32, CardSlot);
 #endif
 extern void fn_8006FEFC(void);
 extern u32 fn_1_A8DC4(void);
+#ifdef TARGET_PS3
+extern void ps3_bench_seed(u32 *seed); /* ps3/os/bench.h */
+#endif
 extern void fn_8006FFC4(s32);
 extern void fn_1_44B4(void);
 extern void sound_system_init(void);
@@ -379,6 +382,9 @@ void _prolog(void) {
     lbl_801A66A0 = 0;
     lbl_801A66A4 = 0;
     lbl_801A63C0 = OSGetTick() ^ 0xCAE87FB5;
+#ifdef TARGET_PS3
+    ps3_bench_seed(&lbl_801A63C0);
+#endif
     sound_aram_init();
     pad_sync_rumble();
     fn_1_4B8DC();
