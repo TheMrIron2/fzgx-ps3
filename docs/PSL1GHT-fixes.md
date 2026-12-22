@@ -21,6 +21,7 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
    old and the new code. Earlier entries get one when their patch is prepared.
 7. Submit patches one at a time during development, not all at the end. Towards the end, go through this list again and
    submit what is left.
+8. `upstream/ps3toolchain/hwtest` makes a package that runs the tests of the GCC patches on a PS3 and shows the results.
 
 ## Summary
 
@@ -31,14 +32,16 @@ Checked against: PSL1GHT `939fba25e` (2026-12-21), ps3toolchain `nightly-2026-12
 | 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Read | No | Needs a patch |
 | 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Read | No | Needs a patch |
 | 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | Needs a check |
-| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | n/a | Prototype patch; known as ps3toolchain #129 |
+| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Test built, not run | Patch ready for C (`-mptr32`); known as ps3toolchain #129 |
 | 7 | librsx | No call to set the line width | Read | n/a | Needs a patch |
 | 8 | librsx | Only two vertex data types have names | Read | n/a | Needs a patch |
 | 9 | net | `sendto` fails if `sin_len` is 0 | Reported | Reported by melee-ps3 | Needs a check |
 | 10 | librsx | Draws after a flip are lost until state is bound again | Reported | Reported by melee-ps3 | Needs a check |
 | 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Needs a note |
-| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | n/a | Patch ready |
+| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Test built, not run | Patch ready, corrected 2026-12-22 |
 | 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | Patch ready |
+| 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Test built, not run | Patch ready (`-mlong32`) |
+| 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Read | No | Patch ready |
 
 ## Details
 
@@ -107,19 +110,29 @@ the object 40 bytes. The library wrote past the end of the caller's object, and 
 gave no warning, because the caller sees the object as plain integers. Each such field must be found and marked by hand
 (`PTR32` in `decomp/include/types.h`, with size checks at compile time).
 
-**Prototype:** [gcc-13.2.0-mptr32.patch](../upstream/ps3toolchain/gcc-13.2.0-mptr32.patch) adds `-mptr32` to the PPU GCC.
-Pointers and `size_t` use 4 bytes; registers, `long`, function descriptors and the calling convention stay as they are. It
-applies after ps3dev's own GCC patch and is about 35 lines, because the PowerPC code already keeps the size of a pointer
-apart from the size of an address. The default does not change.
+**Patch:** [gcc-13.2.0-mptr32.patch](../upstream/ps3toolchain/gcc-13.2.0-mptr32.patch) adds `-mptr32` to the PPU GCC.
+Pointers, `size_t` and `ptrdiff_t` use 4 bytes; registers, `long`, function descriptors, TOC entries, constructor tables
+and the calling convention stay as they are. It applies after ps3dev's own GCC patch. The PowerPC code already keeps the
+size of a pointer apart from the size of an address, so it is about 60 lines. The default does not change.
 
-**Test:** [mptr32.c](../upstream/ps3toolchain/tests/mptr32.c) passes in QEMU at `-O0`, `-O1`, `-O2`, `-O3` and `-Os`, linked with
-libraries that use 8-byte pointers. A plain pointer argument is the same in both modes; only pointers in memory differ. Of
-F-Zero GX's 500 files, 437 compile with it and the rest stop on declarations in the source that assume 8 bytes, or on a
-missing picture. Pointer cast warnings go from 3,942 to 62.
+**Test:** GCC's own `gcc.c-torture/execute`, about 1,650 programs, in QEMU at `-O0`, `-O1`, `-O2`, `-O3` and `-Os`, with and
+without the option.
+Two tests fail only with it, because they give `__builtin_setjmp` a buffer of 5 pointers and it needs 5 words of 8 bytes.
+[mptr32.c](../upstream/ps3toolchain/tests/mptr32.c) passes at all levels. Every structure in F-Zero GX's 498 files has the
+same layout as with `-m32`, when `-mlong32` (entry 14) is used too.
 
-**Still to do before it can go upstream:** C++ (thunks, exceptions), `__thread`, inline AltiVec addresses, a second build of
-newlib, libgcc and libstdc++, PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_opd32`), a way to stop
-mixed links, and a run on a PS3. PS3DK's patches show which faults to test for; no code comes from them.
+**How to mix the two sizes.** Libraries keep 8-byte pointers. Arguments and results pass between the two kinds of files.
+A structure or a variable that holds a pointer does not, so these need care in a file with `-mptr32`:
+
+- `stdout` and `stderr`: variables that hold a pointer, in glibc and in newlib's `struct _reent`.
+- `argv`: an array of 8-byte pointers. Keep `main` in a file with 8-byte pointers.
+- A back chain or a saved register on the stack is 8 bytes, so `uintptr_t` is too small to read one.
+- Structures of PSL1GHT without `ATTRIBUTE_PRXPTR`.
+
+`tools/abicheck.py` of this port compares the debug information of the two kinds of files and lists what differs.
+
+**Still to do:** C++ (thunks, exceptions; `g++` does not have the option yet), a second build of newlib, libgcc and
+libstdc++, PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_opd32`), and the run on a PS3.
 
 ### 7. Line width
 
@@ -161,8 +174,12 @@ void call(struct N *n, int v) { for (; n; n = n->n) n->f(n, v++); }
 With `-Os`, GCC saves registers through helper functions that the linker supplies. A check allows them on Linux and
 FreeBSD only, and `cell64lv2.h` defines neither name.
 
-**Patch:** [gcc-13.2.0-os-register-helpers.patch](../upstream/ps3toolchain/gcc-13.2.0-os-register-helpers.patch), one
-condition. With it the example compiles, links with the helpers and gives the same result as `-O2` in QEMU.
+**Patch:** [gcc-13.2.0-os-register-helpers.patch](../upstream/ps3toolchain/gcc-13.2.0-os-register-helpers.patch), two
+conditions. The first version changed only the check. It was wrong: a function that keeps a floating point register over a
+call then used `_savef27`, which does not save the return address, where it needs `_savefpr_27`, and never returned. GCC's
+own tests found that: 27 failures at `-Os` before the correction, 2 after it. `-O3` also has 2.
+
+**Test:** [os-register-helpers.c](../upstream/ps3toolchain/tests/os-register-helpers.c), and `gcc.c-torture/execute` at `-Os`.
 
 **In this port:** not met yet; everything uses `-O2`.
 
@@ -187,6 +204,25 @@ they are small fixes for GCC:
 `mathutil_test` of this port also depends on it: `sin` and `pow` differed from the original in the last bit without it.
 
 **In this port:** `docker/ps3` builds `cc1` with this patch, and the game's files use the option.
+
+### 14. A 4-byte `long`
+
+`long` had 4 bytes on the GameCube, and in the game about 20 structures have such fields. Arithmetic changes too: `acos`
+gave a wrong result for that reason. GCC for MIPS has `-mlong32` for this; the PPU's had nothing.
+
+**Patch:** [gcc-13.2.0-mlong32.patch](../upstream/ps3toolchain/gcc-13.2.0-mlong32.patch), after the one of entry 6. The
+calling convention does not change, because arguments are extended to 64 bits. A structure with a `long`, such as
+`struct stat`, must not pass to a library.
+
+**Test:** [mlong32.c](../upstream/ps3toolchain/tests/mlong32.c), and `gcc.c-torture/execute` without new failures.
+
+### 15. `msgdialog` sample
+
+`samples/sys/msgdialog/source/main.cpp` opens its last dialog with `MSG_DIALOG_BTN_OK`. That is the value a dialog
+returns (1); the type with an OK button is `MSG_DIALOG_BTN_TYPE_OK` (32). The two names differ by one word, so other
+programs may have copied the mistake.
+
+**Patch:** [msgdialog-ok-button.patch](../upstream/psl1ght/msgdialog-ok-button.patch). The sample is its own test.
 
 ## Not shortcomings
 
