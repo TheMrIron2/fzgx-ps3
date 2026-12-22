@@ -33,8 +33,9 @@ cat ../patches/${GCC}-mptr32.patch | patch -p1 -d ${GCC}
 ```
 
 Each of `fp-contract-on`, `os-register-helpers` and `mptr32` applies alone (checked against ps3toolchain `2b1016d`).
-`mlong32` needs `mptr32` first. The whole toolchain, with C++ and newlib, has not been built with them yet: this port
-builds only the C compiler and its driver again.
+`mlong32` needs `mptr32` first. With all four, the whole toolchain builds from
+source with these scripts on Ubuntu 26.04 (GCC 15.2), with C++, newlib, GDB and the SPU tools. libc, libm, libstdc++ and
+libgcc define the same symbols as in the release, and PSL1GHT `4c139d963` and its 45 samples build with it (2026-12-22).
 
 The state of each entry is also in the Patches tab of [board.html](../plan/board.html), which saves to
 [patches.js](../plan/patches.js).
