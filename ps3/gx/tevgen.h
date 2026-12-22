@@ -81,6 +81,7 @@ typedef struct TevConfig {
     // GX's constant destination alpha: the output alpha is dst_pass where the alpha test (dst_func, a GX compare,
     // against dst_ref) passes, dst_fail elsewhere.
     u8 dst_on, dst_func, dst_ref;
+    u8 dst_mul; // and the colour is multiplied by the alpha it had, in place of the blend's source factor
     TevStage st[16];
     TevIndirect ind[4];
     float mval[3][2][4];

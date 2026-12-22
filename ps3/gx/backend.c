@@ -194,9 +194,11 @@ typedef struct AlphaTest {
     u32 func; // DEV_FUNC_*
 } AlphaTest;
 
-// The constant destination alpha: off, from the program alone, or in a pass of its own before the draw, as blending
-// needs the program's alpha.
-enum { DST_OFF, DST_ONE_PASS, DST_TWO_PASSES };
+// The constant destination alpha: off, from the program alone, from the program with the blend's source factor worked
+// out in it, or in a pass of its own before the draw, as the blend needs the program's alpha for the destination.
+enum { DST_OFF, DST_ONE_PASS, DST_BLENDED, DST_TWO_PASSES };
+// In dst_word: the program multiplies its colour by its alpha.
+#define DST_MUL (1u << 30)
 
 // The programs of the constant destination alpha by the program they stand in for.
 #define DST_PROGRAMS 256
@@ -1143,6 +1145,7 @@ static const FpEntry* dst_program(const FpEntry* f, u32 word, bool first)
     cfg.dst_on = 1;
     cfg.dst_func = (u8) func;
     cfg.dst_ref = (u8) (word >> 16);
+    cfg.dst_mul = (word & DST_MUL) != 0;
     // As dst_test tells them apart.
     cfg.dst_pass = (float) value / 255.0f;
     cfg.dst_fail = value != 0 ? 0.0f : 1.0f;
@@ -1296,6 +1299,13 @@ static void set_depth(bool test, u32 func, bool write)
     dev_depth(test, func, write);
 }
 
+// The blend of DST_BLENDED: the program has the source factor in its colour, and its alpha goes in as it is.
+static void dst_blended(void)
+{
+    dev_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255);
+    dst_test(memo.dst_word);
+}
+
 // After the rest of the raster state: how the constant destination alpha is drawn, and what it changes of the state.
 static void apply_dst_alpha(const GpState* s)
 {
@@ -1309,6 +1319,15 @@ static void apply_dst_alpha(const GpState* s)
     }
     memo.dst_word = (dst & 0xFF) | (memo.alpha.on ? memo.alpha.func - DEV_FUNC_NEVER : 7) << 8 |
                     (u32) (memo.alpha.on ? memo.alpha.ref : 0) << 16;
+    if (blended && memo.color_write && (memo.blend_src == DEV_SRC_ALPHA || memo.blend_src == DEV_ONE) &&
+        (memo.blend_dst == DEV_ONE || memo.blend_dst == DEV_ZERO)) {
+        memo.dst_mode = DST_BLENDED;
+        if (memo.blend_src == DEV_SRC_ALPHA) {
+            memo.dst_word |= DST_MUL;
+        }
+        dst_blended();
+        return;
+    }
     if (blended && memo.color_write) {
         memo.dst_mode = DST_TWO_PASSES;
         memo.dst_one_set = false;
@@ -2331,25 +2350,33 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     static bool inside;
     void* efb[2] = { efb_color, efb_depth };
     const FpEntry* dst_f = memo.dst_f;
+    int mode = memo.dst_mode;
     u32 i, n = 0;
 
     if (inside || !dev_debug_drawing() || seen++ % 3 != 0) {
         return false;
     }
     inside = true;
+    memo.dst_mode = DST_TWO_PASSES;
     dev_finish();
     memcpy(before[0], efb[0], BYTES);
     memcpy(before[1], efb[1], BYTES);
     memo.dst_one = false;
-    memo.dst_f = dst_program(memo.f, memo.dst_word, true);
+    memo.dst_f = dst_program(memo.f, memo.dst_word & ~DST_MUL, true);
     issue(indexed, prim, at, count);
     dev_finish();
     memcpy(two[0], efb[0], BYTES);
     memcpy(two[1], efb[1], BYTES);
     memcpy(efb[0], before[0], BYTES);
     memcpy(efb[1], before[1], BYTES);
-    memo.dst_one = true;
+    memo.dst_one = mode == DST_TWO_PASSES;
     memo.dst_f = dst_f;
+    memo.dst_mode = mode;
+    if (mode == DST_BLENDED) {
+        use_fp(dst_f);
+        dev_color_mask(true, true);
+        dst_blended();
+    }
     issue(indexed, prim, at, count);
     dev_finish();
     checks++;
@@ -2373,7 +2400,8 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
 static void issue(bool indexed, u32 prim, u32 at, u32 count)
 {
 #ifdef GX_ONE_CHECK
-    if (memo.dst_mode == DST_TWO_PASSES && memo.dst_one && one_check(indexed, prim, at, count)) {
+    if (((memo.dst_mode == DST_TWO_PASSES && memo.dst_one) || memo.dst_mode == DST_BLENDED) &&
+        one_check(indexed, prim, at, count)) {
         return;
     }
 #endif
@@ -2736,7 +2764,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
             return NULL;
         }
     }
-    use_fp(memo.dst_mode == DST_ONE_PASS ? memo.dst_f : f);
+    use_fp(memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED ? memo.dst_f : f);
     dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
     if (trace_left != 0) {
         trace_left--;

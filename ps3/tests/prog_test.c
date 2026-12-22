@@ -218,6 +218,7 @@ static void tev_case(int n)
         cfg.dst_func = (u8) (rnd() % 8);
         cfg.dst_ref = (u8) rnd();
         cfg.dst_pass = (float) (rnd() & 255) / 255.0f;
+        cfg.dst_mul = (u8) (rnd() & 1);
         cfg.dst_fail = rnd() & 1 ? 1.0f : 0.0f;
     }
     for (i = 0; i < 4; i++) {

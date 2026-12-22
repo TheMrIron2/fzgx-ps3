@@ -534,6 +534,11 @@ static void gen_dst_alpha(const TevConfig* cfg, FpProg* p)
     float edge = (float) cfg->dst_ref + (func == 3 || func == 4 ? 0.5f : -0.5f);
     bool below = func == 1 || func == 2 || func == 3;
 
+    if (cfg->dst_mul) {
+        // The blend unit clamps both before it multiplies them.
+        fp_op(p, FOP_MOV, 1, 0xF, true, fp_t(1, NULL), z, z);
+        fp_op(p, FOP_MUL, 1, 0x7, false, fp_t(1, NULL), fp_t(1, "w"), z);
+    }
     if (func == 0 || func == 7) {
         fp_op(p, FOP_MOV, 1, 8, false, fp_c(fp_const(p, func ? cfg->dst_pass : cfg->dst_fail, 0, 0, 0), "x"), z, z);
         return;
@@ -801,9 +806,12 @@ void tev_ref(const TevConfig* cfg, const float ras[2][4], const float tex[8][4],
         }
     }
     if (cfg->dst_on) {
-        int a = (int) floorf(R[0][3] * 255.0f + 0.5f), ref = cfg->dst_ref;
+        int a = (int) floorf((cfg->dst_mul ? sat(R[0][3]) : R[0][3]) * 255.0f + 0.5f), ref = cfg->dst_ref;
         bool pass[8] = { false, a < ref, a == ref, a <= ref, a > ref, a != ref, a >= ref, true };
 
+        for (ch = 0; ch < 3 && cfg->dst_mul; ch++) {
+            R[0][ch] = sat(R[0][ch]) * sat(R[0][3]);
+        }
         R[0][3] = pass[cfg->dst_func & 7] ? cfg->dst_pass : cfg->dst_fail;
     }
     memcpy(out, R[0], sizeof(float) * 4);
