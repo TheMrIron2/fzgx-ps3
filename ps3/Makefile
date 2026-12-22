@@ -244,7 +244,7 @@ $(BUILD)/fe_test: $(GX_LAYER) $(call objs,gx/fespu.c gx/vxspu.c tests/vxspu_host
 $(BUILD)/gx_game_test: $(GX_LAYER) $(GX_OBJS) $(addprefix $(BUILD)/decomp/src/dol/av/,avdisp.o gxutil.o)
 $(BUILD)/gx_game_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
 $(BUILD)/gx_scene_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
-                        tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c,$(wildcard gx/*.c)))
+                        tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c gx/material.c,$(wildcard gx/*.c)))
 $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 	$(CC) -static -Wl,--no-warn-mismatch $(LINK_FLAGS) -o $@ $(filter %.o,$^) -lpthread -lm
 

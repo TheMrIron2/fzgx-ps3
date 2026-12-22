@@ -4,6 +4,9 @@
 #include <types.h>
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
+#ifdef TARGET_PS3
+#include <gx_put.h>
+#endif
 
 extern u32 lbl_801A6BF0;
 
@@ -619,10 +622,16 @@ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc sr
     }
 
     GX_WRITE_XF_REG(dst_coord + 0x40, reg);
+#ifdef TARGET_PS3
+    ps3_gx_regs.xf[dst_coord + 0x40] = reg;
+#endif
     reg = 0;
     SET_REG_FIELD(reg, 6, 0, pt_texmtx - 64);
     SET_REG_FIELD(reg, 1, 8, normalize);
     GX_WRITE_XF_REG(dst_coord + 0x50, reg);
+#ifdef TARGET_PS3
+    ps3_gx_regs.xf[dst_coord + 0x50] = reg;
+#endif
 
     switch (dst_coord) {
     case GX_TEXCOORD0: SET_REG_FIELD(gx->matIdxA, 6, 6, mtx);  break;
@@ -644,5 +653,8 @@ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc sr
 void GXSetNumTexGens(u8 nTexGens) {
     SET_REG_FIELD(gx->genMode, 4, 0, nTexGens);
     GX_WRITE_XF_REG(0x3F, nTexGens);
+#ifdef TARGET_PS3
+    ps3_gx_regs.xf[0x3F] = nTexGens;
+#endif
     gx->dirtyState |= 4;
 }

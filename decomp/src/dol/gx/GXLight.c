@@ -5,6 +5,9 @@
 #include "psvec_fifo.h"
 #include "dolphin/hw_regs.h"
 #include <types.h>
+#ifdef TARGET_PS3
+#include <gx_put.h>
+#endif
 
 typedef struct _GXLightObj {
     u32 dummy[16];
@@ -268,6 +271,9 @@ void GXSetNumChans(u8 nChans) {
 
     SET_REG_FIELD(gx->genMode, 3, 4, nChans);
     GX_WRITE_XF_REG(9, nChans);
+#ifdef TARGET_PS3
+    ps3_gx_regs.xf[9] = nChans;
+#endif
     gx->dirtyState |= 4;
 }
 
@@ -291,6 +297,12 @@ void GXSetChanCtrl(GXChannelID chan, GXBool enable, GXColorSrc amb_src, GXColorS
     SET_REG_FIELD_MASK(reg, 4, 11, (light_mask >> 4) & 0xF);
 
     GX_WRITE_XF_REG(idx + 14, reg);
+#ifdef TARGET_PS3
+    ps3_gx_regs.xf[idx + 14] = reg;
+    if (chan >= GX_COLOR0A0) {
+        ps3_gx_regs.xf[idx + 16] = reg;
+    }
+#endif
     
     if (chan == GX_COLOR0A0) {
         GX_WRITE_XF_REG(16, reg);

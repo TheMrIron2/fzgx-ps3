@@ -73,6 +73,16 @@ void fn_80077654(s32 stage);
 void fn_80077714(s32 stage);
 s32 fn_80076CD4(AvMaterial *material, AvTevState *tev, AvTexture *textures, AvTevInput *input);
 
+#ifdef TARGET_PS3
+/* ps3/gx/material.c has fn_80075908. It records what the original one does, but for what depends on more than the
+ * material: that is behind AV_LIVE, and in av_material_needs. */
+#include <gx_material.h>
+#define fn_80075908 av_material_setup
+#define AV_LIVE if (!ps3_material_recording)
+#else
+#define AV_LIVE
+#endif
+
 /* LOST CODE (docs/LOST_CODE.md): a function that cleared this file's state is gone. Only the order it gave .bss and
  * the pool is left.
  * STRIPPED-FUNCTION STAND-IN, not original code: MWCC lays .bss out in first-access order and the literal
@@ -527,11 +537,11 @@ void fn_80075908(AvMaterial *material, AvTexture *textures) {
     tev.texMtx = 45;
     tev.postMtx = 76;
     tev.indMtx = 4;
-    fn_800775EC(material);
+    AV_LIVE fn_800775EC(material);
     if ((material->flags & 1) == 0) {
-        fn_80075080(material);
+        AV_LIVE fn_80075080(material);
     }
-    fn_80072168(((material->flags >> 2) & 1) ^ 1);
+    AV_LIVE fn_80072168(((material->flags >> 2) & 1) ^ 1);
     input.color = AV_COLOR_RASTER;
     input.alpha = AV_ALPHA_RASTER;
     input.colorMode = 0;
@@ -554,6 +564,11 @@ void fn_80075908(AvMaterial *material, AvTexture *textures) {
     if ((material->flags & 0x80) != 0 || lbl_801A6D58 != 0) {
         fn_80077240(material, &tev, &input);
     } else {
+#ifdef TARGET_PS3
+        if (ps3_material_recording) {
+            ps3_material_normals(FALSE);
+        } else
+#endif
         fn_8007264C(0, 10, 0, 4, 0);
         if (fn_80076CD4(material, &tev, textures, &input) == 0) {
             fn_80077240(material, &tev, &input);
@@ -588,7 +603,7 @@ void fn_80075908(AvMaterial *material, AvTexture *textures) {
     fn_80073678(tev.stage);
     fn_80074660(tev.coord);
     fn_80073898(tev.indStage);
-    fn_80075C78(material);
+    AV_LIVE fn_80075C78(material);
     lbl_801A3220.first = 0;
     if ((material->flags & 0x80) != 0) {
         lbl_801A3220.textureCount = 0;
@@ -753,6 +768,11 @@ static inline void AlphaLayer(AvTevState *tev, AvTevInput *input, u32 flags, s32
 static inline void BumpLayer(AvTevState *tev, AvTevInput *input, s32 source) {
     s32 bump = tev->coord + 12;
 
+#ifdef TARGET_PS3
+    if (ps3_material_recording) {
+        ps3_material_normals(TRUE);
+    } else
+#endif
     fn_8007264C(0, 25, 1, 4, 0);
     fn_80073C6C(tev->stage);
     fn_800745A4(tev->coord, 1, source, 60, 0, 125);
@@ -791,6 +811,11 @@ void fn_80076238(AvTevState *tev, AvTevInput *input, u8 strength, s32 multiply) 
 
     fn_80073C6C(tev->stage);
     fn_80072AB0(tev->stage, 0, 0);
+#ifdef TARGET_PS3
+    if (ps3_material_recording) {
+        ps3_material_need(NEED_NORMAL | NEED_SPHERE);
+    } else {
+#endif
     if (lbl_801A3220.normalMatrixLoaded == 0) {
         LoadNormalMatrix();
     }
@@ -800,6 +825,9 @@ void fn_80076238(AvTevState *tev, AvTevInput *input, u8 strength, s32 multiply) 
         SetSphereMatrix();
         lbl_801A3220.sphereMatrixLoaded = 1;
     }
+#ifdef TARGET_PS3
+    }
+#endif
     color.r = strength;
     color.g = strength;
     color.b = strength;
@@ -826,6 +854,11 @@ void fn_800764A0(AvTevState *tev, AvTevInput *input, u8 strength) {
 
     fn_80073C6C(tev->stage);
     fn_80072AB0(tev->stage, 0, 0);
+#ifdef TARGET_PS3
+    if (ps3_material_recording) {
+        ps3_material_need(NEED_NORMAL | NEED_SPHERE);
+    } else {
+#endif
     if (lbl_801A3220.normalMatrixLoaded == 0) {
         LoadNormalMatrix();
     }
@@ -835,6 +868,9 @@ void fn_800764A0(AvTevState *tev, AvTevInput *input, u8 strength) {
         SetSphereMatrix();
         lbl_801A3220.sphereMatrixLoaded = 1;
     }
+#ifdef TARGET_PS3
+    }
+#endif
     color.r = strength;
     color.g = strength;
     color.b = strength;
@@ -898,6 +934,11 @@ void fn_80076790(void) {
 void fn_8007698C(AvTevState *tev, AvTevInput *input) {
     s32 stage;
 
+#ifdef TARGET_PS3
+    if (ps3_material_recording) {
+        ps3_material_need(NEED_NORMAL | NEED_HIGHLIGHT);
+    } else {
+#endif
     if (lbl_801A3220.specularLoaded == 0) {
         GXStateColor color = lbl_801A3220.specular;
 
@@ -919,6 +960,9 @@ void fn_8007698C(AvTevState *tev, AvTevInput *input) {
         fn_80073778(&lbl_8019F200, 0);
         fn_80076790();
     }
+#ifdef TARGET_PS3
+    }
+#endif
     stage = tev->stage;
     fn_80073C6C(stage);
     fn_80072AB0(stage, 0, 0);
@@ -1077,7 +1121,7 @@ void fn_80077488(AvMaterial *material, AvTevInput *input) {
             color = material->material;
         }
         color.a = material->alpha * lbl_8019F130[3];
-        GXSetTevColor(1, color);
+        AV_LIVE GXSetTevColor(1, color);
         input->color = AV_COLOR_REG0;
         input->alpha = AV_ALPHA_REG0;
     }
@@ -1116,3 +1160,56 @@ void fn_80077714(s32 stage) {
     fn_80072CC4(stage, 0, 7, 7, 6);
     fn_80072E20(stage, 0, 0, 0, 1, 0);
 }
+
+#ifdef TARGET_PS3
+/* As fn_80076238, fn_800764A0 and fn_8007698C do at each layer that needs them. */
+void av_material_needs(AvTevState *tev, u32 needs) {
+    static Vec3 origin = {0.0f, 0.0f, 0.0f};
+
+    if ((needs & NEED_HIGHLIGHT) && lbl_801A3220.specularLoaded == 0) {
+        GXStateColor color = lbl_801A3220.specular;
+
+        if (color.r == 0 && color.g == 0 && color.b == 0) {
+            color.r = 255;
+            color.g = 255;
+            color.b = 255;
+        }
+        color.r *= lbl_801A6D70;
+        color.g *= lbl_801A6D6C;
+        color.b *= lbl_801A6D68;
+        fn_800736C0(1, color);
+        lbl_801A3220.specularLoaded = 1;
+    }
+    if (lbl_801A3220.normalMatrixLoaded == 0) {
+        LoadNormalMatrix();
+    }
+    if ((needs & NEED_HIGHLIGHT) && lbl_801A3220.highlightLoaded == 0) {
+        fn_80073778(&lbl_8019F200, 0);
+        fn_80076790();
+    }
+    if ((needs & NEED_SPHERE) && lbl_801A3220.sphereMatrixLoaded == 0) {
+        lbl_8006DAEC();
+        fn_8006F120(&origin, &lbl_801A3220.eye);
+        SetSphereMatrix();
+        lbl_801A3220.sphereMatrixLoaded = 1;
+    }
+}
+
+/* The colour that fn_80077488 sets for a material without the lit colour. */
+void av_material_own_color(AvMaterial *material) {
+    GXStateColor color;
+
+    if (material->flags & 0x100) {
+        return;
+    }
+    if (!(material->flags & 0x88)) {
+        color.r = 0xFF;
+        color.g = 0xFF;
+        color.b = 0xFF;
+    } else {
+        color = material->material;
+    }
+    color.a = material->alpha * lbl_8019F130[3];
+    GXSetTevColor(1, color);
+}
+#endif

@@ -5,6 +5,11 @@
 #include "types.h"
 #include "dolphin/hw_regs.h"
 
+#ifdef TARGET_PS3
+#include <gx_put.h>
+Ps3GxRegs ps3_gx_regs = {{[0 ... 0x57] = ~0u}, {[0 ... 15] = ~0u}, {[0 ... 7] = ~0u}, {[0 ... 7] = {[0 ... 4] = ~0u}}};
+#endif
+
 static struct GXTevData lbl_8012B368 = {
     {0xC008F8AFU, 0xC008A89FU, 0xC008AC8FU, 0xC008FFF8U, 0xC008FFFAU},
     {0xC008F80FU, 0xC008089FU, 0xC0080C8FU, 0xC008FFF8U, 0xC008FFF0U},
@@ -153,6 +158,10 @@ void GXSetTevKColor(s32 id, GXColor color) {
     SET_REG_FIELD(reg_bg, 8, 12, color.g);
     SET_REG_FIELD(reg_bg, 4, 20, 8);
     SET_REG_FIELD(reg_bg, 8, 24, 0xe1 + id * 2);
+#ifdef TARGET_PS3
+    ps3_gx_regs.konst[2 * id] = reg_ra;
+    ps3_gx_regs.konst[2 * id + 1] = reg_bg;
+#endif
     GX_WRITE_RAS_REG(reg_ra);
     GX_WRITE_RAS_REG(reg_bg);
     gx->bpSentNot = 0;

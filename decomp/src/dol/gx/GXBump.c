@@ -4,6 +4,9 @@
 #include "sdk_addresses.h"
 #include "types.h"
 #include "dolphin/hw_regs.h"
+#ifdef TARGET_PS3
+#include <gx_put.h>
+#endif
 
 void GXSetTevIndirect(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexFormat format, GXIndTexBiasSel bias_sel, GXIndTexMtxID matrix_sel, GXIndTexWrap wrap_s, GXIndTexWrap wrap_t, GXBool add_prev, GXBool utc_lod, GXIndTexAlphaSel alpha_sel) {
     u32 reg;
@@ -19,6 +22,9 @@ void GXSetTevIndirect(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTe
     SET_REG_FIELD(reg, 1, 19, utc_lod);
     SET_REG_FIELD(reg, 1, 20, add_prev);
     SET_REG_FIELD(reg, 8, 24, tev_stage + 16);
+#ifdef TARGET_PS3
+    ps3_gx_regs.ind[tev_stage] = reg;
+#endif
     GX_WRITE_RAS_REG(reg);
     gx->bpSentNot = 0;
 }

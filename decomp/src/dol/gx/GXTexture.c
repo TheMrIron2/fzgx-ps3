@@ -6,6 +6,9 @@
 #include <types.h>
 #include "sdk_addresses.h"
 #include "dolphin/hw_regs.h"
+#ifdef TARGET_PS3
+#include <gx_put.h>
+#endif
 
 u8 GXTexMode0Ids[8] = {0x80, 0x81, 0x82, 0x83, 0xA0, 0xA1, 0xA2, 0xA3};
 u8 GXTexMode1Ids[8] = {0x84, 0x85, 0x86, 0x87, 0xA4, 0xA5, 0xA6, 0xA7};
@@ -351,6 +354,9 @@ void GXGetTexObjLODAll(const Fn8003610CData *data, u32 *out_table, u32 *out_bit,
 void GXLoadTexObjPreLoaded(GXTexObj *obj, GXTexRegion *region, GXTexMapID map);
 
 void GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) {
+#ifdef TARGET_PS3
+    ps3_gx_texture((const u32 *)obj, id);
+#else
     __GXTlutRegionInt* tlr;
     __GXTexObjInt* t = (__GXTexObjInt*)obj;
     __GXTexRegionInt* r = (__GXTexRegionInt *)region;
@@ -391,13 +397,18 @@ void GXLoadTexObjPreLoaded(GXTexObj* obj, GXTexRegion* region, GXTexMapID id) {
     gx->tMode0[id] = t->mode0;
     gx->dirtyState |= 1;
     gx->bpSentNot = 0;
+#endif
 }
 
 void GXLoadTexObj(GXTexObj* obj, GXTexMapID id) {
+#ifdef TARGET_PS3
+    ps3_gx_texture((const u32 *)obj, id); /* without the texture memory's region */
+#else
     GXTexRegion* r;
 
     r = gx->texRegionCallback(obj, id);
     GXLoadTexObjPreLoaded(obj, r, id);
+#endif
 }
 
 void GXInitTexCacheRegion(GXTexRegion* region, u8 is_32b_mipmap, u32 tmem_even, GXTexCacheSize size_even, u32 tmem_odd, GXTexCacheSize size_odd) {
@@ -498,6 +509,10 @@ static void __SetSURegs(u32 tmap, u32 tcoord) {
     u32 h;
     u8 s_bias;
     u8 t_bias;
+#ifdef TARGET_PS3
+    u32 s_before = gx->suTs0[tcoord];
+    u32 t_before = gx->suTs1[tcoord];
+#endif
 
     w = GET_REG_FIELD(gx->tImage0[tmap], 10, 0);
     h = GET_REG_FIELD(gx->tImage0[tmap], 10, 10);
@@ -507,6 +522,11 @@ static void __SetSURegs(u32 tmap, u32 tcoord) {
     t_bias = GET_REG_FIELD(gx->tMode0[tmap], 2, 2) == 1;
     SET_REG_FIELD(gx->suTs0[tcoord], 1, 16, s_bias);
     SET_REG_FIELD(gx->suTs1[tcoord], 1, 16, t_bias);
+#ifdef TARGET_PS3
+    if (gx->suTs0[tcoord] == s_before && gx->suTs1[tcoord] == t_before) {
+        return;
+    }
+#endif
     GX_WRITE_RAS_REG(gx->suTs0[tcoord]);
     GX_WRITE_RAS_REG(gx->suTs1[tcoord]);
     gx->bpSentNot = 0;

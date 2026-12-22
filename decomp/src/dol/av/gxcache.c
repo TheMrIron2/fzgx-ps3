@@ -57,6 +57,10 @@ extern int GXGetTexObjWidth(void *object);
 extern u16 GXGetTexObjWidth(void *object);
 #endif
 
+#ifdef TARGET_PS3
+#include <gx_cache.h>
+#endif
+
 s32 fn_80072778(void) {
     memset(lbl_801A6D38, 0xFF, sizeof(*lbl_801A6D38));
     fn_80072A50(0, 0, 1, 2, 3);
@@ -103,6 +107,7 @@ void fn_800728A8(s32 type, s32 source, s32 dest, s32 op) {
     lbl_801A6D38->blendOp = op;
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 void fn_800729B0(s32 index, s32 red, s32 green, s32 blue, s32 alpha) {
     GXStateSwapTable *table = &lbl_801A6D38->swapTable[index];
 
@@ -115,6 +120,7 @@ void fn_800729B0(s32 index, s32 red, s32 green, s32 blue, s32 alpha) {
     table->blue = blue;
     table->alpha = alpha;
 }
+#endif
 
 void fn_80072A50(s32 index, s32 red, s32 green, s32 blue, s32 alpha) {
     GXStateSwapTable *table = &lbl_801A6D38->swapTable[index];
@@ -126,6 +132,7 @@ void fn_80072A50(s32 index, s32 red, s32 green, s32 blue, s32 alpha) {
     table->alpha = alpha;
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 void fn_80072AB0(s32 stage, s32 ras, s32 tex) {
     GXStateSwapMode *mode = &lbl_801A6D38->swapMode[stage];
 
@@ -135,6 +142,7 @@ void fn_80072AB0(s32 stage, s32 ras, s32 tex) {
         mode->tex = tex;
     }
 }
+#endif
 
 void fn_80072B28(u8 enable) {
     if (lbl_801A6D38->colorUpdate == 0xFF || lbl_801A6D38->colorUpdate != enable) {
@@ -157,6 +165,7 @@ void fn_80072BD0(u8 beforeTexture) {
     }
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 static inline void SetTevColorIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     GXStateTevInput *in = &lbl_801A6D38->colorIn[stage];
 
@@ -169,11 +178,13 @@ static inline void SetTevColorIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     in->c = c;
     in->d = d;
 }
+#endif
 
 void fn_80072C24(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     SetTevColorIn(stage, a, b, c, d);
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 static inline void SetTevAlphaIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     GXStateTevInput *in = &lbl_801A6D38->alphaIn[stage];
 
@@ -186,11 +197,13 @@ static inline void SetTevAlphaIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     in->c = c;
     in->d = d;
 }
+#endif
 
 void fn_80072CC4(s32 stage, s32 a, s32 b, s32 c, s32 d) {
     SetTevAlphaIn(stage, a, b, c, d);
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 static inline void SetTevColorOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out) {
     GXStateTevOp *state = &lbl_801A6D38->colorOp[stage];
 
@@ -205,11 +218,13 @@ static inline void SetTevColorOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clam
     state->clamp = clamp;
     state->out = out;
 }
+#endif
 
 void fn_80072D64(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out) {
     SetTevColorOp(stage, op, bias, scale, clamp, out);
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 static inline void SetTevAlphaOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out) {
     GXStateTevOp *state = &lbl_801A6D38->alphaOp[stage];
 
@@ -224,6 +239,7 @@ static inline void SetTevAlphaOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clam
     state->clamp = clamp;
     state->out = out;
 }
+#endif
 
 void fn_80072E20(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out) {
     SetTevAlphaOp(stage, op, bias, scale, clamp, out);
@@ -266,6 +282,7 @@ void fn_80072EDC(s32 stage, s32 mode) {
     SetTevAlphaOp(stage, 0, 0, 0, 1, 0);
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 void fn_800734A8(s32 stage, s32 coord, s32 map, s32 color) {
     GXStateTevOrder *order = &lbl_801A6D38->tevOrder[stage];
     GXStateTexture *texture;
@@ -331,6 +348,7 @@ void fn_80073778(void *object, s32 index) {
     texture->height = GXGetTexObjHeight(object);
     GXLoadTexObj(object, index);
 }
+#endif
 
 void fn_800737E4(f32 matrix[4][4], s32 type) {
     f32 projection[7];
@@ -357,6 +375,7 @@ void fn_800737E4(f32 matrix[4][4], s32 type) {
     fn_80072270(projection);
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 void fn_80073898(u8 count) {
     if (lbl_801A6D38->indStageCount != count) {
         GXSetNumIndStages(count);
@@ -389,6 +408,7 @@ void fn_800738E0(s32 stage, s32 coord, s32 map) {
         }
     }
 }
+#endif
 
 void fn_800739E0(s32 stage, s32 s, s32 t) {
     GXStateIndScale *scale = &lbl_801A6D38->indScale[stage];
@@ -424,6 +444,7 @@ void fn_80073A58(s32 id, const void *offset, s8 exponent) {
     SetIndTexMtx(id, offset, exponent);
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 static inline void SetTevIndirect(s32 stage, s32 indStage, s32 format, s32 bias, s32 matrix, s32 wrapS, s32 wrapT,
                                   u8 addPrevious, u8 unmodifiedLod, s32 alpha) {
     GXStateTevIndirect *state = &lbl_801A6D38->tevIndirect[stage];
@@ -443,6 +464,7 @@ static inline void SetTevIndirect(s32 stage, s32 indStage, s32 format, s32 bias,
         state->alpha = alpha;
     }
 }
+#endif
 
 void fn_80073B50(s32 stage, s32 indStage, s32 format, s32 bias, s32 matrix, s32 wrapS, s32 wrapT, u8 addPrevious,
                  u8 unmodifiedLod, s32 alpha) {
@@ -556,6 +578,7 @@ void fn_800744F8(GXStateColor color, u32 z) {
     }
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 void fn_800745A4(u32 coord, s32 func, s32 source, u32 matrix, u8 normalize, u32 postMatrix) {
     GXStateTexGen *gen = &lbl_801A6D38->texGen[coord];
 
@@ -576,6 +599,7 @@ void fn_80074660(u8 count) {
         lbl_801A6D38->texGenCount = count;
     }
 }
+#endif
 
 void fn_800746A8(u8 width, s32 offset) {
     if (lbl_801A6D38->lineWidth != width || lbl_801A6D38->lineOffset != offset) {
@@ -593,6 +617,7 @@ void fn_80074718(u8 size, s32 offset) {
     }
 }
 
+#ifndef TARGET_PS3 /* gx_cache.h */
 void fn_80074788(u8 count) {
     if (lbl_801A6D38->channelCount != count) {
         GXSetNumChans(count);
@@ -637,6 +662,7 @@ void fn_800747D0(u32 id, u8 enable, s32 ambient, s32 material, u32 lights, s32 d
         channel->attenuation = attenuation;
     }
 }
+#endif
 
 void fn_80074918(u8 enable, s32 func, u8 update) {
     if (lbl_801A6D38->zCompare == enable && lbl_801A6D38->zFunc == func && lbl_801A6D38->zUpdate == update) {
