@@ -158,6 +158,8 @@ A structure or a variable that holds a pointer does not, so these need care in a
 
 - `stdout` and `stderr`: variables that hold a pointer, in glibc and in newlib's `struct _reent`.
 - `argv`: an array of 8-byte pointers. Keep `main` in a file with 8-byte pointers.
+- Calls that store a pointer through an argument, such as `strtok_r` and `strtol` with an end pointer: they write 8 bytes
+  over a 4-byte variable. GCC gives no warning. Tested: the variable behind it was lost and the program crashed.
 - A back chain or a saved register on the stack is 8 bytes, so `uintptr_t` is too small to read one.
 - Structures of PSL1GHT without `ATTRIBUTE_PRXPTR`.
 
