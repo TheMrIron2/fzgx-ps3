@@ -377,6 +377,7 @@ static const char adxt_input_safety_error[] = "E02080836 ADXT_IsIbufSafety: para
 
 /* Body from the MK Deception decomp (CC0, adx_tlk.c). Nothing in this build calls it, so the link strips it; its
  * 0.0f, message and -1.0f stay in .rodata, in that order. */
+#ifdef __MWERKS__ /* not in the original program, which has no ADXSTM_GetNumSctIbuf */
 f32 ADXT_GetIbufRemainTime(ADXTHandle *handle) {
     f32 remaining_time = 0.0f;
     s32 status;
@@ -396,6 +397,7 @@ f32 ADXT_GetIbufRemainTime(ADXTHandle *handle) {
     }
     return remaining_time;
 }
+#endif
 
 static const char adxt_get_status_error[] = "E02080814 ADXT_GetStat: parameter error";
 static const char adxt_get_channels_error[] = "E02080820 ADXT_GetNumChan: parameter error";

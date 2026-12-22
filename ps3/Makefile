@@ -1,6 +1,7 @@
 # The PS3 port. In docker/ps3 (fzgx-ps3dev:3): "make -j check spu" compiles the platform layer and its SPU programs;
-# "make -j -k game" compiles each file of the decompilation.
-# In docker/host (ppc64-qemu-test:5): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, as
+# "make -j -k game" compiles each file of the decompilation, and "make -j eboot" links the whole game.
+# In docker/host (ppc64-qemu-test:5): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, and
+# "make -j TOOLCHAIN=linux game_host" links the whole game for the PC, as
 # big-endian PowerPC programs with a 4 GB guest space, as the PS3's user addresses.
 #
 # The game's structures need 4-byte pointers, and the system's libraries have 8-byte ones. So there are two kinds of
@@ -38,12 +39,17 @@ WIDE_SRCS := %_cell.c %_host.c gx_eboot.c tests/rsxdev_soft.c tests/rsx_interp.c
 layer_cc = $(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32 $(HOST_INCS))
 # The game's files. As with the original's compiler: pointers and long have 4 bytes, char is signed, signed integers
 # wrap, code may read past the end of a declared array, and a multiply and an add are fused within one expression.
+# Each variable has a section of its own, for tools/layout.py to put it back at its original place. That place can have
+# less alignment than GCC wants, which only AltiVec's loads and stores need.
+# The game writes to some of its strings, so equal ones may not share their place.
+# GCC may not make one call to sincosf, floorf or calloc from calls to these functions of the game's own C library.
 GAME_WARNINGS := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-builtin-declaration-mismatch \
-                 -Wno-discarded-qualifiers -Wno-multichar -Wno-overflow -Wno-return-local-addr \
+                 -Wno-discarded-qualifiers -Wno-multichar -Wno-overflow -Werror=return-local-addr \
                  -Werror=implicit-function-declaration -Werror=implicit-int
 GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float -mptr32 -mlong32 -mminimal-toc -fno-strict-aliasing -fno-common -fsigned-char \
                -fwrapv -fno-delete-null-pointer-checks -fno-aggressive-loop-optimizations -fno-math-errno \
-               -ffp-contract=on $(GAME_WARNINGS) $(DEFINES) $(EXTRA_CFLAGS)
+               -ffp-contract=on -fdata-sections -fno-merge-constants -fno-ipa-icf-variables -mno-altivec \
+               $(addprefix -fno-builtin-,sin cos sinf cosf floor malloc) $(GAME_WARNINGS) $(DEFINES) $(EXTRA_CFLAGS)
 
 # The GameCube addresses of the SDK's globals, which the decompilation's headers name.
 SDK_ADDRESSES := $(BUILD)/include/sdk_addresses.h
@@ -69,7 +75,7 @@ $(call units_with,-char unsigned): GAME_CFLAGS += -funsigned-char
 $(BUILD)/ps3/math/%.o $(BUILD)/ps3/tests/mathutil_test.o $(BUILD)/ps3/tests/kernels_test.o $(BUILD)/ps3/tests/gekko.o: CFLAGS += -ffp-contract=off -fno-math-errno
 
 .SECONDARY:
-.PHONY: check spu game test abicheck clean
+.PHONY: check spu game eboot test abicheck clean
 check: $(LAYER_OBJS)
 	@echo "$(words $^) objects compiled"
 
@@ -79,19 +85,12 @@ $(BUILD)/ps3/%.o: %.c Makefile $(SDK_ADDRESSES)
 $(BUILD)/decomp/%.o: $(DECOMP)/%.c Makefile $(SDK_ADDRESSES)
 	@mkdir -p $(dir $@)
 	$(PPU_CC) $(GAME_CFLAGS) -MMD -MP -c $< -o $@
-	$(if $(MODULE),$(PPU_OBJCOPY) $(call module_sections,$(MODULE)) $@)
 
-# The game's REL modules. Each has entry points of its own, and variables in sections of its own, so that os/module.c can
-# give them their first values each time that the game loads the module. The main module is never loaded again.
+# The game's REL modules. Each has entry points of its own. tools/layout.py gives each one's variables sections of its own,
+# so that os/module.c can give them their first values each time that the game loads the module.
 MODULES := $(filter-out sample,$(notdir $(patsubst %/,%,$(wildcard $(DECOMP)/src/rel/*/))))
-PPU_OBJCOPY := $(PS3DEV)/ppu/bin/ppu-objcopy
-module_sections = $(foreach s,.data .data.rel .data.rel.local,--rename-section $(s)=mod_$(1)_data --set-section-alignment $(s)=32) \
-                  --rename-section .bss=mod_$(1)_bss --set-section-alignment .bss=32
-define module_rules
-$(BUILD)/decomp/src/rel/$(1)/%.o: GAME_CFLAGS += -fno-data-sections -D_prolog=$(1)_prolog -D_epilog=$(1)_epilog
-$(if $(filter-out main_rel,$(1)),$(BUILD)/decomp/src/rel/$(1)/%.o: MODULE := $(1))
-endef
-$(foreach m,$(MODULES),$(eval $(call module_rules,$(m))))
+$(foreach m,$(MODULES),$(eval $(BUILD)/decomp/src/rel/$(m)/%.o: GAME_CFLAGS += -D_prolog=$(m)_prolog -D_epilog=$(m)_epilog))
+$(BUILD)/decomp/src/dol/av/game_main.o: GAME_CFLAGS += -Dmain=game_main
 
 # The files of the decompilation, without the SDK's thread switch, interrupts, caches and exception screen: they work on
 # the CPU's saved registers, and os/ replaces them. Also without the loading of modules (os/module.c) and the DSP's
@@ -100,6 +99,39 @@ REPLACED_SRCS := $(addprefix src/dol/os/,OSCache.c OSContext.c OSError.c OSInter
                  src/dol/ax/DSPCode.c src/rel/sample/_prolog.c
 GAME_SRCS := $(filter-out $(REPLACED_SRCS),$(patsubst $(DECOMP)/%,%,$(shell find $(DECOMP)/src -name '*.c')))
 game: $(GAME_SRCS:%.c=$(BUILD)/decomp/%.o)
+
+# The whole game: the decompilation without the SDK's drivers, the GameCube's start-up code and the debugger, which the
+# layer replaces, and with its own C library beside the system's (tools/layout.py renames it). sdk/stubs.c has the calls
+# that do nothing here.
+LIBC_SRCS := $(addprefix src/dol/,printf.c qsort.c locale.c misc_io.c __va_arg.c $(addprefix runtime/,FILE_POS.c \
+             GCN_Mem_Alloc.c alloc.c ansi_files.c ansi_fp.c arith.c bsearch.c buffer_io.c critical_regions.gamecube.c ctype.c \
+             direct_io.c e_acos.c e_log.c e_log10.c e_pow.c e_rem_pio2.c e_sqrt.c errno.c file_io.c float.c k_cos.c \
+             k_rem_pio2.c k_sin.c k_tan.c math_api.c math_ppc.c mbstring.c mem.c mem_funcs.c rand.c runtime.c \
+             s_copysign.c s_cos.c s_floor.c s_frexp.c s_ldexp.c s_modf.c s_sin.c s_tan.c scanf.c string.c strtold.c \
+             strtoul.c w_acos.c w_log.c w_log10.c w_pow.c w_sqrt.c wchar_io.c))
+DRIVERS := ai amcstubs ar base card db dsp dvd exi odemuexi2 odenotstub os pad runtime si trk vi
+LINKED_SRCS := $(filter-out $(DRIVERS:%=src/dol/%/%) $(LIBC_SRCS) $(addprefix src/dol/,__mem.c __start.c fstload.c \
+               nubinit.c),$(GAME_SRCS)) $(addprefix src/dol/,os/heap.c os/OSArena.c os/OSMutex.c pad/Padclamp.c)
+game_objs = $(patsubst %.c,$(BUILD)/decomp/%.o,$(1))
+# GCC would take the loop in strlen for a strlen, and make it a call to itself.
+$(call game_objs,$(LIBC_SRCS)): GAME_CFLAGS += -fno-tree-loop-distribute-patterns
+LAYOUT := $(ROOT)/tools/layout.py
+PPU := $(PS3DEV)/ppu/bin/ppu-
+$(BUILD)/game/layout.ld: $(call game_objs,$(LINKED_SRCS) $(LIBC_SRCS)) layout.txt $(LAYOUT)
+	rm -rf $(@D)
+	python3 $(LAYOUT) place layout.txt $(PPU) $(@D) $(call game_objs,$(LINKED_SRCS)) --libc $(call game_objs,$(LIBC_SRCS))
+imports = python3 $(LAYOUT) imports $(PPU) memcpy,memset $(PLACED_OBJS) --layer $(1)
+PLACED_OBJS := $(patsubst src/%.c,$(BUILD)/game/%.o,$(LINKED_SRCS) $(LIBC_SRCS))
+
+PS3_LIBS := -laudio -lusb -lrsx -lgcm_sys -lio -lnet -lsysutil -lsysmodule -lrt -llv2 -lm
+$(BUILD)/%_spu.o: $(BUILD)/spu/%_spu.elf
+	echo '.section .spu_image,"a"; .balign 128; .globl $*_spu_elf; $*_spu_elf: .incbin "$<"' | $(CC) -x assembler -c - -o $@
+eboot: $(BUILD)/fzgx.elf
+$(BUILD)/fzgx.elf: $(BUILD)/game/layout.ld $(filter $(BUILD)/ps3/%,$(LAYER_OBJS)) $(BUILD)/ps3/game_eboot.o $(BUILD)/ax_spu.o \
+                   $(BUILD)/vx_spu.o melee.ld
+	$(call imports,$(filter %.o,$^))
+	$(CC) -mcpu=cell -L$(<D) -T melee.ld -Wl,-Map,$@.map,--emit-stub-syms -o $@ $(filter %.o,$^) $(PLACED_OBJS) $(PS3_LIBS)
+	python3 $(LAYOUT) check $(<D)/layout.map $(PPU) $@
 
 # No structure or variable may differ between the files that share it.
 abicheck:
@@ -143,11 +175,15 @@ $(BUILD)/kernels_test: $(call objs,tests/gekko.c math/mathutil.c os/mem.c) $(add
 $(BUILD)/kernels_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
 # All modules, without the DOL that they call: only the loader and the modules' variables matter here.
 MODULE_NAMES := $(filter-out main_rel,$(MODULES))
-$(BUILD)/module_test: $(OS_OBJS) $(call objs,tests/gekko.c dvd/dvd.c os/mem.c os/module.c) \
-                      $(patsubst %.c,$(BUILD)/decomp/%.o,$(filter $(MODULES:%=src/rel/%/%),$(GAME_SRCS)))
+MODULE_SRCS := $(filter $(MODULES:%=src/rel/%/%),$(GAME_SRCS))
+$(BUILD)/modules/layout.ld: $(call game_objs,$(MODULE_SRCS)) layout.txt $(LAYOUT)
+	rm -rf $(@D)
+	python3 $(LAYOUT) place layout.txt $(PPU) $(@D) $(call game_objs,$(MODULE_SRCS))
+$(BUILD)/module_test: $(BUILD)/modules/layout.ld $(OS_OBJS) $(call objs,tests/gekko.c dvd/dvd.c os/mem.c os/module.c)
 comma := ,
 $(BUILD)/module_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all,--wrap=fn_1_451C,--wrap=fn_1_45D0,--wrap=fn_1_46B4 \
-                                    $(foreach m,$(MODULE_NAMES),-Wl$(comma)--wrap=$(m)_prolog$(comma)--wrap=$(m)_epilog)
+                                    $(foreach m,$(MODULE_NAMES),-Wl$(comma)--wrap=$(m)_prolog$(comma)--wrap=$(m)_epilog) \
+                                    -T $(BUILD)/modules/layout.ld $(patsubst src/%.c,$(BUILD)/modules/%.o,$(MODULE_SRCS))
 GX_LAYER := $(OS_OBJS) $(call objs,os/mem.c os/ppcarch.c os/ostime.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c)
 GX_OBJS := $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.o,$(wildcard $(DECOMP)/src/dol/gx/*.c))
 $(BUILD)/gx_test: $(GX_LAYER) $(GX_OBJS)
@@ -159,7 +195,16 @@ $(BUILD)/gx_scene_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c test
 $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 	$(CC) -static -Wl,--no-warn-mismatch $(LINK_FLAGS) -o $@ $(filter %.o,$^) -lpthread -lm
 
-.PHONY: tests
+# The whole game on the PC, with the host's side of the layer.
+HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c \
+             pad_host.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c udplog_host.c vxspu_host.c))
+game_host: $(BUILD)/game_host
+$(BUILD)/game_host: $(BUILD)/game/layout.ld $(HOST_OBJS)
+	$(call imports,$(HOST_OBJS))
+	$(CC) -static -Wl,--no-warn-mismatch -T $< -o $@ $(HOST_OBJS) $(PLACED_OBJS) -lpthread -lm
+	python3 $(LAYOUT) check $(<D)/layout.map $(PPU) $@
+
+.PHONY: tests game_host
 tests: $(TESTS:%=$(BUILD)/%)
 test: $(TESTS:%=run-%)
 run-%: $(BUILD)/%

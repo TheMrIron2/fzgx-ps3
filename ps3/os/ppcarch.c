@@ -33,3 +33,36 @@ u32 PPCMfmsr(void)
 }
 
 void PPCMtmsr(u32 newMSR) {}
+
+// The processor's event counters, for the game's performance display and the movie decoder's: they count nothing.
+void PPCMtmmcr0(u32 value) {}
+
+void PPCMtmmcr1(u32 value) {}
+
+void PPCMtpmc1(u32 value) {}
+
+void PPCMtpmc2(u32 value) {}
+
+void PPCMtpmc3(u32 value) {}
+
+void PPCMtpmc4(u32 value) {}
+
+u32 PPCMfpmc1(void)
+{
+    return 0;
+}
+
+u32 PPCMfpmc2(void)
+{
+    return 0;
+}
+
+u32 PPCMfpmc3(void)
+{
+    return 0;
+}
+
+u32 PPCMfpmc4(void)
+{
+    return 0;
+}

@@ -40,6 +40,9 @@ static struct {
 // The DS3 pad index each channel got from the last read, -1 for none or an adapter pad.
 static int chan_ds3[PAD_MAX_CONTROLLERS] = { -1, -1, -1, -1 };
 
+// The channels that had a pad at the last read, as PADRead returns them.
+static u32 present;
+
 static s8 axis(unsigned char v, bool flip)
 {
     int a = flip ? 128 - (int) v : (int) v - 128;
@@ -190,7 +193,14 @@ u32 PADRead(PADStatus* status)
         connected |= PAD_CHAN0_BIT;
     }
 #endif
+    present = connected;
     return connected;
+}
+
+// What is in a port: a GameCube pad or nothing (SI_GC_CONTROLLER, SI_ERROR_NO_RESPONSE), as of the last read.
+u32 SIProbe(s32 chan)
+{
+    return present & (PAD_CHAN0_BIT >> chan) ? 0x09000000 : 0x00000008;
 }
 
 BOOL PADReset(u32 mask)
@@ -217,5 +227,14 @@ void PADControlMotor(s32 chan, u32 command)
         ps3_pad_rumble(chan_ds3[chan], command == PAD_MOTOR_RUMBLE);
     } else {
         ps3_gcadapter_rumble(chan, command == PAD_MOTOR_RUMBLE);
+    }
+}
+
+void PADControlAllMotors(const u32* commands)
+{
+    s32 chan;
+
+    for (chan = 0; chan < PAD_MAX_CONTROLLERS; chan++) {
+        PADControlMotor(chan, commands[chan]);
     }
 }

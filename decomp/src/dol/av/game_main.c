@@ -132,6 +132,7 @@ void main(int argc, char **argv) {
         fn_800057F8();
     }
 
+#ifndef TARGET_PS3 /* rfi at each exception vector */
     value = 0x4C000064;
     base = (u32 *)((u32)0x40000000 << 1);
     base[0x200 / 4] = value;
@@ -145,6 +146,7 @@ void main(int argc, char **argv) {
     base[0x1100 / 4] = value;
     base[0x1200 / 4] = value;
     base[0x1300 / 4] = value;
+#endif
 #if VERSION == VERSION_JPN
     lbl_801A66B4 = OSGetFontEncode() == 0 ? 0 : 5;
 #else

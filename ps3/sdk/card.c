@@ -48,6 +48,25 @@ static struct {
 } pending[MAX_PENDING];
 static u32 pending_head, pending_tail;
 
+// Whose files the game may use. The game gives its publisher another code than the disc has.
+static DVDDiskID disk_ids[2];
+static bool disk_id_set[2];
+
+const DVDDiskID* CARDGetDiskID(s32 chan)
+{
+    return disk_id_set[chan & 1] ? &disk_ids[chan & 1] : DVDGetCurrentDiskID();
+}
+
+// A copy: the game gives the address of a temporary.
+s32 CARDSetDiskID(s32 chan, const DVDDiskID* id)
+{
+    disk_id_set[chan & 1] = id != NULL;
+    if (id != NULL) {
+        disk_ids[chan & 1] = *id;
+    }
+    return CARD_RESULT_READY;
+}
+
 static void dispatch(void)
 {
     for (;;) {
@@ -210,7 +229,7 @@ static u32 used_blocks(void)
 // As __CARDAccess: a file of this game, else NOPERM (NOFILE for a free entry).
 static s32 access_file(s32 chan, s32 fileNo, bool public_ok)
 {
-    const DVDDiskID* id = DVDGetCurrentDiskID();
+    const DVDDiskID* id = CARDGetDiskID(chan);
     File* f;
 
     if (chan != 0 || !mounted) {
@@ -357,7 +376,7 @@ s32 CARDFreeBlocks(s32 chan, s32* byteNotUsed, s32* filesNotUsed)
 
 s32 CARDCreateAsync(s32 chan, const char* fileName, u32 size, CARDFileInfo* fileInfo, CARDCallback callback)
 {
-    const DVDDiskID* id = DVDGetCurrentDiskID();
+    const DVDDiskID* id = CARDGetDiskID(chan);
     File* f = NULL;
     s32 i;
 
@@ -643,4 +662,86 @@ s32 CARDGetXferredBytes(s32 chan)
 {
     ps3_diag.card_calls++;
     return chan == 0 ? xferred : 0;
+}
+
+// The calls below wait for the end of the operation on the GameCube. Here it has ended when the call returns.
+s32 CARDMount(s32 chan, void* workArea, CARDCallback detachCallback)
+{
+    s32 result = CARDMountAsync(chan, workArea, detachCallback, NULL);
+
+    return result < 0 ? result : last_result;
+}
+
+s32 CARDCheck(s32 chan)
+{
+    s32 result = CARDCheckAsync(chan, NULL);
+
+    return result < 0 ? result : last_result;
+}
+
+s32 CARDDelete(s32 chan, const char* fileName)
+{
+    s32 result = CARDDeleteAsync(chan, fileName, NULL);
+
+    return result < 0 ? result : last_result;
+}
+
+s32 CARDRename(s32 chan, const char* oldName, const char* newName)
+{
+    s32 result = CARDRenameAsync(chan, oldName, newName, NULL);
+
+    return result < 0 ? result : last_result;
+}
+
+s32 CARDFastDeleteAsync(s32 chan, s32 fileNo, CARDCallback callback)
+{
+    s32 result = access_file(chan, fileNo, false);
+
+    ps3_diag.card_calls++;
+    if (result < 0) {
+        return result;
+    }
+    remove(files[fileNo].path);
+    free(files[fileNo].data);
+    memset(&files[fileNo], 0, sizeof(files[fileNo]));
+    return finish(chan, CARD_RESULT_READY, callback);
+}
+
+s32 CARDSetAttributesAsync(s32 chan, s32 fileNo, u8 attr, CARDCallback callback)
+{
+    s32 result = access_file(chan, fileNo, false);
+
+    ps3_diag.card_calls++;
+    if (result < 0) {
+        return result;
+    }
+    files[fileNo].dir.permission = attr;
+    return finish(chan, save(&files[fileNo], 0, 0, false) ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
+}
+
+// The number that a format gives a card, by which the game knows it again. This card is always the same one.
+s32 CARDGetSerialNo(s32 chan, u64* serialNo)
+{
+    if (chan != 0 || !mounted) {
+        return CARD_RESULT_NOCARD;
+    }
+    *serialNo = 0x465A475843617264ull;
+    return CARD_RESULT_READY;
+}
+
+static u16 font_encode;
+
+u16 __CARDGetFontEncode(void)
+{
+    return font_encode;
+}
+
+u16 __CARDSetFontEncode(u16 encode)
+{
+    u16 old = font_encode;
+
+    if (encode <= 1) {
+        font_encode = encode;
+    }
+    return old;
 }

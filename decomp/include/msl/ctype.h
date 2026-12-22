@@ -26,7 +26,8 @@ int isxdigit(int c);
 int tolower(int c);
 int toupper(int c);
 
-#if VERSION != VERSION_JPN && !defined(MSL_INLINE)
+/* After the declarations above, other compilers would make a global function of each in every file. */
+#if VERSION != VERSION_JPN && !defined(MSL_INLINE) && defined(__MWERKS__)
 #define MSL_INLINE inline
 #endif
 

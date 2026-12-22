@@ -200,23 +200,11 @@ SECTIONS
 	.data           : SUBALIGN(32)
 	{
 		*(.data .data.* .gnu.linkonce.d.*)
-		/* The variables of each REL module, which os/module.c resets; .data of ps3/Makefile's module_sections. */
-		. = ALIGN(32); __start_mod_car_colchg_data = .; *(mod_car_colchg_data) __stop_mod_car_colchg_data = .;
-		. = ALIGN(32); __start_mod_customize_data = .; *(mod_customize_data) __stop_mod_customize_data = .;
-		. = ALIGN(32); __start_mod_interview_data = .; *(mod_interview_data) __stop_mod_interview_data = .;
-		. = ALIGN(32); __start_mod_movie_data = .; *(mod_movie_data) __stop_mod_movie_data = .;
-		. = ALIGN(32); __start_mod_movie_module_data = .; *(mod_movie_module_data) __stop_mod_movie_module_data = .;
-		. = ALIGN(32); __start_mod_option_data = .; *(mod_option_data) __stop_mod_option_data = .;
-		. = ALIGN(32); __start_mod_pilotpoint_data = .; *(mod_pilotpoint_data) __stop_mod_pilotpoint_data = .;
-		. = ALIGN(32); __start_mod_profile_data = .; *(mod_profile_data) __stop_mod_profile_data = .;
-		. = ALIGN(32); __start_mod_replay_data = .; *(mod_replay_data) __stop_mod_replay_data = .;
-		. = ALIGN(32); __start_mod_sel_data = .; *(mod_sel_data) __stop_mod_sel_data = .;
-		. = ALIGN(32); __start_mod_story_data = .; *(mod_story_data) __stop_mod_story_data = .;
-		. = ALIGN(32); __start_mod_title_data = .; *(mod_title_data) __stop_mod_title_data = .;
-		. = ALIGN(32); __start_mod_winning_data = .; *(mod_winning_data) __stop_mod_winning_data = .;
 		KEEP (*(.gnu.linkonce.d.*personality*))
 		SORT(CONSTRUCTORS)
 	} : hdr_sdata
+	/* The game's variables with a first value, at their original places (tools/layout.py). */
+	INCLUDE layout_data.ld
 	.data1          : { *(.data1) }
 
   /* We want the small data sections together, so single-instruction offsets
@@ -246,20 +234,6 @@ SECTIONS
 		*(.dynbss)
 		*(.bss .bss.* .gnu.linkonce.b.*)
 		*(COMMON)
-		/* The variables of each REL module, which os/module.c resets; .bss of ps3/Makefile's module_sections. */
-		. = ALIGN(32); __start_mod_car_colchg_bss = .; *(mod_car_colchg_bss) __stop_mod_car_colchg_bss = .;
-		. = ALIGN(32); __start_mod_customize_bss = .; *(mod_customize_bss) __stop_mod_customize_bss = .;
-		. = ALIGN(32); __start_mod_interview_bss = .; *(mod_interview_bss) __stop_mod_interview_bss = .;
-		. = ALIGN(32); __start_mod_movie_bss = .; *(mod_movie_bss) __stop_mod_movie_bss = .;
-		. = ALIGN(32); __start_mod_movie_module_bss = .; *(mod_movie_module_bss) __stop_mod_movie_module_bss = .;
-		. = ALIGN(32); __start_mod_option_bss = .; *(mod_option_bss) __stop_mod_option_bss = .;
-		. = ALIGN(32); __start_mod_pilotpoint_bss = .; *(mod_pilotpoint_bss) __stop_mod_pilotpoint_bss = .;
-		. = ALIGN(32); __start_mod_profile_bss = .; *(mod_profile_bss) __stop_mod_profile_bss = .;
-		. = ALIGN(32); __start_mod_replay_bss = .; *(mod_replay_bss) __stop_mod_replay_bss = .;
-		. = ALIGN(32); __start_mod_sel_bss = .; *(mod_sel_bss) __stop_mod_sel_bss = .;
-		. = ALIGN(32); __start_mod_story_bss = .; *(mod_story_bss) __stop_mod_story_bss = .;
-		. = ALIGN(32); __start_mod_title_bss = .; *(mod_title_bss) __stop_mod_title_bss = .;
-		. = ALIGN(32); __start_mod_winning_bss = .; *(mod_winning_bss) __stop_mod_winning_bss = .;
 		/* Align here to ensure that the .bss section occupies space up to
 		   _end.  Align after .bss to ensure correct alignment even if the
 		   .bss section disappears because there are no input sections.
@@ -267,6 +241,8 @@ SECTIONS
 		   pad the .data section.  */
 		. = ALIGN(64 / 8);
 	}
+	/* The game's other variables. */
+	INCLUDE layout_bss.ld
 	
 	. = ALIGN(256M);
 

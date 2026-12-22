@@ -35,6 +35,10 @@ asm void fn_12_33698(u32 saved[8]) {
     stw r8, 28(r3)
     blr
 }
+#else
+/* The quantization registers: the code for other compilers has none. */
+void fn_12_33664(const u32 saved[8]) {}
+void fn_12_33698(u32 saved[8]) {}
 #endif
 
 extern void *fn_12_3310C(const void *, u32);

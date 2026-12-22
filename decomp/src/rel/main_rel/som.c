@@ -68,6 +68,9 @@ typedef struct SomLzssArgs {
 u32 *som_decode_lzss_mem(u32 *raw_args) {
     u8 c;
     s32 k;
+#ifdef TARGET_PS3
+    static /* the function returns its address, which GCC makes NULL for a local variable */
+#endif
     u32 size;
     s32 r;
     void (*callback)(u32 size);
@@ -253,6 +256,9 @@ u32 som_is_thread_running(void) {
 
 /* LZSS decoder: 4 KB ring buffer, 12-bit offsets, 4-bit lengths (threshold 2). */
 u32 *som_decode_lzss_stream(SomSource *source, void *image) {
+#ifdef TARGET_PS3
+    static /* the function returns its address, which GCC makes NULL for a local variable */
+#endif
     u32 size;
     void *buffers[2];
     u32 header[2];

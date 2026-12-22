@@ -46,7 +46,8 @@ typedef __INTPTR_TYPE__ intptr_t;
 #define FZGX_SECTION(s) __declspec(section s)
 #define FZGX_WEAK __declspec(weak)
 #else
-#define AT_ADDRESS(addr)
+/* No fixed addresses elsewhere: each file that names such a variable has a weak one, and the port has the real one. */
+#define AT_ADDRESS(addr) __attribute__((weak))
 #define FZGX_SECTION(s)
 #define FZGX_WEAK
 #endif

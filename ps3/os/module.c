@@ -29,7 +29,7 @@
     X(16, profile)    \
     X(17, interview)
 
-// ps3/Makefile names the entry points after the module and gives each module's variables sections of their own, whose
+// ps3/Makefile names the entry points after the module. tools/layout.py gives each module's variables sections of their own, whose
 // start and end the linker defines.
 #define DECLARE(id, name)                                                            \
     void name##_prolog(void);                                                        \
