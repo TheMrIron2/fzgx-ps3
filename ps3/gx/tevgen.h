@@ -28,8 +28,16 @@ enum { TCO_NONE, TCO_POINT, TCO_LINE };
 // The RSX texcoord the point sprite coordinate replaces (rsxdev point sprites).
 #define FIN_SPRITE (FIN_TC0 + 9)
 
+enum { TO_ADD, TO_SUB, TO_GT, TO_EQ };
+// What a compare compares, in place of the scale: red, green and red, blue, green and red as one number, or each
+// channel by itself. The first three use the colour inputs for the alpha too.
+enum { TW_R8, TW_GR16, TW_BGR24, TW_EACH };
+// Indirect offsets, GX_ITF_*, and wraps, GX_ITW_*.
+enum { ITF_8, ITF_5, ITF_4, ITF_3 };
+enum { ITW_OFF, ITW_256, ITW_128, ITW_64, ITW_32, ITW_16, ITW_0 };
+
 typedef struct TevComb {
-    u8 a, b, c, d, op, bias, scale, clamp, dest; // op: 0 add, 1 subtract; dest: PREV, REG0, REG1, REG2
+    u8 a, b, c, d, op, bias, scale, clamp, dest; // op: TO_*; scale: TS_*, or TW_*; dest: PREV, REG0, REG1, REG2
 } TevComb;
 
 typedef struct TevStage {
@@ -40,7 +48,19 @@ typedef struct TevStage {
     u8 ras;      // RAS_*
     u8 ras_swap[4], tex_swap[4]; // source component of r, g, b, a
     u8 kcsel, kasel;             // GX_TEV_KCSEL_*, GX_TEV_KASEL_*
+    u8 ind;                      // 1 + the indirect stage, 0 = the texcoord as it is
+    u8 ind_fmt, ind_bias;        // ITF_*; the bias on s, t, u: bits 0-2
+    u8 ind_mtx;                  // 1 + the matrix, 0 = no offset
+    u8 ind_wrap[2];              // ITW_* of s and t
+    u8 ind_prev;                 // adds the coordinates of the stage before
+    float ind_size[2];           // the texcoord's size in texels (SU_SSIZE)
+    float ind_inv[2];            // 1 / the texture's size
 } TevStage;
+
+typedef struct TevIndirect {
+    u8 tex, texcoord, proj;
+    float scale[2]; // texcoord to normalized coordinates
+} TevIndirect;
 
 // Cached by its bytes: clear it with memset before filling it. An input id below 0 means the value is in the
 // code (kval, reg, fog_param, fog_color), used when the RSX has no free interpolant for it.
@@ -52,18 +72,25 @@ typedef struct TevConfig {
     s8 rin[4];    // FP input of the start value of PREV, REG0, REG1, REG2
     s8 fog_pin;   // FP input of (A * 2^24, B magnitude, 2^-B shift, C), or of (A / 2^24, 0, 0, C) when orthographic
     s8 fog_cin;   // FP input of the fog colour
+    s8 min[3][2]; // FP input of the rows of each indirect matrix, in texels
     u8 ztex_op;   // ZT_*
     u8 ztex_type; // ZTT_*
     u8 early_depth; // BP 0x43 bit 6: z textures affect fog, but not the depth buffer
     u8 tco_kind;  // TCO_*
     u8 tco_mask;  // texcoords that take the offset
+    // GX's constant destination alpha: the output alpha is dst_pass where the alpha test (dst_func, a GX compare,
+    // against dst_ref) passes, dst_fail elsewhere.
+    u8 dst_on, dst_func, dst_ref;
     TevStage st[16];
+    TevIndirect ind[4];
+    float mval[3][2][4];
     float kval[4][4];
     float reg[4][4];
     float fog_param[4];
     float fog_color[4];
     float ztex_bias; // 24-bit
     float tco;       // the offset, in texture widths
+    float dst_pass, dst_fail;
 } TevConfig;
 
 // The TEV registers a config reads before any stage writes them: bit r for PREV, REG0, REG1, REG2.

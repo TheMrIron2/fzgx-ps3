@@ -3,6 +3,7 @@
 #include "backend.h"
 
 #include <malloc.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -37,7 +38,6 @@
 enum {
     U_LOGIC_OP = 1 << 0,
     U_ALPHA_TWO = 1 << 1,
-    U_TEV_COMPARE = 1 << 2,
     U_INDIRECT = 1 << 3,
     U_DST_ALPHA = 1 << 5,
     U_DEPTH_COPY = 1 << 6,
@@ -115,8 +115,9 @@ static u32 fp_words[FP_MAXI * 8];
 static const FpEntry* fp_current;
 
 // The fragment program of each TEV key (tev_key): the register words a TEV config is made from, less the values,
-// then the words of the values in the program's code, if any (tev_key_code).
-#define TEV_KEY_WORDS (54 + 21)
+// then those of indirect texturing (ind_words) and of the values in the program's code, if any (tev_key_code).
+#define IND_WORDS (4 + 16 + 8 + 8)
+#define TEV_KEY_WORDS (54 + IND_WORDS + 21 + 9)
 #define TEV_KEY_BITS 10
 #define TEV_KEYS (1 << TEV_KEY_BITS)
 
@@ -187,6 +188,23 @@ static struct {
 } batch;
 static u16 batch_idx[BATCH_INDICES];
 
+typedef struct AlphaTest {
+    bool on;
+    u8 ref;
+    u32 func; // DEV_FUNC_*
+} AlphaTest;
+
+// The constant destination alpha: off, from the program alone, or in a pass of its own before the draw, as blending
+// needs the program's alpha.
+enum { DST_OFF, DST_ONE_PASS, DST_TWO_PASSES };
+
+// The programs of the constant destination alpha by the program they stand in for.
+#define DST_PROGRAMS 256
+static struct {
+    const FpEntry *f, *with;
+    u32 word;
+} dst_programs[DST_PROGRAMS];
+
 // What the last draw derived from the registers, valid while the GpState generations it read stay.
 static struct {
     bool layout_ok, tev_ok, vp_ok, state_ok, tex_ok, consts_ok;
@@ -198,7 +216,9 @@ static struct {
     float tev[XF_TEV_CONSTS][4];
     u16 tev_mask;
     // The register words the TEV value rows were converted from (tev_values): K0-K3, PREV and REG0-REG2, fog.
-    u32 tev_raw[8][2], fog_raw[5];
+    u32 tev_raw[8][2], fog_raw[5], mtx_raw[9];
+    // The indirect texturing registers of the TEV config: none while it is off.
+    u32 ind[IND_WORDS], nind, ind_mtx[9];
     u16 tev_raw_ok;
     u32 vp_xf;
     u16 vp_attrs, vp_tev;
@@ -208,6 +228,16 @@ static struct {
     u32 state_bp, state_xf;
     bool state_pass, state_olddepth;
     u32 state_src[17];
+    // The constant destination alpha as apply_state set it up: the value | the alpha test's compare << 8 | its
+    // reference << 16, and the depth, blend and mask calls the first of two passes changes (dst_first).
+    int dst_mode;
+    u32 dst_word;
+    const FpEntry* dst_f;
+    AlphaTest alpha;
+    bool depth_test, color_write;
+    u32 depth_func;
+    bool depth_write;
+    u16 blend_src, blend_dst, blend_eq;
     // The textures as bind_textures left them: the units the program samples and their register words.
     u32 tex_bp, tex_stamp, tex_tluts, tex_ab, tex_used;
     u32 tex_regs[8][5];
@@ -277,6 +307,7 @@ static void clear_fp_cache(void)
         }
     }
     memset(tev_keys, 0, sizeof(tev_keys));
+    memset(dst_programs, 0, sizeof(dst_programs));
     fp_current = NULL;
     memo.tev_ok = false;
     memo.f = NULL;
@@ -522,6 +553,139 @@ static void fog_values(const GpState* s, float param[4], float color[4], bool* o
     color[3] = 0.0f;
 }
 
+static u32 tex_reg(const GpState* s, int unit, int k);
+
+// The registers of indirect texturing, only those the stages read, for the program key: none while it is off.
+static u32 ind_words(const GpState* s, u32 w[IND_WORDS])
+{
+    u32 gen = s->bp[0x00], nstages = ((gen >> 10) & 0xF) + 1, nind = (gen >> 16) & 7, coords = 0, maps = 0, any = 0;
+    u32 i, n = 4;
+
+    if (nind == 0) {
+        return 0;
+    }
+    for (i = 0; i < nstages; i++) {
+        u32 tref = s->bp[0x28 + i / 2] >> ((i & 1) ? 12 : 0), cmd = s->bp[0x10 + i];
+
+        w[n++] = cmd;
+        // A stage after this one may add its coordinates (bit 20).
+        if (cmd != 0 || (i + 1 < nstages && ((s->bp[0x11 + i] >> 20) & 1))) {
+            any = 1;
+            coords |= 1u << ((tref >> 3) & 7);
+            maps |= 1u << (tref & 7);
+        }
+    }
+    if (!any) {
+        return 0;
+    }
+    for (i = 0; i < nind && i < 4; i++) {
+        maps |= 1u << ((s->bp[0x27] >> (6 * i)) & 7);
+        coords |= 1u << ((s->bp[0x27] >> (6 * i + 3)) & 7);
+    }
+    w[0] = s->bp[0x27];
+    w[1] = s->bp[0x25];
+    w[2] = s->bp[0x26];
+    w[3] = 0;
+    for (i = 0; i < 8; i++) {
+        bool c = (coords >> i) & 1;
+
+        w[n++] = c ? (s->bp[0x30 + 2 * i] & 0xFFFF) | s->bp[0x31 + 2 * i] << 16 : 0;
+        w[n++] = (maps >> i) & 1 ? tex_reg(s, (int) i, 2) & 0xFFFFF : 0;
+        w[3] |= c ? ((s->xf_regs[0x40 + i] >> 1) & 1) << i : 0;
+    }
+    return n;
+}
+
+static void map_size(const GpState* s, int unit, float size[2])
+{
+    u32 image = tex_reg(s, unit, 2);
+
+    size[0] = (float) ((image & 0x3FF) + 1);
+    size[1] = (float) (((image >> 10) & 0x3FF) + 1);
+}
+
+static void coord_size(const GpState* s, int c, float size[2])
+{
+    size[0] = (float) ((s->bp[0x30 + 2 * c] & 0xFFFF) + 1);
+    size[1] = (float) ((s->bp[0x31 + 2 * c] & 0xFFFF) + 1);
+}
+
+// Row r of indirect matrix n, in texels for an offset in bytes.
+static void ind_row(const GpState* s, int n, int r, float out[4])
+{
+    const u32* m = &s->bp[0x06 + 3 * n];
+    u32 exp = ((m[0] >> 22) & 3) | ((m[1] >> 22) & 3) << 2 | ((m[2] >> 22) & 3) << 4;
+    float scale = ldexpf(1.0f, (int) exp - 17 - 10);
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        out[i] = (float) ((s32) (m[i] << (r ? 10 : 21)) >> 21) * scale;
+    }
+    out[3] = 0.0f;
+}
+
+// The indirect part of cfg. Returns the matrix rows it reads: bits 2 * n and 2 * n + 1 for matrix n.
+static u32 build_indirect(const GpState* s, TevConfig* cfg)
+{
+    u32 nind = (s->bp[0x00] >> 16) & 7, rows = 0;
+    float size[2], coord[2];
+    int i, k;
+
+    nind = nind > 4 ? 4 : nind;
+    for (i = 0; i < (int) nind; i++) {
+        TevIndirect* in = &cfg->ind[i];
+        u32 ref = s->bp[0x27] >> (6 * i), scale = s->bp[0x25 + i / 2] >> ((i & 1) ? 8 : 0);
+
+        in->tex = (u8) (ref & 7);
+        in->texcoord = (u8) ((ref >> 3) & 7);
+        in->proj = (s->xf_regs[0x40 + in->texcoord] >> 1) & 1;
+        map_size(s, in->tex, size);
+        coord_size(s, in->texcoord, coord);
+        for (k = 0; k < 2; k++) {
+            in->scale[k] = ldexpf(coord[k], -(int) ((scale >> (4 * k)) & 0xF)) / size[k];
+        }
+    }
+    for (i = 0; i < cfg->nstages; i++) {
+        TevStage* st = &cfg->st[i];
+        u32 cmd = s->bp[0x10 + i], bt = cmd & 3;
+        bool next = i + 1 < cfg->nstages && ((s->bp[0x11 + i] >> 20) & 1);
+
+        if ((cmd == 0 && !next) || (bt >= nind && !next)) {
+            continue;
+        }
+        st->ind = 1;
+        st->proj = (s->xf_regs[0x40 + st->texcoord] >> 1) & 1;
+        coord_size(s, st->texcoord, st->ind_size);
+        st->ind_inv[0] = st->ind_inv[1] = 1.0f;
+        if (st->tex >= 0) {
+            map_size(s, st->tex, size);
+            st->ind_inv[0] = 1.0f / size[0];
+            st->ind_inv[1] = 1.0f / size[1];
+        }
+        if (bt >= nind) {
+            continue;
+        }
+        st->ind = (u8) (1 + bt);
+        st->ind_fmt = (u8) ((cmd >> 2) & 3);
+        st->ind_bias = (u8) ((cmd >> 4) & 7);
+        st->ind_mtx = (u8) ((cmd >> 9) & 3);
+        st->ind_wrap[0] = (u8) ((cmd >> 13) & 7);
+        st->ind_wrap[1] = (u8) ((cmd >> 16) & 7);
+        st->ind_prev = i > 0 && ((cmd >> 20) & 1);
+        if ((cmd >> 7) & 3) {
+            unsupported(U_INDIRECT, "an indirect bump alpha");
+        }
+        if (st->ind_mtx != 0 && ((cmd >> 11) & 3) != 0) {
+            unsupported(U_INDIRECT, "an indirect matrix from the texcoord");
+            st->ind_mtx = 0;
+        }
+        if (st->ind_mtx != 0) {
+            rows |= 3u << (2 * (st->ind_mtx - 1));
+        }
+    }
+    return rows;
+}
+
 // The TEV config for the current BP registers, with the per-draw values on free texcoord interpolants. Returns the
 // value rows with no free interpolant, which went into the config (the rows of mask).
 static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, float vals[XF_TEV_CONSTS][4],
@@ -529,7 +693,7 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
 {
     u8 tables[4][4];
     float kval[4][4], reg[4][4], fog_param[4], fog_color[4];
-    u32 regs_read, konst_read;
+    u32 regs_read, konst_read, rows = 0, ind[IND_WORDS];
     int i, slot = numtexgens;
     bool ortho;
     u16 code = 0;
@@ -539,9 +703,6 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
     cfg->nstages = (u8) (((s->bp[0x00] >> 10) & 0xF) + 1);
     for (i = 0; i < 4; i++) {
         swap_table(s, i, tables[i]);
-    }
-    if ((s->bp[0x00] >> 16) & 7) {
-        unsupported(U_INDIRECT, "indirect texturing");
     }
     for (i = 0; i < cfg->nstages; i++) {
         TevStage* st = &cfg->st[i];
@@ -568,16 +729,15 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
         st->alp.scale = (ac >> 20) & 3;
         st->alp.dest = (ac >> 22) & 3;
         if (st->col.bias == 3 || st->alp.bias == 3) {
-            unsupported(U_TEV_COMPARE, "a TEV compare stage");
+            // A compare: the scale bits are its width.
             if (st->col.bias == 3) {
                 st->col.bias = 0;
+                st->col.op += TO_GT;
             }
             if (st->alp.bias == 3) {
                 st->alp.bias = 0;
+                st->alp.op += TO_GT;
             }
-        }
-        if (s->bp[0x10 + i] != 0) {
-            unsupported(U_INDIRECT, "indirect texturing");
         }
         st->tex = (tref >> 6) & 1 ? (s8) (tref & 7) : -1;
         st->texcoord = (u8) ((tref >> 3) & 7);
@@ -597,6 +757,10 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
         tev_reg(s->tev_color[i], false, reg[i]);
         cfg->kin[i] = -1;
         cfg->rin[i] = -1;
+    }
+    memset(cfg->min, -1, sizeof(cfg->min));
+    if (ind_words(s, ind) != 0) {
+        rows = build_indirect(s, cfg);
     }
     cfg->fog_pin = -1;
     cfg->fog_cin = -1;
@@ -626,6 +790,19 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
         } else {
             memcpy(cfg->reg[i], reg[i], 16);
             code |= (u16) (1u << (4 + i));
+        }
+    }
+    for (i = 0; i < 6; i++) {
+        if (!((rows >> i) & 1)) {
+            continue;
+        }
+        if (slot < 8) {
+            cfg->min[i / 2][i & 1] = (s8) (FIN_TC0 + slot++);
+            ind_row(s, i / 2, i & 1, vals[10 + i]);
+            *mask |= (u16) (1u << (10 + i));
+        } else {
+            ind_row(s, i / 2, i & 1, cfg->mval[i / 2][i & 1]);
+            code |= (u16) (1u << (10 + i));
         }
     }
     cfg->fog = (u8) ((s->bp[0xF1] >> 21) & 7);
@@ -701,7 +878,7 @@ static u32 tev_key(const GpState* s, u32 numtexgens, u32 tco, u32 key[TEV_KEY_WO
     key[3] = key[2] != 0 ? s->bp[0xF4] & 0xFFFFFF : 0;
     key[4] = tco;
     key[5] = key[2] != 0 ? s->bp[0x43] & 0x40 : 0;
-    return n;
+    return n + ind_words(s, key + n);
 }
 
 // After the n words of tev_key, the register words of the value rows in code (build_tev's result): the new count.
@@ -720,6 +897,11 @@ static u32 tev_key_code(const GpState* s, u16 code, u32 key[TEV_KEY_WORDS], u32 
     if (code & 0x300) {
         for (i = 0; i < 5; i++) {
             key[n++] = s->bp[0xEE + i];
+        }
+    }
+    if (code & 0xFC00) {
+        for (i = 0; i < 9; i++) {
+            key[n++] = s->bp[0x06 + i];
         }
     }
     return n;
@@ -803,6 +985,17 @@ static void tev_values(const GpState* s, u16 mask)
             memo.tev_raw_ok |= 0x100;
             memo.consts_ok = false;
         }
+    }
+    if ((mask & 0xFC00) &&
+        (!(memo.tev_raw_ok & 0x200) || memcmp(memo.mtx_raw, &s->bp[0x06], sizeof(memo.mtx_raw)) != 0)) {
+        memcpy(memo.mtx_raw, &s->bp[0x06], sizeof(memo.mtx_raw));
+        for (i = 0; i < 6; i++) {
+            if ((mask >> (10 + i)) & 1) {
+                ind_row(s, (int) i / 2, i & 1, memo.tev[10 + i]);
+            }
+        }
+        memo.tev_raw_ok |= 0x200;
+        memo.consts_ok = false;
     }
 }
 
@@ -891,9 +1084,81 @@ static void tev_setup(const GpState* s, u32 numtexgens, u32 tco)
         memo.tex_ok = false;
     }
     tev_values(s, mask);
+    memo.nind = ind_words(s, memo.ind);
+    memcpy(memo.ind_mtx, &s->bp[0x06], sizeof(memo.ind_mtx));
     memo.tev_gen = s->tev_gen;
     memo.tev_tco = tco;
     memo.tev_ok = true;
+}
+
+// The registers of indirect texturing outside tev_gen's as at the last tev_setup: sizes, scales and matrices.
+static bool ind_same(const GpState* s)
+{
+    u32 w[IND_WORDS];
+
+    if (((s->bp[0x00] >> 16) & 7) == 0) {
+        return true;
+    }
+    return ind_words(s, w) == memo.nind &&
+           (memo.nind == 0 || (memcmp(w, memo.ind, memo.nind * 4) == 0 &&
+                               memcmp(memo.ind_mtx, &s->bp[0x06], sizeof(memo.ind_mtx)) == 0));
+}
+
+// The program that gives the constant destination alpha for f, in one pass or for the first of two. NULL when it
+// cannot be built, or when the program cache started again: f is then gone too (memo.f).
+static const FpEntry* dst_program(const FpEntry* f, u32 word, bool first)
+{
+    static TevConfig cfg;
+    u32 func = (word >> 8) & 7, value = word & 0xFF, slot, i;
+    const FpEntry* with;
+
+    word |= (u32) first << 31;
+    slot = ((u32) (f - fp_cache) * 31 + word * 2654435761u % 251) % DST_PROGRAMS;
+    if (dst_programs[slot].f == f && dst_programs[slot].word == word) {
+        return dst_programs[slot].with;
+    }
+    if (first && func == 7 && f->cfg.ztex_op == 0) {
+        // Only the alpha counts and no pixel fails the test: the constant alone.
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.nstages = 1;
+        for (i = 0; i < 4; i++) {
+            cfg.kin[i] = cfg.rin[i] = -1;
+        }
+        memset(cfg.min, -1, sizeof(cfg.min));
+        cfg.fog_pin = cfg.fog_cin = -1;
+        cfg.st[0].tex = -1;
+        cfg.st[0].ras = RAS_ZERO;
+        cfg.st[0].col.a = cfg.st[0].col.b = cfg.st[0].col.c = cfg.st[0].col.d = CC_ZERO;
+        cfg.st[0].alp.a = cfg.st[0].alp.b = cfg.st[0].alp.c = cfg.st[0].alp.d = CA_ZERO;
+    } else {
+        cfg = f->cfg;
+    }
+    cfg.dst_on = 1;
+    cfg.dst_func = (u8) func;
+    cfg.dst_ref = (u8) (word >> 16);
+    // As dst_test tells them apart.
+    cfg.dst_pass = (float) value / 255.0f;
+    cfg.dst_fail = value != 0 ? 0.0f : 1.0f;
+    with = fp_get(&cfg);
+    if (with != NULL && memo.f != NULL) {
+        dst_programs[slot].f = f;
+        dst_programs[slot].word = word;
+        dst_programs[slot].with = with;
+        return with;
+    }
+    return NULL;
+}
+
+// The alpha test of a program from dst_program.
+static void dst_test(u32 word)
+{
+    bool on = ((word >> 8) & 7) != 7;
+
+    if ((word & 0xFF) != 0) {
+        dev_alpha_test(on, on ? DEV_FUNC_NEVER + 4 : 0, 0);
+    } else {
+        dev_alpha_test(on, on ? DEV_FUNC_NEVER + 1 : 0, on ? 255 : 0);
+    }
 }
 
 // Raster state
@@ -931,6 +1196,14 @@ static void alpha_const(u32 c, u32 ref, bool* k, bool* v)
     }
 }
 
+static void set_alpha_test(bool on, u32 func, u8 ref)
+{
+    memo.alpha.on = on;
+    memo.alpha.func = func;
+    memo.alpha.ref = ref;
+    dev_alpha_test(on, func, ref);
+}
+
 // The single-compare forms of the GX alpha test. False when no pixel can pass.
 static bool apply_alpha_test(const GpState* s)
 {
@@ -947,7 +1220,7 @@ static bool apply_alpha_test(const GpState* s)
         alpha_const(c1, ref1, &k1, &v1);
         if (!k0 && c0 == c1 && ref0 == ref1) {
             if (logic >= 2) {
-                dev_alpha_test(false, 0, 0);
+                set_alpha_test(false, 0, 0);
                 return logic == 3;
             }
             // x AND true, x OR false: x.
@@ -958,22 +1231,22 @@ static bool apply_alpha_test(const GpState* s)
     if (k0 && k1) {
         bool pass = logic == 0 ? v0 && v1 : logic == 1 ? v0 || v1 : logic == 2 ? v0 != v1 : v0 == v1;
 
-        dev_alpha_test(false, 0, 0);
+        set_alpha_test(false, 0, 0);
         return pass;
     }
     if (logic == 0 && (k0 || k1)) {
         if ((k0 && !v0) || (k1 && !v1)) {
             return false;
         }
-        dev_alpha_test(true, DEV_FUNC_NEVER + (k0 ? c1 : c0), (u8) (k0 ? ref1 : ref0));
+        set_alpha_test(true, DEV_FUNC_NEVER + (k0 ? c1 : c0), (u8) (k0 ? ref1 : ref0));
         return true;
     }
     if (logic == 1 && (k0 || k1)) {
         if ((k0 && v0) || (k1 && v1)) {
-            dev_alpha_test(false, 0, 0);
+            set_alpha_test(false, 0, 0);
             return true;
         }
-        dev_alpha_test(true, DEV_FUNC_NEVER + (k0 ? c1 : c0), (u8) (k0 ? ref1 : ref0));
+        set_alpha_test(true, DEV_FUNC_NEVER + (k0 ? c1 : c0), (u8) (k0 ? ref1 : ref0));
         return true;
     }
     if (!old && (k0 || k1)) {
@@ -981,11 +1254,11 @@ static bool apply_alpha_test(const GpState* s)
         bool keep = (logic == 2) != (k0 ? v0 : v1);
         u32 c = k0 ? c1 : c0;
 
-        dev_alpha_test(true, DEV_FUNC_NEVER + (keep ? c : 7 - c), (u8) (k0 ? ref1 : ref0));
+        set_alpha_test(true, DEV_FUNC_NEVER + (keep ? c : 7 - c), (u8) (k0 ? ref1 : ref0));
         return true;
     }
     unsupported(U_ALPHA_TWO, "a two-compare alpha test");
-    dev_alpha_test(false, 0, 0);
+    set_alpha_test(false, 0, 0);
     return true;
 }
 
@@ -998,6 +1271,51 @@ static void scissor_offset(const GpState* s, int* ox, int* oy)
 {
     *ox = (int) (s->bp[0x59] & 0x3FF) * 2;
     *oy = (int) ((s->bp[0x59] >> 10) & 0x3FF) * 2;
+}
+
+static void set_blend(bool on, u16 src, u16 dst, u16 eq)
+{
+    memo.blend_src = src;
+    memo.blend_dst = dst;
+    memo.blend_eq = eq;
+    dev_blend(on, src, dst, eq);
+}
+
+static void set_depth(bool test, u32 func, bool write)
+{
+    memo.depth_test = test;
+    memo.depth_func = func;
+    memo.depth_write = write;
+    dev_depth(test, func, write);
+}
+
+// After the rest of the raster state: how the constant destination alpha is drawn, and what it changes of the state.
+static void apply_dst_alpha(const GpState* s)
+{
+    u32 cm0 = s->bp[0x41], dst = s->bp[0x42];
+    // Blending that keeps the program's colour as it is needs no alpha of its own.
+    bool blended = (cm0 & (1u << 11)) || ((cm0 & 1) && !(((cm0 >> 8) & 7) == 1 && ((cm0 >> 5) & 7) == 0));
+
+    memo.dst_mode = DST_OFF;
+    if (!((dst >> 8) & 1) || !((cm0 >> 4) & 1) || !efb_has_alpha(s)) {
+        return;
+    }
+    memo.dst_word = (dst & 0xFF) | (memo.alpha.on ? memo.alpha.func - DEV_FUNC_NEVER : 7) << 8 |
+                    (u32) (memo.alpha.on ? memo.alpha.ref : 0) << 16;
+    if (blended && memo.color_write) {
+        memo.dst_mode = DST_TWO_PASSES;
+        dev_color_mask(true, false);
+        // The first pass has changed the alpha by then.
+        if (!(cm0 & (1u << 11)) && (((cm0 >> 8) & 7) >= 6 || ((cm0 >> 5) & 7) >= 6)) {
+            unsupported(U_DST_ALPHA, "a blend by the alpha a constant replaces");
+        }
+        return;
+    }
+    memo.dst_mode = DST_ONE_PASS;
+    if (blended) {
+        set_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    }
+    dst_test(memo.dst_word);
 }
 
 static bool apply_state(const GpState* s)
@@ -1038,31 +1356,33 @@ static bool apply_state(const GpState* s)
     }
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
     if (zmode & 1) {
-        dev_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
+        set_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
     } else {
         // As Dolphin: no depth writes without the depth test.
-        dev_depth(false, DEV_FUNC_NEVER + 7, false);
+        set_depth(false, DEV_FUNC_NEVER + 7, false);
     }
     if (cm0 & (1u << 11)) {
-        dev_blend(true, DEV_ONE, DEV_ONE, DEV_EQ_REVERSE_SUBTRACT);
+        set_blend(true, DEV_ONE, DEV_ONE, DEV_EQ_REVERSE_SUBTRACT);
     } else if (cm0 & 1) {
-        dev_blend(true, blend_factor((cm0 >> 8) & 7, false, efb_alpha), blend_factor((cm0 >> 5) & 7, true, efb_alpha),
+        set_blend(true, blend_factor((cm0 >> 8) & 7, false, efb_alpha), blend_factor((cm0 >> 5) & 7, true, efb_alpha),
                   DEV_EQ_ADD);
     } else {
-        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        set_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
     }
     if ((cm0 & 2) && !(cm0 & 1) && ((cm0 >> 12) & 0xF) != 3) {
         unsupported(U_LOGIC_OP, "a logic op");
     }
-    if ((s->bp[0x42] >> 8) & 1) {
-        unsupported(U_DST_ALPHA, "the constant destination alpha");
-    }
+    memo.color_write = (cm0 >> 3) & 1;
     dev_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
     // Hardware cull values: 1 culls back faces, 2 front faces. GX front faces are clockwise on the screen.
     dev_cull(cull == 2 || cull == 3, cull == 1 || cull == 3);
     dev_line_width((float) (s->bp[0x22] & 0xFF) / 6.0f);
     dev_point_size((float) ((s->bp[0x22] >> 8) & 0xFF) / 6.0f);
-    return apply_alpha_test(s);
+    if (!apply_alpha_test(s)) {
+        return false;
+    }
+    apply_dst_alpha(s);
+    return true;
 }
 
 // What apply_state reads besides the viewport depth mode: these BP registers, the XF viewport (0x1A-0x1F), the cull
@@ -1748,6 +2068,12 @@ static u32 bind_textures(const GpState* s, const TevConfig* cfg)
             used[cfg->st[i].tex] = true;
             mask |= 1u << cfg->st[i].tex;
         }
+        if (cfg->st[i].ind_mtx != 0) {
+            u32 unit = cfg->ind[cfg->st[i].ind - 1].tex;
+
+            used[unit] = true;
+            mask |= 1u << unit;
+        }
     }
     for (i = 0; i < 8; i++) {
         u32 regs[5];
@@ -2002,6 +2328,38 @@ static void before_rsx_draw(void)
     frame_draws++;
 }
 
+// One RSX draw of a GX draw under the state of draw_setup, or two for a constant destination alpha: first the alpha
+// alone, against the depths the draw itself finds, then the colours.
+static void issue(bool indexed, u32 prim, u32 at, u32 count)
+{
+    before_rsx_draw();
+    if (memo.dst_mode == DST_TWO_PASSES) {
+        use_fp(memo.dst_f);
+        dst_test(memo.dst_word);
+        dev_depth(memo.depth_test, memo.depth_func, false);
+        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        dev_color_mask(false, true);
+        if (indexed) {
+            dev_draw_indexed(prim, at, count);
+        } else {
+            dev_draw(prim, count);
+        }
+        stats.rsx_draws++;
+        stats.dst_alpha_draws++;
+        use_fp(memo.f);
+        dev_alpha_test(memo.alpha.on, memo.alpha.func, memo.alpha.ref);
+        dev_depth(memo.depth_test, memo.depth_func, memo.depth_write);
+        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        dev_color_mask(true, false);
+    }
+    if (indexed) {
+        dev_draw_indexed(prim, at, count);
+    } else {
+        dev_draw(prim, count);
+    }
+    stats.rsx_draws++;
+}
+
 // Sends the open batch. Each backend call that sends other RSX commands, or waits for the RSX, calls it first.
 static void batch_flush(void)
 {
@@ -2019,9 +2377,7 @@ static void batch_flush(void)
     memcpy(batch.base + at, batch_idx, batch.nidx * 2);
     dev_ring_commit(at + batch.nidx * 2);
     bind_attribs(batch.l, batch.io);
-    before_rsx_draw();
-    dev_draw_indexed(batch.family, batch.io + at, batch.nidx);
-    stats.rsx_draws++;
+    issue(true, batch.family, batch.io + at, batch.nidx);
     after_rsx_draw(false);
 }
 
@@ -2073,9 +2429,7 @@ static void draw_direct(const GpState* s, const VtxLayout* l, int prim, u32 coun
         return;
     }
     bind_attribs(l, io);
-    before_rsx_draw();
-    dev_draw(prim_type(prim), count);
-    stats.rsx_draws++;
+    issue(false, prim_type(prim), 0, count);
     after_rsx_draw(false);
 }
 
@@ -2138,7 +2492,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     numtexgens = numtexgens > 8 ? 8 : numtexgens;
     ps3_diag_at.gp_site = "draw: TEV";
     tco = tex_offsets(s, prim);
-    tev_hit = memo.tev_ok && memo.tev_gen == s->tev_gen && memo.tev_tco == tco;
+    tev_hit = memo.tev_ok && memo.tev_gen == s->tev_gen && memo.tev_tco == tco && ind_same(s);
     if (!tev_hit) {
         reused = false;
         tev_setup(s, numtexgens, tco);
@@ -2209,7 +2563,22 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     ps3_prof_lap(PROF_DRAW_CONST, t);
     ps3_diag_at.gp_site = "draw: programs and textures";
     use_vp(v);
-    use_fp(f);
+    memo.dst_f = f;
+    if (memo.dst_mode != DST_OFF) {
+        bool first = memo.dst_mode == DST_TWO_PASSES;
+
+        memo.dst_f = dst_program(f, memo.dst_word, first);
+        if (memo.f == NULL) {
+            // The program cache started again for it: both programs anew.
+            tev_setup(s, numtexgens, tco);
+            f = memo.f;
+            memo.dst_f = f != NULL ? dst_program(f, memo.dst_word, first) : NULL;
+        }
+        if (memo.dst_f == NULL) {
+            return NULL;
+        }
+    }
+    use_fp(memo.dst_mode == DST_ONE_PASS ? memo.dst_f : f);
     dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
     // The textures are checked again after a write to their registers, a TLUT load or a memory write
     // (bind_textures).
@@ -2900,9 +3269,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     }
     ps3_diag_at.gp_site = "draw: cached list";
     bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
-    before_rsx_draw();
-    dev_draw_indexed(e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
-    stats.rsx_draws++;
+    issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
     e->frame = frame;
     after_rsx_draw(true);
     ps3_prof_lap(PROF_DRAW_VTX, &t);

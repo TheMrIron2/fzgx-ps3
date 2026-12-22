@@ -85,10 +85,13 @@ bool soft_drop;
 // With soft_drop: the frames before a dump that are drawn. 3 are enough for the picture shown, which is an earlier
 // frame's copy; a texture that the game copied from an older frame needs more, or shows unwritten memory. 0: none.
 u32 soft_ahead;
+// With soft_drop: also draws the frames from the first of these presents up to the second, for textures a game copies
+// from the EFB once and keeps.
+u32 soft_also[2];
 
 static bool dropping(void)
 {
-    return soft_drop &&
+    return soft_drop && !(presents >= soft_also[0] && presents < soft_also[1]) &&
            !(dump_prefix[0] != 0 && presents + soft_ahead >= soft_dump_from && dump_every - presents % dump_every <= soft_ahead);
 }
 

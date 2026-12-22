@@ -7,8 +7,11 @@
 #include <string.h>
 
 // RSX temps: R1 PREV, R2-R4 REG0-REG2, R5 the stage's texel, R6-R8 inputs a b c, R9 input d, R10-R11 fog,
-// R12 the z texture's depth, R13 an offset texcoord. R0 is the output.
-enum { RT_TEX = 5, RT_A = 6, RT_B = 7, RT_C = 8, RT_D = 9, RT_F = 10, RT_G = 11, RT_Z = 12, RT_TC = 13 };
+// R12 the z texture's depth, R13 an offset texcoord, R14 the indirect texel as bytes. R0 is the output.
+// R10 and R11 also hold a compare's result and a stage's indirect offset.
+enum {
+    RT_TEX = 5, RT_A = 6, RT_B = 7, RT_C = 8, RT_D = 9, RT_F = 10, RT_G = 11, RT_Z = 12, RT_TC = 13, RT_IND = 14
+};
 
 typedef struct Operand {
     bool is_const;
@@ -209,11 +212,53 @@ static bool comb_same(const TevComb* x, const TevComb* y)
     return x->op == y->op && x->bias == y->bias && x->scale == y->scale && x->clamp == y->clamp;
 }
 
-// r = (d +- r + bias) * scale on the lanes of mask, saturated when clamped. r is in RT_B on entry.
+// The results of the stage's compares, 1 or 0, into RT_F: the colour's in xyz, the alpha's in w.
+static void gen_compares(FpProg* p, const TevStage* st)
+{
+    static const float weights[3][3] = { { 1, 0, 0 }, { 1, 256, 0 }, { 1, 256, 65536 } };
+    FpSrc z = fp_t(0, NULL), f = fp_t(RT_F, NULL), g = fp_t(RT_G, NULL);
+    const TevComb* cb[2] = { &st->col, &st->alp };
+    int k = fp_const(p, 255.0f, 0.5f, -0.5f, 0.0f), i;
+
+    // a - b in whole bytes: the weighted sum of the differences is then exact in float.
+    fp_op(p, FOP_MAD, RT_F, 0xF, false, fp_t(RT_A, NULL), fp_c(k, "x"), fp_c(k, "y"));
+    fp_op(p, FOP_FLR, RT_F, 0xF, false, f, z, z);
+    fp_op(p, FOP_MAD, RT_G, 0xF, false, fp_t(RT_B, NULL), fp_c(k, "x"), fp_c(k, "y"));
+    fp_op(p, FOP_FLR, RT_G, 0xF, false, g, z, z);
+    fp_op(p, FOP_ADD, RT_G, 0xF, false, f, fp_neg(g), z);
+    for (i = 0; i < 2; i++) {
+        int mask = i == 0 ? 0x7 : 0x8;
+        FpSrc d = g;
+
+        if (cb[i]->op < TO_GT) {
+            continue;
+        }
+        if (cb[i]->scale != TW_EACH) {
+            const float* w = weights[cb[i]->scale];
+
+            fp_op(p, FOP_DP3, RT_F, mask, false, g, fp_c(fp_const(p, w[0], w[1], w[2], 0.0f), NULL), z);
+            d = f;
+        }
+        if (cb[i]->op == TO_GT) {
+            fp_op(p, FOP_SGE, RT_F, mask, false, d, fp_c(k, "y"), z);
+        } else {
+            fp_op(p, FOP_MUL, RT_F, mask, false, d, d, z);
+            fp_op(p, FOP_SLT, RT_F, mask, false, f, fp_c(k, "y"), z);
+        }
+    }
+}
+
+// r = (d +- r + bias) * scale on the lanes of mask, saturated when clamped. r is in RT_B on entry. A compare is
+// d + c where RT_F has 1.
 static void finish(FpProg* p, const TevComb* cb, int mask)
 {
     FpSrc z = fp_t(0, NULL), r = fp_t(RT_B, NULL);
     bool simple = cb->bias == TB_ZERO && cb->scale == TS_1;
+
+    if (cb->op >= TO_GT) {
+        fp_op(p, FOP_MAD, RT_B, mask, cb->clamp != 0, fp_t(RT_F, NULL), fp_t(RT_C, NULL), fp_t(RT_D, NULL));
+        return;
+    }
 
     fp_op(p, FOP_ADD, RT_B, mask, simple && cb->clamp, fp_t(RT_D, NULL), cb->op ? fp_neg(r) : r, z);
     if (!simple) {
@@ -392,13 +437,126 @@ static void tex_offset(const TevConfig* cfg, FpProg* p, const TevStage* st)
     fp_tex_t(p, RT_TEX, RT_TC, st->tex);
 }
 
+// Texcoord c's s and t times (x, y), into RT_F.
+static void scaled_coord(FpProg* p, int c, bool proj, float x, float y)
+{
+    FpSrc z = fp_t(0, NULL);
+    int k = fp_const(p, x, y, 0.0f, 0.0f);
+
+    if (proj) {
+        fp_op(p, FOP_MOV, RT_F, 0xB, false, fp_in(FIN_TC0 + c, NULL), z, z);
+        fp_op(p, FOP_RCP, RT_F, 8, false, fp_t(RT_F, "w"), z, z);
+        fp_op(p, FOP_MUL, RT_F, 3, false, fp_t(RT_F, NULL), fp_t(RT_F, "w"), z);
+        fp_op(p, FOP_MUL, RT_F, 3, false, fp_t(RT_F, NULL), fp_c(k, "xyxy"), z);
+    } else {
+        // xyxy: only s and t are interpolated.
+        fp_op(p, FOP_MUL, RT_F, 3, false, fp_in(FIN_TC0 + c, "xyxy"), fp_c(k, "xyxy"), z);
+    }
+}
+
+// The stage's coordinates in texels, into RT_TC, as Dolphin's PixelShaderGen but without its rounding down to 1/128
+// of a texel. *have: the indirect stage whose texel is in RT_IND, -1 for none.
+static void gen_indirect(const TevConfig* cfg, FpProg* p, const TevStage* st, int* have)
+{
+    static const float wraps[7] = { 0, 256, 128, 64, 32, 16, 0 };
+    FpSrc z = fp_t(0, NULL), f = fp_t(RT_F, NULL);
+    float mul[2], back[2];
+    int wrapped = 0, i;
+
+    if (st->ind_mtx != 0) {
+        const TevIndirect* in = &cfg->ind[st->ind - 1];
+        const s8* row = cfg->min[st->ind_mtx - 1];
+
+        if (*have != st->ind - 1) {
+            int k = fp_const(p, 255.0f, 0.5f, 0.0f, 0.0f);
+
+            scaled_coord(p, in->texcoord, in->proj, in->scale[0], in->scale[1]);
+            fp_tex_t(p, RT_IND, RT_F, in->tex);
+            // s, t and u come from alpha, blue and green.
+            fp_op(p, FOP_MAD, RT_IND, 7, false, fp_t(RT_IND, "wzyw"), fp_c(k, "x"), fp_c(k, "y"));
+            fp_op(p, FOP_FLR, RT_IND, 7, false, fp_t(RT_IND, NULL), z, z);
+            *have = st->ind - 1;
+        }
+        if (st->ind_fmt == ITF_8) {
+            fp_op(p, FOP_MOV, RT_F, 7, false, fp_t(RT_IND, NULL), z, z);
+        } else {
+            // The low bits: the high ones are for the bump alpha.
+            float n = (float) (64 >> st->ind_fmt);
+            int k = fp_const(p, 1.0f / n, n, 0.0f, 0.0f);
+
+            fp_op(p, FOP_MUL, RT_F, 7, false, fp_t(RT_IND, NULL), fp_c(k, "x"), z);
+            fp_op(p, FOP_FRC, RT_F, 7, false, f, z, z);
+            fp_op(p, FOP_MUL, RT_F, 7, false, f, fp_c(k, "y"), z);
+        }
+        if (st->ind_bias != 0) {
+            float b = st->ind_fmt == ITF_8 ? -128.0f : 1.0f;
+            int k = fp_const(p, st->ind_bias & 1 ? b : 0.0f, st->ind_bias & 2 ? b : 0.0f,
+                             st->ind_bias & 4 ? b : 0.0f, 0.0f);
+
+            fp_op(p, FOP_ADD, RT_F, 7, false, f, fp_c(k, NULL), z);
+        }
+        for (i = 0; i < 2; i++) {
+            const float* m = cfg->mval[st->ind_mtx - 1][i];
+
+            fp_op(p, FOP_DP3, RT_G, 1 << i, false, f,
+                  row[i] >= 0 ? fp_in(row[i], NULL) : fp_c(fp_const(p, m[0], m[1], m[2], 0.0f), NULL), z);
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        int w = st->ind_wrap[i];
+
+        mul[i] = w == ITW_OFF ? st->ind_size[i] : w >= ITW_0 ? 0.0f : st->ind_size[i] / wraps[w];
+        back[i] = w == ITW_OFF || w >= ITW_0 ? 1.0f : wraps[w];
+        wrapped |= (w != ITW_OFF && w < ITW_0) << i;
+    }
+    scaled_coord(p, st->texcoord, st->proj, mul[0], mul[1]);
+    if (wrapped) {
+        fp_op(p, FOP_FRC, RT_F, wrapped, false, f, z, z);
+        fp_op(p, FOP_MUL, RT_F, 3, false, f, fp_c(fp_const(p, back[0], back[1], 0.0f, 0.0f), "xyxy"), z);
+    }
+    if (st->ind_mtx != 0) {
+        fp_op(p, FOP_ADD, RT_F, 3, false, f, fp_t(RT_G, NULL), z);
+    }
+    if (st->ind_prev) {
+        fp_op(p, FOP_ADD, RT_TC, 3, false, fp_t(RT_TC, NULL), f, z);
+    } else {
+        fp_op(p, FOP_MOV, RT_TC, 3, false, f, z, z);
+    }
+}
+
+// The constant destination alpha: PREV's alpha becomes dst_pass or dst_fail by the alpha test.
+static void gen_dst_alpha(const TevConfig* cfg, FpProg* p)
+{
+    FpSrc z = fp_t(0, NULL), t = fp_t(RT_F, "x");
+    int func = cfg->dst_func, k;
+    bool eq = func == 2 || func == 5;
+    // The test passes from the reference on: greater or equal, or "not less".
+    float edge = (float) cfg->dst_ref + (func == 3 || func == 4 ? 0.5f : -0.5f);
+    bool below = func == 1 || func == 2 || func == 3;
+
+    if (func == 0 || func == 7) {
+        fp_op(p, FOP_MOV, 1, 8, false, fp_c(fp_const(p, func ? cfg->dst_pass : cfg->dst_fail, 0, 0, 0), "x"), z, z);
+        return;
+    }
+    k = fp_const(p, 255.0f, 0.5f, eq ? -(float) cfg->dst_ref : edge, 0.0f);
+    fp_op(p, FOP_MAD, RT_F, 1, false, fp_t(1, "w"), fp_c(k, "x"), fp_c(k, "y"));
+    fp_op(p, FOP_FLR, RT_F, 1, false, t, z, z);
+    if (eq) {
+        fp_op(p, FOP_ADD, RT_F, 1, false, t, fp_c(k, "z"), z);
+        fp_op(p, FOP_MUL, RT_F, 1, false, t, t, z);
+    }
+    fp_op(p, below ? FOP_SLT : FOP_SGE, RT_F, 1, false, t, fp_c(k, eq ? "y" : "z"), z);
+    k = fp_const(p, cfg->dst_pass - cfg->dst_fail, cfg->dst_fail, 0.0f, 0.0f);
+    fp_op(p, FOP_MAD, 1, 8, false, t, fp_c(k, "x"), fp_c(k, "y"));
+}
+
 int tev_gen(const TevConfig* cfg, FpProg* p)
 {
     FpSrc z = fp_t(0, NULL);
     u32 read = tev_regs_read(cfg);
     bool ztex = (cfg->ztex_op == ZT_ADD || cfg->ztex_op == ZT_REPLACE) &&
                 (!cfg->early_depth || cfg->fog != FOG_NONE);
-    int r, i, slots;
+    int r, i, slots, have = -1;
 
     fp_init(p);
     for (r = 0; r < 4; r++) {
@@ -415,8 +573,15 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
     for (i = 0; i < cfg->nstages; i++) {
         const TevStage* st = &cfg->st[i];
 
+        if (st->ind != 0) {
+            gen_indirect(cfg, p, st, &have);
+        }
         if (st->tex >= 0) {
-            if (st->proj) {
+            if (st->ind != 0) {
+                fp_op(p, FOP_MUL, RT_F, 3, false, fp_t(RT_TC, NULL),
+                      fp_c(fp_const(p, st->ind_inv[0], st->ind_inv[1], 0.0f, 0.0f), "xyxy"), z);
+                fp_tex_t(p, RT_TEX, RT_F, st->tex);
+            } else if (st->proj) {
                 fp_txp(p, RT_TEX, st->texcoord, st->tex);
             } else if (cfg->tco_kind != TCO_NONE && ((cfg->tco_mask >> st->texcoord) & 1)) {
                 tex_offset(cfg, p, st);
@@ -428,9 +593,14 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
         load_operand(p, RT_B, color_in(cfg, st, st->col.b), alpha_in(cfg, st, st->alp.b), true);
         load_operand(p, RT_C, color_in(cfg, st, st->col.c), alpha_in(cfg, st, st->alp.c), true);
         load_operand(p, RT_D, color_in(cfg, st, st->col.d), alpha_in(cfg, st, st->alp.d), false);
-        // b - a, then a + (b - a) * c: the lerp of TEV's (1 - c) * a + c * b
-        fp_op(p, FOP_ADD, RT_B, 0xF, false, fp_t(RT_B, NULL), fp_neg(fp_t(RT_A, NULL)), z);
-        fp_op(p, FOP_MAD, RT_B, 0xF, false, fp_t(RT_B, NULL), fp_t(RT_C, NULL), fp_t(RT_A, NULL));
+        if (st->col.op >= TO_GT || st->alp.op >= TO_GT) {
+            gen_compares(p, st);
+        }
+        if (st->col.op < TO_GT || st->alp.op < TO_GT) {
+            // b - a, then a + (b - a) * c: the lerp of TEV's (1 - c) * a + c * b
+            fp_op(p, FOP_ADD, RT_B, 0xF, false, fp_t(RT_B, NULL), fp_neg(fp_t(RT_A, NULL)), z);
+            fp_op(p, FOP_MAD, RT_B, 0xF, false, fp_t(RT_B, NULL), fp_t(RT_C, NULL), fp_t(RT_A, NULL));
+        }
         if (comb_same(&st->col, &st->alp)) {
             finish(p, &st->col, 0xF);
         } else {
@@ -449,6 +619,9 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
     }
     if (cfg->fog != FOG_NONE) {
         gen_fog(cfg, p, ztex ? fp_t(RT_Z, "x") : fp_in(FIN_WPOS, "z"));
+    }
+    if (cfg->dst_on) {
+        gen_dst_alpha(cfg, p);
     }
     fp_op(p, FOP_MOV, FP_OUT, 0xF, false, fp_t(1, NULL), z, z);
     // The depth export register.
@@ -540,7 +713,23 @@ void tev_ref(const TevConfig* cfg, const float ras[2][4], const float tex[8][4],
             float t = in[0][ch] + (in[1][ch] - in[0][ch]) * in[2][ch];
             float r = cb->op ? in[3][ch] - t : in[3][ch] + t;
 
-            r = (r + k_bias[cb->bias]) * k_scale[cb->scale];
+            if (cb->op >= TO_GT) {
+                u32 v[2] = { 0, 0 };
+
+                for (k = 0; k < 2; k++) {
+                    int c;
+
+                    for (c = 0; c < 3 && c <= cb->scale; c++) {
+                        v[k] |= (u32) floorf(in[k][c] * 255.0f + 0.5f) << (8 * c);
+                    }
+                    if (cb->scale == TW_EACH) {
+                        v[k] = (u32) floorf(in[k][ch] * 255.0f + 0.5f);
+                    }
+                }
+                r = in[3][ch] + ((cb->op == TO_GT ? v[0] > v[1] : v[0] == v[1]) ? in[2][ch] : 0.0f);
+            } else {
+                r = (r + k_bias[cb->bias]) * k_scale[cb->scale];
+            }
             res[ch] = cb->clamp ? sat(r) : r;
         }
         for (ch = 0; ch < 3; ch++) {
@@ -564,6 +753,12 @@ void tev_ref(const TevConfig* cfg, const float ras[2][4], const float tex[8][4],
         for (ch = 0; ch < 3; ch++) {
             R[0][ch] += (cfg->fog_color[ch] - R[0][ch]) * fog;
         }
+    }
+    if (cfg->dst_on) {
+        int a = (int) floorf(R[0][3] * 255.0f + 0.5f), ref = cfg->dst_ref;
+        bool pass[8] = { false, a < ref, a == ref, a <= ref, a > ref, a != ref, a >= ref, true };
+
+        R[0][3] = pass[cfg->dst_func & 7] ? cfg->dst_pass : cfg->dst_fail;
     }
     memcpy(out, R[0], sizeof(float) * 4);
 }

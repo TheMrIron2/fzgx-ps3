@@ -12,7 +12,7 @@
 #define XF_CASES 3000
 // Then cases whose last texgen is an emboss of an earlier one.
 #define XF_EMBOSS_CASES 1000
-#define TEV_CASES 3000
+#define TEV_CASES 12000
 #define ZTEX_CASES 3072
 
 static u32 seed = 1;
@@ -208,10 +208,18 @@ static void tev_case(int n)
     Texels tx;
     float in[16][4], ras[2][4], out[4], ref[4], depth;
     int i, k, words, slot = 0;
+    bool few = rnd() & 1;
 
     memset(&cfg, 0, sizeof(cfg));
     memset(in, 0, sizeof(in));
     cfg.nstages = 1 + rnd() % 4;
+    if (rnd() % 3 == 0) {
+        cfg.dst_on = 1;
+        cfg.dst_func = (u8) (rnd() % 8);
+        cfg.dst_ref = (u8) rnd();
+        cfg.dst_pass = (float) (rnd() & 255) / 255.0f;
+        cfg.dst_fail = rnd() & 1 ? 1.0f : 0.0f;
+    }
     for (i = 0; i < 4; i++) {
         for (k = 0; k < 4; k++) {
             cfg.kval[i][k] = frand(0.0f, 1.0f);
@@ -243,6 +251,15 @@ static void tev_case(int n)
             cb[j]->op = rnd() & 1;
             cb[j]->bias = (u8) (rnd() % 3);
             cb[j]->scale = (u8) (rnd() % 4);
+            if (rnd() % 3 == 0) {
+                cb[j]->op += TO_GT;
+                cb[j]->bias = 0;
+                if (j == 0 && rnd() & 1) {
+                    // Two texels: this stage's and one a stage before left in a register.
+                    cb[j]->a = CC_TEXC;
+                    cb[j]->b = (u8) (2 * (rnd() % 4));
+                }
+            }
             cb[j]->clamp = rnd() & 1;
             cb[j]->dest = (u8) (rnd() % 4);
         }
@@ -286,11 +303,21 @@ static void tev_case(int n)
     }
     for (i = 0; i < 8; i++) {
         for (k = 0; k < 4; k++) {
-            tx.tex[i][k] = frand(0.0f, 1.0f);
+            // Whole bytes, in some cases all close together: the compares then see equal ones and differences of 1.
+            tx.tex[i][k] = (float) (few ? 100 + rnd() % 3 : rnd() & 255) / 255.0f;
         }
     }
     depth = frand(0.0f, 0.9f);
     in[FIN_WPOS][2] = depth;
+    if (cfg.dst_on && rnd() & 1) {
+        // A reference at the alpha itself, or 1 beside it.
+        cfg.dst_on = 0;
+        tev_ref(&cfg, (const float(*)[4]) ras, (const float(*)[4]) tx.tex, depth, ref);
+        cfg.dst_on = 1;
+        if (ref[3] > 0.01f && ref[3] < 0.99f) {
+            cfg.dst_ref = (u8) (floorf(ref[3] * 255.0f + 0.5f) + (float) (rnd() % 3) - 1.0f);
+        }
+    }
     if (tev_gen(&cfg, &fp) < 0) {
         printf("tev case %d: generation failed (error %d)\n", n, fp.err);
         tev_fail++;
@@ -390,6 +417,151 @@ static void ztex_case(int n)
     }
 }
 
+// Indirect texturing: where each stage samples, against Dolphin's integer arithmetic (PixelShaderGen), whose
+// texcoords and offsets are whole 1/128 texels rounded down.
+#define IND_CASES 20000
+static int ind_fail;
+
+typedef struct IndUser {
+    u32 bytes[4][4]; // the texel of each indirect stage's unit (4-7)
+    float at[4][2];  // where units 0-3 were sampled
+} IndUser;
+
+static void ind_sample(void* user, int unit, const float coord[4], float out[4])
+{
+    IndUser* u = user;
+    int k;
+
+    if (unit < 4) {
+        u->at[unit][0] = coord[0];
+        u->at[unit][1] = coord[1];
+    }
+    for (k = 0; k < 4; k++) {
+        out[k] = unit < 4 ? 0.5f : (float) u->bytes[unit - 4][k] / 255.0f;
+    }
+}
+
+static void ind_case(int n)
+{
+    static const int wraps[7] = { 0, 256, 128, 64, 32, 16, 0 };
+    TevConfig cfg;
+    IndUser user;
+    float in[16][4], out[4];
+    s32 mtx[3][2][3], prev[2] = { 0, 0 };
+    float tol[2] = { 0, 0 };
+    int exp[3], i, k, j, words, slot = 2;
+
+    memset(&cfg, 0, sizeof(cfg));
+    memset(in, 0, sizeof(in));
+    memset(&user, 0, sizeof(user));
+    cfg.nstages = 1 + rnd() % 4;
+    cfg.fog_pin = cfg.fog_cin = -1;
+    for (i = 0; i < 4; i++) {
+        cfg.kin[i] = cfg.rin[i] = -1;
+        cfg.ind[i].tex = (u8) (4 + i);
+        cfg.ind[i].texcoord = (u8) (rnd() & 1);
+        cfg.ind[i].proj = cfg.ind[i].texcoord;
+        cfg.ind[i].scale[0] = cfg.ind[i].scale[1] = 0.25f;
+        for (k = 0; k < 4; k++) {
+            user.bytes[i][k] = rnd() & 255;
+        }
+    }
+    // Texcoord 1 is projective.
+    for (i = 0; i < 2; i++) {
+        float q = i ? 2.0f : 1.0f;
+
+        in[FIN_TC0 + i][0] = frand(-3.0f, 3.0f) * q;
+        in[FIN_TC0 + i][1] = frand(-3.0f, 3.0f) * q;
+        in[FIN_TC0 + i][3] = q;
+    }
+    for (i = 0; i < 3; i++) {
+        exp[i] = 12 + (int) (rnd() % 8);
+        for (k = 0; k < 2; k++) {
+            cfg.min[i][k] = -1;
+            for (j = 0; j < 3; j++) {
+                mtx[i][k][j] = (s32) (rnd() % 2048) - 1024;
+                cfg.mval[i][k][j] = ldexpf((float) mtx[i][k][j], exp[i] - 27);
+            }
+            if (rnd() & 1) {
+                cfg.min[i][k] = (s8) (FIN_TC0 + slot);
+                memcpy(in[FIN_TC0 + slot++], cfg.mval[i][k], 16);
+            }
+        }
+    }
+    for (i = 0; i < cfg.nstages; i++) {
+        TevStage* st = &cfg.st[i];
+
+        st->tex = (s8) i;
+        st->texcoord = (u8) (rnd() & 1);
+        st->proj = st->texcoord;
+        st->col.a = st->col.b = st->col.c = st->col.d = CC_ZERO;
+        st->alp.a = st->alp.b = st->alp.c = st->alp.d = CA_ZERO;
+        st->ind = (u8) (1 + rnd() % 4);
+        st->ind_fmt = (u8) (rnd() & 3);
+        st->ind_bias = (u8) (rnd() & 7);
+        st->ind_mtx = (u8) (rnd() & 3);
+        st->ind_wrap[0] = (u8) (rnd() % 7);
+        st->ind_wrap[1] = (u8) (rnd() % 7);
+        st->ind_prev = i > 0 && rnd() % 3 == 0;
+        st->ind_size[0] = (float) (8 << (rnd() % 6));
+        st->ind_size[1] = (float) (8 << (rnd() % 6));
+        st->ind_inv[0] = 1.0f / 64.0f;
+        st->ind_inv[1] = 1.0f / 32.0f;
+    }
+    if (tev_gen(&cfg, &fp) < 0) {
+        printf("ind case %d: generation failed (error %d)\n", n, fp.err);
+        ind_fail++;
+        return;
+    }
+    words = fp_ucode(&fp, ucode, 8192);
+    fp_run(ucode, words, (const float(*)[4]) in, ind_sample, &user, out, NULL);
+    for (i = 0; i < cfg.nstages; i++) {
+        const TevStage* st = &cfg.st[i];
+
+        for (k = 0; k < 2; k++) {
+            const float* tc = in[FIN_TC0 + st->texcoord];
+            s32 uv = (s32) floorf(tc[k] / tc[3] * st->ind_size[k] * 128.0f), off = 0, size = wraps[st->ind_wrap[k]] * 128;
+            float got = user.at[i][k] / st->ind_inv[k], d, around;
+
+            if (st->ind_mtx != 0) {
+                static const u32 masks[4] = { 255, 31, 15, 7 };
+                const u32* b = user.bytes[st->ind - 1];
+                int m = st->ind_mtx - 1, shift = 17 - exp[m];
+
+                for (j = 0; j < 3; j++) {
+                    s32 v = (s32) (b[3 - j] & masks[st->ind_fmt]);
+
+                    if ((st->ind_bias >> j) & 1) {
+                        v += st->ind_fmt == ITF_8 ? -128 : 1;
+                    }
+                    off += mtx[m][k][j] * v;
+                }
+                off >>= 3;
+                off = shift >= 0 ? off >> shift : off << -shift;
+            }
+            if (st->ind_wrap[k] == ITW_0) {
+                uv = 0;
+            } else if (size != 0) {
+                uv &= size - 1;
+            }
+            prev[k] = uv + off + (st->ind_prev ? prev[k] : 0);
+            // The roundings of a stage: its shift scales one of them up to 4 times. They add up along the stages.
+            tol[k] = 6.2f / 128.0f + (st->ind_prev ? tol[k] : 0.0f);
+            d = fabsf(got - (float) prev[k] / 128.0f);
+            // A coordinate a hair from a wrap's edge may land on either side of it.
+            around = size != 0 ? fabsf(d - (float) size / 128.0f) : d;
+            if (d > tol[k] && around > tol[k]) {
+                if (ind_fail < 10) {
+                    printf("ind case %d stage %d coordinate %d: %g texels, expected %g\n", n, i, k, got,
+                           (float) prev[k] / 128.0f);
+                }
+                ind_fail++;
+                return;
+            }
+        }
+    }
+}
+
 int main(void)
 {
     int i;
@@ -405,8 +577,12 @@ int main(void)
     for (i = 0; i < ZTEX_CASES; i++) {
         ztex_case(i);
     }
+    for (i = 0; i < IND_CASES; i++) {
+        ind_case(i);
+    }
     printf("XF: %d of %d cases match; TEV: %d of %d cases match\n", XF_CASES + XF_EMBOSS_CASES - xf_fail,
            XF_CASES + XF_EMBOSS_CASES, TEV_CASES - tev_fail, TEV_CASES);
     printf("Z textures: %d of %d cases match\n", ZTEX_CASES - ztex_fail, ZTEX_CASES);
-    return xf_fail || tev_fail || ztex_fail;
+    printf("Indirect textures: %d of %d cases match\n", IND_CASES - ind_fail, IND_CASES);
+    return xf_fail || tev_fail || ztex_fail || ind_fail;
 }

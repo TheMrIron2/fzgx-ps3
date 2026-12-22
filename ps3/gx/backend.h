@@ -29,6 +29,7 @@ void gx_rsx_set_screen(void (*fn)(GxRsxScreen* out));
 
 typedef struct GxRsxStats {
     u32 draws, vertices, dropped_draws, rsx_draws;
+    u32 dst_alpha_draws; // the RSX draws only for a constant destination alpha
     u32 vertex_programs, fragment_programs, vp_loads;
     u32 textures, texture_uploads, efb_copies, xfb_copies, presents;
     u32 unsupported; // bit per feature the backend does not draw (see backend.c)

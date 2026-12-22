@@ -31,11 +31,11 @@ enum {
     C_MIDX = 211,  // matrix indices when the vertex has none: (pn, t0, t1, t2), (t3, t4, t5, t6), (t7, 1e-30, 0, 0)
     C_MISC = 214,  // (0, 1, 0.5, 2)
     C_TEV = 215,   // XF_TEV_CONSTS values for the fragment program
-    C_COUNT = 225,
+    C_COUNT = 231,
 };
 #define LIGHT_STRIDE 5
-// K0-K3, the start values of PREV and REG0-REG2, fog parameters, fog colour.
-#define XF_TEV_CONSTS 10
+// K0-K3, the start values of PREV and REG0-REG2, fog parameters, fog colour, two rows of each indirect matrix.
+#define XF_TEV_CONSTS 16
 
 typedef struct XfKey {
     u16 attrs; // bit n: RSX attribute n present
