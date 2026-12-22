@@ -75,8 +75,23 @@ extern s16 rgn_fn_1_A728C(void);
 #define FRAMES(n) (n)
 #endif
 extern void fn_80005E0C(void);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80007AB4(Ps3Color);
+#define fn_80007AB4(a) fn_80007AB4(*(const Ps3Color *)(a))
+#else
 extern void fn_80007AB4(GXColor *);
+#endif
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(GXColor, GXColor, f32);
+static inline GXColor fn_800081C8_ps3(GXColor a, GXColor b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(GXColor *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 extern GXColor fn_800081C8(GXColor, GXColor, f32);
+#endif
 extern void fn_8006CE1C(f32);
 extern void fn_800729B0(s32, s32, s32, s32, s32);
 extern u32 fn_1_37E98(void);
@@ -110,12 +125,41 @@ extern void fn_1_479F0(s32);
 extern void fn_1_47A60(s16);
 extern u32 fn_1_47E54(u32);
 extern u16 fn_1_486C4(u32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(GXColor a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 extern void fn_1_49514(GXColor);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49528(const void *);
+static inline void fn_1_49528_ps3(GXColor a) {
+    fn_1_49528(&a);
+}
+#define fn_1_49528 fn_1_49528_ps3
+#else
 extern void fn_1_49528(GXColor);
+#endif
 extern void fn_1_4D0A0(void);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+extern void fn_1_4D2AC(Ps3Color, f32, f32);
+#define fn_1_4D2AC(color, x, y) (fn_1_4D2AC)(*(const Ps3Color *)(color), x, y)
+#else
 extern void fn_1_4D2AC(GXColor *, f32, f32);
+#endif
 extern void fn_1_4D494(void);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_4D4C8(const void *, f32, f32);
+static inline void fn_1_4D4C8_ps3(GXColor a, f32 b, f32 c) {
+    fn_1_4D4C8(&a, b, c);
+}
+#define fn_1_4D4C8 fn_1_4D4C8_ps3
+#else
 extern void fn_1_4D4C8(GXColor, f32, f32);
+#endif
 extern s32 fn_1_4E724(FontDrawPacket *);
 extern void fn_1_4FD64(void);
 extern void fn_1_52070(u32);

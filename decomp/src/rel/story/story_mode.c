@@ -194,7 +194,11 @@ extern void fn_1_46BFC(void);
 extern void fn_1_4706C(void);
 extern void fn_1_47E54(u32);
 extern s32 som_is_thread_running(void);
+#ifdef TARGET_PS3
+extern void light_init_buf(void *);
+#else
 extern void light_init_buf(void);
+#endif
 extern void LightMain(void);
 extern u32 light_calc_buf_size(s32, s32, s32);
 extern void fn_1_7FD7C(void *);
@@ -4510,7 +4514,11 @@ void _prolog(void) {
         lbl_1_bss_96A = 0x86;
     }
     lbl_7_bss_0 = (u32)fn_1_45D0(__OSCurrHeap, light_calc_buf_size(0x20, 0x20, 0x40), "story_mode.c", VERSION_SELECT(390, 390, 370));
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    light_init_buf((void *)(unsigned long)lbl_7_bss_0);
+#else
     light_init_buf();
+#endif
     fn_1_3F8C("LightMain", LightMain, (void *)lbl_7_bss_0, 2);
     lbl_1_bss_7167C = fn_7_244;
     lbl_1_bss_71680 = fn_7_25C;

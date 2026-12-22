@@ -199,8 +199,20 @@ extern f32 fn_8006CD40(f32);
 extern void fn_8006CD50(void);
 extern void fn_80070704(s32);
 extern void GXInitTexObjData(GXTexObj *, void *);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void GXSetTevColorS10(u32, Ps3ColorS10);
+#define GXSetTevColorS10(a, b) GXSetTevColorS10(a, *(const Ps3ColorS10 *)(b))
+#else
 extern void GXSetTevColorS10(u32, GXColorS10 *);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_800736C0(u32, Ps3Color);
+#define fn_800736C0(a, b) fn_800736C0(a, *(const Ps3Color *)(b))
+#else
 extern void fn_800736C0(u32, GXColor *);
+#endif
 extern void fn_800729B0(s32, s32, s32, s32, s32);
 extern void fn_8007264C(u32, s32, s32, s32, u8);
 extern void fn_80072808(void);

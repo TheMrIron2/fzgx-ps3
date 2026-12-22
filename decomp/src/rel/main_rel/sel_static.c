@@ -344,11 +344,21 @@ typedef struct {
     void *unk_1C;
 } FnObj;
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 fn_1_12B3BC(FnObj *arg0, void *arg1, void *arg2, void *arg3,
+#else
 void fn_1_12B3BC(FnObj *arg0, void *arg1, void *arg2, void *arg3,
+#endif
                  void *arg4, void *arg5, void *arg6) {
+#ifdef TARGET_PS3
+    return fn_1_12BB18(arg0->unk_4, arg0->unk_8, &lbl_1_bss_8B3A0,
+                arg0->unk_1C, (s32)(unsigned long)arg6);
+}
+#else
     fn_1_12BB18(arg0->unk_4, arg0->unk_8, &lbl_1_bss_8B3A0,
                 arg0->unk_1C, (s32)arg6);
 }
+#endif
 /* fzgx:end fn_1_12B3BC */
 
 /* fzgx:begin fn_1_12B3F8 */

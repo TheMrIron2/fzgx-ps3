@@ -472,9 +472,15 @@ s32 LSC_EntryFileRange(LSCObject_u1 *lsc, const char *filename, void *directory,
     return stream_id;
 }
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 LSC_EntryFname(u32 arg0, u32 arg1) {
+    return LSC_EntryFileRange((void *)(unsigned long)arg0, (void *)(unsigned long)arg1, 0, 0, (0x100000 - 1));
+}
+#else
 void LSC_EntryFname(u32 arg0, u32 arg1) {
     LSC_EntryFileRange((void *)arg0, (void *)arg1, 0, 0, (0x100000 - 1));
 }
+#endif
 
 typedef struct {
     u8 pad_0x00[0x28];

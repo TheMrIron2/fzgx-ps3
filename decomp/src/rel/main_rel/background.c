@@ -78,7 +78,13 @@ extern void fn_1_17920(s32 index, s32 arg1, f32 t);
 extern void fn_1_4270C(void *skeleton, u32 arg1, u32 motion);
 extern void fn_1_D76F0(const f32 *pos, s32 index);
 extern void fn_1_D7758(void *pos, f32 scale);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80007AB4(Ps3Color);
+#define fn_80007AB4(a) fn_80007AB4(*(const Ps3Color *)(a))
+#else
 extern void fn_80007AB4(GXColor *color);
+#endif
 typedef struct NameEntry NameEntry;
 extern void fn_1_9D0EC(NameEntry *objects, s32 count, BackgroundNameRule *rules, s32 (*filter)(s32, NameEntry *));
 extern u32 game_b_strtable_find(void *table, char *name);

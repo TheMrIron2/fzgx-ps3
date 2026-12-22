@@ -3484,8 +3484,12 @@ void fn_1_E50F0(void *base, Cb arg) {
     } locals;
 
     lbl_8006DCA4(base, arg);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    ((void (*)(void *, void *, f32))fn_8006F828)((char *)base + 0x54, locals.values, get_perspective_tan());
+#else
     get_perspective_tan();
     fn_8006F828((char *)base + 0x54, locals.values);
+#endif
     fn_1_E4A38(base, locals.values[0], locals.values[1], arg);
 }
 
@@ -3516,8 +3520,12 @@ void fn_1_E5164(void *arg0, Cb arg1) {
     s16 v0;
 
     lbl_8006DCA4(arg0, arg1);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    ((void (*)(void *, void *, f32))fn_8006F828)((u8 *)arg0 + 0x54, &out.v0, get_perspective_tan());
+#else
     get_perspective_tan();
     fn_8006F828((u8 *)arg0 + 0x54, &out.v0);
+#endif
     v1 = out.v1;
     v0 = out.v0;
     {
@@ -3548,8 +3556,12 @@ void fn_1_E52F8(PhysObj *arg0, void (*fmt)(const char *, ...))
     s16 a;
 
     lbl_8006DCA4(arg0, fmt);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    ((void (*)(void *, void *, f32))fn_8006F828)(&arg0->unk_54, &v, get_perspective_tan());
+#else
     get_perspective_tan();
     fn_8006F828(&arg0->unk_54, &v);
+#endif
     b = v.value1;
     a = v.value0;
     if (fmt == fn_1_4AE0C) {

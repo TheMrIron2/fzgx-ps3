@@ -2232,7 +2232,11 @@ extern s32 fn_1_216C0(Vec3 *, f32 *, s32);
 extern s32 fn_1_216F0(Vec3 *, s32, s32);
 extern s32 fn_1_224F8(Vec3 *, Vec3 *, u32 *);
 extern void fn_1_2277C(CarBody *, MachineParameterRecord *);
+#ifdef TARGET_PS3
+extern void fn_1_23500(void *, f32);
+#else
 extern void fn_1_23500();
+#endif
 extern u32 fn_1_236CC(u32);
 extern s32 fn_1_239C4(CarBody *, CarBody *);
 extern void fn_1_24A4C(CarBody *);
@@ -2337,7 +2341,11 @@ extern u8 lbl_1_bss_8CA28;
 #include "game/story_progress.h"
 #include "game/pad_state.h"
 extern f32 lbl_8006D188(s16);
+#ifdef TARGET_PS3
+extern s16 lbl_8006D46C(f32);
+#else
 extern s16 lbl_8006D46C(void);
+#endif
 extern f32 lbl_8006D534(Vec3 *a, Vec3 *b);
 extern void lbl_8006D848(f32);
 extern void lbl_8006DD7C(void);
@@ -6523,9 +6531,15 @@ void fn_1_85C58(s32 index, f32 arg1) {
 /* fzgx:end fn_1_85C58 */
 
 /* fzgx:begin fn_1_85F70 */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_85F70(void *car, f32 arg) {
+    fn_1_23500(car, arg);
+}
+#else
 void fn_1_85F70(void *car, f32 arg) {
     fn_1_23500();
 }
+#endif
 /* fzgx:end fn_1_85F70 */
 
 typedef struct {
@@ -9704,8 +9718,12 @@ void fn_1_8B9B8(struct Race8B9B8 *race) {
                 psvec_set(&b, mathutilData->mtxA[2][3], mathutilData->mtxA[1][3], mathutilData->mtxA[0][3]);
                 {
                     f64 s = sign_of(b.x);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+                    ang = s * lbl_8006D46C(lbl_8006D6FC(&a, &b));
+#else
                     lbl_8006D6FC(&a, &b);
                     ang = s * lbl_8006D46C();
+#endif
                     if (q->unk_7C & 1) {
                         ang = sign_of(ang) * (32768.0 - PPC_FABS(ang));
                     }
@@ -9747,8 +9765,12 @@ void fn_1_8B9B8(struct Race8B9B8 *race) {
                     b.x = (b.x < 0.0f) ? b.x + half : b.x - half;
                     {
                         f64 s = sign_of(b.x);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+                        ang = s * lbl_8006D46C(lbl_8006D6FC(&a, &b));
+#else
                         lbl_8006D6FC(&a, &b);
                         ang = s * lbl_8006D46C();
+#endif
                         if (q->unk_7C & 1) {
                             ang = sign_of(ang) * (32768.0 - PPC_FABS(ang));
                         }

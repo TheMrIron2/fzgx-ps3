@@ -1790,8 +1790,12 @@ void sound_system_restart(void) {
 #else
     fn_800658A8((u32)fn_1_A04AC);
     fn_8006589C((u32)fn_1_9FF54);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    fn_80065890(fn_1_44A4());
+#else
     fn_1_44A4();
     fn_80065890();
+#endif
 #endif
     ADXT_Stop(lbl_1_bss_6EAD0->bgm);
     ADXT_Destroy(lbl_1_bss_6EAD0->bgm);

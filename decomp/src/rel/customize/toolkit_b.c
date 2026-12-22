@@ -239,7 +239,11 @@ s32 fn_3_20748(Vec3 *);
 void fn_3_28EBC(s16 x, s16 y, s16 z, s16 unused, s16 locked, s16 is_new, u32 icon, s16 left, s16 right);
 s32 fn_3_20B3C(s16 *);
 void fn_3_1D338(s16 kind);
+#ifdef TARGET_PS3
+extern void fn_3_0(s16, s32);
+#else
 extern void fn_3_0(s16); /* defined with a second parameter (s32), which the calls here do not set */
+#endif
 extern u32 fn_1_50A90(void *, u32, u32, u32, u32);
 extern void fn_80077B04(f32);
 void fn_3_2C290(CustomizeModel *model);
@@ -4179,9 +4183,17 @@ void CD_SaveNoSel(void) {
     if ((lbl_3_bss_F0.status & 0x80000000) && (lbl_3_bss_F0.status & 0x40000000)) {
         direction = lbl_3_bss_F0.duration > lbl_3_bss_F0.timer ? -1 : 1;
         slot = (lbl_3_bss_F0.index + direction + 4) % 4;
+#ifdef TARGET_PS3
+        fn_3_0(slot, 1); /* any value but 0: the original leaves 1 or -1 here */
+#else
         fn_3_0(slot);
+#endif
         toolkit_b_draw_slot(slot, NULL, fade);
+#ifdef TARGET_PS3
+        fn_3_0(lbl_3_bss_F0.index, 1); /* as above; the original leaves an unrelated value here */
+#else
         fn_3_0(lbl_3_bss_F0.index);
+#endif
         toolkit_b_draw_slot(lbl_3_bss_F0.index, NULL, 1.0f - fade);
     } else {
         toolkit_b_draw_slot(lbl_3_bss_F0.index, NULL, 1.0f);

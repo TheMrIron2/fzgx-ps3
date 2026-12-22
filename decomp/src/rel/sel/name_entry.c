@@ -72,7 +72,15 @@ extern void fn_1_133DBC(void *);
 extern void fn_1_1380F0(const void *);
 extern u32 fn_1_13ABA8(u32);
 extern int fn_1_4F734(FontDrawPacket *);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(MenuColor a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 extern void fn_1_49514(MenuColor);
+#endif
 extern f32 lbl_8006D188(s16);
 extern u32 fn_800793D4(void *, s32, u32);
 extern char *strncat(char *, const char *, size_t);
@@ -455,7 +463,16 @@ p->unk_1--;
 
 /* fzgx:begin name_entry_line_task */
 typedef MenuColor Sig_fn_800081C8_Color;
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(Sig_fn_800081C8_Color, Sig_fn_800081C8_Color, f32);
+static inline GXColor fn_800081C8_ps3(Sig_fn_800081C8_Color a, Sig_fn_800081C8_Color b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(GXColor *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 extern GXColor fn_800081C8(Sig_fn_800081C8_Color, Sig_fn_800081C8_Color, f32);
+#endif
 #include "dol/boot_picture.h"
 
 /* One line of letters on the screen (one per character page), created in name_entry_init. */

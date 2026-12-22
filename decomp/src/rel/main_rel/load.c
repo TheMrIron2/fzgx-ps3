@@ -74,7 +74,13 @@ extern void reset_exec(void);
 extern void timer_slot_start(u32 arg0);
 extern u32 lbl_1_bss_958[2];
 
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern u32 GXSetTevColor(u32, void *);
+#endif
 extern void fn_1_47EE4(s32 index);
 extern void fn_1_485C8(u32 arg0);
 extern void fn_1_48004(s32 index, s32 image);

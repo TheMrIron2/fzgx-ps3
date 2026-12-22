@@ -41,14 +41,53 @@ extern int fn_1_B7E98(int);
 extern void sync_game_progress_save(void);
 extern void fn_1_B7CE4(int, void *);
 extern void fn_1_AA6D8(int, int, void *);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void GXSetTevColor(s32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern void GXSetTevColor(s32, void *);
+#endif
 
 
 typedef struct { u8 r, g, b, a; } Color;
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(Color, Color, f32);
+static inline Color fn_800081C8_ps3(Color a, Color b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(Color *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 extern Color fn_800081C8(Color, Color, f32);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(Color a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 extern void fn_1_49514(Color);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern u32 fn_1_4D4C8(const void *, f32, f32);
+static inline void fn_1_4D4C8_ps3(Color a, f32 b, f32 c) {
+    fn_1_4D4C8(&a, b, c);
+}
+#define fn_1_4D4C8 fn_1_4D4C8_ps3
+#else
 extern u32 fn_1_4D4C8(Color, f32, f32);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49528(const void *);
+static inline void fn_1_49528_ps3(Color a) {
+    fn_1_49528(&a);
+}
+#define fn_1_49528 fn_1_49528_ps3
+#else
 extern void fn_1_49528(Color);
+#endif
 
 #if VERSION == VERSION_JPN
 static

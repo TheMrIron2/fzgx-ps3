@@ -492,8 +492,14 @@ void fn_80008DB4(void *first, f32 amount, void *second, void *out) {
 }
 
 #if VERSION == VERSION_USA
+#ifdef TARGET_PS3 /* empty in the original: the argument is the result */
+s32 fn_80008E30(s32 frames) {
+    return frames;
+}
+#else
 void fn_80008E30(void) {
 }
+#endif
 #elif VERSION == VERSION_PAL
 extern u32 OSGetEuRgb60Mode(void);
 

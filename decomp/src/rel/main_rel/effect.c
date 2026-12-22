@@ -1352,12 +1352,32 @@ extern void avline_free_pool(void);
 extern void avline_reset_pool(void);
 extern s32 avline_add_buffered(u16, u16, void *);
 extern s32 fn_1_66B8(void *, f32);
+#ifdef TARGET_PS3
+extern void fn_1_680F8(void *);
+#else
 extern void fn_1_680F8(void);
+#endif
+#ifdef TARGET_PS3
+extern void fn_1_68248(void *);
+#else
 extern void fn_1_68248(void);
+#endif
+#ifdef TARGET_PS3
+extern void fn_1_68284(void *);
+#else
 extern void fn_1_68284(void);
+#endif
 extern void fn_1_68B68(void);
+#ifdef TARGET_PS3
+extern void fn_1_69BBC(void *);
+#else
 extern void fn_1_69BBC(void);
+#endif
+#ifdef TARGET_PS3
+extern void fn_1_69BCC(void *);
+#else
 extern void fn_1_69BCC(void);
+#endif
 extern s32 fn_1_6EC0(u8);
 extern u32 fn_1_707C(u32);
 extern void *fn_1_86254(int);
@@ -1430,12 +1450,32 @@ s16 fn_1_58F50(const void *source);
 s16 fn_1_59078(EffectObject *arg0);
 void fn_1_591A0(s32 id);
 void fn_1_59290(void);
+#ifdef TARGET_PS3
+void fn_1_5942C(void *obj);
+#else
 void fn_1_5942C(void);
+#endif
+#ifdef TARGET_PS3
+void fn_1_5944C(void *obj);
+#else
 void fn_1_5944C(void);
+#endif
 void fn_1_5946C(void);
+#ifdef TARGET_PS3
+void fn_1_5948C(void *obj);
+#else
 void fn_1_5948C(void);
+#endif
+#ifdef TARGET_PS3
+void fn_1_594AC(void *obj);
+#else
 void fn_1_594AC(void);
+#endif
+#ifdef TARGET_PS3
+void fn_1_594CC(void *obj);
+#else
 void fn_1_594CC(void);
+#endif
 void fn_1_594EC(void);
 void fn_1_594F0(void);
 void fn_1_594F4(void);
@@ -1536,10 +1576,22 @@ void fn_1_617A4(EffectObject *object);
 void fn_1_618B8(EffectObject *p);
 void fn_1_619E4(EffectObject *obj);
 void fn_1_61C84(void);
+#ifdef TARGET_PS3
+void fn_1_61C88(void *obj);
+#else
 void fn_1_61C88(void);
+#endif
+#ifdef TARGET_PS3
+void fn_1_61CA8(void *obj);
+#else
 void fn_1_61CA8(void);
+#endif
 void fn_1_61CC8(void);
+#ifdef TARGET_PS3
+void fn_1_61CE8(void *obj);
+#else
 void fn_1_61CE8(void);
+#endif
 void fn_1_620C4(void);
 void fn_1_620C8(void *arg0);
 void fn_1_62360(void *arg0);
@@ -2312,15 +2364,27 @@ void fn_1_59290(void) {
 /* fzgx:begin fn_1_5942C */
 // fn_1_5942C: wrapper that calls fn_1_680F8
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_5942C(void *obj) {
+    fn_1_680F8(obj);
+}
+#else
 void fn_1_5942C(void) {
     fn_1_680F8();
 }
+#endif
 /* fzgx:end fn_1_5942C */
 
 /* fzgx:begin fn_1_5944C */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_5944C(void *obj) {
+    fn_1_68284(obj);
+}
+#else
 void fn_1_5944C(void) {
     fn_1_68284();
 }
+#endif
 /* fzgx:end fn_1_5944C */
 
 /* fzgx:begin fn_1_5946C */
@@ -2330,21 +2394,39 @@ void fn_1_5946C(void) {
 /* fzgx:end fn_1_5946C */
 
 /* fzgx:begin fn_1_5948C */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_5948C(void *obj) {
+    fn_1_68248(obj);
+}
+#else
 void fn_1_5948C(void) {
     fn_1_68248();
 }
+#endif
 /* fzgx:end fn_1_5948C */
 
 /* fzgx:begin fn_1_594AC */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_594AC(void *obj) {
+    fn_1_69BBC(obj);
+}
+#else
 void fn_1_594AC(void) {
     fn_1_69BBC();
 }
+#endif
 /* fzgx:end fn_1_594AC */
 
 /* fzgx:begin fn_1_594CC */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_594CC(void *obj) {
+    fn_1_69BCC(obj);
+}
+#else
 void fn_1_594CC(void) {
     fn_1_69BCC();
 }
+#endif
 /* fzgx:end fn_1_594CC */
 
 /* fzgx:begin fn_1_594EC */
@@ -5508,15 +5590,27 @@ void fn_1_61C84(void) {
 int fn_1_61D08();
 int fn_1_61E60();
 int fn_1_61EF4();
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_61C88(void *obj) {
+    fn_1_61D08(obj);
+}
+#else
 void fn_1_61C88(void) {
     fn_1_61D08();
 }
+#endif
 /* fzgx:end fn_1_61C88 */
 
 /* fzgx:begin fn_1_61CA8 */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_61CA8(void *obj) {
+    fn_1_61EF4(obj);
+}
+#else
 void fn_1_61CA8(void) {
     fn_1_61EF4();
 }
+#endif
 /* fzgx:end fn_1_61CA8 */
 
 /* fzgx:begin fn_1_61CC8 */
@@ -5526,9 +5620,15 @@ void fn_1_61CC8(void) {
 /* fzgx:end fn_1_61CC8 */
 
 /* fzgx:begin fn_1_61CE8 */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_61CE8(void *obj) {
+    fn_1_61E60(obj);
+}
+#else
 void fn_1_61CE8(void) {
     fn_1_61E60();
 }
+#endif
 /* fzgx:end fn_1_61CE8 */
 
 /* fzgx:begin fn_1_61D08 */

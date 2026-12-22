@@ -787,7 +787,13 @@ extern int fn_1_B7C5C(void);
 extern s32 fn_1_B7CD4(void);
 extern void fn_1_B7F24(void);
 extern u32 SelSinglecheckDisp(u32 arg0, f32 arg1);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 fn_1_535A0(Ps3Color, f32, f32, f32, f32, f32, f32);
+#define fn_1_535A0(a, b, c, d, e, f, g) fn_1_535A0(*(const Ps3Color *)(a), b, c, d, e, f, g)
+#else
 extern u32 fn_1_535A0(void *, f32,f32,f32,f32,f32,f32);
+#endif
 #ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
 #define fn_1_14083C(a, b, c, d, e, f, g) (fn_1_14083C)(a, b, e, f, g, c, d)
 #endif
@@ -867,7 +873,13 @@ extern u32 fn_1_53C9C(u32, u32, f32, f32, f32, f32, f32);
 extern void fn_10_1C2D8(struct Arg0 *arg0);
 extern s16 fn_1_12F028(s16 value);
 extern void fn_10_18C54(s32 x, s32 y, f32 t, s32 flag);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_800736C0(int, Ps3Color);
+#define fn_800736C0(a, b) fn_800736C0(a, *(const Ps3Color *)(b))
+#else
 extern void fn_800736C0(int, void *);
+#endif
 extern void fn_10_12E34(const FontDrawPacket *packet, FontVertex *vertices);
 extern s32 fn_10_19924(s16 *id);
 extern s16 fn_1_12C7B8(s16 arg);

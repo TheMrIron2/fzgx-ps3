@@ -113,6 +113,12 @@ L_800797B8:
     addi r1, r1, 0x10
     blr
 }
+#elif defined(TARGET_PS3)
+#include <ps3_msl_math.h>
+
+u32 __cvt_fp2unsigned(f64 x) {
+    return ps3_mwcc_f2u(x);
+}
 #else
 void __cvt_fp2unsigned(void) {  }
 #endif
@@ -467,6 +473,12 @@ L_80079B0C:
     addi r1, r1, 0x10
     blr
 }
+#elif defined(TARGET_PS3)
+s64 __div2i(s64 value, u32 divisor_hi, u32 divisor_lo) {
+    s64 divisor = (s64)((u64)divisor_hi << 32 | divisor_lo);
+
+    return divisor != 0 ? value / divisor : 0;
+}
 #else
 void __div2i(void) {  }
 #endif
@@ -642,6 +654,10 @@ asm void __shl2i(void) {
     or r3, r3, r10
     slw r4, r4, r5
     blr
+}
+#elif defined(TARGET_PS3)
+u64 __shl2i(u32 hi, u32 lo, s32 shift) {
+    return ((u64)hi << 32 | lo) << (shift & 63);
 }
 #else
 void __shl2i(void) {  }

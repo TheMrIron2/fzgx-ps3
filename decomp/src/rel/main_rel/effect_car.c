@@ -3659,7 +3659,11 @@ void fn_1_71CA0(void *arg0, void *arg1, u16 arg2) {
         ((struct {
             u8 pad[0x58];
             s16 field_58;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        } *)arg0)->field_58 = fn_1_72318(arg0);
+#else
         } *)arg0)->field_58 = fn_1_72318();
+#endif
     }
     if (arg2 == 0xaa) {
         fn_1_71D0C(arg0, arg1);

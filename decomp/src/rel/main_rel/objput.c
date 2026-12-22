@@ -99,19 +99,33 @@ extern s32 test_scaled_sphere_in_frustum(ObjPutVec *center, f32 radius, f32 scal
 extern void fn_80077E7C(ObjPutObject *obj);
 extern void fn_80077F8C(ObjPutObject *obj);
 extern void fn_800781B8(ObjPutObject *obj);
+#ifdef TARGET_PS3
+extern void fn_80074CF4(f32, f32, f32);
+#else
 extern void fn_80074CF4();
+#endif
 extern void fn_80074B40(ObjPutColor *color);
 extern void fn_80074C74(ObjPutColor *color);
 extern void fn_80077B04(f32 value);
 extern void fn_80077BBC(u8 value);
 extern void GXSetDstAlpha(u8 enable, u8 alpha); /* GXSetDstAlpha */
 extern void fn_80074A7C(u32 value);
+#ifdef TARGET_PS3
+extern void *fn_80077BAC(u32 value);
+#else
 extern void fn_80077BAC(u32 value);
+#endif
 #ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
 #define fn_80071ED4(a, b, c) (fn_80071ED4)(b, c, a)
 #endif
 extern void fn_80071ED4(u8 type, f32 start, f32 end); /* fog parameters (avdisp) */
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80072014(Ps3Color);
+#define fn_80072014(a) fn_80072014(*(const Ps3Color *)(a))
+#else
 extern void fn_80072014(ObjPutColor *color);
+#endif
 extern void fn_80070D60(void *callbacks);
 
 void fn_1_55210(ObjPutObject *obj);
@@ -535,9 +549,15 @@ void fn_1_55FC4(f32 scale) {
     lbl_1_bss_6C7A0 = scale;
 }
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void fn_1_55FD0(f32 r, f32 g, f32 b) {
+    fn_80074CF4(r, g, b);
+}
+#else
 void fn_1_55FD0(void) {
     fn_80074CF4();
 }
+#endif
 
 void fn_1_55FF0(f32 scale) {
     lbl_1_bss_6C7A4.scale = scale;
@@ -634,10 +654,17 @@ void fn_1_5638C(u32 value) {
     fn_80074A7C(value);
 }
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+void *fn_1_563B8(u32 value) {
+    lbl_1_bss_6C7A4.unk_24 = value;
+    return fn_80077BAC(value);
+}
+#else
 void fn_1_563B8(u32 value) {
     lbl_1_bss_6C7A4.unk_24 = value;
     fn_80077BAC(value);
 }
+#endif
 
 /* Applies part of a render state (scale, z mode and, when unk_24 is 0, the fog). */
 void fn_1_563E4(ObjPutState *state) {

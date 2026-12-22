@@ -117,7 +117,11 @@ extern void ADXSJD_ExecServer(void);
 extern void ADXRNA_ExecServer(void);
 extern s32 ADXRNA_DiscardData(AXRNAHandle *rna, s32 samples);
 extern void ADXT_ExecHndl(ADXTHandle *handle);
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void fn_80047548(u32, u32);
+#else
 extern u32 fn_80047548(void);
+#endif
 extern void ADXERR_CallErrFunc1(const char *message);
 extern void ADXRNA_SetPlaySw(AXRNAHandle *rna, s32 enabled);
 extern void ADXRNA_SetTransSw(AXRNAHandle *rna, s32 enabled);
@@ -291,9 +295,15 @@ s32 ADXT_DiscardSmpl(ADXTHandle *handle, s32 samples) {
     return discarded;
 }
 
+#ifdef TARGET_PS3
+void fn_8004BBA4(u32 function, u32 object) {
+    fn_80047548(function, object);
+}
+#else
 void fn_8004BBA4(void) {
     fn_80047548();
 }
+#endif
 
 void ADXT_GetTranspose(void) {
 }

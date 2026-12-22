@@ -186,7 +186,11 @@ void profile_draw_title_bar(s16 car) {
     packet.y = 20.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    fn_1_51678(&packet, packet.image, 0, 0, 8, fn_1_486C4(packet.image));
+#else
     fn_1_51678(&packet, packet.image, 0, 0, 8, fn_1_486C4());
+#endif
     packet.scale_x *= (456.0f + extra * 2) / 8.0f;
     fn_1_4F734(&packet);
     packet = lbl_1_rodata_26F8;
@@ -195,7 +199,11 @@ void profile_draw_title_bar(s16 car) {
     packet.y = 20.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    fn_1_51678(&packet, packet.image, 8, 0, 24, fn_1_486C4(packet.image));
+#else
     fn_1_51678(&packet, packet.image, 8, 0, 24, fn_1_486C4());
+#endif
     fn_1_4F734(&packet);
     packet = lbl_1_rodata_26F8;
     packet.image = IMAGE_TITLE_BAR;
@@ -203,7 +211,11 @@ void profile_draw_title_bar(s16 car) {
     packet.y = 20.0f;
     packet.z = 10.0f;
     packet.alpha = 0.6f;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    fn_1_51678(&packet, packet.image, 32, 0, 8, fn_1_486C4(packet.image));
+#else
     fn_1_51678(&packet, packet.image, 32, 0, 8, fn_1_486C4());
+#endif
     packet.scale_x *= 20.0f;
     fn_1_4F734(&packet);
 

@@ -33,7 +33,13 @@ extern void fn_1_56374(u8, u8, u8);
 #define fn_80071ED4(a, b, c) (fn_80071ED4)(b, c, a)
 #endif
 extern void fn_80071ED4(s32, f32, f32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80072014(Ps3Color);
+#define fn_80072014(a) fn_80072014(*(const Ps3Color *)(a))
+#else
 extern void fn_80072014(void *);
+#endif
 void FogApply(void);
 
 u8 lbl_1_bss_6D7F0;

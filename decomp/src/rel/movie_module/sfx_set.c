@@ -116,23 +116,43 @@ void fn_12_750(Fn12750Object *self, u32 value) {
 
 /* --- rel/movie_module/fn_12_758.c --- */
 /* --- rel/movie_module/fn_12_758.c --- */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void SFXA_GetLuminance(void *value, s32 *low, s32 *high, s32 *reverse);
+#else
 extern void SFXA_GetLuminance(void *);
+#endif
 
 typedef struct MovieModule_u2 {
     u8 pad2c[0x2c];
     void *value;
 } MovieModule_u2;
 
+#ifdef TARGET_PS3
+void fn_12_758(MovieModule_u2 *self, s32 *low, s32 *high, s32 *reverse) {
+    SFXA_GetLuminance(self->value, low, high, reverse);
+}
+#else
 void fn_12_758(MovieModule_u2 *self) {
     SFXA_GetLuminance(self->value);
 }
+#endif
 
 /* --- rel/movie_module/fn_12_77C.c --- */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void SFXA_SetLuminance(void *value, s32 low, s32 high, s32 reverse);
+#else
 extern void SFXA_SetLuminance(void *value);
+#endif
 
+#ifdef TARGET_PS3
+void fn_12_77C(MovieModule_u2 *self, s32 low, s32 high, s32 reverse) {
+    SFXA_SetLuminance(self->value, low, high, reverse);
+}
+#else
 void fn_12_77C(MovieModule_u2 *self) {
     SFXA_SetLuminance(self->value);
 }
+#endif
 
 /* --- rel/movie_module/fn_12_7A0.c --- */
 typedef struct Fn127A0Object {
@@ -140,11 +160,21 @@ typedef struct Fn127A0Object {
     void *value;
 } Fn127A0Object;
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void SFXZ_GetClipRange(void *value, f32 *near_clip, f32 *far_clip);
+#else
 extern void SFXZ_GetClipRange(void *value);
+#endif
 
+#ifdef TARGET_PS3
+void fn_12_7A0(Fn127A0Object *self, f32 *near_clip, f32 *far_clip) {
+    SFXZ_GetClipRange(self->value, near_clip, far_clip);
+}
+#else
 void fn_12_7A0(Fn127A0Object *self) {
     SFXZ_GetClipRange(self->value);
 }
+#endif
 
 /* --- rel/movie_module/fn_12_7C4.c --- */
 /* --- rel/movie_module/fn_12_7C4.c --- */
@@ -153,11 +183,21 @@ typedef struct MovieModule_u3 {
     void *value;
 } MovieModule_u3;
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void SFXZ_SetClipRange(void *value, f32 near_clip, f32 far_clip);
+#else
 extern void SFXZ_SetClipRange(void *value);
+#endif
 
+#ifdef TARGET_PS3
+void fn_12_7C4(MovieModule_u3 *self, f32 near_clip, f32 far_clip) {
+    SFXZ_SetClipRange(self->value, near_clip, far_clip);
+}
+#else
 void fn_12_7C4(MovieModule_u3 *self) {
     SFXZ_SetClipRange(self->value);
 }
+#endif
 
 /* --- rel/movie_module/fn_12_7E8.c --- */
 struct fn_12_7E8_Arg0 {

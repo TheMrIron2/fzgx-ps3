@@ -1341,8 +1341,16 @@ void AXRNA_Init(void) {
 /* --- dol/AXRNA_EntryErrFunc.c --- */
 /* --- dol/AXRNA_EntryErrFunc.c --- */
 /* --- dol/AXRNA_EntryErrFunc.c --- */
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void RNAERR_EntryErrFunc(void *callback, void *object);
+
+void AXRNA_EntryErrFunc(void *callback, void *object) {
+    RNAERR_EntryErrFunc(callback, object);
+}
+#else
 extern u32 RNAERR_EntryErrFunc(void);
 
 void AXRNA_EntryErrFunc(void) {
     RNAERR_EntryErrFunc();
 }
+#endif

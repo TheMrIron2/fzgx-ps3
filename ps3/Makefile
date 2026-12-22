@@ -76,8 +76,11 @@ $(BUILD)/spu/%.elf:
 
 # The host tests.
 OS_SRCS := os/intr.c os/thread.c os/globals.c os/sync_host.c
-TESTS := thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test)
+TESTS := runtime_test thread_test os_test prog_test gx_test gx_game_test gx_scene_test $(if $(DISC),dvd_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
+$(BUILD)/runtime_test: tests/runtime_test.c $(BUILD)/decomp/src/dol/runtime/runtime.o
+# ps3dev's long double has 64 bits, so its GCC marks each file that passes a double; the host's libc has 128.
+$(BUILD)/runtime_test: LINK_FLAGS := -Wl,--no-warn-mismatch
 $(BUILD)/thread_test: tests/thread_test.c $(OS_SRCS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: tests/os_test.c $(OS_SRCS) os/alarm.c os/ostime.c $(BUILD)/decomp/src/dol/os/heap.o
 $(BUILD)/dvd_test: tests/dvd_test.c $(OS_SRCS) dvd/dvd.c os/mem.c

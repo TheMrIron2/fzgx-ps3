@@ -85,7 +85,15 @@ extern void fn_1_4502C(void);
 extern void peek_z_init(void);
 extern void game_b_init_resources(void);
 extern void *CARDGetDiskID(s32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern s32 CARDSetDiskID(s32, const void *);
+static inline s32 CARDSetDiskID_ps3(s32 a, CardSlot b) {
+    return CARDSetDiskID(a, &b);
+}
+#define CARDSetDiskID CARDSetDiskID_ps3
+#else
 extern s32 CARDSetDiskID(s32, CardSlot);
+#endif
 extern void fn_8006FEFC(void);
 extern u32 fn_1_A8DC4(void);
 extern void fn_8006FFC4(s32);

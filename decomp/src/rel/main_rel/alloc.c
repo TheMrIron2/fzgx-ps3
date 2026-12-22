@@ -25,7 +25,13 @@ extern void fn_1_4CD8(void);
 extern void fn_1_4E60(Obj_1_data_2CDC *);
 extern void fn_1_4DE0(Obj_1_data_2CDC *, u32);
 extern void fn_1_4010(s32, void (*)(Obj_1_data_2CDC *, u32));
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_8006CDFC(Ps3Color);
+#define fn_8006CDFC(a) fn_8006CDFC(*(const Ps3Color *)(a))
+#else
 extern void fn_8006CDFC(GXColor *);
+#endif
 extern void fn_1_4060(void);
 
 
@@ -58,9 +64,15 @@ int lbl_1_bss_DC4;
 u32 lbl_1_bss_DC8;
 DelayFreeEntry lbl_1_bss_DCC[33];
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 fn_1_4404(void) {
+    return lbl_1_data_2C70 = OSSetCurrentHeap(lbl_1_bss_DC0);
+}
+#else
 void fn_1_4404(void) {
     lbl_1_data_2C70 = OSSetCurrentHeap(lbl_1_bss_DC0);
 }
+#endif
 
 void fn_1_4438(void) {
     lbl_1_data_2C70 = OSSetCurrentHeap(lbl_1_bss_DC4);

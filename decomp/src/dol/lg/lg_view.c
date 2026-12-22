@@ -13,7 +13,13 @@ f32 lbl_801A6CA4;
 f32 lbl_801A6CA0;
 
 extern void C_MTXOrtho(void *, f32, f32, f32, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern u32 GXSetTevColor(u32, void *);
+#endif
 extern void fn_800737E4(void *, s32);
 void fn_8006CE44(void);
 

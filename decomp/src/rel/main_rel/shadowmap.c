@@ -86,7 +86,13 @@ extern void GXSetAlphaCompare(u32, u32, u32, u32, u32);
 extern void C_MTXOrtho(void *, f32, f32, f32, f32, f32, f32);
 extern void fn_80007C2C(void);
 extern void GXCopyTex(void *, s32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern u32 GXSetTevColor(u32, void *);
+#endif
 extern void lbl_8006D848(f32);
 extern void lbl_8006D89C(f32, f32);
 extern void lbl_8006DF44(void);

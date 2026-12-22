@@ -169,13 +169,23 @@ static inline s32 interview_ticket_shown(void) {
 extern void fn_1_407C(void);
 extern void timer_set_flag_da6(void);
 extern void camera_c_update_free_cam(void);
+#ifdef TARGET_PS3
+extern void camera_update_state(void *);
+#else
 extern void camera_update_state(void);
+#endif
 extern void fn_8006F4E0(void *arg0);
 extern f32 get_aspect_ratio(void);
 extern void frustum_set_camera(void *arg0, void *arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5);
 extern void set_perspective(f32 arg0, f32 arg1, f32 arg2, f32 arg3);
 
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80007AB4(Ps3Color);
+#define fn_80007AB4(a) fn_80007AB4(*(const Ps3Color *)(a))
+#else
 extern void fn_80007AB4(void *);
+#endif
 extern void fn_1_56000(int, int, int);
 extern void save_perspective(void);
 extern void fn_1_55FC4(f32);
@@ -92928,7 +92938,11 @@ void fn_17_2B4(void) {
     lbl_8006DD14(lbl_801A6D00->mtxB, lbl_801A66CC->unk_0);
     camera_c_update_free_cam();
     state = camera_get_state_object();
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    camera_update_state(state);
+#else
     camera_update_state();
+#endif
     lbl_8006DCA4();
     fn_8006F4E0(&local);
     state_value = state->unk_1C;
@@ -93750,7 +93764,15 @@ void fn_17_1DA4(void) {
 }
 
 
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(GXColor a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 extern void fn_1_49514(GXColor);
+#endif
 extern u32 fn_1_50A90(void *, s32, s32, s32, s32);
 /* a ternary clamp: retail pools its bounds 0.0 and 1.0 ahead of 10.0 and 0.9, which an inline helper does not */
 #define FN_17_2414_CLAMP(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -95164,7 +95186,9 @@ GXColor c[3];
 } GXColors;
 
 extern int camera_get_state_flag(void);
+#ifndef TARGET_PS3
 extern void fn_1_49514(GXColor);
+#endif
 extern char *game_b_strtable_get(IvTextList *, fn_17_58E0_u32);
 
 static inline GXColor fn_17_58E0_array_read(GXColor *array, fn_17_58E0_s32 index) { return array[index]; }

@@ -39,7 +39,13 @@ extern void fn_1_1554D0(void);
 extern void fn_1_14BCBC(void *, u32);
 extern u32 fn_1_144F40(u32, void *);
 extern void fn_1_4D0A0(void);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_1_4D0D4(Ps3Color, f32);
+#define fn_1_4D0D4(color, value) (fn_1_4D0D4)(*(const Ps3Color *)(color), value)
+#else
 extern void fn_1_4D0D4(Color8 *, f32);
+#endif
 extern int fn_1_3F038(void);
 extern void fn_8006CE1C(f32);
 extern void fn_1_3F894(void);

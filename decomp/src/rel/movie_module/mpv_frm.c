@@ -6,16 +6,27 @@
 extern int MPV_GoNextDelimSj(SJ *sj);
 extern int MPV_MoveChunk(SJ *sj, int count, int size);
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+int MPV_SkipToFrame(void *handle, SJ *sj) {
+#else
 void MPV_SkipToFrame(void *handle, SJ *sj) {
+#endif
     MPVContext *mpv = handle;
     u32 state;
 
     if (MPV_CheckHandle(mpv)) {
+#ifdef TARGET_PS3
+        return MPV_ReportError(0, 0xFF03020A);
+    }
+
+    state = 0xFF030305;
+#else
         MPV_ReportError(0, 0xFF03020A);
         return;
     }
 
     state = 0xFF030305;
+#endif
     for (;;) {
         int r = MPV_GoNextDelimSj(sj);
 
@@ -31,10 +42,17 @@ void MPV_SkipToFrame(void *handle, SJ *sj) {
         }
     }
 
+#ifdef TARGET_PS3
+    return MPV_ReportError(mpv, state);
+}
+
+extern int MPVHDEC_DecPicture(MPVContext *context, SJ *stream);
+#else
     MPV_ReportError(mpv, state);
 }
 
 extern int MPVHDEC_DecPicture(MPVContext *context, SJ *stream);
+#endif
 
 extern int MPVM2V_DecFrame(MPVContext *context, SJ *stream, MPVFrameBuffers *buffers);
 

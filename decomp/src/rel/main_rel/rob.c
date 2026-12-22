@@ -2962,7 +2962,11 @@ extern s32 game_b_strtable_find(void *arg0, void *arg1);
 extern struct Fn1967A8Resource *motasglist_eval_node(void *arg0);
 extern void motasglist_apply_track(void *arg0);
 extern struct Fn197174Entry *motasglist_get_track_item(struct Fn197174Owner *owner, void *arg1, s32 index);
+#ifdef TARGET_PS3
+extern struct Fn197174Root *motasglist_get_entry(void *, s32);
+#else
 extern struct Fn197174Root *motasglist_get_entry(void);
+#endif
 extern void motasglist_bind_data(struct Fn1967A8Resource *arg0, void *arg1);
 extern void motasglist_reloc_entries(Fn8F62CMotion *data);
 extern void motasglist_interp_entry(void *, u32, void *);
@@ -2992,7 +2996,13 @@ extern void fn_1_A8DD4(const char *format, ...);
 extern void fn_1_A8EB0(int, int);
 extern void fn_1_A8F40(u8 arg0);
 extern void camera_c_set_view(Vec3 *, Vec3 *, s32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80007AB4(Ps3Color);
+#define fn_80007AB4(a) fn_80007AB4(*(const Ps3Color *)(a))
+#else
 extern void fn_80007AB4(u8 *arg0);
+#endif
 extern void fn_80009CAC(void *, u32);
 extern u32 fn_80009FB4(void *);
 extern void ADXT_StartFname(ADXTHandle *, u32);
@@ -3000,8 +3010,20 @@ extern void fn_800711A8(u32);
 extern void *fn_80071268(void *, void *);
 extern void fn_800713E0(u32, u32);
 extern u32 fn_80071718(u32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_800725DC(Ps3Color);
+#define fn_800725DC(a) fn_800725DC(*(const Ps3Color *)(a))
+#else
 extern void fn_800725DC(GXColor *);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80072614(Ps3Color);
+#define fn_80072614(a) fn_80072614(*(const Ps3Color *)(a))
+#else
 extern void fn_80072614(GXColor *);
+#endif
 extern u32 *fn_80077A18(void);
 extern void fn_80077A20(AvModel *, s32);
 #include "game/pad_state.h"
@@ -7373,7 +7395,11 @@ void fn_1_96F20(CarData_96F20 *car) {
 
 /* fzgx:begin fn_1_97174 */
 s32 fn_1_97174(struct Fn197174Owner *owner, void *arg1, void *arg2) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    struct Fn197174Root *root = motasglist_get_entry(owner, (s32)(unsigned long)arg1);
+#else
     struct Fn197174Root *root = motasglist_get_entry();
+#endif
     s32 index = 0;
 
     while (index < root->count) {

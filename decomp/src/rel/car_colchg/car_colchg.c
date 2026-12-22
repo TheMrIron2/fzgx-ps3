@@ -112,7 +112,15 @@ extern void light_load_spec(Vec3 *);
 extern void GXInitLightPos(LightObj *, f32, f32, f32);
 extern void GXInitLightDir(LightObj *, f32, f32, f32);
 extern void GXInitLightSpot(LightObj *, f32, int);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void GXInitLightColor(LightObj *, const void *);
+static inline void GXInitLightColor_ps3(LightObj * a, GXColor b) {
+    GXInitLightColor(a, &b);
+}
+#define GXInitLightColor GXInitLightColor_ps3
+#else
 extern void GXInitLightColor(LightObj *, GXColor);
+#endif
 extern void GXInitLightDistAttn(LightObj *, f32, f32, int);
 extern void light_load_obj(LightObj *, int);
 extern void light_set_mask(int);

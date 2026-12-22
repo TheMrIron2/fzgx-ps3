@@ -1486,6 +1486,12 @@ int arg;
 /* --- rel/movie_module/sfxcnv_Cleanup.c --- */
 /* --- rel/movie_module/sfxcnv_Cleanup.c --- */
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+void sfxcnv_Cleanup(MovieState *state, MovieData *data, void *output) {
+    fn_12_2F04(state, data, (int)(unsigned long)output);
+}
+#else
 void sfxcnv_Cleanup(void) {
     fn_12_2F04();
 }
+#endif

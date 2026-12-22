@@ -115,7 +115,13 @@ extern void fn_1_49514(void *);
 extern void fn_1_4BB0(void);
 extern void fn_1_4CF3C(const char *, f32, ...);
 extern void fn_1_4D0A0(void);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_1_4D0D4(Ps3Color, f32);
+#define fn_1_4D0D4(color, value) (fn_1_4D0D4)(*(const Ps3Color *)(color), value)
+#else
 extern void fn_1_4D0D4(void *, f32);
+#endif
 extern u32 fn_1_5370(s8, u32);
 extern void fn_1_53B14(void *, f32, f32, f32, f32, f32);
 extern void fn_1_55FF0(f32);
@@ -142,7 +148,13 @@ extern void CalcSingleLight(void *);
 extern void camera_init(void);
 extern void C_MTXOrtho(f32 (*)[4], f32, f32, f32, f32, f32, f32);
 extern void fn_80006E10(u32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern u32 GXSetTevColor(u32, void *);
+#endif
 extern void fn_8006CE1C(f32);
 extern void fn_8006E978(f32 *, OpVec *, OpVec *);
 #if VERSION == VERSION_JPN

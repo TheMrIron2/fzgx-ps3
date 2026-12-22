@@ -286,11 +286,29 @@ extern void fn_1_77200();
 extern void fn_1_77C5C(const f32 *pos, const fn_1_77C5C_Rect *rect, const fn_1_77C5C_Size *size);
 extern void fn_1_4E220(FontDrawPacket *packet, u32 arg1, u32 arg2, u32 arg3, u32 arg4);
 extern void mathutil_mtxA_rotate_z(s32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern void GXSetTevColor(u32, void *);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void GXSetTevColorS10(u32, Ps3ColorS10);
+#define GXSetTevColorS10(a, b) GXSetTevColorS10(a, *(const Ps3ColorS10 *)(b))
+#else
 extern void GXSetTevColorS10(u32, void *);
+#endif
 extern void fn_80072808(void);
 extern void fn_800729B0(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_800736C0(u32, Ps3Color);
+#define fn_800736C0(a, b) fn_800736C0(a, *(const Ps3Color *)(b))
+#else
 extern void fn_800736C0(u32,void *);
+#endif
 extern void fn_800738E0(s32 arg0, s32 arg1, s32 arg2);
 extern void fn_800739E0(s32 index, s32 arg1, s32 arg2);
 extern void fn_80073A58(int index, void *arg, s8 value);
@@ -1155,7 +1173,11 @@ void *fn_1_729F8(struct fn_1_729F8_Arg0 *arg0)
         v174[0] = v180[0] = arg0->unk_EC;
         v168[1] = v174[1] = 0.0f;
         v180[1] = v18C[1] = arg0->unk_EE;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        fn_1_77200(arg0);
+#else
         fn_1_77200();
+#endif
         fn_1_75D84(v168, (const struct fn_1_75D84_Rect *)&arg0->unk_E8, (struct fn_1_75D84_Size *)&arg0->unk_F8);
         break;
 
@@ -1164,7 +1186,11 @@ void *fn_1_729F8(struct fn_1_729F8_Arg0 *arg0)
         v174[0] = v180[0] = arg0->unk_EC;
         v168[1] = v174[1] = 0.0f;
         v180[1] = v18C[1] = arg0->unk_EE;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        fn_1_77200(arg0);
+#else
         fn_1_77200();
+#endif
         fn_1_4E220(&sPacket, 1, 1, 2, 33);
         fn_80074660(2);
         fn_80073678(2);
@@ -1441,9 +1467,15 @@ void fn_1_761B8(struct fn_1_761B8_Arg0 *arg0, u32 arg1) {
     arg0->unk_E0 = v0;
     v1 = (s32)arg0->unk_E0;
     if (v1 > 40.0f) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        fn_1_76C60(arg0);
+    }
+}
+#else
         fn_1_76C60();
     }
 }
+#endif
 
 struct Sig_fn_1_76448_fn_1_76448_Arg0 {
     u8 pad_0[0xA0];
@@ -1818,7 +1850,11 @@ void fn_1_76BF8(void) {
     for (i = 0; i < 8; i++) {
         entry = (fn_1_76BF8_ScreenEffectEntry *)((u8 *)&lbl_1_bss_6C8EC + i * 0x10C);
         if (entry->unk_DC != 0) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+            fn_1_76C60(entry);
+#else
             fn_1_76C60();
+#endif
         }
     }
 }

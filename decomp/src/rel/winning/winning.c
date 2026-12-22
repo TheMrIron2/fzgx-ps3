@@ -277,7 +277,11 @@ extern s32 fn_1_FA004(void);
 extern void fn_1_FA01C(void);
 extern s32 fn_1_FA088(void);
 extern void fn_1_FA0A0(void);
+#ifdef TARGET_PS3
+extern void get_line_update(void *);
+#else
 extern void get_line_update(void);
+#endif
 extern void accessory_b_draw_marker_tag(void *, Vec3 *, u8 *, void *, u8, u8, u8, f32);
 extern s16 fn_1_12C710(s32);
 extern s16 fn_1_12C7B8(s32);
@@ -295,7 +299,13 @@ extern void StaffRollMain(void);
 extern void StaffRollInit(u32, u32, f32);
 extern void StaffRollDisp(void);
 extern void fn_1_22E8C(WinCar *, MachineParameterRecord *);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_80007AB4(Ps3Color);
+#define fn_80007AB4(a) fn_80007AB4(*(const Ps3Color *)(a))
+#else
 extern void fn_80007AB4(GXColor *);
+#endif
 extern void ADXT_SetOutVol(void *, s32);
 extern struct ADXTHandle *ADXT_Create(s32, void *, s32);
 extern void fn_80051E64(void *, void *, u32);
@@ -306,7 +316,15 @@ extern void fn_80074CF4(f32, f32, f32);
 extern void GXInitLightSpot(LightObj *, f32, int);
 extern void GXInitLightPos(LightObj *, f32, f32, f32);
 extern void GXInitLightDir(LightObj *, f32, f32, f32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void GXInitLightColor(LightObj *, const void *);
+static inline void GXInitLightColor_ps3(LightObj * a, GXColor b) {
+    GXInitLightColor(a, &b);
+}
+#define GXInitLightColor GXInitLightColor_ps3
+#else
 extern void GXInitLightColor(LightObj *, GXColor);
+#endif
 extern void GXInitLightDistAttn(LightObj *, f32, f32, int);
 extern void ADXT_Pause(void *, s32);
 extern void ADXT_Stop(void *);
@@ -509,8 +527,12 @@ void fn_15_260(void) {
     fn_1_407C();
     timer_set_flag_da6();
     if (fn_1_8DB94() != 0) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        get_line_update(fn_1_86254(0));
+#else
         fn_1_86254(0);
         get_line_update();
+#endif
     }
     if (camera_get_flags() != 0) {
         camera_update();

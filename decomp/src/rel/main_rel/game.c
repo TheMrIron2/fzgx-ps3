@@ -1737,7 +1737,11 @@ extern void fn_1_79100(void);
 extern u32 fn_1_7ACDC(u8);
 extern void fn_1_7B084(u32, int);
 extern u32 light_calc_buf_size(u16 maxLights, u16 maxSpecs, u16 maxSets);
+#ifdef TARGET_PS3
+extern void light_init_buf(void *);
+#else
 extern void light_init_buf(void);
+#endif
 extern void LightMain(void);
 extern void FogMain(void);
 extern void FogOff(void);
@@ -1818,7 +1822,11 @@ extern void fn_1_A8F78(void);
 extern void debug_print_enable(void);
 extern void debug_print_disable(void);
 extern int fn_1_B7E98(int);
+#ifdef TARGET_PS3
+extern void enemy_ctrl_init(struct Racer *, f32);
+#else
 extern u32 enemy_ctrl_init(void);
+#endif
 extern void EnemyTotalControlMain(void);
 extern void enemy_ctrl_cleanup(void);
 extern void enemy_ctrl_set_mode_flag(u8);
@@ -4473,8 +4481,12 @@ void fn_1_30054(void)
     game_heap_report(__OSCurrHeap);
     fn_1_154708(lbl_1_bss_25CA4);
     game_heap_report(__OSCurrHeap);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    enemy_ctrl_init(fn_1_86254(0), 0.0f); /* the second argument is never read */
+#else
     fn_1_86254(0);
     enemy_ctrl_init();
+#endif
     fn_1_435C(lbl_1_bss_25B88);
     fn_1_43E8(0x101);
     lbl_1_bss_3C14 = fn_1_3F8C("EnemyTotalControlMain", EnemyTotalControlMain, fn_1_86254(0), 2);
@@ -6365,7 +6377,11 @@ void fn_1_3522C(void) {
     }
     created = light_calc_buf_size(32, 32, 64);
     lbl_1_bss_3C24 = (u32)fn_1_45D0(__OSCurrHeap, created, "game.c", VERSION_SELECT(6063, 6076, 6016));
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    light_init_buf((void *)(unsigned long)lbl_1_bss_3C24);
+#else
     light_init_buf();
+#endif
     fn_1_435C(lbl_1_bss_25CA4);
     fn_1_3F8C("LightMain", LightMain, (void *)lbl_1_bss_3C24, 3);
     game_heap_report(__OSCurrHeap);
@@ -7026,7 +7042,11 @@ void fn_1_36B10(void)
         if (lbl_1_bss_3C0C != 0) {
             lbl_1_bss_25B9C = 0;
         if (lbl_1_bss_3C30.unk_C0 != NULL) {
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+            result = lbl_1_bss_3C30.unk_C0(&lbl_1_bss_3C30);
+#else
             result = lbl_1_bss_3C30.unk_C0();
+#endif
             if (result & 4) {
                 lbl_1_bss_25B9C = 1;
             }
@@ -7170,7 +7190,11 @@ void fn_1_37E98(void) {
             fn_1_49F0(&color);
         }
         if (lbl_1_bss_3C30.unk_C0 != NULL) {
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+            lbl_1_bss_3C30.unk_C0(&lbl_1_bss_3C30);
+#else
             lbl_1_bss_3C30.unk_C0();
+#endif
         }
         fn_1_E9CFC();
         if (lbl_1_bss_26C1C != 0) {

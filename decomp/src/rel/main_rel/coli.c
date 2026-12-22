@@ -2375,8 +2375,16 @@ int fn_1_17C6C(int current, int next, int limit);
 void fn_1_17D5C(Node *node, u32 *acc);
 int fn_1_17FCC(int a, int b, int c);
 int fn_1_180F4(int first, int second, int count, int ascending);
+#ifdef TARGET_PS3
+int fn_1_181CC(int a, int b, int c);
+#else
 void fn_1_181CC(int a, int b, int c);
+#endif
+#ifdef TARGET_PS3
+int fn_1_181F0(int a, int b, int c);
+#else
 void fn_1_181F0(int a, int b, int c);
+#endif
 void fn_1_18214(Entity *arg0, f32 *arg1, Stack *arg2, f32 t);
 void fn_1_18784(u32 arg0, Motion *a, Vec3 *b, void *c, f32 d);
 void fn_1_18B40(void * arg0, void * arg1, u32 arg2, struct fn_1_18B40_Obj *arg3, struct fn_1_18B40_Vec *arg4, int arg5, void * arg6, void * arg7, f32 arg8, s32 arg9);
@@ -2404,7 +2412,11 @@ s32 fn_1_20A5C(Vec3 *pos, f32 *out_t);
 s32 fn_1_210A8(Vec3 *pos, f32 *out_t, s32 index, s32 mode, Vec3 *out_pos);
 s32 fn_1_214C4(f32 *out, s32 start, f32 x);
 void *fn_1_21644(void *arg0, f32 *arg1, void *arg2);
+#ifdef TARGET_PS3
+int fn_1_216C0(void *arg0, void *arg1, void *arg2);
+#else
 void fn_1_216C0(void *arg0, void *arg1, void *arg2);
+#endif
 s32 fn_1_216F0(Vec3 *pos, s32 idx, s32 sub);
 void fn_1_2192C(void *self, void *arg, f32 t);
 void fn_1_21950(u32 arg0, f32 arg1, f32 arg2);
@@ -4227,15 +4239,27 @@ int fn_1_180F4(int first, int second, int count, int ascending) {
 
 // Wrapper function that passes first three arguments through and sets fourth to 1
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+int fn_1_181CC(int a, int b, int c) {
+    return fn_1_180F4(a, b, c, 1);
+}
+#else
 void fn_1_181CC(int a, int b, int c) {
     fn_1_180F4(a, b, c, 1);
 }
+#endif
 /* fzgx:end fn_1_181CC */
 
 /* fzgx:begin fn_1_181F0 */
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+int fn_1_181F0(int a, int b, int c) {
+    return fn_1_180F4(a, b, c, 0);
+}
+#else
 void fn_1_181F0(int a, int b, int c) {
     fn_1_180F4(a, b, c, 0);
 }
+#endif
 /* fzgx:end fn_1_181F0 */
 
 /* fzgx:begin fn_1_18214 */
@@ -7816,12 +7840,20 @@ void *fn_1_21644(void *arg0, f32 *arg1, void *arg2) {
 /* fzgx:end fn_1_21644 */
 
 /* fzgx:begin fn_1_216C0 */
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+int fn_1_216C0(void *arg0, void *arg1, void *arg2) {
+    int local = 0;
+
+    return fn_1_16BA0(arg0, arg1, (s32)(unsigned long)arg2, &local, 0);
+}
+#else
 void fn_1_216C0(void *arg0, void *arg1, void *arg2) {
     int local;
 
     local = 0;
     ((int)fn_1_16BA0((void *)arg0, (void *)arg1, (s32)arg2, (void *)((int *)(&local)), 0));
 }
+#endif
 /* fzgx:end fn_1_216C0 */
 
 /* fzgx:begin fn_1_216F0 */

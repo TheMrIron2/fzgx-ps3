@@ -83,7 +83,11 @@ extern s32 OSResumeThread(void *thread);
 extern s32 OSSuspendThread(void *thread);
 extern BOOL OSCreateThread(void *thread, void *(*func)(void *), void *param, void *stack, u32 stackSize, s32 priority, u16 attr);
 extern void OSCancelThread(void *thread);
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+extern void SVM_SetCbErr(void *function, void *object);
+#else
 extern u32 SVM_SetCbErr(void);
+#endif
 extern s32 SVM_ExecSvrMwIdle(void);
 extern void SVM_ExecSvrFs(void);
 extern void SVM_ExecSvrVsync(void);
@@ -286,9 +290,15 @@ void adxm_mwidle_proc(void) {
     adxm_mwidle_end = 1;
 }
 
+#ifdef TARGET_PS3
+void ADXM_SetCbErr(void *function, void *object) {
+    SVM_SetCbErr(function, object);
+}
+#else
 void ADXM_SetCbErr(void) {
     SVM_SetCbErr();
 }
+#endif
 
 void ADXM_SetupThrd(ADXMThreadParams *params) {
     const char *build = lbl_8009115C;

@@ -151,7 +151,11 @@ AvModelArchive *fn_80070F44(const char *path, struct AvTextureList *textures) {
     AvModelArchive *archive;
     s32 handle;
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+    handle = ((s32 (*)(const char *))lbl_801A6D24)(path);
+#else
     handle = ((s32 (*)())(lbl_801A6D24))();
+#endif
     if (((s32 (*)(const char *, s32))(lbl_801A6D20))(path, handle) == 0) {
         return NULL;
     }
@@ -405,7 +409,11 @@ struct AvTextureList *fn_80071484(const char *path) {
     s32 *file;
     s32 handle;
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+    handle = ((s32 (*)(const char *))lbl_801A6D24)(path);
+#else
     handle = ((s32 (*)())(lbl_801A6D24))();
+#endif
     if (((s32 (*)(const char *, s32))(lbl_801A6D20))(path, handle) == 0) {
         return NULL;
     }
@@ -504,9 +512,15 @@ void fn_8007174C(u32 arg0, u32 arg1) {
     OSPanic("avload.c", 498, buf);
 }
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+u32 fn_80071794(u32 size) {
+    return ((u32 (*)(u32))lbl_801A6D0C)(size);
+}
+#else
 void fn_80071794(u32 lab_unused0) {
     ((void (*)(void))lbl_801A6D0C)();
 }
+#endif
 
 u32 fn_800717BC(u32 arg0, u32 arg1) {
     s32 i;

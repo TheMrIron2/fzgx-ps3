@@ -20,7 +20,11 @@ extern u8 lbl_1_bss_8F420[8];
 extern void fn_1_1568C4(void *);
 extern void fn_1_1574E0();
 extern void fn_8006B7B4();
+#ifdef TARGET_PS3
+extern s32 fn_8006B870(u32);
+#else
 extern void fn_8006B870(void);
+#endif
 
 extern void fn_1_1568C4(void *entry);
 
@@ -1448,7 +1452,11 @@ void fn_1_1569E8(void *entry) {
         state->flags &= ~0x40;
     }
     if ((u32)(state->value + 0x10000) != 0xffff) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        fn_8006B870(state->value);
+#else
         fn_8006B870();
+#endif
         state->value = -1;
     }
     state->flags &= ~0x10;
@@ -1496,7 +1504,11 @@ void fn_1_156B18(void *arg) {
         state->flags &= ~64;
     }
     if ((u32)(state->value + 0x10000) != 0xffff) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        fn_8006B870(state->value);
+#else
         fn_8006B870();
+#endif
         state->value = -1;
     }
     state->flags &= ~0x10;

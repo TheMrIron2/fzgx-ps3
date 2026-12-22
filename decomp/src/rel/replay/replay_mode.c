@@ -59,7 +59,15 @@ extern u32 fn_1_D0790(void);
 extern void fn_1_A8F78(void);
 extern u32 fn_1_3F038(void);
 extern void fn_1_3CF0(u32, u32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49F0(const void *);
+static inline void fn_1_49F0_ps3(GXColor a) {
+    fn_1_49F0(&a);
+}
+#define fn_1_49F0 fn_1_49F0_ps3
+#else
 extern void fn_1_49F0(GXColor color);
+#endif
 extern void fn_1_4A00(s32, u8, u32);
 extern void fn_1_154708(u32);
 extern void fn_1_154CC4(u32);

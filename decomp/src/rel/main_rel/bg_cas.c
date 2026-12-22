@@ -427,7 +427,11 @@ extern u32 lbl_801A63C0;
 
 extern s16 fn_1_E5430(s16);
 extern SplineObj *fn_1_E54A8(s16, s16);
+#ifdef TARGET_PS3 /* the u64 starts at an odd register, so the original skips one */
+extern s32 fn_1_E5770(SplineObj *, u32, u64);
+#else
 extern s32 fn_1_E5770(SplineObj *, u64);
+#endif
 extern void fn_1_E5930(SplineObj *, u64);
 extern void fn_1_E594C(SplineObj *, u64);
 extern s16 fn_1_E5568(s16);
@@ -458,7 +462,11 @@ static inline void spline_fade_pass(void) {
     n = fn_1_E5430(4);
     for (i2 = 0; i2 < n; i2++) {
         obj2 = fn_1_E54A8(4, i2);
+#ifdef TARGET_PS3
+        if (!fn_1_E5770(obj2, 0, 3)) {
+#else
         if (!fn_1_E5770(obj2, 3)) {
+#endif
             obj2->unk_154++;
         }
         limit = (obj2->unk_8 % 4 == 0) ? 240.0f : 120.0f;
@@ -514,7 +522,11 @@ static inline void spline_spawn_loop(s16 n) {
     count = 0;
     for (i3 = count; i3 < n; i3++) {
         obj3 = fn_1_E54A8(4, i3);
+#ifdef TARGET_PS3
+        if (fn_1_E5770(obj3, 0, 3) && count < lbl_1_bss_84428.unk_8 && fn_1_E5568(4) < lbl_1_bss_84428.unk_A) {
+#else
         if (fn_1_E5770(obj3, 3) && count < lbl_1_bss_84428.unk_8 && fn_1_E5568(4) < lbl_1_bss_84428.unk_A) {
+#endif
             SplineVec out;
             SplineVec tmp;
             SplineVec scale;
@@ -545,7 +557,11 @@ void bg_cas_update_spline_obj(void) {
         base = 0.0f;
         for (i1 = 0; i1 < n; i1++) {
             obj1 = fn_1_E54A8(4, i1);
+#ifdef TARGET_PS3
+            if (fn_1_E5770(obj1, 0, 0x20)) {
+#else
             if (fn_1_E5770(obj1, 0x20)) {
+#endif
                 v = 0.99f * obj1->unk_84 * obj1->unk_F4;
                 if (obj1->unk_58 < base + v) {
                     obj1->unk_58 = base + v;

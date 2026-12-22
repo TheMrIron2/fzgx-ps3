@@ -190,10 +190,17 @@ BOOL DVDOpen(const char *fileName, DVDFileInfo *fileInfo) {
     return 1;
 }
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+s32 DVDClose(DVDFileInfo *fileInfo) {
+    DVDCancel(&fileInfo->cb);
+    return 1;
+}
+#else
 s32 DVDClose(void) {
     DVDCancel();
     return 1;
 }
+#endif
 
 static inline u32 myStrncpy(char *dest, char *src, u32 maxlen) {
     u32 i = maxlen;

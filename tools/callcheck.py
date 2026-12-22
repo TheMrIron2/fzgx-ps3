@@ -9,7 +9,8 @@ Usage, in docker/ps3 with the repository at /r:
     python3 /r/tools/callcheck.py [--all]
 
 It compiles each file of decomp/src with ps3dev's GCC, and compares the declarations and calls with the definitions.
---all lists every place, not the first few.
+--all lists every place, not the first few. It leaves out a missing argument that the function never reads, and the
+places in HARMLESS. It cannot see calls through a pointer cast to a function without parameters.
 """
 import collections
 import concurrent.futures
@@ -21,6 +22,29 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DECOMP = os.path.join(ROOT, "decomp")
+# The SDK files that ps3/os replaces, as in ps3/Makefile.
+REPLACED = {"dol/os/" + f + ".c" for f in ("OSCache", "OSContext", "OSError", "OSInterrupt", "OSThread")}
+# The rest, looked at by hand against the original's instructions: function, or file:caller of a function, and why.
+HARMLESS = {
+    "cvFsTell": "only copied to a value that an error path overwrites",
+    "fn_1_2C688": "only returned, and the caller ignores the result",
+    "fn_80006CE4": "only returned for a file that is not from the disc; every open sets it to one from the disc",
+    "fn_80068BFC": "overwritten before it is read",
+    "fn_1_6E62C": "overwritten before it is read",
+    "mode_reset_camera_window": "its callers ignore the result",
+    "fn_1_E78": "passed to a function without parameters",
+    "fn_1_924": "its callers ignore the result",
+    "fn_1_407C": "passed to a function without parameters",
+    "fn_1_484CC": "passed to a function without parameters",
+    "fn_1_627C": "passed to a function without parameters",
+    "fn_1_53C9C": "returned by a task callback, whose result nothing reads",
+    "fn_1_EBE4": "its callers ignore the result",
+    "fn_800075AC": "its callers ignore the result",
+    "fn_80005660": "overwritten before it is read",
+    "fn_800058D8": "overwritten before it is read",
+    "LSC_CallErrFunc": "the result of a call with a null handle or a bad value, after the error report",
+    "PPCHalt": "does not return",
+}
 FLAGS = ["-std=gnu11", "-O0", "-DTARGET_PS3", "-DVERSION_GFZE01", "-DBUILD_VERSION=0"]
 
 
@@ -58,6 +82,9 @@ def struct_names(text):
             if tail:
                 names.update(n.strip() for n in tail.group(0)[:-1].split(",") if re.fullmatch(r"\s*\w+\s*", n))
     names.update(re.findall(r"\btypedef\s+(?:struct|union)\s+\w+\s+(\w+)\s*;", text))
+    aliases = re.findall(r"\btypedef\s+(\w+)\s+(\w+)\s*;", text)
+    for _ in range(3):
+        names.update(new for old, new in aliases if old in names)
     return names
 
 
@@ -80,13 +107,21 @@ def kind(t, structs=()):
 def compile_one(job):
     src, tmp, incs = job
     base = os.path.join(tmp, src.replace("/", "@"))
-    r = subprocess.run(["ppu-gcc", *FLAGS, *incs, "-aux-info", base + ".aux", "-fdump-tree-gimple=" + base + ".gimple",
+    r = subprocess.run(["ppu-gcc", *FLAGS, *incs, "-Wunused-parameter", "-aux-info", base + ".aux", "-fdump-tree-gimple=" + base + ".gimple",
                         "-S", "-o", "/dev/null", src], cwd=os.path.join(DECOMP, "src"), capture_output=True, text=True,
-                       errors="replace")
+                       errors="replace", env={**os.environ, "LC_ALL": "C"})
     pre = subprocess.run(["ppu-gcc", *FLAGS, *incs, "-E", "-P", src], cwd=os.path.join(DECOMP, "src"),
                          capture_output=True, text=True, errors="replace").stdout
     structs = struct_names(pre)
     undeclared = set(re.findall(r"implicit declaration of function .(\w+)", r.stderr))
+
+    unread, function = collections.defaultdict(set), ""
+    for line in r.stderr.split("\n"):
+        m = re.search(r"In function '(\w+)'", line)
+        function = m.group(1) if m else function
+        m = re.search(r"unused parameter '(\w+)'", line)
+        if m:
+            unread[function].add(m.group(1))
 
     def read(ext):
         try:
@@ -105,24 +140,34 @@ def compile_one(job):
     used_names = set(re.findall(r"\w+", "\n".join(read(".gimple"))))
     decls = [d for d in decls if d[0] in used_names]
     lines, cur = read(".gimple"), None
-    local = {}
+    local, variables, needed = {}, set(), {}
     for i, line in enumerate(lines[:-1]):
         if line and not line[0].isspace() and lines[i + 1] == "{":
             m = re.match(r"(?:__attribute__\(\(.*?\)\)\s*)?(.*?)\b(\w+) \((.*)\)$", line)
             if m:
                 cur = m.group(2)
-                local[cur] = (kind(m.group(1), structs), [kind(a, structs) for a in split(m.group(3))])
+                params = split(m.group(3))
+                local[cur] = (kind(m.group(1), structs), [kind(a, structs) for a in params])
+                variables = {v for a in params for v in re.findall(r"\w+", a)[-1:]}
+                # How many arguments a call has to pass: up to the last one that the function reads.
+                read_ones = [k + 1 for k, a in enumerate(params)
+                             if not any(re.search(r"\b" + p + r"\b", a) for p in unread[cur])]
+                needed[cur] = max(read_ones, default=0)
         elif cur:
+            m = re.match(r"\s+[^=]*\b(\w+);$", line)
+            if m and "(" in line and " = " not in line:
+                variables.add(m.group(1))
             m = re.match(r"\s+(?:(\S.*?) = )?(\w+) \((.*)\);$", line)
-            if m and m.group(2) not in ("if", "switch", "return"):
+            if m and m.group(2) not in variables and m.group(2) not in ("if", "switch", "return"):
                 calls.append((cur, m.group(1) is not None, m.group(2), len(split(m.group(3)))))
-    return src, r.returncode, undeclared, decls, defs, calls, local
+    return src, r.returncode, undeclared, decls, defs, calls, local, needed
 
 
 def main():
     os.chdir(os.path.join(DECOMP, "src"))
     srcs = sorted(os.path.relpath(os.path.join(d, f)) for d, _, fs in os.walk(".") for f in fs
                   if f.endswith(".c") and "dol/trk" not in d)
+    srcs = [s for s in srcs if s not in REPLACED]
     found = collections.defaultdict(lambda: collections.defaultdict(set))
     with tempfile.TemporaryDirectory() as tmp:
         with open(os.path.join(DECOMP, "config/GFZE01/ldscript.tpl")) as f, \
@@ -133,10 +178,13 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
             files = list(pool.map(compile_one, [(s, tmp, incs) for s in srcs]))
     defs = {}
-    for src, _, _, _, ds, _, _ in files:
+    all_needed = {}
+    for src, _, _, _, ds, _, _, needed in files:
+        for name, _, _ in ds:
+            all_needed.setdefault(name, needed.get(name, 99))
         for name, ret, sig in ds:
             defs.setdefault(name, (src, ret, sig))
-    for src, _, undeclared, decls, _, calls, local in files:
+    for src, _, undeclared, decls, _, calls, local, needed in files:
         for name in undeclared:
             found["undeclared"][name].add(src)
         for name, ret, sig in decls:
@@ -157,11 +205,15 @@ def main():
         for cur, used, name, n in calls:
             if name in local:
                 ret, sig = local[name]
+                least = needed.get(name, 99)
             elif name in defs:
                 _, ret, sig = defs[name]
+                least = all_needed[name]
             else:
                 continue
-            if "." not in sig and n < len(sig):
+            if name in HARMLESS or cur in HARMLESS:
+                continue
+            if "." not in sig and n < min(least, len(sig)):
                 found["fewer arguments"][name].add(f"{src}:{cur}")
             if used and ret == "V":
                 found["result of a void function"][name].add(f"{src}:{cur}")

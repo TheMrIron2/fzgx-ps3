@@ -208,7 +208,11 @@ u32 get_line_sample_point(u8 *arg0,u32 arg1,void *arg2,void *arg3,void *arg4) {
  return v4->flags;
 }
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+u32 get_line_get_cur_frame(void *arg0, void *arg1, u32 *arg2, void *arg3) {
+#else
 void get_line_get_cur_frame(void *arg0, void *arg1, u32 *arg2, void *arg3) {
+#endif
     u8 *t0;
     struct { u32 a[3]; } loc_14;
     u32 loc_8[3];
@@ -222,5 +226,10 @@ void get_line_get_cur_frame(void *arg0, void *arg1, u32 *arg2, void *arg3) {
     get_line_sample_point(t0, v1 < 512 ? v1 : 0, loc_8, 0, 0);
     psvec_sub(loc_8, &loc_14, arg2);
     lbl_8006D668(arg2);
+#ifdef TARGET_PS3
+    return get_line_sample_point(t0, lbl_1_bss_86ECC, arg0, arg1, arg3);
+}
+#else
     get_line_sample_point(t0, lbl_1_bss_86ECC, arg0, arg1, arg3);
 }
+#endif

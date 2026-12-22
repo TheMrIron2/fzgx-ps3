@@ -63,7 +63,13 @@ extern u32 savedEuRgb60Mode;
 extern void frustum_set_camera(void *mtx, void *pos, f32 arg2, f32 arg3, f32 arg4, f32 arg5);
 extern void frustum_get(u8 *buf);
 extern void debug_draw_begin(void);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void debug_draw_line(int x0, int y0, int x1, int y1, Ps3Color);
+#define debug_draw_line(a, b, c, d, e) debug_draw_line(a, b, c, d, *(const Ps3Color *)(e))
+#else
 extern void debug_draw_line(int x0, int y0, int x1, int y1, ProgColor *color);
+#endif
 extern void debug_draw_end(void);
 
 extern f32 get_aspect_ratio(void);

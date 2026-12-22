@@ -251,14 +251,46 @@ extern u32 fn_1_479F0(s16);
 extern void fn_1_47A60(u32);
 extern void fn_1_48418(int);
 extern void fn_1_484CC(u32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(GXColor a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 extern void fn_1_49514(GXColor);
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49528(const void *);
+static inline void fn_1_49528_ps3(GXColor a) {
+    fn_1_49528(&a);
+}
+#define fn_1_49528 fn_1_49528_ps3
+#else
 extern void fn_1_49528(GXColor);
+#endif
 extern u32 fn_1_4A00(u32, u32, u32);
 extern void fn_1_4D0A0(void);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_1_4D274(Ps3Color, f32);
+#define fn_1_4D274(color, value) (fn_1_4D274)(*(const Ps3Color *)(color), value)
+extern void fn_1_4D2AC(Ps3Color, f32, f32);
+#define fn_1_4D2AC(color, x, y) (fn_1_4D2AC)(*(const Ps3Color *)(color), x, y)
+#else
 extern void fn_1_4D274(GXColor *, f32);
 extern void fn_1_4D2AC(void *, f32, f32);
+#endif
 extern void fn_1_4D494(void);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_4D4C8(const void *, f32, f32);
+static inline void fn_1_4D4C8_ps3(GXColor a, f32 b, f32 c) {
+    fn_1_4D4C8(&a, b, c);
+}
+#define fn_1_4D4C8 fn_1_4D4C8_ps3
+#else
 extern void fn_1_4D4C8(GXColor, f32, f32);
+#endif
 extern void fn_1_4DC20(void);
 extern void fn_1_4DC6C(void);
 void fn_1_4EDAC(FontDrawPacket* packet, f32 width, f32 height);
@@ -297,7 +329,16 @@ extern u32 RumbleGetEnableMask(void);
 extern s32 sync_game_progress_save(void);
 extern void fn_1_F7A20(void);
 extern u32 fn_80007F70(GXColor *, GXColor *, u8, f32);
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(GXColor, GXColor, f32);
+static inline GXColor fn_800081C8_ps3(GXColor a, GXColor b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(GXColor *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 extern GXColor fn_800081C8(GXColor, GXColor, f32);
+#endif
 extern void GXSetTevColor(s32, GXColor);
 extern void ADXT_SetOutVol(void *, s32);
 extern struct ADXTHandle *ADXT_Create(s32, void *, s32);

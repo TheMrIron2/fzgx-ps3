@@ -84,9 +84,15 @@ void fn_1_12A2D0(s32 value) {
 /* fzgx:end fn_1_12A2D0 */
 
 /* fzgx:begin fn_1_12A32C */
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+u32 fn_1_12A32C(void *arg0) {
+    return fn_1_12A350((char *)arg0, 0);
+}
+#else
 void fn_1_12A32C(void *arg0) {
     fn_1_12A350( (char *)(void *)(arg0), 0);
 }
+#endif
 /* fzgx:end fn_1_12A32C */
 
 /* fzgx:begin fn_1_12A350 */
@@ -310,16 +316,28 @@ s32 fn_1_12A9BC(void *arg0, void *arg1) {
 /* fzgx:end fn_1_12A9BC */
 
 /* fzgx:begin fn_1_12AAC8 */
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+u32 fn_1_12AAC8(void *arg0) {
+#else
 void fn_1_12AAC8(void *arg0) {
+#endif
     ARCFileInfo local_8;
     ARCHandle *obj;
 
     obj = &lbl_1_bss_897AC.entries[lbl_1_bss_897A0].handle;
+#ifdef TARGET_PS3
+    if (ARCOpen(obj, arg0, &local_8) == 0) {
+        OSPanic(lbl_1_data_40608, 0x1BE, lbl_1_data_4076C);
+    }
+    return ARCGetLength(&local_8);
+}
+#else
     if (ARCOpen(obj, arg0, &local_8) == 0) {
         OSPanic(lbl_1_data_40608, 0x1BE, lbl_1_data_4076C);
     }
     ARCGetLength(&local_8);
 }
+#endif
 /* fzgx:end fn_1_12AAC8 */
 
 /* fzgx:begin fn_1_12AB38 */

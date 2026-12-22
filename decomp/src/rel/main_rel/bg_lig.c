@@ -111,7 +111,13 @@ s32 bg_lig_select_light(u32 arg0, u32 *arg1) {
 
 #include "dolphin/GXVert.h"
 extern s32 *fn_8000961C(s32);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern u32 GXSetTevColor(u32, void *);
+#endif
 typedef struct HeapBlock {
 struct HeapBlock *prev;
 struct HeapBlock *next;
@@ -258,8 +264,14 @@ int bg_lig_const_zero_f(void) {
 }
 
 // bg_lig_noop_a: empty in retail (single blr).
+#ifdef TARGET_PS3 /* empty in the original: the argument is the result */
+u8 bg_lig_noop_a(u8 value) {
+    return value;
+}
+#else
 void bg_lig_noop_a(void) {
 }
+#endif
 
 int bg_lig_callback_a(void *unused, void *arg)
 {

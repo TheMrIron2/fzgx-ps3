@@ -1113,9 +1113,15 @@ int fn_12_2A328(void) {
 /* --- rel/movie_module/fn_12_2A308.c --- */
 /* --- rel/movie_module/fn_12_2A308.c --- */
 
+#ifdef TARGET_PS3 /* the original leaves the arguments in their registers */
+int fn_12_2A308(fn_12_29FF8_2_MovieModule *handle) {
+    return fn_12_29FF8(handle);
+}
+#else
 void fn_12_2A308(void) {
     fn_12_29FF8();
 }
+#endif
 
 typedef struct fn_12_29FF8_MovieState {
     void *field_0;

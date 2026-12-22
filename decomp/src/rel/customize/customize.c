@@ -134,7 +134,11 @@ void fn_1_FDC00(void *, void *, f32); /* rel/main_rel/bg_cas_c.c */
 void fn_1_7F3AC(void *); /* rel/main_rel/car.c: defined with four parameters, called with one */
 void fn_3_11FB4(u8, u8, void *); /* rel/customize/emb_paste_editor.c (defined with a u32) */
 f32 get_aspect_ratio(void); /* rel/main_rel/prog_b.c */
+#ifdef TARGET_PS3
+void bg_for_init_camera(void *, f32);
+#else
 void bg_for_init_camera(void *); /* rel/main_rel/bg_for.c: defined with a second (f32 aspect) parameter; callers pass one */
+#endif
 void fn_1_80F1C(s32, void *); /* rel/main_rel/car.c */
 void fn_1_14DBCC(void *); /* rel/main_rel/sel_static_disp_c.c */
 void fn_80071718(void *); /* dol/av/avload.c */
@@ -178,9 +182,33 @@ int memcmp(const void *, const void *, size_t); /* dol/runtime/mem.c */
 void fn_1_151BDC(void *); /* rel/main_rel/bg_aur_b.c */
 void fn_1_FE5C4(s16, void *, void *, u8); /* rel/main_rel/bg_cas_c.c (defined with u32 pointers) */
 void fn_1_4D494(void); /* rel/main_rel/font.c */
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(GXColor a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 void fn_1_49514(GXColor); /* rel/main_rel/font.c */
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49528(const void *);
+static inline void fn_1_49528_ps3(GXColor a) {
+    fn_1_49528(&a);
+}
+#define fn_1_49528 fn_1_49528_ps3
+#else
 void fn_1_49528(GXColor); /* rel/main_rel/font.c */
+#endif
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_4D4C8(const void *, f32, f32);
+static inline void fn_1_4D4C8_ps3(GXColor a, f32 b, f32 c) {
+    fn_1_4D4C8(&a, b, c);
+}
+#define fn_1_4D4C8 fn_1_4D4C8_ps3
+#else
 void fn_1_4D4C8(GXColor, f32, f32); /* rel/main_rel/font.c */
+#endif
 void fn_1_53BD8(GXColor *, f32, f32, f32, f32, f32); /* rel/main_rel/sprite.c */
 void fn_1_54278(s32, s32); /* rel/main_rel/sprite.c */
 void fn_1_5428C(f32); /* rel/main_rel/sprite.c */
@@ -240,7 +268,16 @@ s16 fn_1_8D640(s16); /* rel/main_rel/car.c */
 void fn_1_F7CAC(s16); /* rel/main_rel/spline_d.c */
 void fn_1_F8030(void); /* rel/main_rel/spline_d.c */
 void fn_1_FE014(void *, void *); /* rel/main_rel/bg_cas_c.c */
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(GXColor, GXColor, f32);
+static inline GXColor fn_800081C8_ps3(GXColor a, GXColor b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(GXColor *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 GXColor fn_800081C8(GXColor, GXColor, f32);
+#endif
 
 /* ---- the TU's .bss ---- */
 /* the customize scene state */
@@ -2927,8 +2964,12 @@ void fn_3_5CE4(Vec3 *pos, Vec3 *target) {
     fn_80008BA8(&lbl_3_bss_6DD78.pos, &pos, sizeof(Vec3));
     fn_80008BA8(&lbl_3_bss_6DD78.target, &target, sizeof(Vec3));
     lbl_3_bss_6DD78.up = up;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    bg_for_init_camera(&lbl_3_bss_6DD78, get_aspect_ratio());
+#else
     get_aspect_ratio();
     bg_for_init_camera(&lbl_3_bss_6DD78);
+#endif
 }
 
 /* ==== fn_3_5D84 ==== */

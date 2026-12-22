@@ -64,7 +64,15 @@ typedef struct NameEntryRGBA {
 
 extern void fn_1_435C(u32);
 extern u32 fn_1_4060(void);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49514(const void *);
+static inline void fn_1_49514_ps3(NameEntryRGBA a) {
+    fn_1_49514(&a);
+}
+#define fn_1_49514 fn_1_49514_ps3
+#else
 extern void fn_1_49514(NameEntryRGBA);
+#endif
 extern void *fn_800793D4(void *, s32, u32);
 void title_name_entry_fixed_letter_task();
 /* Character pages of the name entry screen: the page title, then the letters of each case
@@ -399,7 +407,16 @@ typedef struct NameEntryLine {
 
 #include "dol/boot_picture.h"
 extern char *strncat(char *, const char *, size_t);
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(NameEntryRGBA, NameEntryRGBA, f32);
+static inline GXColor fn_800081C8_ps3(NameEntryRGBA a, NameEntryRGBA b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(GXColor *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 extern GXColor fn_800081C8(NameEntryRGBA, NameEntryRGBA, f32);
+#endif
 static f32 name_entry_glyph_size(s32 index) {
     switch (index) {
     case 0:

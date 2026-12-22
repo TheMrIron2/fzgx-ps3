@@ -83,14 +83,32 @@ extern void C_MTXFrustum(void *, f32, f32, f32, f32, f32, f32);
 extern void fn_80007C2C(void);
 extern void C_MTXLightFrustum(f32 *out, f32 arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5, f32 arg6, f32 arg7, f32 arg8, f32 arg9);
 extern void GXCopyTex(void *, u8);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern u32 GXSetTevColor(u32, Ps3Color);
+#define GXSetTevColor(a, b) GXSetTevColor(a, *(const Ps3Color *)(b))
+#else
 extern u32 GXSetTevColor(u32, void *);
+#endif
 extern void fn_8006F1F0(Vec3 *, Vec3 *, Vec3 *);
 extern void fn_80072270(void *);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_800736C0(u32, Ps3Color);
+#define fn_800736C0(a, b) fn_800736C0(a, *(const Ps3Color *)(b))
+#else
 extern void fn_800736C0(u32, void *);
+#endif
 extern void fn_800737E4(void *, s32);
 extern void fn_80074300();
 extern void fn_80074438(u32 arg0, u32 arg1, u32 arg2, u32 arg3);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_800744F8(Ps3Color, u32);
+#define fn_800744F8(a, b) fn_800744F8(*(const Ps3Color *)(a), b)
+#else
 extern void fn_800744F8(void *, u32);
+#endif
 extern void lbl_8006DD7C(void);
 extern void lbl_8006DFFC(void *, void *, void *);
 extern void mathutil_mtxA_rotate_x(s16);

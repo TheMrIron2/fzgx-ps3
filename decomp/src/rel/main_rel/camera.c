@@ -85,7 +85,11 @@ extern s8 lbl_1_bss_6F2C4;
 extern u32 lbl_1_bss_6F2C8[4];
 extern u8 lbl_1_bss_6F520[4];
 extern u8 lbl_1_bss_6F59C[];
+#ifdef TARGET_PS3
+extern void bg_for_init_camera(void *, f32);
+#else
 extern void bg_for_init_camera(void *);
+#endif
 extern u32 fn_1_435C(u32 value);
 extern s32 fn_1_3F8C(char *name, void *func, void *arg, u32 priority);
 extern void FixCameraExec(void);
@@ -1359,7 +1363,11 @@ void camera_set_result(s16 value) {
 }
 
 // Forward the camera state's status to the next update stage.
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+u32 camera_forward_status(void) {
+#else
 void camera_forward_status(void) {
+#endif
     Obj_1_bss_F68_Target *state = lbl_1_bss_F68;
     u32 value;
 
@@ -1371,8 +1379,13 @@ void camera_forward_status(void) {
         value = state->unk_4A;
     }
 
+#ifdef TARGET_PS3
+    return fn_1_6D2C(value);
+}
+#else
     fn_1_6D2C(value);
 }
+#endif
 
 
 
@@ -2288,7 +2301,11 @@ typedef struct {
 
 
 
+#ifdef TARGET_PS3
+extern void bg_for_init_camera(void *, f32);
+#else
 extern void bg_for_init_camera(void *);
+#endif
 extern void FixCameraExec(void);
 
 void fn_1_857C(s8 arg0) {
@@ -2297,8 +2314,12 @@ void fn_1_857C(s8 arg0) {
 
     (*(fn_1_857C_Fn847C_CameraState * *)&lbl_1_bss_F68)->unk_48 = 0xb;
     lbl_1_data_3310 = &lbl_1_bss_7ADE8;
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+    bg_for_init_camera(lbl_1_data_3310, get_aspect_ratio());
+#else
     get_aspect_ratio();
     bg_for_init_camera(lbl_1_data_3310);
+#endif
     fn_1_435C((*(fn_1_857C_Fn847C_CameraState * *)&lbl_1_bss_F68)->unk_50);
     result = fn_1_3F8C("FixCameraExec", FixCameraExec, lbl_1_data_3310, 0x14);
     {

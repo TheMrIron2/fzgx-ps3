@@ -265,8 +265,13 @@ extern void FogInit(void);
 extern u32 lbl_1_bss_384B4;
 extern void *fn_1_D3A4C(void *name);
 extern void *fn_1_D3768(void *name, void *user);
+#ifdef TARGET_PS3
+extern u32 fn_80077D40(void *);
+extern u32 fn_80077BD4(void *);
+#else
 extern u32 fn_80077D40(void);
 extern u32 fn_80077BD4();
+#endif
 extern void stcoli_load(s32 course, s32 initModels);
 extern void fn_1_F6A8(void);
 extern void fn_1_9AABC(int mode);
@@ -1688,9 +1693,17 @@ void fn_1_7ACDC(u32 course) {
             sprintf(texture_file, "%sst%02d.tpl.lz", "stage/", course);
             sprintf(file, "%sst%02d.gma.lz", "stage/", course);
             lbl_1_bss_6D770 = fn_1_D3A4C(texture_file);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+            lbl_1_bss_6D798 = fn_80077D40(lbl_1_bss_6D770);
+#else
             lbl_1_bss_6D798 = fn_80077D40();
+#endif
             lbl_1_bss_6D774 = fn_1_D3768(file, lbl_1_bss_6D770);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+            lbl_1_bss_6D79C = fn_80077BD4(lbl_1_bss_6D774);
+#else
             lbl_1_bss_6D79C = fn_80077BD4();
+#endif
         }
         stcoli_load(course, 1);
         fn_1_F6A8();

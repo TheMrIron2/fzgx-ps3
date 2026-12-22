@@ -254,13 +254,25 @@ s32 ADXSJD_GetDefOutVol(AdxSjdHandle *arg0) {
     return v0;
 }
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetLpEndOfst(AdxSjdHandle *arg0) {
+    return ADXB_GetLpEndOfst(arg0->decoder);
+}
+#else
 void ADXSJD_GetLpEndOfst(AdxSjdHandle *arg0) {
     ADXB_GetLpEndOfst(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetLpEndPos(AdxSjdHandle *arg0) {
+    return ADXB_GetLpEndPos(arg0->decoder);
+}
+#else
 void ADXSJD_GetLpEndPos(AdxSjdHandle *arg0) {
     ADXB_GetLpEndPos(arg0->decoder);
 }
+#endif
 
 u32 ADXSJD_GetLpStartOfst(AdxSjdHandle *arg0) {
     u32 v0;
@@ -272,37 +284,85 @@ u32 ADXSJD_GetLpStartOfst(AdxSjdHandle *arg0) {
     return v0;
 }
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetLpStartPos(AdxSjdHandle *arg0) {
+    return ADXB_GetLpStartPos(arg0->decoder);
+}
+#else
 void ADXSJD_GetLpStartPos(AdxSjdHandle *arg0) {
     ADXB_GetLpStartPos(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetNumLoop(AdxSjdHandle *arg0) {
+    return ADXB_GetNumLoop(arg0->decoder);
+}
+#else
 void ADXSJD_GetNumLoop(AdxSjdHandle *arg0) {
     ADXB_GetNumLoop(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetTotalNumSmpl(AdxSjdHandle *arg0) {
+    return ADXB_GetTotalNumSmpl(arg0->decoder);
+}
+#else
 void ADXSJD_GetTotalNumSmpl(AdxSjdHandle *arg0) {
     ADXB_GetTotalNumSmpl(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetBlkSmpl(AdxSjdHandle *arg0) {
+    return ADXB_GetBlkSmpl(arg0->decoder);
+}
+#else
 void ADXSJD_GetBlkSmpl(AdxSjdHandle *arg0) {
     ADXB_GetBlkSmpl(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetOutBps(AdxSjdHandle *arg0) {
+    return ADXB_GetOutBps(arg0->decoder);
+}
+#else
 void ADXSJD_GetOutBps(AdxSjdHandle *arg0) {
     ADXB_GetOutBps(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetNumChan(AdxSjdHandle *arg0) {
+    return ADXB_GetNumChan(arg0->decoder);
+}
+#else
 void ADXSJD_GetNumChan(AdxSjdHandle *arg0) {
     ADXB_GetNumChan(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetSfreq(AdxSjdHandle *arg0) {
+    return ADXB_GetSfreq(arg0->decoder);
+}
+#else
 void ADXSJD_GetSfreq(AdxSjdHandle *arg0) {
     ADXB_GetSfreq(arg0->decoder);
 }
+#endif
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+s32 ADXSJD_GetFormat(AdxSjdHandle *arg0) {
+    return ADXB_GetFormat(arg0->decoder);
+}
+#else
 void ADXSJD_GetFormat(AdxSjdHandle *arg0) {
     ADXB_GetFormat(arg0->decoder);
 }
+#endif
 
 void ADXSJD_SetTrapDtLen(AdxSjdHandle *arg0, u32 arg1) {
     arg0->trap_data_length = arg1;

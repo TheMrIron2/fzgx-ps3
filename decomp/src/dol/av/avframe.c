@@ -23,7 +23,11 @@ extern u32 GXSetAlphaCompare(u32, u32, u32, u32, u32);
 extern u32 GXSetDrawDoneCallback(u32);
 extern u32 GXGetGPFifo(void);
 extern u32 GXGetCPUFifo(void);
+#ifdef TARGET_PS3
+extern void GXSaveCPUFifo(u32);
+#else
 extern void GXSaveCPUFifo(void);
+#endif
 extern void fn_80072B28(u32);
 extern void GXCopyDisp(void *, u8);
 extern s32 GXSetDrawSync(u16);
@@ -88,8 +92,12 @@ void fn_8006FD1C(void) {
 
     if ((lbl_801A6CE0 & 0x04) != 0) {
         GXGetFifoPtrs(GXGetGPFifo(), &value_c, &value_8);
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+        GXSaveCPUFifo(GXGetCPUFifo());
+#else
         GXGetCPUFifo();
         GXSaveCPUFifo();
+#endif
         fn_800700B4();
         GXSetGPFifo(lbl_801A6D30->fifos[(u32)fn_80070068()]);
     }

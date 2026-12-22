@@ -1962,7 +1962,15 @@ extern void pad_init_state(void);
 extern void fn_1_484CC(u32);
 extern s32 fn_1_485A8(s32);
 extern u16 fn_1_486C4(u32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49528(const void *);
+static inline void fn_1_49528_ps3(Color a) {
+    fn_1_49528(&a);
+}
+#define fn_1_49528 fn_1_49528_ps3
+#else
 extern void fn_1_49528(Color);
+#endif
 #ifdef TARGET_PS3 /* the definition's order: floats take the place of integers in this ABI */
 #define fn_1_4CE48(a, b) (fn_1_4CE48)(b, a)
 #endif
@@ -1970,9 +1978,23 @@ extern void fn_1_4CE48(Obj_1_bss_4B9CC *, f32);
 extern void fn_1_4CF3C(f32, const char *, ...);
 extern void fn_1_4D0A0(void);
 extern void fn_1_4D274(Color color, f32 arg1);
+#ifdef TARGET_PS3 /* the definition takes the structure itself */
+#include <ps3_call.h>
+extern void fn_1_4D2AC(Ps3Color, f32, f32);
+#define fn_1_4D2AC(color, x, y) (fn_1_4D2AC)(*(const Ps3Color *)(color), x, y)
+#else
 extern void fn_1_4D2AC(void *, f32, f32);
+#endif
 extern void fn_1_4D494(void);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern u32 fn_1_4D4C8(const void *, f32, f32);
+static inline void fn_1_4D4C8_ps3(Color a, f32 b, f32 c) {
+    fn_1_4D4C8(&a, b, c);
+}
+#define fn_1_4D4C8 fn_1_4D4C8_ps3
+#else
 extern u32 fn_1_4D4C8(Color, f32, f32);
+#endif
 extern s32 fn_1_4FC50(FontDrawPacket *, s32, s32, s32, void *);
 extern void fn_1_4FD64(void);
 
@@ -1994,8 +2016,26 @@ extern s32 is_game_progress_dirty(void);
 extern s32 sync_game_progress_save(void);
 extern void load_game_progress_from_save(void);
 extern s32 fn_80006354(void *, void *, u32, u32);
+#ifdef TARGET_PS3 /* the definition takes the structures' addresses, and returns one as a number */
+extern u32 fn_80007F70(u8 *, u8 *, s32, f32);
+static inline Color fn_80007F70_ps3(Color a, Color b, f32 c, u32 d) {
+    u32 result = fn_80007F70((u8 *)&a, (u8 *)&b, d, c);
+    return *(Color *)&result;
+}
+#define fn_80007F70 fn_80007F70_ps3
+#else
 extern Color fn_80007F70(Color, Color, f32, u32);
+#endif
+#ifdef TARGET_PS3 /* the definition returns the structure as a number */
+extern u32 fn_800081C8(Color, Color, f32);
+static inline Color fn_800081C8_ps3(Color a, Color b, f32 c) {
+    u32 result = fn_800081C8(a, b, c);
+    return *(Color *)&result;
+}
+#define fn_800081C8 fn_800081C8_ps3
+#else
 extern Color fn_800081C8(Color, Color, f32);
+#endif
 extern const char *DVDGetCurrentDiskID(void);
 extern void VISetPreRetraceCallback(void (*func)(void));
 extern void VISetPostRetraceCallback(void (*func)(void));

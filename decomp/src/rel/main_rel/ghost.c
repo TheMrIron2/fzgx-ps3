@@ -516,7 +516,11 @@ extern u8 fn_1_3F114(void);
 extern void fn_1_C0510(void *);
 extern void fn_1_B9DE8(Obj_1_bss_7ECB4 *obj);
 extern s32 fn_1_B7C5C(void);
+#ifdef TARGET_PS3
+extern void fn_1_C1394(void *);
+#else
 extern void fn_1_C1394(void);
+#endif
 void fn_1_F1950(void);
 extern u32 ARQGetChunkSize(void);
 extern void ARQSetChunkSize(u32);
@@ -4181,7 +4185,11 @@ void fn_1_EF860(void) {
             lbl_1_bss_7B19C = 0;
         }
         if (lbl_1_bss_7ECB4.unk_14 == (s8)8) {
+#ifdef TARGET_PS3 /* the register still holds this value in the original */
+            fn_1_C1394(&lbl_1_bss_7ECB4);
+#else
             fn_1_C1394();
+#endif
             lbl_1_data_3E52C = 0xd;
         } else {
             lbl_1_data_3E52C = 8;

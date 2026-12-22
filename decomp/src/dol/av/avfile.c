@@ -44,11 +44,19 @@ u32 fn_80006B4C(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
     return DVDReadPrio(arg0, arg1, arg2, arg3, 2);
 }
 
+#ifdef TARGET_PS3 /* the caller uses the callee's result, which the original leaves in r3 */
+u32 fn_80006B70(u32 arg0, u32 arg1) {
+#else
 void fn_80006B70(u32 arg0, u32 arg1) {
+#endif
     fn_80006BDC("file:%s\n", arg0);
     fn_80006BDC("open from DVD...");
     *(u32 *)((u8 *)arg1 + 0) = 0;
+#ifdef TARGET_PS3
+    return DVDOpen(arg0, arg1 + 4);
+#else
     DVDOpen(arg0, (arg1 + 4));
+#endif
 }
 
 void fn_80006BDC(const char *fmt, ...) {
