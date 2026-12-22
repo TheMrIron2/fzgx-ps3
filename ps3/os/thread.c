@@ -20,6 +20,7 @@
 #include "intr.h"
 #include "prof.h"
 #include "sync.h"
+#include "sys.h"
 
 // ADX has 4 threads and the course loader 1; a cancelled thread keeps its slot until its lv2 thread has ended.
 #define MAX_SLOTS 16
@@ -52,6 +53,9 @@ static s32 scheduler_disabled;
 static OSThreadQueue released_queue;
 // When a thread became ready that should run before the running one; 0 when none waits.
 static uint64_t late_since;
+static void* late_before[PS3_MAIN_WHERE];
+Ps3Late ps3_late[PS3_LATE_SITES];
+volatile unsigned ps3_late_count;
 
 // decomp/src/dol/os/OSMutex.c, where a program links it.
 void __OSUnlockAllMutex(OSThread* thread) __attribute__((weak));
@@ -130,6 +134,8 @@ static s32 best_ready(void)
 
 static void set_run(OSThread* thread)
 {
+    int i;
+
     thread->queue = &run_queue[thread->priority];
     queue_append(thread->queue, thread);
     run_bits |= 1u << (31 - thread->priority);
@@ -137,6 +143,9 @@ static void set_run(OSThread* thread)
     if (__OSCurrentThread != NULL) {
         if (thread->priority < __OSCurrentThread->priority && late_since == 0) {
             late_since = ps3_prof_now();
+            for (i = 0; i < PS3_MAIN_WHERE; i++) {
+                late_before[i] = ps3_diag_at.main_where[i];
+            }
         }
         // It may be in ps3_thread_spin.
         ps_cond_signal(&running_slot->cond);
@@ -332,6 +341,17 @@ static void select_thread(bool yield)
 
             if (late > ps3_diag.switch_late_max) {
                 ps3_diag.switch_late_max = late;
+            }
+            // A stream runs dry after about this long.
+            if (self == &slots[0] && late > ps3_sys_timebase_freq() / 20) {
+                Ps3Late* l = &ps3_late[ps3_late_count++ % PS3_LATE_SITES];
+                int i;
+
+                l->ticks = late;
+                for (i = 0; i < PS3_MAIN_WHERE; i++) {
+                    l->before[i] = late_before[i];
+                    l->after[i] = ps3_diag_at.main_where[i];
+                }
             }
         }
         __OSCurrentThread->state = OS_THREAD_STATE_READY;

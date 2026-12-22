@@ -230,6 +230,14 @@ s32 fn_80070068(void) {
     }
 }
 
+#ifdef TARGET_PS3
+/* No interrupt takes the CPU from a loop here, so the music threads would stop: a new scene's textures take seconds. */
+extern void __GXPipeWaitIdle(void);
+
+void fn_800700B4(void) {
+    __GXPipeWaitIdle();
+}
+#else
 void fn_800700B4(void) {
     u8 v3;
     u8 v2;
@@ -240,6 +248,7 @@ void fn_800700B4(void) {
         GXGetGPStatus(&v3, &v3, &v2, &v1, &v0);
     } while (v2 != 1);
 }
+#endif
 
 void fn_800700F4(void) {
     lbl_801A6CB4 = 1;

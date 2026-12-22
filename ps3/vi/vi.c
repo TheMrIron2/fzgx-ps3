@@ -181,6 +181,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
 void ps3_audio_stats(u32* frames, u32* ticks, u32* silent_ticks, u32* bad_commands);
 
 // The audio program's command lists and AI periods a second.
+// decomp/src/dol/adx/adx_tlk.c, where a program links it.
+void ps3_adxt_state(s32 index, s32 out[5]) __attribute__((weak));
+
 static void log_audio(u32 n)
 {
     static u32 last_frames, last_ticks, last_silent;
@@ -192,6 +195,17 @@ static void log_audio(u32 n)
     last_frames = frames;
     last_ticks = ticks;
     last_silent = silent;
+    if (ps3_adxt_state != NULL) {
+        s32 i, a[5];
+
+        for (i = 0; i < 16; i++) {
+            ps3_adxt_state(i, a);
+            if (a[0] == 1 && a[1] != 0) {
+                OSReport("heartbeat %u: ADX player %d: state %d, stream %d, decoder %d, volume %d\n", n, i, a[1], a[2],
+                         a[3], a[4]);
+            }
+        }
+    }
 }
 
 // A main thread with no interrupt disable or retrace wait for five heartbeats, on no queue, has stopped (a long parse
@@ -217,6 +231,24 @@ static void log_main_stop(u32 n)
         len += snprintf(line + len, sizeof(line) - (size_t) len, " %08x", (u32) (uintptr_t) ps3_diag_at.main_where[i]);
     }
     OSReport("%s\n", line);
+}
+
+// The waits for a thread switch over 50 ms since the last line: music streams stop during one.
+static void log_late(u32 n)
+{
+    static unsigned seen;
+    unsigned count = ps3_late_count;
+
+    for (; seen != count; seen++) {
+        const Ps3Late* l = &ps3_late[seen % PS3_LATE_SITES];
+
+        if (count - seen > PS3_LATE_SITES) {
+            continue;
+        }
+        OSReport("heartbeat %u: no thread switch for %u us: from %p %p %p %p %p to %p %p %p %p %p\n", n,
+                 (u32) (l->ticks * 1000000 / ps3_sys_timebase_freq()), l->before[1], l->before[2], l->before[3],
+                 l->before[4], l->before[5], l->after[1], l->after[2], l->after[3], l->after[4], l->after[5]);
+    }
 }
 
 // Once a second, apart from the interrupts: a log that stops means the process is gone, counts that stop
@@ -266,6 +298,7 @@ static void heartbeat_main(void* arg)
         // The scheduler switches threads only where the running one calls the OS (os/thread.c).
         OSReport("heartbeat %u: the longest wait for a thread switch so far: %u us\n", n,
                  (u32) (ps3_diag.switch_late_max * 1000000 / ps3_sys_timebase_freq()));
+        log_late(n);
         log_main_stop(n);
         if (ps3_diag.main_calls != 0) {
             log_calltrace(n);

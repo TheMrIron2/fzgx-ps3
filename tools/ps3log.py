@@ -7,12 +7,14 @@ import argparse
 import datetime
 import pathlib
 import socket
+import sys
 import time
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument("--port", type=int, default=18194)
 ap.add_argument("--seconds", type=float, help="stop after this time")
 args = ap.parse_args()
+sys.stdout.reconfigure(errors="replace")  # a Windows pipe may not take every character
 
 logs = pathlib.Path(__file__).resolve().parent.parent / "build" / "logs"
 logs.mkdir(parents=True, exist_ok=True)

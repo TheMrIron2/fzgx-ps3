@@ -436,6 +436,19 @@ void ADXT_ExecServer(void) {
     }
 }
 
+#ifdef TARGET_PS3
+/* The players' states for the log: ADXT (3 plays, 6 error), stream (2 reads, 4 error), decoder, volume. */
+void ps3_adxt_state(s32 index, s32 out[5]) {
+    ADXTHandle *handle = &lbl_80178CBC[index];
+
+    out[0] = handle->used;
+    out[1] = handle->status;
+    out[2] = handle->stream != 0 ? ((s8 *)handle->stream)[1] : -1;
+    out[3] = handle->decoder != 0 ? ((s8 *)handle->decoder)[1] : -1;
+    out[4] = handle->output_volume;
+}
+#endif
+
 void ADXT_SetAutoRcvr(ADXTHandle *arg0, u32 arg1) {
     arg0->auto_receiver = arg1;
 }

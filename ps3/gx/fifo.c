@@ -419,3 +419,17 @@ void gp_fifo_sync(void)
     }
     ps_mutex_unlock(&lock);
 }
+
+void __GXPipeWaitIdle(void)
+{
+    bool released;
+
+    if (__GXPipeIdle()) {
+        return;
+    }
+    released = ps3_thread_release();
+    gp_fifo_sync();
+    if (released) {
+        ps3_thread_acquire();
+    }
+}

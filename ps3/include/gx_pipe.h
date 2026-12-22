@@ -21,6 +21,8 @@ void __GXPipeRecordBegin(void* list, u32 size);
 u32 __GXPipeRecordEnd(void);
 // Publishes the stores and tells whether the GP has run all of them.
 int __GXPipeIdle(void);
+// Waits until __GXPipeIdle holds. The other game threads run meanwhile, as this takes seconds after a load.
+void __GXPipeWaitIdle(void);
 
 // Where the next command goes: store it through the returned pointer, then __GXPipeEnd. Each store may alias
 // __GXPipeWp itself, so a local pointer is what spares a reload of it after every store.

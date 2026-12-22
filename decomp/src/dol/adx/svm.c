@@ -322,8 +322,15 @@ int SVM_SetCbSvr(int server_type, SVMServerFunction function, void *object) {
     return id;
 }
 
+#ifdef TARGET_PS3 /* the game's own error callback is empty */
+extern void OSReport(const char *format, ...);
+#endif
+
 void SVM_CallErr1(const char *msg) {
     strncpy(lbl_8018FEE0, msg, 127);
+#ifdef TARGET_PS3
+    OSReport("adx: %s\n", lbl_8018FEE0);
+#endif
     if (lbl_8018FF60.function != 0) {
         lbl_8018FF60.function(lbl_8018FF60.object, lbl_8018FEE0);
     }
@@ -335,6 +342,9 @@ void SVM_CallErr(const char *message, ...) {
     ((void)(message), PPC_VA_START(arguments, message));
     vsprintf(lbl_8018FEE0, message, arguments);
     PPC_VA_END(arguments);
+#ifdef TARGET_PS3
+    OSReport("adx: %s\n", lbl_8018FEE0);
+#endif
     if (lbl_8018FF60.function != 0) {
         lbl_8018FF60.function(lbl_8018FF60.object, lbl_8018FEE0);
     }

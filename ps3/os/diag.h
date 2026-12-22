@@ -32,6 +32,14 @@ typedef struct Ps3Diag {
     volatile unsigned watch_hit, watch_on_main, watch_depth;
 } Ps3Diag;
 
+// Long waits for a thread switch (thread.c): the main thread's last OS call before the wait, and the call that ended it.
+#define PS3_LATE_SITES 16
+typedef struct Ps3Late {
+    unsigned long long ticks;
+    void* before[PS3_MAIN_WHERE];
+    void* after[PS3_MAIN_WHERE];
+} Ps3Late;
+
 // Apart, because the *_cell.c files have 8-byte pointers and the others 4-byte ones (ps3/Makefile).
 typedef struct Ps3DiagAt {
     // The return addresses up the main thread's stack at its last OSDisableInterrupts, innermost first: where a
@@ -57,6 +65,8 @@ typedef struct Ps3DiagAt {
 
 extern Ps3Diag ps3_diag;
 extern Ps3DiagAt ps3_diag_at;
+extern Ps3Late ps3_late[PS3_LATE_SITES];
+extern volatile unsigned ps3_late_count;
 
 // Weak: the host tests link intr.c without calltrace.c.
 void ps3_calltrace_main(void) __attribute__((weak));
