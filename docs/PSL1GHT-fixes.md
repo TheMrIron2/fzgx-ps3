@@ -173,8 +173,8 @@ A structure or a variable that holds a pointer does not, so these need care in a
 libstdc++, and PSL1GHT itself (about 40 files use `ATTRIBUTE_PRXPTR` or `__get_opd32`).
 
 `-fstack-protector` with `-mptr32` stops the compiler: "unrecognizable insn" at `stack_protect_set`, as the pattern takes only
-an 8-byte guard and the option makes the guard 4 bytes. Tested with one function that has a `char[64]`. There is also no
-libgcov for 4-byte pointers, so `-fprofile-generate` does not link; this port records with `-fprofile-arcs
+an 8-byte guard and the option makes the guard 4 bytes. Tested with one function that has a `char[64]`. The
+toolchain's libgcov is built for 8-byte pointers only, so `-fprofile-generate` was not tried; this port records with `-fprofile-arcs
 -fprofile-info-section` and writes the files itself (`ps3/tests/profile.c`).
 
 ### 7. Line width
