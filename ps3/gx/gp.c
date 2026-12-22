@@ -189,7 +189,7 @@ u32 gp_list_draws(GpState* s, const u8* p, u32 size, GpListDraw* out, u32 max)
 // The GpState counters register writes change, in registers over a run of commands (run_regs): on the PPE a value
 // stored by one command and loaded again by the next stalls the pipeline (load-hit-store).
 typedef struct Gens {
-    u32 writes, bp_gen, xf_gen, cp_gen, tev_gen, bp_mask;
+    u32 writes, bp_gen, xf_gen, cp_gen, tev_gen, raster_gen, tex_gen, bp_mask;
 } Gens;
 
 static inline void gens_load(Gens* g)
@@ -199,6 +199,8 @@ static inline void gens_load(Gens* g)
     g->xf_gen = state.xf_gen;
     g->cp_gen = state.cp_gen;
     g->tev_gen = state.tev_gen;
+    g->raster_gen = state.raster_gen;
+    g->tex_gen = state.tex_gen;
     g->bp_mask = state.bp_mask;
 }
 
@@ -209,6 +211,8 @@ static inline void gens_store(const Gens* g)
     state.xf_gen = g->xf_gen;
     state.cp_gen = g->cp_gen;
     state.tev_gen = g->tev_gen;
+    state.raster_gen = g->raster_gen;
+    state.tex_gen = g->tex_gen;
     state.bp_mask = g->bp_mask;
 }
 
@@ -269,6 +273,10 @@ static inline void xf_reg_write(Gens* g, u32 i, u32 v)
         // The texgen count and the texgens' projection bits feed the TEV config.
         if (i >= 0x3F && i <= 0x47) {
             g->tev_gen++;
+        }
+        // The viewport.
+        if (i >= 0x1A && i <= 0x1F) {
+            g->raster_gen++;
         }
     }
     state.xf_regs[i] = v;
@@ -332,6 +340,7 @@ static inline __attribute__((always_inline)) void xf_load(Gens* g, u32 addr, con
         copy_be32(&state.xf_mem[addr], p, n);
         // A dirty bit per 4 words.
         mark_dirty(state.xf_mem_dirty, addr >> 2, (addr + n - 1) >> 2);
+        state.xf_mem_any = true;
         addr += n;
         p += 4 * n;
         count -= n;
@@ -372,13 +381,21 @@ static void finish_work(void)
     }
 }
 
-// The BP registers the backend's TEV config and values read: genmode, indirect stages, orders, stages, the TEV
-// colour and konst registers, fog, the z texture, swap tables and konst selections.
-static bool tev_bp(u32 reg)
-{
-    return reg == 0x00 || reg == 0x43 || (reg >= 0x10 && reg <= 0x1F) || (reg >= 0x28 && reg <= 0x2F) ||
-           (reg >= 0xC0 && reg <= 0xE7) || (reg >= 0xEE && reg <= 0xF2) || (reg >= 0xF4 && reg <= 0xFD);
-}
+// What of the backend reads each BP register.
+enum {
+    // The TEV config and values: genmode, indirect stages, orders, stages, the TEV colour and konst registers, fog, the
+    // z texture, swap tables and konst selections.
+    BC_TEV = 1,
+    // The raster state (backend.c's apply_state): the culling in genmode, scissor, line width, depth, blend and alpha test.
+    BC_RASTER = 2,
+    // The textures (backend.c's tex_reg).
+    BC_TEX = 4,
+};
+static const u8 bp_class[256] = {
+    [0x00] = BC_TEV | BC_RASTER, [0x10 ... 0x1F] = BC_TEV,    [0x20 ... 0x22] = BC_RASTER, [0x28 ... 0x2F] = BC_TEV,
+    [0x40 ... 0x42] = BC_RASTER, [0x43] = BC_TEV | BC_RASTER, [0x59] = BC_RASTER,          [0x80 ... 0xBF] = BC_TEX,
+    [0xC0 ... 0xE7] = BC_TEV,    [0xEE ... 0xF2] = BC_TEV,    [0xF3] = BC_RASTER,          [0xF4 ... 0xFD] = BC_TEV,
+};
 
 // The BP registers whose write does more than store the value (bp_write).
 static inline bool bp_has_effect(u32 reg)
@@ -403,10 +420,12 @@ static inline u32 bp_store(Gens* g, u32 v)
     g->bp_mask = 0xFFFFFF;
     // A TEV register write that leaves bp[reg] as it was also leaves its register set as it was.
     if (state.bp[reg] != value) {
+        u32 c = bp_class[reg];
+
         g->bp_gen++;
-        if (tev_bp(reg)) {
-            g->tev_gen++;
-        }
+        g->tev_gen += c & 1;
+        g->raster_gen += (c >> 1) & 1;
+        g->tex_gen += c >> 2;
     }
     state.bp[reg] = value;
     if (reg - BP_TEV_REGISTER < 8) {

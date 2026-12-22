@@ -51,6 +51,7 @@ typedef struct FpEntry {
     bool used;
     u32 hash;
     TevConfig cfg;
+    u32 units; // the texture units it samples
     void* mem;
     u32 offset;
     u16 regs, texcoords, texcoords4, words;
@@ -216,7 +217,8 @@ static struct {
     u32 tev_gen, tev_tco;
     const FpEntry* f;
     float tev[XF_TEV_CONSTS][4];
-    u16 tev_mask;
+    // tev_new: the rows converted since the last upload (update_constants).
+    u16 tev_mask, tev_new;
     // The register words the TEV value rows were converted from (tev_values): K0-K3, PREV and REG0-REG2, fog.
     u32 tev_raw[8][2], fog_raw[5], mtx_raw[9];
     // The indirect texturing registers of the TEV config: none while it is off.
@@ -227,7 +229,7 @@ static struct {
     bool vp_pos3, vp_nospec, vp_olddepth;
     VpEntry* v;
     // The RSX raster state as apply_state left it, its result, and the register words it read (state_same).
-    u32 state_bp, state_xf;
+    u32 state_gen;
     bool state_pass, state_olddepth;
     u32 state_src[17];
     // The constant destination alpha as apply_state set it up: the value | the alpha test's compare << 8 | its
@@ -245,9 +247,8 @@ static struct {
     u32 depth_func;
     bool depth_write;
     u16 blend_src, blend_dst, blend_eq;
-    // The textures as bind_textures left them: the units the program samples and their register words.
-    u32 tex_bp, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
-    u32 tex_regs[8][5];
+    // The textures as bind_textures left them: the units the program samples. tex_memo has their register words.
+    u32 tex_gen, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
 } memo;
 
 // The A/B bits for one draw setup, read once, so the memos and the work they guard see the same modes.
@@ -343,6 +344,22 @@ static FpEntry* fp_build(FpEntry* e, int slots)
     return e;
 }
 
+static u32 config_units(const TevConfig* cfg)
+{
+    u32 mask = 0;
+    int i;
+
+    for (i = 0; i < cfg->nstages; i++) {
+        if (cfg->st[i].tex >= 0) {
+            mask |= 1u << cfg->st[i].tex;
+        }
+        if (cfg->st[i].ind_mtx != 0) {
+            mask |= 1u << cfg->ind[cfg->st[i].ind - 1].tex;
+        }
+    }
+    return mask;
+}
+
 static const FpEntry* fp_get(const TevConfig* cfg)
 {
     u32 h = hash_bytes(cfg, sizeof(*cfg), 2166136261u), i;
@@ -356,6 +373,7 @@ static const FpEntry* fp_get(const TevConfig* cfg)
             }
             e->hash = h;
             e->cfg = *cfg;
+            e->units = config_units(cfg);
             return fp_build(e, tev_gen(cfg, &fp_scratch));
         }
         if (e->hash == h && memcmp(&e->cfg, cfg, sizeof(*cfg)) == 0) {
@@ -517,20 +535,44 @@ static void swap_table(const GpState* s, int n, u8 out[4])
     out[3] = (u8) ((b >> 2) & 3);
 }
 
-static float s11(u32 v)
+// The bits of n / 255.0f. In words: a float made from an integer goes through memory twice on the PPE, with a wait.
+static u32 unorm[256];
+
+static void unorm_init(void)
+{
+    int i;
+
+    for (i = 0; i < 256; i++) {
+        float f = (float) i / 255.0f;
+
+        memcpy(&unorm[i], &f, 4);
+    }
+}
+
+static u32 s11(u32 v)
 {
     s32 x = (s32) (v << 21) >> 21;
-    return (float) x / 255.0f;
+    float f;
+    u32 u;
+
+    if ((u32) x < 256) {
+        return unorm[x];
+    }
+    f = (float) x / 255.0f;
+    memcpy(&u, &f, 4);
+    return u;
 }
 
 // A TEV colour or konst register as (r, g, b, a).
-static void tev_reg(const u32 half[2], bool konst, float out[4])
+static void tev_reg(const u32 half[2], bool konst, float to[4])
 {
+    u32* out = (u32*) to;
+
     if (konst) {
-        out[0] = (float) (half[0] & 0xFF) / 255.0f;
-        out[3] = (float) ((half[0] >> 12) & 0xFF) / 255.0f;
-        out[2] = (float) (half[1] & 0xFF) / 255.0f;
-        out[1] = (float) ((half[1] >> 12) & 0xFF) / 255.0f;
+        out[0] = unorm[half[0] & 0xFF];
+        out[3] = unorm[(half[0] >> 12) & 0xFF];
+        out[2] = unorm[half[1] & 0xFF];
+        out[1] = unorm[(half[1] >> 12) & 0xFF];
     } else {
         out[0] = s11(half[0]);
         out[3] = s11(half[0] >> 12);
@@ -960,6 +1002,7 @@ static void tev_values(const GpState* s, u16 mask)
     if (mask != memo.tev_mask) {
         memset(memo.tev, 0, sizeof(memo.tev));
         memo.tev_mask = mask;
+        memo.tev_new = mask;
         memo.tev_raw_ok = 0;
         memo.consts_ok = false;
     }
@@ -974,6 +1017,7 @@ static void tev_values(const GpState* s, u16 mask)
         raw[1] = half[1];
         tev_reg(half, i < 4, memo.tev[i]);
         memo.tev_raw_ok |= (u16) (1u << i);
+        memo.tev_new |= (u16) (1u << i);
         memo.consts_ok = false;
     }
     if (mask & 0x300) {
@@ -992,6 +1036,7 @@ static void tev_values(const GpState* s, u16 mask)
                 memcpy(memo.tev[9], color, 16);
             }
             memo.tev_raw_ok |= 0x100;
+            memo.tev_new |= mask & 0x300;
             memo.consts_ok = false;
         }
     }
@@ -1004,6 +1049,7 @@ static void tev_values(const GpState* s, u16 mask)
             }
         }
         memo.tev_raw_ok |= 0x200;
+        memo.tev_new |= mask & 0xFC00;
         memo.consts_ok = false;
     }
 }
@@ -1345,9 +1391,10 @@ static void apply_dst_alpha(const GpState* s)
     dst_test(memo.dst_word);
 }
 
+// Skips the viewport and the sizes of lines and points where memo.state_src has their registers.
 static bool apply_state(const GpState* s)
 {
-    const u32* x = s->xf_regs;
+    const u32 *x = s->xf_regs, *m = memo.state_src;
     u32 zmode = s->bp[0x40], cm0 = s->bp[0x41], cull = (s->bp[0x00] >> 14) & 3;
     float scale[4], offset[4];
     int ox, oy, x0, y0, x1, y1;
@@ -1358,18 +1405,25 @@ static bool apply_state(const GpState* s)
         efb_bound = true;
     }
     scissor_offset(s, &ox, &oy);
-    // The XF viewport less the scissor offset. The program gives -z (z + w in the old A/B mode, xfgen.h), so
-    // depth is GX's far + range * z / w either way.
-    scale[0] = u2f(x[0x1A]);
-    scale[1] = u2f(x[0x1B]);
-    scale[2] = (memo.vp_olddepth ? 1.0f : -1.0f) * u2f(x[0x1C]) / 16777215.0f;
-    scale[3] = 0.0f;
-    // GX samples pixels at 7/12 of a pixel, the RSX at 1/2: as Dolphin, the image moves 1/12 pixel up and left.
-    offset[0] = u2f(x[0x1D]) - (float) ox - 1.0f / 12.0f;
-    offset[1] = u2f(x[0x1E]) - (float) oy - 1.0f / 12.0f;
-    offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
-    offset[3] = 0.0f;
-    dev_viewport(scale, offset);
+    if (!memo.state_ok || memo.state_olddepth != memo.vp_olddepth || m[7] != s->bp[0x59] ||
+        memcmp(&m[9], &x[0x1A], 6 * 4) != 0) {
+        // The XF viewport less the scissor offset. The program gives -z (z + w in the old A/B mode, xfgen.h), so
+        // depth is GX's far + range * z / w either way.
+        scale[0] = u2f(x[0x1A]);
+        scale[1] = u2f(x[0x1B]);
+        scale[2] = (memo.vp_olddepth ? 1.0f : -1.0f) * u2f(x[0x1C]) / 16777215.0f;
+        scale[3] = 0.0f;
+        // GX samples pixels at 7/12 of a pixel, the RSX at 1/2: as Dolphin, the image moves 1/12 pixel up and left.
+        offset[0] = u2f(x[0x1D]) - (float) ox - 1.0f / 12.0f;
+        offset[1] = u2f(x[0x1E]) - (float) oy - 1.0f / 12.0f;
+        offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
+        offset[3] = 0.0f;
+        dev_viewport(scale, offset);
+    }
+    if (!memo.state_ok || m[2] != s->bp[0x22]) {
+        dev_line_width((float) (s->bp[0x22] & 0xFF) / 6.0f);
+        dev_point_size((float) ((s->bp[0x22] >> 8) & 0xFF) / 6.0f);
+    }
     x0 = (int) ((s->bp[0x20] >> 12) & 0x7FF) - ox;
     y0 = (int) (s->bp[0x20] & 0x7FF) - oy;
     x1 = (int) ((s->bp[0x21] >> 12) & 0x7FF) - ox + 1;
@@ -1403,8 +1457,6 @@ static bool apply_state(const GpState* s)
     dev_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
     // Hardware cull values: 1 culls back faces, 2 front faces. GX front faces are clockwise on the screen.
     dev_cull(cull == 2 || cull == 3, cull == 1 || cull == 3);
-    dev_line_width((float) (s->bp[0x22] & 0xFF) / 6.0f);
-    dev_point_size((float) ((s->bp[0x22] >> 8) & 0xFF) / 6.0f);
     if (!apply_alpha_test(s)) {
         return false;
     }
@@ -1458,13 +1510,15 @@ static void state_check(const GpState* s)
     u32 n;
     bool pass;
 
-    if (memo.dst_one_set) {
+    if (memo.dst_one_set && memo.dst_mode == DST_TWO_PASSES) {
         // The last draw's one pass (issue) follows its program, not the registers.
         dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
         dev_color_mask(true, false);
     }
     n = dev_debug_raster(before, sizeof(before));
+    memo.state_ok = false;
     pass = apply_state(s);
+    memo.state_ok = true;
 
     checks++;
     if (dev_debug_raster(after, sizeof(after)) != n || memcmp(before, after, n) != 0 || pass != memo.state_pass) {
@@ -1547,17 +1601,15 @@ static void upload_changed(u64 hi)
 static void update_constants(GpState* s, const VtxLayout* l, float tev[XF_TEV_CONSTS][4], u16 tev_mask)
 {
     const u32* q = (const u32*) l->dq;
-    u32 mem = 0, i;
+    u32 rows, i;
     u64 hi;
     bool xf_dirty;
 
     if (ps3_diag.gx_ab & 4) {
         vc_valid = false;
     }
-    for (i = 0; i < XF_MEM_SIZE / 128; i++) {
-        mem |= s->xf_mem_dirty[i];
-    }
-    xf_dirty = !vc_valid || mem != 0 || (s->xf_reg_dirty[0] & XF_CONST_REGS_0) ||
+    rows = vc_valid ? memo.tev_new & tev_mask : tev_mask;
+    xf_dirty = !vc_valid || s->xf_mem_any || (s->xf_reg_dirty[0] & XF_CONST_REGS_0) ||
                (s->xf_reg_dirty[1] & XF_CONST_REGS_1);
     // The same layout and TEV values as the last upload: the DQ and TEV rows are on the RSX.
     if (!xf_dirty && memo.consts_ok) {
@@ -1572,18 +1624,22 @@ static void update_constants(GpState* s, const VtxLayout* l, float tev[XF_TEV_CO
         ps3_prof.xf_reloads++;
         xf_constants(s, s->xf_mem_dirty, s->xf_reg_dirty, vc, vc_changed);
     }
-    memset(s->xf_mem_dirty, 0, sizeof(s->xf_mem_dirty));
+    if (s->xf_mem_any) {
+        memset(s->xf_mem_dirty, 0, sizeof(s->xf_mem_dirty));
+        s->xf_mem_any = false;
+    }
     memset(s->xf_reg_dirty, 0, sizeof(s->xf_reg_dirty));
     hi = set_row(C_DQ, q[0], q[1], q[2], q[3]) << (C_DQ - C_HI);
     hi |= set_row(C_DQ + 1, q[4], q[5], q[6], q[7]) << (C_DQ + 1 - C_HI);
     hi |= set_row(C_DQ + 2, q[8], q[9], 0, 0) << (C_DQ + 2 - C_HI);
-    for (i = 0; i < XF_TEV_CONSTS; i++) {
-        if ((tev_mask >> i) & 1) {
-            const u32* t = (const u32*) tev[i];
+    for (; rows != 0; rows &= rows - 1) {
+        const u32* t;
 
-            hi |= set_row(C_TEV + (int) i, t[0], t[1], t[2], t[3]) << (C_TEV + i - C_HI);
-        }
+        i = (u32) __builtin_ctz(rows);
+        t = (const u32*) tev[i];
+        hi |= set_row(C_TEV + (int) i, t[0], t[1], t[2], t[3]) << (C_TEV + i - C_HI);
     }
+    memo.tev_new = 0;
     upload_changed(hi);
     memo.consts_ok = true;
 }
@@ -1812,12 +1868,28 @@ static u32 tlut_hash_at(u32 off, u32 n)
 
 static u32 log2u(u32 v)
 {
-    u32 n = 0;
+    return v <= 1 ? 0 : 32 - (u32) __builtin_clz(v - 1);
+}
 
-    while ((1u << n) < v) {
-        n++;
+// The bytes of a texture's levels, as tex_size gives them; image0 has its format and size.
+static u32 tex_levels_size(u32 image0, u32 levels)
+{
+    static struct {
+        u32 image0, levels, size;
+    } known[64];
+    u32 w = (image0 & 0x3FF) + 1, h = ((image0 >> 10) & 0x3FF) + 1, fmt = (image0 >> 20) & 0xF, i;
+    u32 k = (image0 ^ image0 >> 7 ^ image0 >> 17 ^ levels << 3) % 64;
+
+    image0 &= 0xFFFFFF;
+    if (known[k].levels != levels || known[k].image0 != image0) {
+        known[k].image0 = image0;
+        known[k].levels = levels;
+        known[k].size = 0;
+        for (i = 0; i < levels; i++) {
+            known[k].size += tex_size(fmt, w >> i ? w >> i : 1, h >> i ? h >> i : 1);
+        }
     }
-    return n;
+    return known[k].size;
 }
 
 // Converts a texture to a form the RSX reads and sends it to local memory.
@@ -1902,7 +1974,7 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
     u32 addr = (s->bp[ids[3][unit]] & 0xFFFFFF) << 5, tlut_reg = s->bp[ids[4][unit]];
     u32 w = (image0 & 0x3FF) + 1, h = ((image0 >> 10) & 0x3FF) + 1, fmt = (image0 >> 20) & 0xF;
     u32 minf = (mode0 >> 5) & 7, maxlod = (mode1 >> 8) & 0xFF, levels = 1, hash = 0, tlut_hash = 0, tlut_fmt = 0;
-    u32 tlut_entries = 0, stamp = 0, i;
+    u32 tlut_entries = 0, stamp = 0;
     const u8* tlut = NULL;
     const u8* src;
     TexEntry* e;
@@ -1912,7 +1984,7 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
     if (e == NULL) {
         u32 size, maxlevels;
 
-        if (tex_size(fmt, w, h) == 0 || w > MAX_TEX_SIZE || h > MAX_TEX_SIZE) {
+        if (tex_levels_size(image0, 1) == 0 || w > MAX_TEX_SIZE || h > MAX_TEX_SIZE) {
             unsupported(U_TEX_FORMAT, "a texture format");
             return NULL;
         }
@@ -1921,10 +1993,7 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
             levels = maxlod / 16 + 1;
             levels = levels > maxlevels ? maxlevels : levels;
         }
-        size = 0;
-        for (i = 0; i < levels; i++) {
-            size += tex_size(fmt, w >> i ? w >> i : 1, h >> i ? h >> i : 1);
-        }
+        size = tex_levels_size(image0, levels);
         src = OSPhysicalToCached(addr);
         if (src == NULL) {
             return NULL;
@@ -2065,32 +2134,16 @@ static u32 tex_reg(const GpState* s, int unit, int k)
 static u32 tex_binds;
 #endif
 
-// Returns the units the config samples.
-static u32 bind_textures(const GpState* s, const TevConfig* cfg)
+static void bind_textures(const GpState* s, u32 units)
 {
-    bool used[8] = { false };
-    u32 frees = tex_frees, restarts = 0, mask = 0;
-    int i, k;
+    u32 frees = tex_frees, restarts = 0, left;
 
-    for (i = 0; i < cfg->nstages; i++) {
-        if (cfg->st[i].tex >= 0) {
-            used[cfg->st[i].tex] = true;
-            mask |= 1u << cfg->st[i].tex;
-        }
-        if (cfg->st[i].ind_mtx != 0) {
-            u32 unit = cfg->ind[cfg->st[i].ind - 1].tex;
-
-            used[unit] = true;
-            mask |= 1u << unit;
-        }
-    }
-    for (i = 0; i < 8; i++) {
+    for (left = units; left != 0;) {
+        int i = __builtin_ctz(left), k;
         u32 regs[5];
         bool same;
 
-        if (!used[i]) {
-            continue;
-        }
+        left &= left - 1;
         for (k = 0; k < 5; k++) {
             regs[k] = tex_reg(s, i, k);
         }
@@ -2107,7 +2160,7 @@ static u32 bind_textures(const GpState* s, const TevConfig* cfg)
             if (tex_frees != frees && restarts++ < 4) {
                 // The lookup freed textures, maybe ones bound for earlier units: all of them again.
                 frees = tex_frees;
-                i = -1;
+                left = units;
                 continue;
             }
         }
@@ -2137,7 +2190,6 @@ static u32 bind_textures(const GpState* s, const TevConfig* cfg)
     }
     // Past the last restart, a free emptied bound[]: the units count as unbound.
     textures_bound = tex_frees == frees;
-    return mask;
 }
 
 // The used units' texture registers as at the last bind_textures.
@@ -2149,7 +2201,7 @@ static bool tex_regs_same(const GpState* s)
     for (i = 0; used != 0; i++, used >>= 1) {
         if (used & 1) {
             for (k = 0; k < 5; k++) {
-                if (memo.tex_regs[i][k] != tex_reg(s, i, k)) {
+                if (tex_memo[i].regs[k] != tex_reg(s, i, k)) {
                     return false;
                 }
             }
@@ -2615,7 +2667,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     XfKey key;
     u32 numtexgens = s->xf_regs[0x3F] & 0xF, stamp, tex_ab, tco;
     bool tev_hit, tex_hit, reused = true, nospec, olddepth;
-    int i, k;
+    int i;
 
     draw_ab = ps3_diag.gx_ab;
     draw_hidden = false;
@@ -2676,7 +2728,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     }
     // The viewport's depth follows the program's depth output (apply_state). Other BP or XF writes keep the state.
     if (!memo.state_ok || memo.state_olddepth != olddepth ||
-        ((memo.state_bp != s->bp_gen || memo.state_xf != s->xf_gen) && !state_same(s))) {
+        ((memo.state_gen != s->raster_gen || memo.state_src[16] != (draw_ab & 524288)) && !state_same(s))) {
         reused = false;
         memo.state_pass = apply_state(s);
         state_save(s);
@@ -2684,12 +2736,11 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         memo.state_ok = true;
     }
 #ifdef GX_STATE_CHECK
-    else if (memo.state_bp != s->bp_gen || memo.state_xf != s->xf_gen) {
+    else {
         state_check(s);
     }
 #endif
-    memo.state_bp = s->bp_gen;
-    memo.state_xf = s->xf_gen;
+    memo.state_gen = s->raster_gen;
     if (!memo.state_pass) {
         draw_hidden = true;
         return NULL;
@@ -2707,7 +2758,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     stamp = ps3_mem_stamp();
     tex_ab = draw_ab & (256 | 262144);
     tex_hit = memo.tex_ok && textures_bound && memo.tex_stamp == stamp && memo.tex_tluts == tlut_loads &&
-              memo.tex_ab == tex_ab && (memo.tex_bp == s->bp_gen || tex_regs_same(s));
+              memo.tex_ab == tex_ab && (memo.tex_gen == s->tex_gen || tex_regs_same(s));
 #ifdef GX_TCACHE_CHECK
     {
         // Check build: the textures bind at each draw; where the memo keeps them, nothing may change.
@@ -2716,7 +2767,8 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 binds = tex_binds;
 
         memcpy(was, bound, sizeof(was));
-        memo.tex_used = bind_textures(s, &f->cfg);
+        bind_textures(s, f->units);
+        memo.tex_used = f->units;
         if (tex_hit && (tex_binds != binds || memcmp(was, bound, sizeof(was)) != 0) && errors++ < 20) {
             ps3_log("tcache check: kept bindings %u changed\n", kept);
         }
@@ -2727,17 +2779,16 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     }
 #endif
     if (!tex_hit) {
+        u32 left;
+
 #ifndef GX_TCACHE_CHECK
-        memo.tex_used = bind_textures(s, &f->cfg);
+        bind_textures(s, f->units);
+        memo.tex_used = f->units;
 #endif
         memo.tex_opaque = 0;
-        for (i = 0; i < 8; i++) {
-            if ((memo.tex_used >> i) & 1) {
-                for (k = 0; k < 5; k++) {
-                    memo.tex_regs[i][k] = tex_reg(s, i, k);
-                }
-                memo.tex_opaque |= (u32) (tex_memo[i].e != NULL && tex_memo[i].e->opaque) << i;
-            }
+        for (left = f->units; left != 0; left &= left - 1) {
+            i = __builtin_ctz(left);
+            memo.tex_opaque |= (u32) (tex_memo[i].e != NULL && tex_memo[i].e->opaque) << i;
         }
         memo.tex_stamp = stamp;
         memo.tex_tluts = tlut_loads;
@@ -2745,7 +2796,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         // A free after bind_textures' last pass cleared bound[]: bind again at the next draw.
         memo.tex_ok = textures_bound;
     }
-    memo.tex_bp = s->bp_gen;
+    memo.tex_gen = s->tex_gen;
     ps3_prof_lap(PROF_DRAW_TEX, t);
     use_vp(v);
     memo.dst_f = f;
@@ -3899,6 +3950,7 @@ bool gx_rsx_init(void)
     memset(tex_bucket, 0xFF, sizeof(tex_bucket));
     // Without its memory the display list cache stays off: lists run as commands.
     vc_reset();
+    unorm_init();
     vc_mem = dev_local_alloc(128, VC_HEAP, &vc_mem_off);
     vc_stage = memalign(128, VC_STAGE);
     if (vc_mem == NULL || vc_stage == NULL) {

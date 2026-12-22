@@ -108,7 +108,7 @@ static inline uint32_t dev_attrib_format(uint32_t stride, uint32_t count, uint32
     return (stride & 0xFF) << 8 | (count & 0xFF) << 4 | (type & 0xFF);
 }
 // All 16 attributes: slot i of enabled at base + offset[i] with format[i], the others off. Only the slots that
-// changed since the last call go to the RSX; dev_attrib and a present make it send all of them again.
+// changed since the last call go to the RSX. A slot that is off has the format of dev_attrib_format(0, 0, VTX_F32); dev_attrib and a present make it send all of them again.
 void dev_attribs(const uint32_t format[16], const uint32_t offset[16], uint32_t base, uint32_t enabled);
 
 // For the devices' dev_attribs. Slot i's offset word: the location in bit 31 (1 main memory), the inverse of DEV_LOCAL.
@@ -121,14 +121,17 @@ static inline uint32_t dev_attribs_offset(const uint32_t offset[16], uint32_t ba
 // which takes the new words. Shared, so the host check covers the console device's ranges.
 static inline void dev_attribs_diff(const uint32_t format[16], const uint32_t offset[16], uint32_t base,
                                     uint32_t enabled, bool valid, uint32_t shadow_format[16],
-                                    uint32_t shadow_offset[16], uint32_t* f0, uint32_t* f1, uint32_t* o0, uint32_t* o1)
+                                    uint32_t shadow_offset[16], uint32_t* shadow_enabled, uint32_t* f0, uint32_t* f1,
+                                    uint32_t* o0, uint32_t* o1)
 {
-    uint32_t i;
+    // A slot that is off now and was off has the same words.
+    uint32_t slots = valid ? enabled | *shadow_enabled : 0xFFFF;
 
     *f0 = *o0 = 16;
     *f1 = *o1 = 0;
-    for (i = 0; i < 16; i++) {
-        uint32_t o = dev_attribs_offset(offset, base, enabled, i);
+    *shadow_enabled = enabled;
+    for (; slots != 0; slots &= slots - 1) {
+        uint32_t i = (uint32_t) __builtin_ctz(slots), o = dev_attribs_offset(offset, base, enabled, i);
 
         if (!valid || format[i] != shadow_format[i]) {
             *f0 = i < *f0 ? i : *f0;

@@ -502,6 +502,7 @@ void dev_texture(int unit, const DevTexture* t)
 
 // The attribute registers as dev_attribs last wrote them; attr_valid false after anything else wrote them.
 static bool attr_valid;
+static u32 attr_enabled;
 static u32 attr_format[16], attr_offset[16];
 
 void dev_attrib(int slot, u32 offset, u32 stride, u32 count, u32 type)
@@ -516,7 +517,8 @@ void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabl
     u32 f0, f1, o0, o1, n, i;
     u32* p;
 
-    dev_attribs_diff(format, offset, base, enabled, attr_valid, attr_format, attr_offset, &f0, &f1, &o0, &o1);
+    dev_attribs_diff(format, offset, base, enabled, attr_valid, attr_format, attr_offset, &attr_enabled, &f0, &f1, &o0,
+                     &o1);
     n = (f1 > f0 ? f1 - f0 + 1 : 0) + (o1 > o0 ? o1 - o0 + 1 : 0);
     if (n == 0) {
         return;

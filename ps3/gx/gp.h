@@ -70,8 +70,11 @@ typedef struct GpState {
     // Bumped when a value changes: BP (with the TEV register sets), XF registers but the matrix indices and the
     // projection, VCD and VAT. The backend keeps what it derived while the generations it read stay.
     u32 bp_gen, xf_gen, cp_gen;
-    // Bumped when a BP or XF register the TEV config or its values read changes (gp.c's tev_bp).
-    u32 tev_gen;
+    // Bumped when a register changes that the TEV config or its values read, the raster state, or the textures
+    // (gp.c's bp_class).
+    u32 tev_gen, raster_gen, tex_gen;
+    // Whether xf_mem_dirty has a bit set.
+    bool xf_mem_any;
 } GpState;
 
 typedef struct GpBackend {
