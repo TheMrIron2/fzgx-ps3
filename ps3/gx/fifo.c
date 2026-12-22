@@ -301,7 +301,7 @@ void __GXPipeMakeRoom(void)
     pos = wrap_and_publish();
     for (;;) {
         // A store at pos must not reach bytes the GP has not taken.
-        u64 limit = read_so_far() + ring_size - SLACK;
+        u64 read = read_so_far(), limit = read + ring_size - SLACK;
 
         if (limit > prod_base + ring_size) {
             limit = prod_base + ring_size;
@@ -313,7 +313,8 @@ void __GXPipeMakeRoom(void)
             __GXPipeLimit = ring + (limit - prod_base);
             return;
         }
-        wait_consumed(read_so_far() + 1);
+        // From the same reading: a newer one can be all there is, and then no more ever comes.
+        wait_consumed(read + 1);
     }
 }
 
