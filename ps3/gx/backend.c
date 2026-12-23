@@ -112,9 +112,14 @@ static u32 vc_changed[(C_COUNT + 31) / 32];
 static bool vc_valid;
 
 static FpEntry fp_cache[FP_CACHE];
-// program_alpha_one's last answer for each, and all it was made from: a program's materials mostly have the same.
+// program_alpha_one's last answer for each, and what it was made from: a program's materials mostly have the same.
+// need: a bit for each word of from that the program's alpha is made from (alpha_need), and ALPHA_KNOWN.
+#define ALPHA_KNOWN 0x80000000u
+#define ALPHA_RAS (0x3Fu << 20)
+#define ALPHA_TEX (1u << 26)
 static struct {
-    u32 from[28];
+    u32 need;
+    u32 from[27];
     bool known;
 } fp_alpha[FP_CACHE];
 static FpProg fp_scratch;
@@ -171,6 +176,15 @@ static struct {
     TexEntry* e;
 } tex_memo[8];
 static u32 tlut_loads;
+// The last lookups by register words, for all maps: materials come back in each picture. gen is tex_gen_now's, so an
+// entry goes when textures are freed or a copy makes a new one.
+#define TEX_LOOKUPS 256
+static struct {
+    u32 regs[5], tlut_loads, gen;
+    TexEntry* e;
+    DevTexture d;
+} tex_lookups[TEX_LOOKUPS];
+static u32 tex_gen_now = 1;
 static u32* tex_temp;
 static u8 tmem_tlut[0x80000];
 static u32 frame;
@@ -244,11 +258,9 @@ static struct {
     const FpEntry* dst_f;
     AlphaTest alpha;
     bool depth_test, color_write;
-    // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), what that was
-    // found from, and whether the RSX has the blend of the one pass.
-    bool dst_one, dst_one_ok, dst_one_known, dst_one_set;
-    const FpEntry* dst_one_f;
-    u32 dst_one_tev, dst_one_col, dst_one_tex, dst_one_xf[5];
+    // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), and whether the
+    // RSX has the blend of the one pass.
+    bool dst_one, dst_one_set;
     u32 depth_func;
     bool depth_write;
     u16 blend_src, blend_dst, blend_eq;
@@ -1748,6 +1760,7 @@ static void tex_forget(void)
     textures_bound = false;
     memo.tex_ok = false;
     tex_frees++;
+    tex_gen_now++;
 }
 
 // The RSX may still sample e: bound now, or bound in this frame (finish() waits for the RSX, then counts on).
@@ -2140,6 +2153,46 @@ static u32 tex_reg(const GpState* s, int unit, int k)
 static u32 tex_binds;
 #endif
 
+// Whether two sets of texture registers are the same. By words: memcmp may read wider than the last stores.
+static inline bool tex_words_same(const u32* a, const u32* b)
+{
+    return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2]) | (a[3] ^ b[3]) | (a[4] ^ b[4])) == 0;
+}
+
+// tex_get, or its last answer for the same registers while that texture is still in the cache and its data current.
+static TexEntry* tex_lookup(const GpState* s, int unit, const u32* regs, DevTexture* d)
+{
+    u32 k = ((regs[2] ^ regs[3] * 5 ^ regs[0] << 3) * 2654435761u) >> 24;
+    TexEntry* e = tex_lookups[k].e;
+
+    // Only colour-index formats read the TLUTs.
+    if (tex_lookups[k].gen == tex_gen_now && tex_words_same(tex_lookups[k].regs, regs) &&
+        (tex_lookups[k].tlut_loads == tlut_loads || !tex_is_ci((regs[2] >> 20) & 0xF)) && tex_current(e)) {
+#ifdef GX_TCACHE_CHECK
+        static u32 kept, errors;
+        DevTexture now;
+
+        if (tex_get(s, unit, &now) != e || memcmp(&now, &tex_lookups[k].d, sizeof(now)) != 0) {
+            errors++;
+        }
+        if (++kept % 100000 == 0) {
+            ps3_log("tcache check: %u kept lookups, %u differ\n", kept, errors);
+        }
+#endif
+        *d = tex_lookups[k].d;
+        return e;
+    }
+    e = tex_get(s, unit, d);
+    if (e != NULL) {
+        memcpy(tex_lookups[k].regs, regs, sizeof(tex_lookups[k].regs));
+        tex_lookups[k].tlut_loads = tlut_loads;
+        tex_lookups[k].gen = tex_gen_now;
+        tex_lookups[k].e = e;
+        tex_lookups[k].d = *d;
+    }
+    return e;
+}
+
 static void bind_textures(const GpState* s, u32 units)
 {
     u32 frees = tex_frees, restarts = 0, left;
@@ -2154,9 +2207,9 @@ static void bind_textures(const GpState* s, u32 units)
             regs[k] = tex_reg(s, i, k);
         }
         same = tex_memo[i].e != NULL && tex_memo[i].tlut_loads == tlut_loads &&
-               memcmp(tex_memo[i].regs, regs, sizeof(regs)) == 0 && tex_current(tex_memo[i].e);
+               tex_words_same(tex_memo[i].regs, regs) && tex_current(tex_memo[i].e);
         if (!same) {
-            tex_memo[i].e = tex_get(s, i, &tex_memo[i].d);
+            tex_memo[i].e = tex_lookup(s, i, regs, &tex_memo[i].d);
             if (tex_memo[i].e == NULL) {
                 // The unit is off: it samples black.
                 ps3_prof.tex_failures++;
@@ -2615,54 +2668,74 @@ static u32 tex_offsets(const GpState* s, int prim)
 // The col_one (VcEntry) of the vertices the next draw_setup is for: 0 where they are not known beforehand.
 static u32 draw_col_one;
 
+// The words of fp_alpha's from that tev_alpha_one reads for cfg: 0 to 15 the constants, 16 to 19 the registers' alpha.
+// Values the config has itself go with the program.
+static u32 alpha_need(const TevConfig* cfg)
+{
+    u32 need = ALPHA_KNOWN;
+    int i, k;
+
+    for (i = 0; i < 4; i++) {
+        if (cfg->rin[i] >= 0) {
+            need |= 1u << (16 + i);
+        }
+    }
+    for (i = 0; i < cfg->nstages; i++) {
+        const TevStage* st = &cfg->st[i];
+        const u8 sel[4] = { st->alp.a, st->alp.b, st->alp.c, st->alp.d };
+
+        for (k = 0; k < 4; k++) {
+            if (sel[k] == CA_RASA) {
+                need |= ALPHA_RAS;
+            } else if (sel[k] == CA_TEXA) {
+                need |= ALPHA_TEX;
+            } else if (sel[k] == CA_KONST && st->kasel >= 0x10 && cfg->kin[st->kasel & 3] >= 0) {
+                need |= 1u << (4 * (st->kasel & 3) + ((st->kasel - 0x10) >> 2));
+            }
+        }
+    }
+    return need;
+}
+
 // Whether the draw's program gives an alpha of 1 at every pixel. The colour channels count only without lights.
 static bool program_alpha_one(const GpState* s, const FpEntry* f)
 {
     const u32* x = s->xf_regs;
-    const u32 xf[5] = { x[0x09], x[0x0C], x[0x0D], x[0x10], x[0x11] };
     const TevConfig* cfg = &f->cfg;
     float konst[4][4], reg[4], ras[2];
-    u32 from[28], differs = 0, *was;
+    u32 need = fp_alpha[f - fp_cache].need, differs = 0, left, *was = fp_alpha[f - fp_cache].from;
+    bool one;
     int i;
 
-    if (memo.dst_one_ok && memo.dst_one_f == f && memo.dst_one_tev == s->tev_gen &&
-        memo.dst_one_col == draw_col_one && memo.dst_one_tex == memo.tex_opaque &&
-        memcmp(memo.dst_one_xf, xf, sizeof(xf)) == 0) {
-        return memo.dst_one_known;
+    if (need == 0) {
+        need = alpha_need(cfg);
+        fp_alpha[f - fp_cache].need = need;
+        differs = 1;
     }
-    memo.dst_one_ok = true;
-    memo.dst_one_f = f;
-    memo.dst_one_tev = s->tev_gen;
-    memo.dst_one_col = draw_col_one;
-    memo.dst_one_tex = memo.tex_opaque;
-    memcpy(memo.dst_one_xf, xf, sizeof(xf));
-    // As words, for the compare. What the config has itself goes with the program.
-    for (i = 0; i < 4; i++) {
-        const u32* k = (const u32*) memo.tev[i];
-        u32 used = cfg->kin[i] >= 0 ? ~0u : 0;
+    // As words, in place: a word just stored is not read again.
+    for (left = need & 0xFFFFF; left != 0; left &= left - 1) {
+        u32 v;
 
-        from[4 * i] = k[0] & used;
-        from[4 * i + 1] = k[1] & used;
-        from[4 * i + 2] = k[2] & used;
-        from[4 * i + 3] = k[3] & used;
-        from[16 + i] = cfg->rin[i] >= 0 ? ((const u32*) memo.tev[4 + i])[3] : 0;
+        i = __builtin_ctz(left);
+        v = ((const u32*) (i < 16 ? memo.tev[i >> 2] : memo.tev[i - 12]))[i < 16 ? i & 3 : 3];
+        differs |= v ^ was[i];
+        was[i] = v;
     }
-    from[20] = xf[0] & 3;
-    from[21] = xf[1] & 0xFF;
-    from[22] = xf[2] & 0xFF;
-    from[23] = xf[3] & 3;
-    from[24] = xf[4] & 3;
-    from[25] = draw_col_one;
-    from[26] = memo.tex_opaque;
-    from[27] = 1; // unlike an empty entry
-    was = fp_alpha[f - fp_cache].from;
-    for (i = 0; i < 28; i++) {
-        differs |= from[i] ^ was[i];
+    if (need & ALPHA_RAS) {
+        const u32 v[6] = { x[0x09] & 3, x[0x0C] & 0xFF, x[0x0D] & 0xFF, x[0x10] & 3, x[0x11] & 3, draw_col_one };
+
+        for (i = 0; i < 6; i++) {
+            differs |= v[i] ^ was[20 + i];
+            was[20 + i] = v[i];
+        }
+    }
+    if (need & ALPHA_TEX) {
+        differs |= memo.tex_opaque ^ was[26];
+        was[26] = memo.tex_opaque;
     }
 #ifndef GX_ALPHA_CHECK
     if (differs == 0) {
-        memo.dst_one_known = fp_alpha[f - fp_cache].known;
-        return memo.dst_one_known;
+        return fp_alpha[f - fp_cache].known;
     }
 #endif
     for (i = 0; i < 4; i++) {
@@ -2679,23 +2752,22 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
             }
         }
     }
-    memo.dst_one_known = tev_alpha_one(cfg, konst, reg, ras, memo.tex_opaque);
+    one = tev_alpha_one(cfg, konst, reg, ras, memo.tex_opaque);
 #ifdef GX_ALPHA_CHECK
     {
         // Check build: the kept answer is the one the config gives.
         static u32 kept, errors;
 
         if (differs == 0) {
-            errors += fp_alpha[f - fp_cache].known != memo.dst_one_known;
+            errors += fp_alpha[f - fp_cache].known != one;
             if (++kept % 50000 == 0) {
                 ps3_log("alpha check: %u kept, %u differ\n", kept, errors);
             }
         }
     }
 #endif
-    memcpy(was, from, sizeof(from));
-    fp_alpha[f - fp_cache].known = memo.dst_one_known;
-    return memo.dst_one_known;
+    fp_alpha[f - fp_cache].known = one;
+    return one;
 }
 
 // Whether draw_setup gave no layout as the draw's own state lets nothing show, not for a fault.
@@ -3875,6 +3947,7 @@ static void efb_copy(GpState* s)
                     e->height = dh;
                     e->levels = 1;
                     tex_link(e);
+                    tex_gen_now++;
                 }
             }
             if (e != NULL && e->used && fp != NULL) {
