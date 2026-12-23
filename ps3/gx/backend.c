@@ -2330,9 +2330,9 @@ static void bind_textures(const GpState* s, u32 units)
 #ifdef GX_TCACHE_CHECK
             tex_binds++;
 #endif
-            if (d != NULL && d->levels > 1 && d->aniso < aniso) {
+            if (d != NULL && d->levels > 1 && (d->aniso < aniso || (aniso == 0 && d->aniso > 1))) {
                 more = *d;
-                more.aniso = (u8) aniso;
+                more.aniso = (u8) (aniso == 0 ? 1 : aniso);
                 d = &more;
             }
             dev_texture(i, d);

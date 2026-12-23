@@ -93,13 +93,16 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 | MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
 | TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
 
+The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA, which it refines; both stay only if they differ in look or time. The lower resolutions make the heavy ways possible: 1280x720 with SSAA 2x has 1.84 million pixels and 640x448 with SSAA 4x 1.15 million, against 2.07 million for plain 1920x1080. A way that does not fit in memory is not offered; one that is slower than 60 Hz is, and its help says so.
+
 - MSAA must work with the copies the game makes of its picture, for shimmer, glow and shadows: each needs a resolved picture. The HUD is to be drawn after the resolve.
 - Post antialiasing runs before the HUD too, so text stays sharp.
 - TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
 
 **Anisotropic filtering** (GRAPHICS, ANISOTROPIC). A slanted surface needs more samples along its slope than across it. The RSX's texture units do this while they shade, up to 16 samples, for the surfaces that need it. An SPE cannot do it afterwards: it would have only the finished pixels, from which the detail is gone. The cost is more texture reading, which shares the RSX's memory with everything else; the console has to say how much.
 
-- The game itself asks for 4 samples on a few textures. The port ignored that until now; ORIGINAL follows it.
+- The game itself asks for 4 samples on a few textures. The port ignored that until now; ORIGINAL follows it. In the title demo it is 15 of about 1,000 textures, so 4X on all of them is more than the GameCube did.
+- The choices are NONE, ORIGINAL, 2X, 4X, 8X and 16X. ORIGINAL is the default, as the memory is the limit at 1080p; the PS3 has to say what the others cost. 720p and 640x448 have more room for 16X.
 - Only textures with smaller levels take part, so the 2D costs nothing more.
 
 **Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.

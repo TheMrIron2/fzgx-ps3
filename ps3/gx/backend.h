@@ -36,7 +36,7 @@ enum {
 };
 void gx_rsx_set_ways(unsigned ways);
 // Textures with smaller levels get at least this many samples along a slanted surface: 1 (the game's own numbers), 2, 4, 8,
-// 16. As gx_rsx_set_size.
+// 16. 0: one sample for all. As gx_rsx_set_size.
 void gx_rsx_set_aniso(int samples);
 
 // What the presents show besides the game: a picture over it (pixels 0: none).

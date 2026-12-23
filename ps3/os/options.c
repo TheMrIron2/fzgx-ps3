@@ -15,7 +15,7 @@
 static const char* const resolutions[] = { "640X448", "1280X720", "1920X1080" };
 static const char* const original_native[] = { "ORIGINAL", "NATIVE" };
 static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
-static const char* const anisotropies[] = { "ORIGINAL", "2X", "4X", "8X", "16X" };
+static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
 static const char* const off_on[] = { "OFF", "ON" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
@@ -34,9 +34,9 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_LAYERS] = { "layers", "HAZE AND GLASS",
                      { "ORIGINAL DRAWS THEM TWICE, AS THE", "GAMECUBE'S RESULT NEEDS HERE." }, original_native, 2, 1 },
     [OPT_HUD] = { "hud", "RACE DISPLAY",
-                  { "AT 1920X1080, 2X DRAWS EACH TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 0 },
+                  { "AT 1920X1080, 2X DRAWS A TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 0 },
     [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
-                    { "MORE SAMPLES ON SLANTED SURFACES.", "THE ROAD AHEAD IS CLEARER. SLOWER." }, anisotropies, 5, 0 },
+                    { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
                           { "SHOW THE FRAME RATE AND HOW LONG", "THE GAME, DRAWING AND RSX TAKE." }, off_on, 2, 0 },
 };
@@ -136,7 +136,7 @@ void ps3_options_apply(void)
     gx_rsx_set_ways((ps3_option(OPT_SHADERS) ? GX_RSX_SHORT_PROGRAMS : 0) | (ps3_option(OPT_TILES) ? GX_RSX_TILED : 0) |
                     (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0) | (ps3_option(OPT_SOLID) ? GX_RSX_SOLID : 0) |
                     (ps3_option(OPT_LAYERS) ? GX_RSX_COVER : 0));
-    gx_rsx_set_aniso(1 << ps3_option(OPT_ANISO));
+    gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
 }
