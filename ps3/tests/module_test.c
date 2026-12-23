@@ -39,8 +39,24 @@ void fn_80006CE4(void* file)
     DVDClose(&open_file);
 }
 
+// The block that the game gives OSLink for the variables, as sound.c places it: behind the part of the module that stays,
+// or of its own. The SDK clears it; junk goes there first.
+#define LINE_FILE 0x48
+#define LINE_VARIABLES 0x58
+static u32* header;
+static u8* own_block;
+
+static u8* variables_block(void)
+{
+    return own_block != NULL ? own_block : (u8*) (((uintptr_t) header + header[0x48 / 4] + 31) & ~(uintptr_t) 31);
+}
+
 s32 fn_80009CD4(void* p, u32 size, const char* file, u32 line)
 {
+    CHECK((u8*) p + size <= (u8*) heap + sizeof(heap));
+    if (size & 0x20) {
+        memset(variables_block(), 0xA5, header[0x20 / 4]);
+    }
     return size & 0x20;  // both ways: with and without room for the variables behind the module
 }
 
@@ -57,6 +73,14 @@ void* __wrap_fn_1_45D0(int which, u32 size, const char* file, int line)
     heap_used += (size + 31) & ~31u;
     CHECK(heap_used <= sizeof(heap));
     allocated++;
+    if (line == LINE_FILE) {
+        header = p;
+        own_block = NULL;
+    } else {
+        CHECK(line == LINE_VARIABLES);
+        own_block = p;
+        memset(p, 0xA5, size);
+    }
     return p;
 }
 
@@ -80,7 +104,7 @@ static void enter(const char* name, u8* data, u8* data_end, u8* bss, u8* bss_end
         u32 sum;
     } known[16];
     u32 sum = 0;
-    u8* p;
+    u8 *p, *block;
     int i;
 
     strcat(log_text, name);
@@ -93,6 +117,13 @@ static void enter(const char* name, u8* data, u8* data_end, u8* bss, u8* bss_end
     }
     if (p != bss_end) {
         printf("%s: variables not cleared\n", name);
+        failures++;
+    }
+    block = variables_block();
+    for (p = block; p < block + header[0x20 / 4] && *p == 0; p++) {
+    }
+    if (p != block + header[0x20 / 4]) {
+        printf("%s: the game's block for the variables is not cleared\n", name);
         failures++;
     }
     if (bss != bss_end) {

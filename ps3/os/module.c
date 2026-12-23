@@ -10,6 +10,7 @@
 
 // The header's words: see OSModuleHeader, whose pointers would have 8 bytes here.
 #define HEADER_ID 0
+#define HEADER_BSS_SIZE (0x20 / 4)
 #define HEADER_PROLOG (0x34 / 4)
 #define HEADER_EPILOG (0x38 / 4)
 
@@ -96,6 +97,11 @@ BOOL OSLink(void* header, void* bss)
         return FALSE;
     }
     reset_variables(m);
+    // The variables are not in the game's block for them, but the SDK clears it, and the game relies on that: sel's first
+    // picture reads the block, from before the table that it allocates next (fn_10_834, with no sub-mode set yet).
+    if (bss != NULL) {
+        memset(bss, 0, h[HEADER_BSS_SIZE]);
+    }
     m->linked = true;
     h[HEADER_PROLOG] = (u32) (uintptr_t) m->prolog;
     h[HEADER_EPILOG] = (u32) (uintptr_t) m->epilog;
