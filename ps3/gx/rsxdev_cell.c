@@ -202,9 +202,19 @@ void dev_write_local(void* dst, const void* src, u32 size)
 {
     volatile u32* d = dst;
     const u32* s = src;
-    u32 i;
+    u32 i = 0;
 
-    for (i = 0; i < size / 4; i++) {
+    // Local memory is not cached: each store is a transfer of its own, so the wide ones first.
+    if ((((uintptr_t) dst | (uintptr_t) src) & 7) == 0) {
+        volatile u64* d8 = dst;
+        const u64* s8 = src;
+
+        for (; i < size / 8; i++) {
+            d8[i] = s8[i];
+        }
+        i *= 2;
+    }
+    for (; i < size / 4; i++) {
         d[i] = s[i];
     }
 }

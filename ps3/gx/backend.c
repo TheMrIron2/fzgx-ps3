@@ -2975,6 +2975,8 @@ static VcKey vc_keys[VC_ENTRIES];
 static s32 vc_bucket[VC_BUCKETS];
 static s32 vc_free[VC_ENTRIES];
 static u32 vc_nfree;
+// The entries in use that are not cached: lists run as commands, and one that vc_build works on.
+static u32 vc_nuncached;
 // The entries in the heap, oldest first.
 static s32 vc_order[VC_ENTRIES];
 static u32 vc_order_first, vc_order_count;
@@ -3000,6 +3002,7 @@ static void vc_reset(void)
         vc_free[i] = (s32) (VC_ENTRIES - 1 - i);
     }
     vc_nfree = VC_ENTRIES;
+    vc_nuncached = 0;
     vc_order_first = vc_order_count = 0;
     vc_head = 0;
 }
@@ -3021,6 +3024,7 @@ static void vc_release(VcEntry* e)
     if (e->linked) {
         vc_unlink(e);
     }
+    vc_nuncached -= !e->cached;
     e->used = false;
     vc_free[vc_nfree++] = (s32) (e - vc_entries);
 }
@@ -3055,7 +3059,8 @@ static VcEntry* vc_new(u32 paddr, u32 size)
     VcEntry* e;
     VcKey* k;
 
-    if (vc_nfree == 0) {
+    // Not without a reason: the table is 500 KB, and a full one stays full.
+    if (vc_nfree == 0 && vc_nuncached != 0) {
         // The lists run as commands go first: they are found again with one parse each.
         for (i = 0; i < VC_ENTRIES; i++) {
             if (vc_entries[i].used && !vc_entries[i].cached) {
@@ -3074,6 +3079,7 @@ static VcEntry* vc_new(u32 paddr, u32 size)
     e->paddr = k->paddr = paddr;
     e->size = k->size = size;
     e->used = true;
+    vc_nuncached++;
     e->linked = true;
     k->next = vc_bucket[h];
     vc_bucket[h] = (s32) (e - vc_entries);
@@ -3327,6 +3333,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
     dev_write_local((u8*) vc_mem + off, vc_stage, bytes);
     e->col_one = colours_one(l, vc_stage, nverts);
     e->cached = true;
+    vc_nuncached--;
     e->vat = vc_draws[0].vat;
     e->prim = vc_draws[0].prim;
     e->family = prim_family(e->prim);
