@@ -31,13 +31,16 @@ typedef struct AxShared {
     uint32_t ai_running;
     uint32_t ai_addr; // AIInitDMA: the buffer the AI plays next
     uint32_t ai_length;
-    uint32_t ppu_pad[6];
+    uint32_t ai_inits; // counts the AIInitDMA calls, after their address and length
+    uint32_t ppu_pad[5];
 
     uint32_t frames;        // command lists run
     uint32_t ticks;         // AI periods output
     uint32_t silent_ticks;  // silence written while a command list was late
     uint32_t bad_commands;  // command lists cut short by an unknown command
-    uint32_t spu_pad[12];
+    uint32_t buffer_waits;  // AI periods that were due before AIInitDMA named their buffer
+    uint32_t overtaken;     // times the port played past the written frames
+    uint32_t spu_pad[10];
 } __attribute__((aligned(128))) AxShared;
 
 #endif

@@ -146,12 +146,14 @@ static void start(void)
 }
 
 // The AX statistics the audio program keeps, for the log.
-void ps3_audio_stats(u32* frames, u32* ticks, u32* silent_ticks, u32* bad_commands)
+void ps3_audio_stats(u32 out[6])
 {
-    *frames = shared.frames;
-    *ticks = shared.ticks;
-    *silent_ticks = shared.silent_ticks;
-    *bad_commands = shared.bad_commands;
+    out[0] = shared.frames;
+    out[1] = shared.ticks;
+    out[2] = shared.silent_ticks;
+    out[3] = shared.bad_commands;
+    out[4] = shared.buffer_waits;
+    out[5] = shared.overtaken;
 }
 
 void DSPInit(void)
@@ -261,6 +263,8 @@ void AIInitDMA(u32 start_addr, u32 length)
 {
     shared.ai_addr = start_addr;
     shared.ai_length = length;
+    __sync_synchronize();
+    shared.ai_inits++;
     __sync_synchronize();
 }
 

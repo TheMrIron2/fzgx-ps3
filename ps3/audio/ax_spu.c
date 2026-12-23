@@ -143,7 +143,7 @@ static void get_any(void* dst, uint64_t ea, uint32_t size)
 
 static void put_stats(void)
 {
-    io_put(&shared.frames, shared_ea + 64, 16);
+    io_put(&shared.frames, shared_ea + 64, 32);
 }
 
 static uint8_t aram_byte(uint32_t addr)
@@ -694,6 +694,7 @@ static uint32_t frames_ahead(void)
     if (ahead > ring_frames - AX_PORT_BLOCK) {
         write_pos = (read + AX_PORT_BLOCK) % ring_frames;
         ahead = AX_PORT_BLOCK;
+        shared.overtaken++;
     }
     return ahead;
 }
@@ -768,17 +769,27 @@ static int handle_mail(void)
     return 0;
 }
 
-// Runs mails until this period's command list ran. Writes silence when the PPU is late.
-static int wait_for_cmdlist(void)
+// Runs mails until this period's command list ran and AIInitDMA named the next period's buffer. AX names it after the list
+// and the game's sound callback. The AI's 5 ms hide that on the GameCube, but this program can be ready sooner, and would
+// play the last buffer again. Writes silence when the PPU is late. inits is AIInitDMA's count at this period's start.
+static int wait_for_period(uint32_t inits)
 {
+    int ran = 0;
+    int waited = 0;
+
     for (;;) {
         int r = handle_mail();
-        if (r != 0) {
-            return r > 0;
+        if (r < 0) {
+            return 0;
         }
+        ran |= r;
         refresh_control();
-        if (!shared.ai_running) {
+        if (!shared.ai_running || (ran && shared.ai_inits != inits)) {
             return 1;
+        }
+        if (ran && !waited && frames_ahead() + AX_OUT_FRAMES <= TARGET_AHEAD) {
+            waited = 1;
+            shared.buffer_waits++;
         }
         if (frames_ahead() < SILENCE_FLOOR) {
             ai_tick(0);
@@ -809,6 +820,7 @@ int ax_spu_main(uint64_t arg)
     io_event(AX_EV_INIT);
 
     for (;;) {
+        uint32_t inits;
         int running;
 
         while (frames_ahead() + AX_OUT_FRAMES > TARGET_AHEAD) {
@@ -819,11 +831,12 @@ int ax_spu_main(uint64_t arg)
         }
         refresh_control();
         running = shared.ai_running != 0;
+        inits = shared.ai_inits;
         ai_tick(running);
         put_stats();
         if (running) {
             io_event(AX_EV_AI);
-            if (!wait_for_cmdlist()) {
+            if (!wait_for_period(inits)) {
                 return 0;
             }
         }

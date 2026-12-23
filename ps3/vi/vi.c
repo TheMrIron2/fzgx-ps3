@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <ps3_dolphin.h>
 
@@ -187,7 +188,7 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
 }
 
 // sdk_audio.c
-void ps3_audio_stats(u32* frames, u32* ticks, u32* silent_ticks, u32* bad_commands);
+void ps3_audio_stats(u32 out[6]);
 
 // The audio program's command lists and AI periods a second.
 // decomp/src/dol/adx/adx_tlk.c, where a program links it.
@@ -195,15 +196,13 @@ void ps3_adxt_state(s32 index, s32 out[5]) __attribute__((weak));
 
 static void log_audio(u32 n)
 {
-    static u32 last_frames, last_ticks, last_silent;
-    u32 frames, ticks, silent, bad;
+    static u32 last[6];
+    u32 now[6];
 
-    ps3_audio_stats(&frames, &ticks, &silent, &bad);
-    OSReport("heartbeat %u: audio: %u command lists, %u AI periods, %u silent a second, %u bad lists\n", n,
-             frames - last_frames, ticks - last_ticks, silent - last_silent, bad);
-    last_frames = frames;
-    last_ticks = ticks;
-    last_silent = silent;
+    ps3_audio_stats(now);
+    OSReport("heartbeat %u: audio: %u command lists, %u AI periods, %u silent, %u waits for a buffer a second, %u bad lists, %u overtaken\n",
+             n, now[0] - last[0], now[1] - last[1], now[2] - last[2], now[4] - last[4], now[3], now[5]);
+    memcpy(last, now, sizeof(last));
     if (ps3_adxt_state != NULL) {
         s32 i, a[5];
 
