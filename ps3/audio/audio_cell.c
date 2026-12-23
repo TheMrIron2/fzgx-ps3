@@ -26,6 +26,7 @@ static u32 port;
 
 static void event_main(void* arg)
 {
+    ps_thread_priorities(PS_INTERRUPTS);
     for (;;) {
         sys_event_t ev;
         if (sysEventQueueReceive(queue, &ev, 0) != 0) {

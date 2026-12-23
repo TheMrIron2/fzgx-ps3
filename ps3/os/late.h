@@ -18,6 +18,8 @@ enum {
 
 // Main thread: the time since the last mark belongs to this part. LATE_SHOW ends the picture.
 void ps3_late_mark(int part);
+// The times of the last retrace: its interrupt, the start of the handler, and the wake-up of the game's threads.
+extern volatile unsigned long long ps3_retrace_raised, ps3_retrace_handled, ps3_retrace_woken;
 // The heartbeat thread, once a second.
 void ps3_late_log(unsigned heartbeat);
 

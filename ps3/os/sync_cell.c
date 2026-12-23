@@ -118,6 +118,73 @@ const char* ps_thread_name(void)
     return thread_name;
 }
 
+#define MAX_RANKED 40
+
+static struct {
+    sys_ppu_thread_t tid;
+    int priority[2]; // with fast wake-ups off and on
+    bool used;
+} ranked[MAX_RANKED];
+static PsMutex ranked_lock = PS_MUTEX_INIT;
+static int fast_wake = 1;
+
+void ps_thread_priorities(int normal, int fast)
+{
+    sys_ppu_thread_t tid;
+    int i;
+
+    if (sysThreadGetId(&tid) != 0) {
+        return;
+    }
+    ps_mutex_lock(&ranked_lock);
+    for (i = 0; i < MAX_RANKED && ranked[i].used; i++) {
+    }
+    if (i < MAX_RANKED) {
+        ranked[i].tid = tid;
+        ranked[i].priority[0] = normal;
+        ranked[i].priority[1] = fast;
+        ranked[i].used = true;
+    }
+    sysThreadSetPriority(tid, fast_wake ? fast : normal);
+    ps_mutex_unlock(&ranked_lock);
+}
+
+void ps_threads_fast_wake(int on)
+{
+    int i;
+
+    on = on != 0;
+    if (on == __atomic_load_n(&fast_wake, __ATOMIC_RELAXED)) {
+        return;
+    }
+    ps_mutex_lock(&ranked_lock);
+    fast_wake = on;
+    for (i = 0; i < MAX_RANKED; i++) {
+        if (ranked[i].used) {
+            sysThreadSetPriority(ranked[i].tid, ranked[i].priority[on]);
+        }
+    }
+    ps_mutex_unlock(&ranked_lock);
+}
+
+// An ended thread's number can come back for another one.
+static void forget_priorities(void)
+{
+    sys_ppu_thread_t tid;
+    int i;
+
+    if (sysThreadGetId(&tid) != 0) {
+        return;
+    }
+    ps_mutex_lock(&ranked_lock);
+    for (i = 0; i < MAX_RANKED; i++) {
+        if (ranked[i].used && ranked[i].tid == tid) {
+            ranked[i].used = false;
+        }
+    }
+    ps_mutex_unlock(&ranked_lock);
+}
+
 static void entry(void* arg)
 {
     Start s = *(Start*) arg;
@@ -125,11 +192,13 @@ static void entry(void* arg)
     free(arg);
     thread_name = s.name;
     s.fn(s.arg);
+    forget_priorities();
     sysThreadExit(0);
 }
 
 void ps_thread_exit(void)
 {
+    forget_priorities();
     sysThreadExit(0);
     for (;;) {
     }

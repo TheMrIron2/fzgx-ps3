@@ -29,12 +29,15 @@ static bool black = true;
 static void raise_retrace(void)
 {
     ps3_diag.vblanks++;
+    ps3_retrace_raised = ps3_prof_now();
     ps3_intr_raise(PS3_INTR_VI);
 }
 
 static void retrace(void)
 {
     u32 count = ++retrace_count;
+
+    ps3_retrace_handled = ps3_prof_now();
 
     if (count == 1) {
         OSReport("VI: first retrace\n");
@@ -55,6 +58,7 @@ static void retrace(void)
         post_callback(count);
     }
     ps3_diag_at.intr_site = "VI wakeup";
+    ps3_retrace_woken = ps3_prof_now();
     OSWakeupThread(&retrace_queue);
     ps3_diag_at.intr_site = "VI XMB poll";
     if (ps3_sys_poll()) {

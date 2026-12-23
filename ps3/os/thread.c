@@ -27,8 +27,6 @@
 #define PRIORITIES 32
 #define MAIN_PRIORITY 16
 #define ATTR_DETACH 1
-// The main thread's lv2 priority (sys_cell.c): the port's own threads (1001) run first.
-#define LV2_PRIORITY 1100
 
 typedef struct Slot {
     // NULL once the OSThread has ended or was cancelled; its lv2 thread may still be on its way out.
@@ -305,7 +303,7 @@ static void slot_main(void* arg)
 {
     void* val;
 
-    ps_thread_set_priority(LV2_PRIORITY);
+    ps_thread_priorities(PS_GAME);
     OSDisableInterrupts();
     self = arg;
     wait_for_cpu();
@@ -396,6 +394,7 @@ void ps3_thread_init(void)
     slots[0].used = slots[0].started = true;
     self = running_slot = &slots[0];
     __OSCurrentThread = &main_thread;
+    ps_thread_priorities(PS_GAME);
 }
 
 // fn_800102AC is OSGetCurrentThread; the decompilation has not named it.

@@ -14,6 +14,7 @@
 
 typedef struct Picture {
     u32 number, retraces;
+    uint64_t handler, handled, woken; // from the retrace to its handler, to the wake-up, to the game's thread
     uint64_t parts[LATE_PARTS];
     uint64_t ticks[PROF_COUNT];
     u32 draws, jobs, textures, lists, programs;
@@ -21,6 +22,9 @@ typedef struct Picture {
 
 static Picture kept[KEPT];
 static volatile u32 kept_count, late_count, most_work, picture_count;
+static volatile u32 wake_sum, wake_most, wake_count; // microseconds from the retrace to the game's thread
+
+volatile unsigned long long ps3_retrace_raised, ps3_retrace_handled, ps3_retrace_woken;
 
 static u32 to_us(uint64_t ticks)
 {
@@ -49,12 +53,12 @@ static void keep(const Picture* p)
     __atomic_store_n(&kept_count, n + 1, __ATOMIC_RELEASE);
 }
 
-static void end_picture(uint64_t* parts)
+static void end_picture(uint64_t* parts, uint64_t awake)
 {
     static Picture before, last; // the counters at the last picture's end; the last picture
     static u32 last_retrace, last_kept;
     Picture now, p;
-    u32 retrace = VIGetRetraceCount(), i, work;
+    u32 retrace = VIGetRetraceCount(), i, work, wake;
 
     read_counts(&now);
     p.number = ++picture_count;
@@ -68,6 +72,15 @@ static void end_picture(uint64_t* parts)
     p.textures = now.textures - before.textures;
     p.lists = now.lists - before.lists;
     p.programs = now.programs - before.programs;
+    p.handler = ps3_retrace_handled - ps3_retrace_raised;
+    p.handled = ps3_retrace_woken - ps3_retrace_handled;
+    p.woken = awake - ps3_retrace_woken;
+    wake = to_us(awake - ps3_retrace_raised);
+    wake_sum += wake;
+    wake_count++;
+    if (wake > wake_most) {
+        wake_most = wake;
+    }
     work = 0;
     for (i = 0; i < LATE_PARTS; i++) {
         if (i != LATE_DONE && i != LATE_SHOW) {
@@ -101,7 +114,7 @@ void ps3_late_mark(int part)
     }
     since = now;
     if (part == LATE_SHOW) {
-        end_picture(parts);
+        end_picture(parts, now);
         memset(parts, 0, sizeof(parts));
     }
 }
@@ -111,9 +124,10 @@ void ps3_late_log(unsigned heartbeat)
     static u32 seen, last_late;
     u32 count = __atomic_load_n(&kept_count, __ATOMIC_ACQUIRE), late = late_count;
 
-    OSReport("heartbeat %u: %u late pictures; the game's longest picture: %u us\n", heartbeat, late - last_late,
-             most_work);
-    most_work = 0;
+    OSReport("heartbeat %u: %u late pictures; the game's longest picture: %u us; from the retrace to the game: mean %u us, "
+             "most %u us\n", heartbeat, late - last_late, most_work, wake_count != 0 ? wake_sum / wake_count : 0,
+             wake_most);
+    most_work = wake_sum = wake_count = wake_most = 0;
     last_late = late;
     if (count - seen > KEPT) {
         seen = count - KEPT;
@@ -134,5 +148,7 @@ void ps3_late_log(unsigned heartbeat)
                  p.number, to_us(t[PROF_DRAW]), to_us(t[PROF_DRAW_VTX]), to_us(t[PROF_DRAW_TEX]), to_us(t[PROF_COPY]),
                  to_us(t[PROF_PRESENT]), to_us(t[PROF_GP_IDLE]), to_us(t[PROF_GP_RSX]), to_us(t[PROF_GP_FLIP]),
                  p.draws, p.jobs, p.textures, p.lists, p.programs);
+        OSReport("late: picture %u: after the last retrace, us: handler %u, wake-up %u, game %u\n", p.number,
+                 to_us(p.handler), to_us(p.handled), to_us(p.woken));
     }
 }
