@@ -111,17 +111,6 @@ int ps_thread_set_priority(int priority)
     return 0;
 }
 
-void ps_thread_priorities(int normal, int fast)
-{
-    (void) normal;
-    (void) fast;
-}
-
-void ps_threads_fast_wake(int on)
-{
-    (void) on;
-}
-
 static void* entry(void* arg)
 {
     Start s = *(Start*) arg;

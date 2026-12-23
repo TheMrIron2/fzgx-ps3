@@ -8,7 +8,6 @@
 #include <dolphin/os.h>
 
 #include "../gx/gp.h"
-#include "sync.h"
 #include "sys.h"
 
 static const char* const off_on[] = { "OFF", "ON" };
@@ -16,8 +15,6 @@ static const char* const off_on[] = { "OFF", "ON" };
 const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_FRAME_OVERLAP] = { "frame_overlap", "FRAME OVERLAP",
                             { "PREPARE THE NEXT PICTURE WHILE", "THE LAST ONE IS DRAWN. FASTER." }, off_on, 2, 1 },
-    [OPT_FAST_WAKE] = { "fast_wake", "FAST WAKE-UP",
-                        { "EXPERIMENTAL: THE GAME RUNS BEFORE", "THE DRAWING AT EACH NEW PICTURE." }, off_on, 2, 1 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
                           { "SHOW THE FRAME RATE AND EACH", "THREAD'S TIME FOR A PICTURE." }, off_on, 2, 0 },
 };
@@ -77,7 +74,6 @@ void ps3_options_apply(void)
 {
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
-    ps_threads_fast_wake(ps3_option(OPT_FAST_WAKE));
 }
 
 // For avframe.c, which reads the option itself.

@@ -85,7 +85,6 @@ static OSAlarm* take_due(OSTime now, OSAlarmHandler* handler)
 
 static void alarm_main(void* arg)
 {
-    ps_thread_priorities(PS_INTERRUPTS);
     for (;;) {
         OSAlarmHandler handler;
         OSAlarm* alarm;

@@ -144,7 +144,6 @@ void ps3_intr_raise(int source)
 
 static void intr_main(void* arg)
 {
-    ps_thread_priorities(PS_INTERRUPTS);
     for (;;) {
         ps_mutex_lock(&wake_lock);
         while (raised == 0) {
