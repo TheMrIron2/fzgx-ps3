@@ -12,6 +12,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 
 #include <ps3_dolphin.h>
 #include <ps3_thread.h>
@@ -42,12 +44,14 @@ typedef struct Slot {
 OSThread* __OSCurrentThread;
 OSThreadQueue __OSActiveThreadQueue;
 volatile bool ps3_thread_hint;
-bool (*ps3_thread_stay_awake)(void);
 
 static OSThread main_thread;
 static Slot slots[MAX_SLOTS];
 static __thread Slot* self;
 static Slot* running_slot;
+// Since the last log, in ticks: from being chosen to running, and from there to the next choice.
+static struct { uint64_t start, start_most, run, run_most; u32 count; } turns[MAX_SLOTS];
+static uint64_t chosen_at, turn_from;
 static OSThreadQueue run_queue[PRIORITIES];
 static u32 run_bits;
 static s32 scheduler_disabled;
@@ -255,6 +259,58 @@ void __OSPromoteThread(OSThread* thread, OSPriority priority)
 
 static void slot_main(void* arg);
 
+static void end_turn(void)
+{
+    uint64_t now = ps3_prof_now(), run;
+
+    if (running_slot != NULL && turn_from != 0) {
+        int i = running_slot - slots;
+
+        run = now - turn_from;
+        turns[i].run += run;
+        if (run > turns[i].run_most) {
+            turns[i].run_most = run;
+        }
+    }
+    turn_from = 0;
+    chosen_at = now;
+}
+
+static void begin_turn(void)
+{
+    int i = self - slots;
+    uint64_t start;
+
+    turn_from = ps3_prof_now();
+    start = turn_from - chosen_at;
+    turns[i].start += start;
+    turns[i].count++;
+    if (start > turns[i].start_most) {
+        turns[i].start_most = start;
+    }
+}
+
+void ps3_thread_log_turns(unsigned heartbeat)
+{
+    u32 us = ps3_sys_timebase_freq() / 1000000;
+    BOOL enabled = OSDisableInterrupts();
+    char line[400];
+    int i, len = 0;
+
+    line[0] = '\0';
+    for (i = 0; i < MAX_SLOTS; i++) {
+        if (turns[i].count != 0 && len < (int) sizeof(line) - 80) {
+            len += snprintf(line + len, sizeof(line) - len, "; %d: %u turns, start %u/%u, run %u/%u", i,
+                            turns[i].count, (u32) (turns[i].start / turns[i].count / us),
+                            (u32) (turns[i].start_most / us), (u32) (turns[i].run / turns[i].count / us),
+                            (u32) (turns[i].run_most / us));
+        }
+    }
+    memset(turns, 0, sizeof(turns));
+    OSRestoreInterrupts(enabled);
+    OSReport("heartbeat %u: threads (0 is the game), mean/most us%s\n", heartbeat, line);
+}
+
 // Gives the CPU to the first ready thread; without one the CPU idles until an interrupt makes a thread ready.
 static void dispatch(void)
 {
@@ -262,6 +318,7 @@ static void dispatch(void)
 
     ps3_thread_hint = false;
     late_since = 0;
+    end_turn();
     if (run_bits == 0) {
         running_slot = NULL;
         __OSCurrentThread = NULL;
@@ -292,27 +349,15 @@ static void leave(Slot* slot)
     ps_thread_exit();
 }
 
-static bool awake_ends(void)
-{
-    return __atomic_load_n(&running_slot, __ATOMIC_ACQUIRE) != NULL || !ps3_thread_stay_awake();
-}
-
 static void wait_for_cpu(void)
 {
     while (running_slot != self && !self->dead) {
-        if (self == &slots[0] && running_slot == NULL && ps3_thread_stay_awake != NULL && ps3_thread_stay_awake()) {
-            ps3_intr_wait_awake(awake_ends);
-            // The handlers ran on this thread, which select_thread does not take for an idle CPU.
-            if (running_slot == NULL && run_bits != 0) {
-                dispatch();
-            }
-            continue;
-        }
         ps3_intr_wait(&self->cond, 0);
     }
     if (self->dead) {
         leave(self);
     }
+    begin_turn();
 }
 
 static void slot_main(void* arg)

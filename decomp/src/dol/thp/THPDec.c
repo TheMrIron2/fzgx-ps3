@@ -236,6 +236,10 @@ u8 fn_8003A680(ThpDec *arg0, u8 arg1) {
         }
         length++;
     }
+#ifdef TARGET_PS3
+    /* The sizes before it end at any byte. An SPU (ps3/gx/jpegspu.c) cannot read a word from there. */
+    arg0->heap = (u8 *)(((u32)arg0->heap + 3) & ~3);
+#endif
     arg0->huff[arg1].huffcode = (s32 *)arg0->heap;
     arg0->heap += k * 4;
     k = 0;

@@ -31,8 +31,5 @@ void ps3_intr_raise(int source);
 bool ps3_intr_in_handler(void);
 // With interrupts disabled: waits on cond, and other threads may disable interrupts meanwhile. usec 0 has no limit.
 void ps3_intr_wait(PsCond* cond, unsigned long long usec);
-// As ps3_intr_wait, but the thread does not sleep: it waits in a loop until stop, or until an interrupt is raised, whose
-// handler it runs itself. For one thread at a time.
-void ps3_intr_wait_awake(bool (*stop)(void));
 
 #endif

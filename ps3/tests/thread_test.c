@@ -207,7 +207,6 @@ static void* spinner(void* arg)
 static void test_waits(void)
 {
     // A less urgent thread spins while main sleeps, as ADX's "safe" thread does; the retrace gives main the CPU back.
-    spin_done = false;
     CREATE(&a, spinner, NULL, 24);
     OSResumeThread(&a);
     VIWaitForRetrace();
@@ -330,35 +329,17 @@ static void test_adx(void)
     CHECK(OSCheckActiveThreads() == 1);
 }
 
-static bool always(void)
-{
-    return true;
-}
-
-// As the GP thread's: it changes while the main thread waits.
-static bool now_and_then(void)
-{
-    static u32 calls;
-
-    return ++calls % 1000 < 700;
-}
-
 int main(void)
 {
     pthread_t t;
-    int i;
 
     ps3_intr_init();
     ps3_intr_set_handler(PS3_INTR_VI, on_retrace);
     pthread_create(&t, NULL, retrace_main, NULL);
     CHECK(OSGetThreadPriority(OSGetCurrentThread()) == 16);
-    for (i = 0; i < 3; i++) {
-        // The main thread sleeps while it waits; it never does; it does now and then.
-        ps3_thread_stay_awake = i == 0 ? NULL : i == 1 ? always : now_and_then;
-        test_rules();
-        test_reuse();
-        test_waits();
-    }
+    test_rules();
+    test_reuse();
+    test_waits();
     test_adx();
     finish();
 }

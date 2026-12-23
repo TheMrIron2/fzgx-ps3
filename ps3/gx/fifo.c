@@ -394,11 +394,6 @@ void gp_fifo_release(void)
     }
 }
 
-bool gp_fifo_busy(void)
-{
-    return !__atomic_load_n(&cons_waiting, __ATOMIC_ACQUIRE);
-}
-
 // While the SPU has commands of the game's to read, its output is a moment away: worth no sleep. Returns as ready.
 static u64 wait_reader(u64 pos)
 {

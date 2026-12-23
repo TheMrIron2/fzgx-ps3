@@ -6,15 +6,18 @@
 #include <sys/spu.h>
 
 #include "fe_shared.h"
+#include "jpeg_shared.h"
 #include "vx_shared.h"
 
 void OSReport(char* fmt, ...);
 bool vx_start(VxShared* shared);
 bool fe_start(FeShared* shared);
+bool jpeg_start(JpegShared* shared);
 
 // The Makefile names the embedded SPU ELFs after their files.
 extern const u8 vx_spu_elf[];
 extern const u8 fe_spu_elf[];
+extern const u8 jpeg_spu_elf[];
 
 typedef struct Program {
     sysSpuImage image;
@@ -64,4 +67,11 @@ bool fe_start(FeShared* shared)
     static Program p;
 
     return start(&p, "fe_spu", fe_spu_elf, shared);
+}
+
+bool jpeg_start(JpegShared* shared)
+{
+    static Program p;
+
+    return start(&p, "jpeg_spu", jpeg_spu_elf, shared);
 }

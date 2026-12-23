@@ -15,6 +15,7 @@
 #include "../os/prof.h"
 #include "../os/sync.h"
 #include "../os/sys.h"
+#include "../os/thread.h"
 
 #define GP_RING_SIZE (1u << 20)
 
@@ -312,6 +313,7 @@ static void heartbeat_main(void* arg)
                  (u32) (ps3_diag.switch_late_max * 1000000 / ps3_sys_timebase_freq()));
         log_late(n);
         ps3_late_log(n);
+        ps3_thread_log_turns(n);
         log_main_stop(n);
         if (ps3_diag.main_calls != 0) {
             log_calltrace(n);

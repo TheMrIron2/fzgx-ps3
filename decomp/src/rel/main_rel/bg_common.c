@@ -1385,7 +1385,19 @@ extern void fn_1_627C(int);
 extern void fn_1_106D30(void);
 extern void ARQPostRequest(ARQRequest *, u32, u32, u32, u32, u32, u32, ARQCallback);
 
+#ifdef TARGET_PS3
+#include "ps3_jpeg.h"
+extern void DCStoreRange(void *addr, u32 nBytes);
 
+/* The end of fn_1_106CAC, for a picture that an SPU decoded. */
+static void ps3_jpeg_take(void) {
+    if (ps3_jpeg_finished()) {
+        DCStoreRange((void *)lbl_1_data_3F284[lbl_1_bss_85B88], lbl_1_bss_85B84);
+        lbl_1_bss_85B88 = 1 - lbl_1_bss_85B88;
+        lbl_1_bss_854C8 = 1;
+    }
+}
+#endif
 
 void Starter(void *arg0, f32 arg1) {
     s32 count;
@@ -1465,6 +1477,9 @@ void Starter(void *arg0, f32 arg1) {
             }
         }
     }
+#ifdef TARGET_PS3
+    ps3_jpeg_take();
+#endif
     if (lbl_1_bss_854C8 == 1) {
         s16 index;
         void *dest = (void *)lbl_1_bss_85284;
@@ -2191,6 +2206,9 @@ void fn_1_106B68(void) {
     s32 i;
 
     lbl_1_bss_854C8 = 2;
+#ifdef TARGET_PS3
+    ps3_jpeg_wait();
+#endif
     if (OSIsThreadTerminated(&lbl_1_bss_85B98) == 0) {
         OSCancelThread(&lbl_1_bss_85B98);
     }
@@ -2241,6 +2259,11 @@ void fn_1_106D30(void) {
         return;
     }
     lbl_1_bss_854C8 = 0;
+#ifdef TARGET_PS3
+    if (ps3_jpeg_start((void *)lbl_1_bss_85284, lbl_1_bss_85B80, (void *)lbl_1_data_3F284[lbl_1_bss_85B88])) {
+        return;
+    }
+#endif
     OSCreateThread(&lbl_1_bss_85B98, fn_1_106CAC, 0,
                    lbl_1_bss_85EC0 + sizeof(lbl_1_bss_85EC0), 0x1000, 0x1E, 1);
     OSResumeThread(&lbl_1_bss_85B98);

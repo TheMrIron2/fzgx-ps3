@@ -14,9 +14,9 @@ extern volatile bool ps3_thread_hint;
 // The caller holds the interrupt lock.
 void ps3_thread_reschedule(void);
 
-// Tells whether the main thread, with nothing to run, should wait without sleeping. lv2 seems to give a woken thread the
-// hardware thread of the busy GP thread and not the free one: then it starts only when that sleeps, up to 7 ms later. NULL: never.
-extern bool (*ps3_thread_stay_awake)(void);
+// Logs how long each thread's turns took since the last call, and how long it took to start after it was chosen. The game
+// waits for the end of another thread's turn, even one of a lower priority.
+void ps3_thread_log_turns(unsigned heartbeat);
 
 // Whether OSSleepThread may be called here: not in an interrupt handler, nor on a thread of the port.
 bool ps3_thread_can_sleep(void);

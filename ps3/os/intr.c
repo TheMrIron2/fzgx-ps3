@@ -4,7 +4,6 @@
 #include "diag.h"
 #include "prof.h"
 #include "sync.h"
-#include "sys.h"
 #include "thread.h"
 
 #include <stdbool.h>
@@ -29,15 +28,19 @@ static __thread int handler_depth;
 static PsMutex wake_lock = PS_MUTEX_INIT;
 static PsCond wake_cond = PS_COND_INIT;
 static unsigned raised;
-// A thread in ps3_intr_wait_awake takes the interrupts; the interrupt thread can sleep on.
-static int awake_taker;
 static Ps3IntrHandler handlers[PS3_INTR_COUNT];
 static const char* const source_names[PS3_INTR_COUNT] = { "DVD", "ARAM", "DSP", "AI", "EXI", "PE token",
                                                                   "PE finish", "VI" };
 
 static unsigned take_raised(void)
 {
-    return __atomic_exchange_n(&raised, 0, __ATOMIC_SEQ_CST);
+    unsigned bits;
+
+    ps_mutex_lock(&wake_lock);
+    bits = raised;
+    raised = 0;
+    ps_mutex_unlock(&wake_lock);
+    return bits;
 }
 
 // Runs raised handlers until none are left. The caller holds intr_lock.
@@ -133,11 +136,8 @@ void ps3_intr_set_handler(int source, Ps3IntrHandler handler)
 
 void ps3_intr_raise(int source)
 {
-    __atomic_fetch_or(&raised, 1u << source, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&awake_taker, __ATOMIC_SEQ_CST)) {
-        return;
-    }
     ps_mutex_lock(&wake_lock);
+    raised |= 1u << source;
     ps_cond_signal(&wake_cond);
     ps_mutex_unlock(&wake_lock);
 }
@@ -146,7 +146,7 @@ static void intr_main(void* arg)
 {
     for (;;) {
         ps_mutex_lock(&wake_lock);
-        while (__atomic_load_n(&raised, __ATOMIC_SEQ_CST) == 0) {
+        while (raised == 0) {
             ps_cond_wait(&wake_cond, &wake_lock);
         }
         ps_mutex_unlock(&wake_lock);
@@ -232,41 +232,6 @@ void ps3_intr_wait(PsCond* cond, unsigned long long usec)
         ps_cond_timedwait(cond, &intr_lock, usec);
     } else {
         ps_cond_wait(cond, &intr_lock);
-    }
-    ps3_diag_at.intr_owner = owner;
-}
-
-// Low SMT priority, and 16 cycles without an instruction of this thread: the core is the other thread's meanwhile.
-static inline void pause_low(void)
-{
-    __asm__ volatile("or 1,1,1\n\tor 31,31,31\n\tor 31,31,31");
-}
-
-void ps3_intr_wait_awake(bool (*stop)(void))
-{
-    const char* owner = ps3_diag_at.intr_owner;
-    uint64_t from;
-
-    ps3_diag_at.intr_owner = NULL;
-    __atomic_store_n(&awake_taker, 1, __ATOMIC_SEQ_CST);
-    ps_mutex_unlock(&intr_lock);
-    while (__atomic_load_n(&raised, __ATOMIC_ACQUIRE) == 0 && !stop()) {
-        pause_low();
-    }
-    // Not to be sent to sleep by the lock either; but its holder may need this thread's place.
-    from = ps3_prof_now();
-    while (!ps_mutex_try(&intr_lock)) {
-        if (ps3_prof_now() - from > ps3_sys_timebase_freq() / 2000) {
-            ps_mutex_lock(&intr_lock);
-            break;
-        }
-        pause_low();
-    }
-    __asm__ volatile("or 2,2,2");
-    // In this order: an interrupt raised before the store is seen here, one after it wakes the interrupt thread.
-    __atomic_store_n(&awake_taker, 0, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&raised, __ATOMIC_SEQ_CST) != 0) {
-        run_raised();
     }
     ps3_diag_at.intr_owner = owner;
 }
