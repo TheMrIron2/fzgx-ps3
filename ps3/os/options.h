@@ -6,7 +6,6 @@
 #include <stdbool.h>
 
 enum {
-    OPT_SPE_COMMANDS,  // an SPU reads the GX commands before the GP thread does (gx/fe.h)
     OPT_FRAME_OVERLAP, // the game prepares a picture while the last one is drawn (avframe.c)
     OPT_FAST_WAKE,     // the game and the interrupts run before the GP thread (sync.h)
     OPT_PERFORMANCE,   // the times in a corner of the screen
