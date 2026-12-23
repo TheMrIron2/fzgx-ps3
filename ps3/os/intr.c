@@ -93,7 +93,14 @@ BOOL OSDisableInterrupts(void)
     if (disabled) {
         return FALSE;
     }
-    ps_mutex_lock(&intr_lock);
+    if (&thread_marker == main_marker) {
+        uint64_t t = ps3_prof_now();
+
+        ps_mutex_lock(&intr_lock);
+        ps3_prof_lap(PROF_MAIN_LOCK, &t);
+    } else {
+        ps_mutex_lock(&intr_lock);
+    }
     disabled = true;
     ps3_diag_at.intr_owner = &thread_marker == main_marker ? "main" : ps_thread_name() ? ps_thread_name() : "other";
     return TRUE;

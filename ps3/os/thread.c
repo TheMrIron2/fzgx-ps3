@@ -357,6 +357,14 @@ static void select_thread(bool yield)
         }
         __OSCurrentThread->state = OS_THREAD_STATE_READY;
         set_run(__OSCurrentThread);
+        if (self == &slots[0]) {
+            uint64_t t = ps3_prof_now();
+
+            dispatch();
+            wait_for_cpu();
+            ps3_prof_lap(PROF_MAIN_OTHER, &t);
+            return;
+        }
     }
     dispatch();
     wait_for_cpu();

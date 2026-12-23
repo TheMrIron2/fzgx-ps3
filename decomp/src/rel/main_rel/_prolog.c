@@ -105,6 +105,7 @@ extern void fn_8006FEFC(void);
 extern u32 fn_1_A8DC4(void);
 #ifdef TARGET_PS3
 extern void ps3_bench_seed(u32 *seed); /* ps3/os/bench.h */
+#include "../../../../ps3/os/late.h"
 #endif
 extern void fn_8006FFC4(s32);
 extern void fn_1_44B4(void);
@@ -474,10 +475,22 @@ void _prolog(void) {
         fn_1_4FFC();
         fn_1_451E4();
         lbl_801A66BB = 0;
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_START);
+#endif
         mode_update();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_GAME);
+#endif
         DrawOrdSys();
         t1 = fn_8006FFDC();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_ORDER);
+#endif
         sound_system_update();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_SOUND);
+#endif
         if (lbl_801A66BB == 0) {
             fn_1_76218(0);
             fn_1_728B0();
@@ -501,6 +514,9 @@ void _prolog(void) {
         fn_8006CD50();
         fn_8006CDA8();
         t2 = fn_8006FFDC();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_DRAW);
+#endif
         debug_print_set_color(0);
         fn_1_4FD64();
         window_call_hook_0();
@@ -515,14 +531,26 @@ void _prolog(void) {
         }
         fn_80007C60(lbl_1_bss_968 != -1 || lbl_1_bss_96A != -1);
         t3 = fn_8006FFDC();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_FLAT);
+#endif
         if (fn_8006FDEC() != 0) {
             OSReport("Ord ID: %d\n2D ID: %d\nLast ID: %d\n", t1, t2, t3);
             reset_force();
         }
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_DONE);
+#endif
         fn_1_4928();
         peek_z_exec();
         start = OSGetTick();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_END);
+#endif
         fn_8006FEFC();
+#ifdef TARGET_PS3
+        ps3_late_mark(LATE_SHOW);
+#endif
         GXReadGPMetric(&s_bss_78, &s_bss_7C);
         lbl_1_bss_4 = ((OSGetTick() - start) * 8) / (OS_TIMER_CLOCK / 125000);
         s_bss_8 = 0xC0000 - fn_8006FFBC();

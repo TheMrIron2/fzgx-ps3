@@ -11,6 +11,7 @@
 #include "../gx/rsxdev.h"
 #include "../os/diag.h"
 #include "../os/intr.h"
+#include "../os/late.h"
 #include "../os/prof.h"
 #include "../os/sync.h"
 #include "../os/sys.h"
@@ -306,6 +307,7 @@ static void heartbeat_main(void* arg)
         OSReport("heartbeat %u: the longest wait for a thread switch so far: %u us\n", n,
                  (u32) (ps3_diag.switch_late_max * 1000000 / ps3_sys_timebase_freq()));
         log_late(n);
+        ps3_late_log(n);
         log_main_stop(n);
         if (ps3_diag.main_calls != 0) {
             log_calltrace(n);
