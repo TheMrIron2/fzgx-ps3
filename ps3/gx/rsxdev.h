@@ -65,6 +65,17 @@ typedef struct DevTexture {
 bool dev_init(void);
 void* dev_local_alloc(uint32_t align, uint32_t size, uint32_t* offset);
 void dev_local_free(void* ptr);
+// Memory for a render target, or for the depth buffer, whose lines have this pitch: tiled where the RSX has that pitch,
+// so that a block of pixels is in one place of the memory, and depths compressed. The RSX reads and writes it as if its
+// lines were plain; the PPE must not. It stays until the program ends.
+void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t* offset);
+// The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
+// of a draw's pixels away before the RSX shades them.
+void dev_zcull(uint32_t offset, uint32_t w, uint32_t h);
+// Turns the two on and off, to compare. Waits for the RSX; what the targets hold is lost when tiled changes.
+void dev_memory_modes(bool tiled, bool zcull);
+// The RSX's memory as the program found it, before the program ends.
+void dev_shutdown(void);
 // Sequential stores into local memory (write-combined on the PS3); size a multiple of 4.
 void dev_write_local(void* dst, const void* src, uint32_t size);
 // The vertex ring in main memory the RSX reads. Returns NULL when size does not fit; may wait for the RSX.
@@ -97,7 +108,7 @@ void dev_vertex_program(const uint32_t (*ucode)[4], uint32_t n, uint32_t start, 
                         uint32_t output_mask, uint32_t regs);
 void dev_vp_constants(uint32_t first, uint32_t count, const float* v);
 // texcoords4: texcoords read with more than two components. depth: the program writes the depth in R1.z.
-void dev_fragment_program(uint32_t offset, uint32_t regs, uint16_t texcoords, uint16_t texcoords4, bool depth);
+void dev_fragment_program(uint32_t offset, uint32_t regs, uint16_t texcoords, uint16_t texcoords4, bool depth, bool half);
 // NULL disables the unit.
 void dev_texture(int unit, const DevTexture* t);
 // An attribute at offset (IO, or local with DEV_LOCAL); count 0 disables it.
@@ -186,7 +197,7 @@ void dev_flush(void);
 void dev_finish(void);
 // The present pass's programs: position and texcoord 0 as they are, the texel as it is (the backend builds them).
 void dev_set_present_programs(const uint32_t (*vp)[4], uint32_t vp_n, uint32_t vp_inputs, uint32_t vp_outputs,
-                              uint32_t fp_offset, uint32_t fp_regs, uint16_t fp_texcoords);
+                              uint32_t fp_offset, uint32_t fp_regs, uint16_t fp_texcoords, bool fp_half);
 // A picture over the presented one, centred or in the upper left corner, at a whole scale: A8R8G8B8 pixels in main memory, w a multiple of 16.
 // The device copies them to its own memory when serial changes.
 typedef struct DevOverlay {

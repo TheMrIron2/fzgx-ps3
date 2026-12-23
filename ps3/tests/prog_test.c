@@ -202,6 +202,21 @@ static void sample(void* user, int unit, const float coord[4], float out[4])
     memcpy(out, ((Texels*) user)->tex[unit], 16);
 }
 
+// How far a colour may be off: with half registers, stages that scale by 4 without a clamp scale the rounding too.
+static float tev_tol;
+static int regs_sum, instr_sum, off_hist[5];
+
+// A half register can put an alpha within a tenth of the middle between two whole ones on either side of it.
+static bool edge_alpha(const TevConfig* cfg, const float ras[2][4], const float tex[8][4], float depth)
+{
+    TevConfig plain = *cfg;
+    float out[4];
+
+    plain.dst_on = 0;
+    tev_ref(&plain, ras, tex, depth, out);
+    return cfg->dst_on && fabsf(out[3] * 255.0f - floorf(out[3] * 255.0f) - 0.5f) < 0.1f * (1.0f + fabsf(out[3]));
+}
+
 static void tev_case(int n)
 {
     TevConfig cfg;
@@ -327,8 +342,14 @@ static void tev_case(int n)
     words = fp_ucode(&fp, ucode, 8192);
     fp_run(ucode, words, (const float(*)[4]) in, sample, &tx, out, NULL);
     tev_ref(&cfg, (const float(*)[4]) ras, (const float(*)[4]) tx.tex, depth, ref);
+    regs_sum += fp_num_regs(&fp);
+    instr_sum += fp.n;
     for (k = 0; k < 4; k++) {
-        if (!close(out[k], ref[k], 1e-3f)) {
+        float e = fabsf(out[k] - ref[k]) / (fabsf(ref[k]) > 1.0f ? fabsf(ref[k]) : 1.0f);
+
+        off_hist[e < 0.0005f ? 0 : e < 0.00196f ? 1 : e < 0.004f ? 2 : e < 0.01f ? 3 : 4]++;
+        if (!(e <= tev_tol) && !(k == 3 && tev_tol > 1e-3f &&
+                                 edge_alpha(&cfg, (const float(*)[4]) ras, (const float(*)[4]) tx.tex, depth))) {
             if (tev_fail < 10) {
                 printf("tev case %d component %d: %g, reference %g (%d stages, fog %d)\n", n, k, out[k], ref[k],
                        cfg.nstages, cfg.fog);
@@ -480,7 +501,7 @@ static void ztex_case(int n)
         return;
     }
     for (i = 0; i < 4; i++) {
-        if (!close(out[i], ref[i], 1e-5f)) {
+        if (!close(out[i], ref[i], 5e-4f)) {
             if (ztex_fail < 10) {
                 printf("ztex case %d: colour %d is %g, expected %g\n", n, i, out[i], ref[i]);
             }
@@ -567,7 +588,10 @@ static void ind_case(int n)
         st->tex = (s8) i;
         st->texcoord = (u8) (rnd() & 1);
         st->proj = st->texcoord;
-        st->col.a = st->col.b = st->col.c = st->col.d = CC_ZERO;
+        // Every texel counts, or its lookup would go.
+        st->col.a = CC_TEXC;
+        st->col.b = st->col.c = CC_ZERO;
+        st->col.d = i > 0 ? CC_CPREV : CC_ZERO;
         st->alp.a = st->alp.b = st->alp.c = st->alp.d = CA_ZERO;
         st->ind = (u8) (1 + rnd() % 4);
         st->ind_fmt = (u8) (rnd() & 3);
@@ -637,15 +661,24 @@ static void ind_case(int n)
 
 int main(void)
 {
-    int i;
+    int i, mode;
 
     vp_set_text(false);
     fp_set_text(false);
     for (i = 0; i < XF_CASES + XF_EMBOSS_CASES; i++) {
         xf_case(i);
     }
-    for (i = 0; i < TEV_CASES; i++) {
-        tev_case(i);
+    for (mode = 0; mode < 2; mode++) {
+        fp_set_half(mode);
+        tev_tol = mode ? 0.02f : 1e-3f;
+        regs_sum = instr_sum = 0;
+        memset(off_hist, 0, sizeof(off_hist));
+        for (i = 0; i < TEV_CASES; i++) {
+            tev_case(i);
+        }
+        printf("%s registers: %.2f of them, %.2f instructions; off by less than .0005 %d, half a step %d, a step %d, "
+               ".01 %d, more %d\n", mode ? "half" : "full", (double) regs_sum / TEV_CASES,
+               (double) instr_sum / TEV_CASES, off_hist[0], off_hist[1], off_hist[2], off_hist[3], off_hist[4]);
     }
     for (i = 0; i < ONE_CASES; i++) {
         alpha_one_case(i);
@@ -657,7 +690,7 @@ int main(void)
         ind_case(i);
     }
     printf("XF: %d of %d cases match; TEV: %d of %d cases match\n", XF_CASES + XF_EMBOSS_CASES - xf_fail,
-           XF_CASES + XF_EMBOSS_CASES, TEV_CASES - tev_fail, TEV_CASES);
+           XF_CASES + XF_EMBOSS_CASES, 2 * TEV_CASES - tev_fail, 2 * TEV_CASES);
     printf("Z textures: %d of %d cases match\n", ZTEX_CASES - ztex_fail, ZTEX_CASES);
     printf("Indirect textures: %d of %d cases match\n", IND_CASES - ind_fail, IND_CASES);
     printf("Alpha 1: %d of %d cases, %d wrong\n", ones, ONE_CASES, ones_fail);

@@ -186,18 +186,18 @@ static void check_cells(void)
 }
 
 // The same picture at 1280x720: the size changes at the end of a picture, and a copy to a texture then has it too.
-static void check_large(void)
+static void check_large(int size, u32 w, u32 h)
 {
     u32 xfb = 0, n;
 
-    gx_rsx_set_size(GX_RSX_1280X720);
+    gx_rsx_set_size(size);
     for (n = 0; n < 3; n++) {
         gx_rsx_peek_z(300, 367);
         xfb = gx_scene_frame(10);
         gp_fifo_sync();
         gx_rsx_present(xfb);
     }
-    if (soft_width != 1280 || soft_height != 720) {
+    if (soft_width != w || soft_height != h) {
         printf("FAIL large: %ux%u\n", soft_width, soft_height);
         failures++;
     }
@@ -248,7 +248,8 @@ int main(int argc, char** argv)
         failures++;
     }
     check_peek();
-    check_large();
+    check_large(GX_RSX_1280X720, 1280, 720);
+    check_large(GX_RSX_1920X1080, 1920, 1080);
     check_textures();
     printf("%s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures != 0;

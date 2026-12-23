@@ -56,6 +56,10 @@ typedef struct FpProg {
     u16 texcoords, texcoords4;
     // The program writes the depth: R1.z, which the RSX takes with depth export on.
     bool depth;
+    // Dusklight PS3. Bit n: temp n holds only colours or factors near 0..1, so half precision is enough for it.
+    u32 half;
+    // After fp_end: the colour is in H0 (half precision), not in R0.
+    bool half_out;
     int err;
     char text[FP_TEXT];
     int tlen;
@@ -76,10 +80,24 @@ void fp_tex(FpProg* p, int dst, int texcoord, int unit);
 void fp_txp(FpProg* p, int dst, int texcoord, int unit);
 // The texture at temp src.xy.
 void fp_tex_t(FpProg* p, int dst, int src, int unit);
+// The last instruction, which wrote temp src, writes dst instead, its result times 1, 2, 4 or 0.5 (and saturated):
+// the RSX scales any result for free. False when it cannot (the caller multiplies).
+bool fp_scale_last(FpProg* p, int src, int dst, int mask, float scale, bool sat);
+// Off: the program as generated, without the peephole passes (A/B, tests).
+void fp_set_peephole(bool on);
 // Sets the end bit; returns the number of 16-byte slots (instructions plus inline constants).
 int fp_end(FpProg* p);
 // The ucode as 32-bit words in RSX order (halfwords swapped), constants inline. Returns words written, or -1.
 int fp_ucode(const FpProg* p, u32* out, int max_words);
 int fp_num_regs(const FpProg* p);
+// Register compaction at fp_end (on by default; only when no fp40 text is made). Statistics: programs compacted and
+// their register counts before and after.
+void fp_set_compaction(bool on);
+// Copy propagation and dead MOV removal at fp_end (on by default; only when no fp40 text is made).
+void fp_set_propagation(bool on);
+// Half-precision temps at fp_end: 0 none, 1 the temps of FpProg.half, 2 also computes into them at half precision.
+void fp_set_half(int mode);
+extern unsigned fp_stats_instr_before, fp_stats_instr_after;
+extern unsigned fp_stats_programs, fp_stats_regs_before, fp_stats_regs_after, fp_stats_skipped;
 
 #endif

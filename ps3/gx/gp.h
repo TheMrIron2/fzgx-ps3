@@ -67,6 +67,8 @@ typedef struct GpBackend {
     // A display list of size bytes at physical paddr (list in memory). True when the backend drew it from its
     // cache, with its GX draws and vertices added to *draws and *vertices; false runs its commands. May be NULL.
     bool (*call_list)(GpState* s, u32 paddr, const u8* list, u32 size, u32* draws, u32* vertices);
+    // After the last finish, before the program ends. May be NULL.
+    void (*stop)(void);
 } GpBackend;
 
 // One draw of a display list (gp_list_draws).

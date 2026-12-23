@@ -13,7 +13,7 @@
 
 // Rows are a multiple of 16 pixels (64 bytes), as the RSX's linear textures want.
 #define MENU_W 448
-#define MENU_H 224
+#define MENU_H 270
 #define TIMES_W 176
 #define TIMES_H 83
 #define MARGIN 14

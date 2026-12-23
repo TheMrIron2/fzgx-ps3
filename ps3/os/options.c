@@ -12,14 +12,20 @@
 #include "../include/gx_pipe.h"
 #include "sys.h"
 
-static const char* const resolutions[] = { "640X448", "1280X720" };
+static const char* const resolutions[] = { "640X448", "1280X720", "1920X1080" };
 static const char* const off_on[] = { "OFF", "ON" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_RESOLUTION] = { "resolution", "RESOLUTION",
-                         { "1280X720 IS SHARPER, AND TURNS ON", "THE GAME'S OWN 16:9 PICTURE." }, resolutions, 2, 0 },
+                         { "MORE THAN 640X448 IS SHARPER, AND", "TURNS THE GAME'S OWN 16:9 ON." }, resolutions, 3, 0 },
     [OPT_FRAME_OVERLAP] = { "frame_overlap", "FRAME OVERLAP",
                             { "PREPARE THE NEXT PICTURE WHILE", "THE LAST ONE IS DRAWN. FASTER." }, off_on, 2, 1 },
+    [OPT_SHADERS] = { "shaders", "SHORT SHADERS",
+                      { "THE RSX RUNS EACH MATERIAL IN FEWER", "STEPS AND REGISTERS. FASTER." }, off_on, 2, 1 },
+    [OPT_TILES] = { "tiles", "TILED MEMORY",
+                    { "PIXELS NEAR EACH OTHER ARE SO IN", "MEMORY, DEPTHS PACKED. FASTER." }, off_on, 2, 1 },
+    [OPT_ZCULL] = { "zcull", "ZCULL",
+                    { "THE RSX SKIPS WHOLE BLOCKS OF", "HIDDEN PIXELS. FASTER." }, off_on, 2, 1 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
                           { "SHOW THE FRAME RATE AND HOW LONG", "THE GAME, DRAWING AND RSX TAKE." }, off_on, 2, 0 },
 };
@@ -110,6 +116,8 @@ static void apply_resolution(void)
 void ps3_options_apply(void)
 {
     apply_resolution();
+    gx_rsx_set_ways((ps3_option(OPT_SHADERS) ? GX_RSX_SHORT_PROGRAMS : 0) | (ps3_option(OPT_TILES) ? GX_RSX_TILED : 0) |
+                    (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0));
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
 }

@@ -2,3 +2,4 @@
 *.iso
 *.rvz
 /build
+*.xcf

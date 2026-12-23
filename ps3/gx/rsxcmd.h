@@ -142,9 +142,11 @@ static inline CmdPtr cmd_vertex_program(CmdPtr p, u32 start, u32 inputs, u32 out
     return cmd_1(p, NV40TCL_TRANSFORM_TIMEOUT, regs <= 32 ? 0x0020FFFF : 0x0030FFFF);
 }
 
-// rsxLoadFragmentProgramLocation of a program in local memory whose colour is R0. texcoords4 is its texCoordsCentroid.
+// rsxLoadFragmentProgramLocation of a program in local memory. half: its colour is H0, else R0. texcoords4 is its
+// texCoordsCentroid.
 #define CMD_FP_WORDS (4 + 2 * 16)
-static inline CmdPtr cmd_fragment_program(CmdPtr p, u32 offset, u32 regs, u32 texcoords, u32 texcoords4, bool depth)
+static inline CmdPtr cmd_fragment_program(CmdPtr p, u32 offset, u32 regs, u32 texcoords, u32 texcoords4, bool depth,
+                                          bool half)
 {
     u32 left;
 
@@ -155,7 +157,7 @@ static inline CmdPtr cmd_fragment_program(CmdPtr p, u32 offset, u32 regs, u32 te
         p = cmd_1(p, NV40TCL_TEX_COORD_CONTROL(i), wide ? 1u << 4 : 1);
     }
     return cmd_1(p, NV40TCL_FP_CONTROL,
-                 0x40 | (depth ? 0xE : 0) | (regs > 2 ? regs : 2) << NV40TCL_FP_CONTROL_TEMP_COUNT_SHIFT | 1u << 10);
+                 (half ? 0 : 0x40) | (depth ? 0xE : 0) | (regs > 2 ? regs : 2) << NV40TCL_FP_CONTROL_TEMP_COUNT_SHIFT | 1u << 10);
 }
 
 // rsxInvalidateVertexCache, then rsxDrawIndexArray of 16-bit indices; count is 1 to CMD_DRAW_INDICES.

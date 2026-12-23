@@ -169,14 +169,14 @@ $(BUILD)/log_ip: FORCE
 $(BUILD)/ps3/os/udplog_cell.o: $(BUILD)/log_ip
 $(BUILD)/ps3/os/udplog_cell.o: CFLAGS += $(if $(LOG_IP),-DPS3_UDPLOG -DPS3_LOG_IP='"$(LOG_IP)"')
 pkg: $(BUILD)/fzgx.pkg
-$(BUILD)/fzgx.pkg: $(BUILD)/fzgx.elf
+$(BUILD)/fzgx.pkg: $(BUILD)/fzgx.elf pkg/ICON0.png
 	rm -rf $(BUILD)/pkg
 	mkdir -p $(BUILD)/pkg/USRDIR
 	$(PPU)strip -o $(BUILD)/fzgx.strip.elf $<
 	$(PS3DEV)/bin/sprxlinker $(BUILD)/fzgx.strip.elf
 	$(PS3DEV)/bin/make_self_npdrm $(BUILD)/fzgx.strip.elf $(BUILD)/pkg/USRDIR/EBOOT.BIN $(CONTENTID) > /dev/null
 	$(PS3DEV)/bin/fself $(BUILD)/fzgx.strip.elf $(BUILD)/fzgx.fake.self
-	cp $(PS3DEV)/bin/ICON0.PNG $(BUILD)/pkg/
+	cp pkg/ICON0.png $(BUILD)/pkg/ICON0.PNG
 	$(PS3DEV)/bin/sfo --title "F-Zero GX" --appid $(APPID) -f $(PS3DEV)/bin/sfo.xml $(BUILD)/pkg/PARAM.SFO
 	$(PS3DEV)/bin/pkg --contentid $(CONTENTID) $(BUILD)/pkg/ $@ > /dev/null
 	@ls -l $@

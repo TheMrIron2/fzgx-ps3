@@ -212,6 +212,333 @@ static bool comb_same(const TevComb* x, const TevComb* y)
     return x->op == y->op && x->bias == y->bias && x->scale == y->scale && x->clamp == y->clamp;
 }
 
+// ---- Simplified stages, from Dusklight PS3 --------------------------------------------------------------------------
+// A stage is d +- ((1 - c) * a + c * b), with a bias, a scale and a clamp. Written out in full that is four loads, two
+// adds, a multiply-add and a copy; most stages have zeros and ones in it ("texture times light" is one multiply).
+// Each stage, or its colour and its alpha apart, takes the shortest form its operands allow. Compares do not come here.
+static bool simplify = true;
+
+void tev_set_simplify(bool on)
+{
+    simplify = on;
+}
+
+typedef struct Gen {
+    FpProg* p;
+    bool ranged[4][2]; // PREV, REG0-2: colour and alpha known to be within 0..1
+    s8 input[4][2];    // the interpolant their start value still comes from, -1: written since
+} Gen;
+
+static bool lanes_are(const Operand* o, int mask, float v)
+{
+    int i;
+
+    if (!o->is_const) {
+        return false;
+    }
+    for (i = 0; i < 4; i++) {
+        if (((mask >> i) & 1) && o->v[i] != v) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool same_operand(const Operand* x, const Operand* y, int mask)
+{
+    int i;
+
+    if (x->is_const != y->is_const) {
+        return false;
+    }
+    if (!x->is_const && (x->s.type != y->s.type || x->s.index != y->s.index || x->s.neg != y->s.neg)) {
+        return false;
+    }
+    for (i = 0; i < 4; i++) {
+        if (((mask >> i) & 1) && (x->is_const ? x->v[i] != y->v[i] : x->s.swz[i] != y->s.swz[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Lane i of x where bit i of mask is set, of y elsewhere. False when one source cannot give both.
+static bool join(const Operand* x, const Operand* y, int mask, Operand* out)
+{
+    int i;
+
+    if (x->is_const != y->is_const ||
+        (!x->is_const && (x->s.type != y->s.type || x->s.index != y->s.index || x->s.neg != y->s.neg))) {
+        return false;
+    }
+    *out = *x;
+    for (i = 0; i < 4; i++) {
+        if (!((mask >> i) & 1)) {
+            out->v[i] = y->v[i];
+            out->s.swz[i] = y->s.swz[i];
+        }
+    }
+    return true;
+}
+
+static FpSrc src_of(Gen* g, const Operand* o, int mask)
+{
+    float v[4];
+    int i, last = 0;
+
+    if (!o->is_const) {
+        return o->s;
+    }
+    // The lanes not written repeat one that is, so equal constants are found equal.
+    for (i = 0; i < 4; i++) {
+        last = ((mask >> i) & 1) ? i : last;
+    }
+    for (i = 0; i < 4; i++) {
+        v[i] = o->v[((mask >> i) & 1) ? i : last];
+    }
+    return fp_c(fp_const(g->p, v[0], v[1], v[2], v[3]), NULL);
+}
+
+// fp_op within the RSX's rules: one constant and one interpolated input an instruction. Others go through a temp.
+static void op3(Gen* g, int op, int dst, int mask, bool sat, int n, FpSrc a, FpSrc b, FpSrc c)
+{
+    static const int temps[3] = { RT_A, RT_C, RT_D };
+    FpSrc s[3] = { a, b, c }, z = fp_t(0, NULL);
+    int konst = -1, input = -1, i;
+
+    for (i = 0; i < n; i++) {
+        int* seen = s[i].type == FS_CONST ? &konst : s[i].type == FS_INPUT ? &input : NULL;
+
+        if (seen == NULL) {
+            continue;
+        }
+        if (*seen >= 0 && *seen != s[i].index) {
+            FpSrc t = s[i];
+
+            fp_op(g->p, FOP_MOV, temps[i], 0xF, false, t, z, z);
+            s[i] = fp_t(temps[i], NULL);
+        } else {
+            *seen = s[i].index;
+        }
+    }
+    fp_op(g->p, op, dst, mask, sat, s[0], n > 1 ? s[1] : z, n > 2 ? s[2] : z);
+}
+
+// Whether the operand can lie outside 0..1 (a TEV register an unclamped stage wrote, or that came in).
+static bool in_unit(const Gen* g, const Operand* o, int mask)
+{
+    int i;
+
+    if (o->is_const || o->s.type == FS_INPUT || o->s.index == RT_TEX) {
+        return true;
+    }
+    if (o->s.index >= 1 && o->s.index <= 4) {
+        for (i = 0; i < 4; i++) {
+            if (((mask >> i) & 1) && !g->ranged[o->s.index - 1][o->s.swz[i] == 3]) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+// The interpolant an operand comes straight from, -1: none.
+static int input_of(const Gen* g, const Operand* o, int mask)
+{
+    int i, at = -1;
+
+    if (o->is_const) {
+        return -1;
+    }
+    if (o->s.type == FS_INPUT) {
+        return o->s.index;
+    }
+    if (o->s.index < 1 || o->s.index > 4) {
+        return -1;
+    }
+    for (i = 0; i < 4; i++) {
+        if ((mask >> i) & 1) {
+            at = g->input[o->s.index - 1][o->s.swz[i] == 3];
+            if (at < 0) {
+                return -1;
+            }
+        }
+    }
+    return at;
+}
+
+// One combiner over the lanes of mask into register dst.
+static void combine(Gen* g, const TevComb* cb, int dst, int mask, Operand a, Operand b, Operand c, Operand d)
+{
+    static const int clamp_temps[3] = { RT_F, RT_G, RT_Z };
+    Operand* abc[3] = { &a, &b, &c };
+    Operand zero = constant(0, 0, 0, 0);
+    bool simple = cb->bias == TB_ZERO && cb->scale == TS_1, sat = simple && cb->clamp, neg = cb->op != 0;
+    bool d0 = lanes_are(&d, mask, 0.0f), unit = false;
+    int out = simple ? dst : RT_B, i, k;
+    FpSrc z = fp_t(0, NULL), sa, sb, sc, sd, r;
+
+    // 8-bit operands: a, b and c clamp.
+    for (i = 0; i < 3; i++) {
+        if (!in_unit(g, abc[i], mask)) {
+            fp_op(g->p, FOP_MOV, clamp_temps[i], mask, true, abc[i]->s, z, z);
+            *abc[i] = source(fp_t(clamp_temps[i], NULL));
+        }
+    }
+    if (lanes_are(&c, mask, 0.0f) || same_operand(&a, &b, mask)) {
+        b = zero;
+        c = zero;
+    } else if (lanes_are(&c, mask, 1.0f)) {
+        a = b;
+        b = zero;
+        c = zero;
+    }
+    // All constant: one constant.
+    if (a.is_const && b.is_const && c.is_const) {
+        for (i = 0; i < 4; i++) {
+            a.v[i] = (1.0f - c.v[i]) * a.v[i] + c.v[i] * b.v[i];
+        }
+        b = zero;
+        c = zero;
+    }
+    sd = src_of(g, &d, mask);
+    if (lanes_are(&c, mask, 0.0f)) {
+        // d +- a
+        sa = src_of(g, &a, mask);
+        if (lanes_are(&a, mask, 0.0f)) {
+            unit = d.is_const || in_unit(g, &d, mask);
+            if (out != dst || d.is_const || d.s.type != FS_TEMP || d.s.index != dst || (sat && !unit) ||
+                !same_operand(&d, &(Operand) { .s = fp_t(dst, NULL) }, mask)) {
+                fp_op(g->p, FOP_MOV, out, mask, sat && !unit, sd, z, z);
+            }
+        } else if (d0) {
+            unit = !neg;
+            fp_op(g->p, FOP_MOV, out, mask, sat && neg, neg ? fp_neg(sa) : sa, z, z);
+        } else if (d.is_const && a.is_const) {
+            for (i = 0; i < 4; i++) {
+                a.v[i] = d.v[i] + (neg ? -a.v[i] : a.v[i]);
+            }
+            fp_op(g->p, FOP_MOV, out, mask, sat, src_of(g, &a, mask), z, z);
+        } else {
+            op3(g, FOP_ADD, out, mask, sat, 2, sd, neg ? fp_neg(sa) : sa, z);
+        }
+    } else if (lanes_are(&a, mask, 0.0f)) {
+        // d +- b * c
+        if (lanes_are(&b, mask, 1.0f)) {
+            b = c;
+            sb = src_of(g, &b, mask);
+            if (d0) {
+                unit = !neg;
+                fp_op(g->p, FOP_MOV, out, mask, sat && neg, neg ? fp_neg(sb) : sb, z, z);
+            } else {
+                op3(g, FOP_ADD, out, mask, sat, 2, sd, neg ? fp_neg(sb) : sb, z);
+            }
+        } else {
+            sb = src_of(g, &b, mask);
+            sc = src_of(g, &c, mask);
+            sb = neg ? fp_neg(sb) : sb;
+            if (d0) {
+                unit = !neg;
+                op3(g, FOP_MUL, out, mask, sat && neg, 2, sb, sc, z);
+            } else {
+                op3(g, FOP_MAD, out, mask, sat, 3, sb, sc, sd);
+            }
+        }
+    } else if (lanes_are(&b, mask, 0.0f) && lanes_are(&a, mask, 1.0f) && d.is_const) {
+        // d +- (1 - c)
+        for (i = 0; i < 4; i++) {
+            d.v[i] += neg ? -1.0f : 1.0f;
+        }
+        sc = src_of(g, &c, mask);
+        op3(g, FOP_ADD, out, mask, sat && !(d0 && !neg), 2, src_of(g, &d, mask), neg ? sc : fp_neg(sc), z);
+        unit = d0 && !neg;
+    } else {
+        // a + c * (b - a); without b, a - c * a.
+        bool nob = lanes_are(&b, mask, 0.0f);
+        int t = d0 ? out : RT_B;
+
+        sa = src_of(g, &a, mask);
+        sc = src_of(g, &c, mask);
+        if (!nob && !neg && input_of(g, &a, mask) >= 0 && input_of(g, &b, mask) >= 0 && input_of(g, &c, mask) < 0 &&
+            !c.is_const && input_of(g, &a, mask) != input_of(g, &b, mask)) {
+            // Both ends on interpolants, one of which an instruction can read: (a - c * a) + c * b (+ d).
+            fp_op(g->p, FOP_MAD, RT_B, mask, false, fp_neg(sa), sc, sa);
+            if (d0) {
+                unit = true;
+                fp_op(g->p, FOP_MAD, out, mask, false, src_of(g, &b, mask), sc, fp_t(RT_B, NULL));
+            } else {
+                fp_op(g->p, FOP_MAD, RT_B, mask, false, src_of(g, &b, mask), sc, fp_t(RT_B, NULL));
+                op3(g, FOP_ADD, out, mask, sat, 2, sd, fp_t(RT_B, NULL), z);
+            }
+            goto scale;
+        }
+        if (nob) {
+            r = fp_neg(sa);
+        } else {
+            op3(g, FOP_ADD, RT_B, mask, false, 2, src_of(g, &b, mask), fp_neg(sa), z);
+            r = fp_t(RT_B, NULL);
+        }
+        if (d0) {
+            unit = !neg;
+            op3(g, FOP_MAD, t, mask, sat && neg, 3, neg ? fp_neg(r) : r, sc, neg ? fp_neg(sa) : sa);
+        } else {
+            op3(g, FOP_MAD, t, mask, false, 3, r, sc, sa);
+            r = fp_t(RT_B, NULL);
+            fp_op(g->p, FOP_ADD, out, mask, sat, sd, neg ? fp_neg(r) : r, z);
+        }
+    }
+scale:
+    if (!simple) {
+        float m = k_scale[cb->scale];
+
+        if (cb->bias == TB_ZERO && fp_scale_last(g->p, RT_B, dst, mask, m, cb->clamp != 0)) {
+            unit = unit && m <= 1.0f;
+            goto done;
+        }
+        k = fp_const(g->p, m, k_bias[cb->bias] * m, 0.0f, 0.0f);
+        r = fp_t(RT_B, NULL);
+        if (cb->bias == TB_ZERO) {
+            fp_op(g->p, FOP_MUL, dst, mask, cb->clamp != 0, r, fp_c(k, "x"), z);
+        } else {
+            fp_op(g->p, FOP_MAD, dst, mask, cb->clamp != 0, r, fp_c(k, "x"), fp_c(k, "y"));
+        }
+        unit = unit && cb->bias == TB_ZERO && m <= 1.0f;
+    }
+done:
+    unit = unit || cb->clamp;
+    if (mask & 7) {
+        g->ranged[dst - 1][0] = unit;
+        g->input[dst - 1][0] = -1;
+    }
+    if (mask & 8) {
+        g->ranged[dst - 1][1] = unit;
+        g->input[dst - 1][1] = -1;
+    }
+}
+
+static void stage_simple(Gen* g, const TevConfig* cfg, const TevStage* st)
+{
+    Operand c[4] = { color_in(cfg, st, st->col.a), color_in(cfg, st, st->col.b), color_in(cfg, st, st->col.c),
+                     color_in(cfg, st, st->col.d) };
+    Operand a[4] = { alpha_in(cfg, st, st->alp.a), alpha_in(cfg, st, st->alp.b), alpha_in(cfg, st, st->alp.c),
+                     alpha_in(cfg, st, st->alp.d) };
+    Operand j[4];
+    bool one = st->col.dest == st->alp.dest && comb_same(&st->col, &st->alp);
+    int i;
+
+    for (i = 0; i < 4 && one; i++) {
+        one = join(&c[i], &a[i], 7, &j[i]);
+    }
+    if (one) {
+        combine(g, &st->col, 1 + st->col.dest, 0xF, j[0], j[1], j[2], j[3]);
+        return;
+    }
+    // The colour reads alphas, the alpha no colours: colour first, each into its own lanes.
+    combine(g, &st->col, 1 + st->col.dest, 0x7, c[0], c[1], c[2], c[3]);
+    combine(g, &st->alp, 1 + st->alp.dest, 0x8, a[0], a[1], a[2], a[3]);
+}
+
 // The results of the stage's compares, 1 or 0, into RT_F: the colour's in xyz, the alpha's in w.
 static void gen_compares(FpProg* p, const TevStage* st)
 {
@@ -345,14 +672,13 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
     // zs: the window depth as a 24-bit value.
     fp_op(p, FOP_MUL, RT_F, 1, false, depth, fp_c(k24, "x"), z);
     if (cfg->fog_ortho) {
-        fp_op(p, FOP_MAD, RT_F, 1, false, f, replicated(prm, 0), fp_neg(replicated(prm, 3)));
+        fp_op(p, FOP_MAD, RT_F, 1, true, f, replicated(prm, 0), fp_neg(replicated(prm, 3)));
     } else {
         // ze = A / (B - zs >> shift) - C
         fp_op(p, FOP_MAD, RT_F, 2, false, fp_neg(f), replicated(prm, 2), replicated(prm, 1));
         fp_op(p, FOP_RCP, RT_F, 2, false, fp_t(RT_F, "y"), z, z);
-        fp_op(p, FOP_MAD, RT_F, 1, false, fp_t(RT_F, "y"), replicated(prm, 0), fp_neg(replicated(prm, 3)));
+        fp_op(p, FOP_MAD, RT_F, 1, true, fp_t(RT_F, "y"), replicated(prm, 0), fp_neg(replicated(prm, 3)));
     }
-    fp_op(p, FOP_MOV, RT_F, 1, true, f, z, z);
     if (cfg->fog != FOG_LINEAR) {
         int k = fp_const(p, -8.0f, 1.0f, 0.0f, 0.0f);
         bool rev = cfg->fog == FOG_REV_EXP || cfg->fog == FOG_REV_EXP2;
@@ -555,8 +881,31 @@ static void gen_dst_alpha(const TevConfig* cfg, FpProg* p)
     fp_op(p, FOP_MAD, 1, 8, false, t, fp_c(k, "x"), fp_c(k, "y"));
 }
 
+// The temps that hold colours or factors. The GameCube's colours have 8 to 11 bits, and a half register's 11 bits of
+// mantissa hold them. Depths, texcoords and what compares and indirect offsets put into RT_G stay full.
+static u32 half_temps(const TevConfig* cfg)
+{
+    u32 half = 0x3FE | 1u << RT_G;
+    int i;
+
+    for (i = 0; i < cfg->nstages; i++) {
+        const TevStage* st = &cfg->st[i];
+
+        if (st->ind != 0 || st->col.op >= TO_GT || st->alp.op >= TO_GT) {
+            half &= ~(1u << RT_G);
+        }
+    }
+    return half;
+}
+
+static bool unit_range(float x)
+{
+    return x >= 0.0f && x <= 1.0f;
+}
+
 int tev_gen(const TevConfig* cfg, FpProg* p)
 {
+    Gen g;
     FpSrc z = fp_t(0, NULL);
     u32 read = tev_regs_read(cfg);
     bool ztex = (cfg->ztex_op == ZT_ADD || cfg->ztex_op == ZT_REPLACE) &&
@@ -564,9 +913,19 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
     int r, i, slots, have = -1;
 
     fp_init(p);
+    p->half = ztex ? 0 : half_temps(cfg);
+    memset(&g, 0, sizeof(g));
+    g.p = p;
     for (r = 0; r < 4; r++) {
+        g.input[r][0] = g.input[r][1] = -1;
         if (!(read & (1u << r))) {
             continue;
+        }
+        if (cfg->rin[r] >= 0) {
+            g.input[r][0] = g.input[r][1] = cfg->rin[r];
+        } else {
+            g.ranged[r][0] = unit_range(cfg->reg[r][0]) && unit_range(cfg->reg[r][1]) && unit_range(cfg->reg[r][2]);
+            g.ranged[r][1] = unit_range(cfg->reg[r][3]);
         }
         if (cfg->rin[r] >= 0) {
             fp_op(p, FOP_MOV, 1 + r, 0xF, false, fp_in(cfg->rin[r], NULL), z, z);
@@ -594,6 +953,10 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
                 fp_tex(p, RT_TEX, st->texcoord, st->tex);
             }
         }
+        if (simplify && st->col.op < TO_GT && st->alp.op < TO_GT) {
+            stage_simple(&g, cfg, st);
+            continue;
+        }
         load_operand(p, RT_A, color_in(cfg, st, st->col.a), alpha_in(cfg, st, st->alp.a), true);
         load_operand(p, RT_B, color_in(cfg, st, st->col.b), alpha_in(cfg, st, st->alp.b), true);
         load_operand(p, RT_C, color_in(cfg, st, st->col.c), alpha_in(cfg, st, st->alp.c), true);
@@ -618,6 +981,9 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
             fp_op(p, FOP_MOV, 1 + st->col.dest, 0x7, false, fp_t(RT_B, NULL), z, z);
             fp_op(p, FOP_MOV, 1 + st->alp.dest, 0x8, false, fp_t(RT_B, NULL), z, z);
         }
+        g.ranged[st->col.dest][0] = st->col.clamp != 0;
+        g.ranged[st->alp.dest][1] = st->alp.clamp != 0;
+        g.input[st->col.dest][0] = g.input[st->alp.dest][1] = -1;
     }
     if (ztex) {
         gen_ztex(cfg, p);
@@ -820,29 +1186,47 @@ void tev_ref(const TevConfig* cfg, const float ras[2][4], const float tex[8][4],
 int copy_gen(const float colmat[28], bool depth, FpProg* p)
 {
     FpSrc z = fp_t(0, NULL);
-    int mask, half, inv, add, j, slots;
+    bool whole = true, same = true, sum = false; // 8-bit channels, the identity, something to add
+    int mask, half, inv, j, slots, last = 1;
 
+    for (j = 0; j < 16; j++) {
+        whole &= colmat[20 + j / 4] == 255.0f;
+        same &= colmat[j] == (j % 5 == 0 ? 1.0f : 0.0f);
+        sum |= colmat[16 + j / 4] != 0.0f;
+    }
     fp_init(p);
+    p->half = 1u << 1 | 1u << 2;
     fp_tex(p, 1, 0, 0);
-    // round(t * mask) / mask: the bit depth of the destination format.
-    mask = fp_const(p, colmat[20], colmat[21], colmat[22], colmat[23]);
-    half = fp_const(p, 0.5f, 0.5f, 0.5f, 0.5f);
-    inv = fp_const(p, colmat[24], colmat[25], colmat[26], colmat[27]);
     // A Z24S8 word read as A8R8G8B8 is (Z mid, Z low, stencil, Z high); Dolphin's depth texel is (high, mid, low, 1).
-    fp_op(p, FOP_MUL, 1, 0xF, false, fp_t(1, depth ? "wxyz" : NULL), fp_c(mask, NULL), z);
     if (depth) {
-        fp_op(p, FOP_MOV, 1, 8, false, fp_c(mask, "w"), z, z);
+        fp_op(p, FOP_MOV, 1, 0xF, false, fp_t(1, "wxyz"), z, z);
+        fp_op(p, FOP_MOV, 1, 8, false, fp_c(fp_const(p, 1.0f, 0.0f, 0.0f, 0.0f), "x"), z, z);
     }
-    fp_op(p, FOP_ADD, 1, 0xF, false, fp_t(1, NULL), fp_c(half, NULL), z);
-    fp_op(p, FOP_FLR, 1, 0xF, false, fp_t(1, NULL), z, z);
-    fp_op(p, FOP_MUL, 1, 0xF, false, fp_t(1, NULL), fp_c(inv, NULL), z);
+    // round(t * mask) / mask: the bit depth of the destination format. The EFB's own 8 bits need none.
+    if (!whole) {
+        mask = fp_const(p, colmat[20], colmat[21], colmat[22], colmat[23]);
+        half = fp_const(p, 0.5f, 0.5f, 0.5f, 0.5f);
+        inv = fp_const(p, colmat[24], colmat[25], colmat[26], colmat[27]);
+        fp_op(p, FOP_MUL, 1, 0xF, false, fp_t(1, NULL), fp_c(mask, NULL), z);
+        fp_op(p, FOP_ADD, 1, 0xF, false, fp_t(1, NULL), fp_c(half, NULL), z);
+        fp_op(p, FOP_FLR, 1, 0xF, false, fp_t(1, NULL), z, z);
+        fp_op(p, FOP_MUL, 1, 0xF, false, fp_t(1, NULL), fp_c(inv, NULL), z);
+    }
     // The row vector times the matrix whose columns are colmat[0..3], [4..7], [8..11], [12..15].
-    for (j = 0; j < 4; j++) {
-        int col = fp_const(p, colmat[4 * j], colmat[4 * j + 1], colmat[4 * j + 2], colmat[4 * j + 3]);
-        fp_op(p, FOP_DP4, 2, 1 << j, false, fp_t(1, NULL), fp_c(col, NULL), z);
+    if (!same) {
+        for (j = 0; j < 4; j++) {
+            const float* m = &colmat[4 * j];
+
+            fp_op(p, FOP_DP4, 2, 1 << j, false, fp_t(1, NULL), fp_c(fp_const(p, m[0], m[1], m[2], m[3]), NULL), z);
+        }
+        last = 2;
     }
-    add = fp_const(p, colmat[16], colmat[17], colmat[18], colmat[19]);
-    fp_op(p, FOP_ADD, FP_OUT, 0xF, false, fp_t(2, NULL), fp_c(add, NULL), z);
+    if (sum) {
+        fp_op(p, FOP_ADD, FP_OUT, 0xF, false, fp_t(last, NULL),
+              fp_c(fp_const(p, colmat[16], colmat[17], colmat[18], colmat[19]), NULL), z);
+    } else {
+        fp_op(p, FOP_MOV, FP_OUT, 0xF, false, fp_t(last, NULL), z, z);
+    }
     slots = fp_end(p);
     return p->err ? -1 : slots;
 }
@@ -853,6 +1237,7 @@ int plain_gen(FpProg* p)
     int slots;
 
     fp_init(p);
+    p->half = 1u << 1;
     fp_tex(p, 1, 0, 0);
     fp_op(p, FOP_MOV, FP_OUT, 0xF, false, fp_t(1, NULL), z, z);
     slots = fp_end(p);

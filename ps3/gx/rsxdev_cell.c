@@ -51,6 +51,7 @@ static u32 present_vp[8][4];
 static u32 present_vp_n, present_vp_in, present_vp_out;
 static u32 present_fp_off, present_fp_regs;
 static u16 present_fp_tc;
+static bool present_fp_half;
 
 static void (*vblank_fn)(void);
 static void (*flush_hook)(void);
@@ -288,12 +289,167 @@ void dev_local_free(void* ptr)
     }
 }
 
+// ---- Tiled memory, ZCull and the texture cache. The ways they are set up are those of Dusklight PS3, which runs with them
+// on the console.
+
+#define TILE_ALIGN 0x10000u
+#define TILES 8
+static struct {
+    u32 offset, size, pitch;
+    bool depth, bound;
+} tiles[TILES];
+static u32 ntiles;
+static bool tiles_on = true, zcull_on = true;
+static u32 zc_offset, zc_w, zc_h;
+// ZCull has a region; it is on for the next draw; the depths it keeps are not those of the buffer any more.
+static bool zc_bound, zc_enabled, zc_dirty = true;
+// The depth state, as before_draw needs it.
+static bool d_test, d_write, d_export;
+static u32 d_func;
+// Texture memory changed, or a target that may be sampled next: the next draw clears the texture cache first. It was
+// cleared for each texture bound, so most draws began with an empty cache.
+static bool tex_dirty = true;
+
+static void tile_bind(u32 i)
+{
+    // Colours and depths in different banks of the memory: a pixel's two then do not close each other's page.
+    s32 r = gcmSetTileInfo((u8) i, GCM_LOCATION_RSX, tiles[i].offset, tiles[i].size, tiles[i].pitch,
+                           tiles[i].depth ? GCM_COMPMODE_Z32_SEPSTENCIL_REGULAR : GCM_COMPMODE_DISABLED, 0,
+                           tiles[i].depth ? 2 : 0);
+
+    if (r == 0) {
+        r = gcmBindTile((u8) i);
+    }
+    tiles[i].bound = r == 0;
+    ps3_log("rsxdev: tile %u at %08x, %u KB, pitch %u%s: %s (%d)\n", i, tiles[i].offset, tiles[i].size >> 10,
+            tiles[i].pitch, tiles[i].depth ? ", compressed depths" : "", r == 0 ? "bound" : "failed", r);
+}
+
+static void zcull_unbind(void)
+{
+    if (zc_bound) {
+        gcmUnbindZcull(0);
+        zc_bound = false;
+    }
+}
+
+static void zcull_bind(void)
+{
+    s32 r;
+
+    zcull_unbind();
+    rsxSetZCullEnable(ctx, GCM_FALSE, GCM_FALSE);
+    zc_enabled = false;
+    zc_dirty = true;
+    if (!zcull_on || zc_w == 0) {
+        return;
+    }
+    r = gcmBindZcull(0, zc_offset, (zc_w + 63) & ~63u, (zc_h + 63) & ~63u, 0, GCM_ZCULL_Z24S8, GCM_SURFACE_CENTER_1,
+                     GCM_ZCULL_LESS, GCM_ZCULL_LONES, GCM_SCULL_SFUNC_ALWAYS, 0, 0);
+    zc_bound = r == 0;
+    ps3_log("rsxdev: ZCull at %08x, %ux%u: %s (%d)\n", zc_offset, zc_w, zc_h, zc_bound ? "bound" : "failed", r);
+}
+
+void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
+{
+    void* p;
+
+    size = (size + TILE_ALIGN - 1) & ~(TILE_ALIGN - 1);
+    p = dev_local_alloc(TILE_ALIGN, size, offset);
+    if (p == NULL || ntiles == TILES || gcmGetTiledPitchSize(pitch) != pitch) {
+        return p;
+    }
+    tiles[ntiles].offset = *offset;
+    tiles[ntiles].size = size;
+    tiles[ntiles].pitch = pitch;
+    tiles[ntiles].depth = depth;
+    if (tiles_on) {
+        dev_finish();
+        tile_bind(ntiles);
+    }
+    ntiles++;
+    return p;
+}
+
+void dev_zcull(u32 offset, u32 w, u32 h)
+{
+    dev_finish();
+    zc_offset = offset;
+    zc_w = w;
+    zc_h = h;
+    zcull_bind();
+}
+
+static void tiles_unbind(void)
+{
+    u32 i;
+
+    for (i = 0; i < ntiles; i++) {
+        if (tiles[i].bound) {
+            gcmUnbindTile((u8) i);
+            tiles[i].bound = false;
+        }
+    }
+}
+
+void dev_memory_modes(bool tiled, bool zcull)
+{
+    u32 i;
+
+    if (tiled == tiles_on && zcull == zcull_on) {
+        return;
+    }
+    dev_finish();
+    if (tiled != tiles_on) {
+        tiles_on = tiled;
+        tiles_unbind();
+        for (i = 0; i < ntiles && tiled; i++) {
+            tile_bind(i);
+        }
+    }
+    zcull_on = zcull;
+    zcull_bind();
+}
+
+void dev_shutdown(void)
+{
+    dev_finish();
+    zcull_unbind();
+    tiles_unbind();
+}
+
+// Before each draw. ZCull keeps the farthest depth of each block, so it is right for the tests that pass what is nearer. A
+// draw that writes depths by another test, or from its program, leaves it wrong: it then starts anew, and throws nothing
+// away until the next clear of the depths.
+static void before_draw(void)
+{
+    const bool nearer = d_func == GCM_LESS || d_func == GCM_LEQUAL || d_func == GCM_EQUAL;
+    const bool use = zc_bound && d_test && nearer && !d_export;
+
+    if (tex_dirty) {
+        rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
+        tex_dirty = false;
+    }
+    if (use && zc_dirty) {
+        rsxSetZCullInvalidate(ctx);
+        zc_dirty = false;
+    }
+    if (use != zc_enabled) {
+        rsxSetZCullEnable(ctx, use ? GCM_TRUE : GCM_FALSE, GCM_FALSE);
+        zc_enabled = use;
+    }
+    if (d_test && d_write && (!nearer || d_export)) {
+        zc_dirty = true;
+    }
+}
+
 void dev_write_local(void* dst, const void* src, u32 size)
 {
     volatile u32* d = dst;
     const u32* s = src;
     u32 i = 0;
 
+    tex_dirty = true;
     // Local memory is not cached: each store is a transfer of its own, so the wide ones first.
     if ((((uintptr_t) dst | (uintptr_t) src) & 7) == 0) {
         volatile u64* d8 = dst;
@@ -383,6 +539,7 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
     }
     target_w = w;
     target_h = h;
+    tex_dirty = true;
 }
 
 void dev_target(const DevTarget* t)
@@ -421,6 +578,9 @@ void dev_depth(bool test, u32 func, bool write)
 {
     CmdPtr p = cmd_begin(CMD_DEPTH_WORDS);
 
+    d_test = test;
+    d_func = func;
+    d_write = write;
     if (p == NULL) {
         return;
     }
@@ -576,15 +736,16 @@ void dev_vp_constants(u32 first, u32 count, const float* v)
     cmd_end(cmd_vp_constants(p, first, count, v));
 }
 
-void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth)
+void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth, bool half)
 {
-    // The colour comes from R0, 32-bit; the depth, if any, from R1.z.
+    // The colour comes from H0 or R0; the depth, if any, from R1.z.
     CmdPtr p = cmd_begin(CMD_FP_WORDS);
 
+    d_export = depth;
     if (p == NULL) {
         return;
     }
-    cmd_end(cmd_fragment_program(p, offset, regs, texcoords, texcoords4, depth));
+    cmd_end(cmd_fragment_program(p, offset, regs, texcoords, texcoords4, depth, half));
 }
 
 void dev_texture(int unit, const DevTexture* t)
@@ -610,13 +771,12 @@ void dev_texture(int unit, const DevTexture* t)
         [TEX_RGB555] = { GCM_TEXTURE_FORMAT_A1R5G5B5, REMAP(ONE, R, G, A) },
     };
 #undef REMAP
-    CmdPtr p = cmd_begin(2 + CMD_TEXTURE_WORDS + 6);
+    CmdPtr p = cmd_begin(CMD_TEXTURE_WORDS + 6);
     u32 u = (u32) unit;
 
     if (p == NULL) {
         return;
     }
-    p = cmd_1(p, NV40TCL_TEX_CACHE_CTL, GCM_INVALIDATE_TEXTURE);
     if (t == NULL) {
         cmd_end(cmd_texture_control(p, u, GCM_FALSE, 0, 0));
         return;
@@ -683,6 +843,7 @@ void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabl
 
 void dev_draw(u32 prim, u32 count)
 {
+    before_draw();
     // The ring is reused: the vertex cache must not keep old data at these offsets.
     rsxInvalidateVertexCache(ctx);
     rsxDrawVertexArray(ctx, prim, 0, count);
@@ -693,6 +854,7 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     u32 location = (offset & DEV_LOCAL) ? GCM_LOCATION_RSX : GCM_LOCATION_CELL;
     CmdPtr p;
 
+    before_draw();
     if (count - 1 >= CMD_DRAW_INDICES) {
         rsxInvalidateVertexCache(ctx);
         rsxDrawIndexArray(ctx, (u8) prim, offset & ~DEV_LOCAL, count, GCM_INDEX_TYPE_16B, location);
@@ -826,7 +988,7 @@ bool dev_init(void)
 }
 
 void dev_set_present_programs(const u32 (*vp)[4], u32 vp_n, u32 vp_inputs, u32 vp_outputs, u32 fp_offset,
-                              u32 fp_regs, u16 fp_texcoords)
+                              u32 fp_regs, u16 fp_texcoords, bool fp_half)
 {
     memcpy(present_vp, vp, 16u * (vp_n < 8 ? vp_n : 8));
     present_vp_n = vp_n < 8 ? vp_n : 8;
@@ -835,6 +997,7 @@ void dev_set_present_programs(const u32 (*vp)[4], u32 vp_n, u32 vp_inputs, u32 v
     present_fp_off = fp_offset;
     present_fp_regs = fp_regs;
     present_fp_tc = fp_texcoords;
+    present_fp_half = fp_half;
 }
 
 // Draws the quad of pixels x0-x1, y0-y1 of the display with texture t, through the present programs. False when
@@ -951,8 +1114,11 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     rsxSetViewport(ctx, 0, 0, (u16) disp_w, (u16) disp_h, 0.0f, 1.0f, scale, offset);
     rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
     rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
-    rsxSetClearColor(ctx, 0xFF000000);
-    rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+    // Only for the bars beside or above the picture.
+    if (left > 0.0f || top > 0.0f) {
+        rsxSetClearColor(ctx, 0xFF000000);
+        rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+    }
     dev_depth(false, GCM_NEVER + 7, false);
     dev_blend(false, GCM_ONE, GCM_ZERO, GCM_FUNC_ADD);
     dev_alpha_test(false, 0, 0);
@@ -971,7 +1137,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     }
     dev_vertex_program((const u32(*)[4]) present_vp, present_vp_n, DEV_VP_SLOTS, present_vp_in, present_vp_out,
                        1);
-    dev_fragment_program(present_fp_off, present_fp_regs, present_fp_tc, 0, false);
+    dev_fragment_program(present_fp_off, present_fp_regs, present_fp_tc, 0, false, present_fp_half);
     if (!present_quad(left, (float) disp_w - left, top, (float) disp_h - top, &t)) {
         return;
     }
@@ -980,6 +1146,8 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     gcmSetFlip(ctx, (u8) b);
     // The flip runs gcm's state reset.
     attribs.valid = false;
+    rsxSetZCullEnable(ctx, GCM_FALSE, GCM_FALSE);
+    zc_enabled = false;
     flush();
     flips_queued++;
     if (flips_queued <= 4) {

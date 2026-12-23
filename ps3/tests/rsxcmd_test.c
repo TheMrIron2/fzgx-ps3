@@ -110,7 +110,7 @@ int main(void)
         fp.program.fragment.texCoords2D = (u16) (i & ~d);
         fp.program.fragment.texCoordsCentroid = (u16) (i & d);
         rsxLoadFragmentProgramLocation(ctx, &fp, d & 0x0FFFFF80, GCM_LOCATION_RSX);
-        compare("fragment program", cmd_fragment_program(own, d & 0x0FFFFF80, b % 48, i, i & d, c & 1), CMD_FP_WORDS);
+        compare("fragment program", cmd_fragment_program(own, d & 0x0FFFFF80, b % 48, i, i & d, c & 1, false), CMD_FP_WORDS);
 
         ctx = begin();
         // Counts around the batches' sizes, and offsets anywhere in 128 bytes.

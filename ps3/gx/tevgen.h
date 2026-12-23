@@ -103,6 +103,8 @@ u32 tev_konst_read(const TevConfig* cfg);
 #define TEV_VARIES (-1e9f)
 bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2],
                    u32 tex_opaque);
+// Whether tev_gen writes the shortest form of each stage (at first), or all stages alike.
+void tev_set_simplify(bool on);
 // Builds the fragment program; returns its slot count, or -1.
 int tev_gen(const TevConfig* cfg, FpProg* p);
 // CPU reference for one pixel: ras[2] = vertex colours, tex[unit] = the texel each unit returns, depth = window

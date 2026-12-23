@@ -22,10 +22,11 @@
 #include "vxjob.h"
 #include "xfgen.h"
 
-// The largest size of the RSX's EFB: 640x448 become 1280x720. Its memory has this pitch at every size.
-#define EFB_MAX_WIDTH 1280
-#define EFB_MAX_HEIGHT 849
-#define EFB_PITCH (EFB_MAX_WIDTH * 4)
+// The largest size of the RSX's EFB: 640x448 become 1920x1080. Its memory has the same pitch at every size, one the RSX
+// has tiles for.
+#define EFB_MAX_WIDTH 1920
+#define EFB_MAX_HEIGHT 1273
+#define EFB_PITCH 8192
 #define FP_CACHE 2048
 #define VP_CACHE 1024
 #define LAYOUTS 64
@@ -34,7 +35,7 @@
 #define TEX_VERSIONS 4
 #define XFBS 4
 #define XFB_MAX_HEIGHT 576
-#define XFB_MAX_LINES 926 // XFB_MAX_HEIGHT at the largest size
+#define XFB_MAX_LINES 1389 // XFB_MAX_HEIGHT at the largest size
 #define MAX_TEX_SIZE 1024
 // Texture data hashed in full up to this size, sampled above it.
 #define TEX_HASH_FULL 4096
@@ -59,7 +60,7 @@ typedef struct FpEntry {
     void* mem;
     u32 offset;
     u16 regs, texcoords, texcoords4, words;
-    bool depth;
+    bool depth, half; // exports the depth; its colour is a half register
 } FpEntry;
 
 typedef struct VpEntry {
@@ -207,11 +208,15 @@ typedef struct EfbSize {
 } EfbSize;
 static const EfbSize efb_sizes[] = {
     [GX_RSX_640X448] = { EFB_WIDTH, EFB_HEIGHT, 1, 1, 1, 2, 1.0f, 1.0f, 1.0f },
-    [GX_RSX_1280X720] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 2, 45, 28, 4, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
+    [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
+    [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
 };
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
 static volatile bool wide_wanted;
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL)
+static unsigned ways = WAYS_ALL; // in effect
+static volatile unsigned ways_wanted = WAYS_ALL;
 
 // A line of the game's EFB in the RSX's, to the nearest: rectangles that touch still do.
 static inline u32 efb_line(u32 y)
@@ -384,6 +389,7 @@ static FpEntry* fp_build(FpEntry* e, int slots)
     e->texcoords = fp_scratch.texcoords;
     e->texcoords4 = fp_scratch.texcoords4;
     e->depth = fp_scratch.depth;
+    e->half = fp_scratch.half_out;
     e->used = true;
     stats.fragment_programs++;
     ps3_prof.program_builds++;
@@ -563,7 +569,7 @@ static void use_fp(const FpEntry* f)
         if (ps3_diag.gx_ab & 16384) {
             dev_barrier();
         }
-        dev_fragment_program(f->offset, f->regs, f->texcoords, f->texcoords4, f->depth);
+        dev_fragment_program(f->offset, f->regs, f->texcoords, f->texcoords4, f->depth, f->half);
         fp_current = f;
     }
 }
@@ -3940,7 +3946,7 @@ static Xfb* xfb_for(u32 addr)
     x = &xfbs[xfb_next];
     xfb_next = (xfb_next + 1) % XFBS;
     if (x->mem == NULL) {
-        x->mem = dev_local_alloc(128, EFB_PITCH * XFB_MAX_LINES, &x->offset);
+        x->mem = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, false, &x->offset);
         if (x->mem == NULL) {
             return NULL;
         }
@@ -3992,8 +3998,8 @@ static void check_shadow(const TexEntry* e)
     }
 }
 
-// The depth buffer in main memory for gx_rsx_peek_z: every second line, or every fourth at 1280x720, for a smaller transfer
-// (570 KB, 920 KB). One copy is enough: when the RSX writes it during a read, the reader gets this picture's depth or the last one's.
+// The depth buffer in main memory for gx_rsx_peek_z: every second line, every fourth at 1280x720 and every eighth at
+// 1920x1080, for a smaller transfer (570 KB to 1 MB). One copy is enough: when the RSX writes it during a read, the reader gets this picture's depth or the last one's.
 #define PEEK_BYTES (1u << 20)
 #define PEEK_PICTURES 3 // the pictures copied after a peek: the GP thread may be two behind the game
 static const volatile u32* peek_mem;
@@ -4042,11 +4048,27 @@ u32 gx_rsx_peek_z(u32 x, u32 y)
     return z;
 }
 
-// Between two pictures: a new size, with an EFB as gx_rsx_init leaves it.
-static void efb_resize(void)
+// Between two pictures: a new size or other ways, with an EFB as gx_rsx_init leaves it.
+static void efb_change(void)
 {
-    if (efb == efb_wanted) {
+    const unsigned w = ways_wanted;
+
+    if (efb == efb_wanted && ways == w) {
         return;
+    }
+    if ((ways ^ w) & GX_RSX_SHORT_PROGRAMS) {
+        const bool on = (w & GX_RSX_SHORT_PROGRAMS) != 0;
+
+        tev_set_simplify(on);
+        fp_set_propagation(on);
+        fp_set_peephole(on);
+        fp_set_compaction(on);
+        clear_fp_cache();
+    }
+    ways = w;
+    dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);
+    if (efb != efb_wanted) {
+        dev_zcull(efb_target.depth_offset, efb_wanted->width, efb_wanted->height);
     }
     efb = efb_wanted;
     peek_ready = false;
@@ -4063,6 +4085,11 @@ static void efb_resize(void)
 void gx_rsx_set_size(int size)
 {
     efb_wanted = &efb_sizes[size];
+}
+
+void gx_rsx_set_ways(unsigned w)
+{
+    ways_wanted = w;
 }
 
 void gx_rsx_set_wide(bool wide)
@@ -4091,6 +4118,7 @@ static void efb_copy(GpState* s)
     }
     // The rectangle in the RSX's EFB.
     u32 rx = sx * efb->x_num, ry = efb_line(sy), rw = sw * efb->x_num, rh = efb_line(sy + sh) - ry;
+    bool fresh = false;
     if ((v >> 14) & 1) {
         // The GX frame ends here, not at the present, which may come during the next frame's draws.
         frame_draws = 0;
@@ -4107,13 +4135,30 @@ static void efb_copy(GpState* s)
             static const float ident[28] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
                                              255, 255, 255, 255, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f };
             DevTarget t = { x->offset, EFB_PITCH, 0, 0, (u16) rw, (u16) lines };
-            const FpEntry* fp = copy_program(ident, false);
 
             x->width = (u16) rw;
             x->height = (u16) lines;
             x->wide = wide_wanted;
-            if (fp != NULL) {
-                copy_pass(&t, rx, ry, rw, rh, fp, lines != rh, false);
+            // The whole EFB, cleared next: it becomes the picture itself, and the memory of an older picture the EFB.
+            if (rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
+                ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s))) {
+                void* mem = x->mem;
+                u32 offset = x->offset;
+
+                x->mem = efb_color;
+                x->offset = efb_target.color_offset;
+                efb_color = mem;
+                efb_target.color_offset = offset;
+                fresh = true;
+                stats.xfb_swaps++;
+                // Earlier draws may still read the older picture.
+                dev_barrier();
+            } else {
+                const FpEntry* fp = copy_program(ident, false);
+
+                if (fp != NULL) {
+                    copy_pass(&t, rx, ry, rw, rh, fp, lines != rh, false);
+                }
             }
             stats.xfb_copies++;
         }
@@ -4178,11 +4223,15 @@ static void efb_copy(GpState* s)
         dev_target(&efb_target);
         efb_bound = true;
         dev_scissor(rx, ry, rw, rh);
-        dev_clear((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_has_alpha(s), (s->bp[0x40] >> 4) & 1, argb,
+        if (fresh) {
+            // An EFB without alpha reads as 1, whatever this memory had.
+            dev_color_mask(true, true);
+        }
+        dev_clear((cm0 >> 3) & 1, fresh || (((cm0 >> 4) & 1) && efb_has_alpha(s)), (s->bp[0x40] >> 4) & 1, argb,
                   s->bp[0x51] & 0xFFFFFF);
     }
     if ((v >> 14) & 1) {
-        efb_resize();
+        efb_change();
     }
     // The pass changed the RSX state the GX draws keep, and a texture at addr may now be the copy.
     fp_current = NULL;
@@ -4259,7 +4308,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list };
+                                   call_list, dev_shutdown };
 
 const GpBackend* gx_rsx_backend(void)
 {
@@ -4279,9 +4328,9 @@ bool gx_rsx_init(void)
     }
     fp_set_text(false);
     vp_set_text(false);
-    efb_color = dev_local_alloc(128, EFB_PITCH * EFB_MAX_HEIGHT, &efb_target.color_offset);
-    // As tall as the largest XFB copy, whose target borrows this depth buffer.
-    efb_depth = dev_local_alloc(128, EFB_PITCH * XFB_MAX_LINES, &off);
+    // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
+    efb_color = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, false, &efb_target.color_offset);
+    efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, &off);
     tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
     if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL) {
         OSReport("GX RSX: no memory for the EFB and texture buffers\n");
@@ -4303,6 +4352,7 @@ bool gx_rsx_init(void)
     efb_target.depth_pitch = EFB_PITCH;
     efb_target.width = efb->width;
     efb_target.height = efb->height;
+    dev_zcull(off, efb->width, efb->height);
     peek_mem = dev_main_alloc(PEEK_BYTES);
     // The copy pass program: position and texcoord 0 as they are.
     z = vp_t(0, NULL);
@@ -4324,7 +4374,7 @@ bool gx_rsx_init(void)
             return false;
         }
         dev_set_present_programs((const u32(*)[4]) copy_vp.ucode, copy_vp.n, copy_vp.inputs, copy_vp.outputs,
-                                 plain.offset, plain.regs, plain.texcoords);
+                                 plain.offset, plain.regs, plain.texcoords, plain.half);
     }
     // A black EFB with the far depth, alpha 1, as an RGB8 EFB reads.
     dev_target(&efb_target);

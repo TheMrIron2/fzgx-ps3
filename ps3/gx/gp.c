@@ -733,6 +733,9 @@ static void run_stop(void)
     if (backend->finish != NULL) {
         backend->finish(&state);
     }
+    if (backend->stop != NULL) {
+        backend->stop();
+    }
     ps_mutex_lock(&stop_lock);
     stopped = 1;
     ps_cond_broadcast(&stop_cond);

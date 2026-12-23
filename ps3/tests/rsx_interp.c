@@ -158,13 +158,35 @@ static void fp_vector(int op, const float* a, const float* b, const float* c, fl
     }
 }
 
+// x as a half register keeps it: 11 bits of mantissa, and steps of 2^-24 below 2^-14.
+static float to_half(float x)
+{
+    u32 b;
+
+    if (fabsf(x) < 6.103515625e-5f) {
+        return rintf(x * 16777216.0f) / 16777216.0f;
+    }
+    memcpy(&b, &x, 4);
+    if ((b & 0x7F800000) != 0x7F800000) {
+        b = (b + 0x1000 - (~(b >> 13) & 1)) & ~0x1FFFu;
+        memcpy(&x, &b, 4);
+        if (fabsf(x) > 65504.0f) {
+            return x > 0.0f ? INFINITY : -INFINITY;
+        }
+    }
+    return x;
+}
+
 void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample, void* user, float out[4],
             float* depth)
 {
-    float t[64][4];
+    float t[64][4], h[64][4];
+    bool half_out = false;
     int k = 0;
 
-    memset(t, 0, sizeof(t));
+    // Anything not yet written, or written at the other precision, reads as NaN.
+    memset(t, 0xFF, sizeof(t));
+    memset(h, 0xFF, sizeof(h));
     while (k + 4 <= words) {
         u32 w[4], src[3];
         float v[3][4], r[4], konst[4] = { 0, 0, 0, 0 };
@@ -195,7 +217,7 @@ void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample
             int j;
 
             switch (src[i] & 3) {
-            case 0: reg = t[(src[i] >> 2) & 0x3F]; break;
+            case 0: reg = ((src[i] >> 8) & 1) ? h[(src[i] >> 2) & 0x3F] : t[(src[i] >> 2) & 0x3F]; break;
             case 1: reg = in[input]; break;
             default: reg = konst; break;
             }
@@ -217,19 +239,36 @@ void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample
         } else {
             fp_vector(op, v[0], v[1], v[2], r);
         }
+        {
+            static const float scales[8] = { 1, 2, 4, 8, 1, 0.5f, 0.25f, 0.125f };
+
+            for (i = 0; i < 4; i++) r[i] *= scales[(w[2] >> 28) & 7];
+        }
         if (w[0] >> 31) {
             for (i = 0; i < 4; i++) r[i] = r[i] < 0 ? 0 : r[i] > 1 ? 1 : r[i];
         }
         for (i = 0; i < 4; i++) {
-            if ((w[0] >> (9 + i)) & 1) {
-                t[dst][i] = r[i];
+            if (!((w[0] >> (9 + i)) & 1)) {
+                continue;
             }
+            if ((w[0] >> 7) & 1) {
+                h[dst][i] = to_half(r[i]);
+                t[dst / 2][0] = t[dst / 2][1] = t[dst / 2][2] = t[dst / 2][3] = NAN;
+            } else {
+                t[dst][i] = r[i];
+                if (dst < 32) {
+                    memset(h[2 * dst], 0xFF, 32);
+                }
+            }
+        }
+        if (dst == 0 && ((w[0] >> 9) & 0xF) != 0) {
+            half_out = (w[0] >> 7) & 1;
         }
         if (w[0] & 1) {
             break;
         }
     }
-    memcpy(out, t[0], 16);
+    memcpy(out, half_out ? h[0] : t[0], 16);
     if (depth != NULL) {
         *depth = t[1][2];
     }

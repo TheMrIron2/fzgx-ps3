@@ -12,7 +12,7 @@
 
 #include "rsx_interp.h"
 
-#define LOCAL_SIZE (128u << 20)
+#define LOCAL_SIZE (249u << 20)
 #define RING_SIZE (16u << 20)
 // As on the PS3, a reservation ends at a segment end.
 #define RING_SEGMENT (RING_SIZE / 4)
@@ -52,6 +52,7 @@ static u32 vp_start, vp_n;
 static float vconst[468][4];
 static u32 fp_offset;
 static bool fp_depth;
+static u32 fp_regs;
 static DevTexture tex[16];
 static bool tex_on[16];
 // The RSX's attribute registers as the commands set them (rsxdev_cell.c): format, and offset with the location in
@@ -97,6 +98,92 @@ static bool dropping(void)
 {
     return soft_drop && !(presents >= soft_also[0] && presents < soft_also[1]) &&
            !(dump_prefix[0] != 0 && presents + soft_ahead >= soft_dump_from && dump_every - presents % dump_every <= soft_ahead);
+}
+
+// What the RSX would shade: the fragments a drawn picture has for each fragment program, printed at each dump with the
+// instructions and registers of the program. The cost is one the RSX's pipelines take at least: half a cycle an
+// instruction and fragment, more with more than two registers.
+bool soft_fill;
+#define FILLS 512
+static struct {
+    u32 offset, regs, instr, texels;
+    bool blend, zwrite;
+    u64 pixels, hidden;
+} fills[FILLS];
+static u32 nfills, fill_at, fill_copies; // display copies, or changes of the EFB's memory: each is a picture drawn
+static u32 fill_efb;
+static __thread u32 row_shaded, row_hidden;
+
+static void fill_program(void)
+{
+    const u32* w = (const u32*) (local + fp_offset);
+    u32 i;
+
+    for (i = 0; i < nfills; i++) {
+        if (fills[i].offset == fp_offset && fills[i].blend == blend_on && fills[i].zwrite == (depth_test && depth_write)) {
+            fill_at = i;
+            return;
+        }
+    }
+    if (nfills == FILLS) {
+        return;
+    }
+    memset(&fills[nfills], 0, sizeof(fills[0]));
+    fills[nfills].offset = fp_offset;
+    fills[nfills].regs = fp_regs;
+    fills[nfills].blend = blend_on;
+    fills[nfills].zwrite = depth_test && depth_write;
+    for (;;) {
+        u32 a = w[0] << 16 | w[0] >> 16, op = (a >> 24) & 0x3F;
+        bool konst = false;
+
+        for (i = 1; i < 4; i++) {
+            konst |= ((w[i] << 16 | w[i] >> 16) & 3) == 2;
+        }
+        fills[nfills].instr++;
+        fills[nfills].texels += op == 0x17 || op == 0x18;
+        w += konst ? 8 : 4;
+        if (a & 1) {
+            break;
+        }
+    }
+    fill_at = nfills++;
+}
+
+static void fill_report(void)
+{
+    double pixels = 0, hidden = 0, blended = 0, instr = 0, regs = 0, cost = 0, n = fill_copies ? fill_copies : 1;
+    u32 i, k;
+
+    for (i = 0; i < nfills; i++) {
+        double p = (double) fills[i].pixels, r = fills[i].regs > 2 ? fills[i].regs : 2;
+
+        pixels += p;
+        hidden += (double) fills[i].hidden;
+        blended += fills[i].blend ? p : 0;
+        instr += p * fills[i].instr;
+        regs += p * r;
+        cost += p * fills[i].instr * 0.5 * (r / 2 > 1 ? 1 + (r / 2 - 1) * 0.25 : 1);
+    }
+    fprintf(stderr, "fill: picture %u: %.0f fragments, %.0f hidden, %.0f blended; %.2f instructions, %.2f registers; "
+            "%.2f ms at least\n", presents, pixels / n, hidden / n, blended / n, instr / pixels, regs / pixels,
+            cost / n / 24 / 500e6 * 1e3);
+    for (k = 0; k < 12; k++) {
+        u32 best = 0;
+
+        for (i = 1; i < nfills; i++) {
+            if (fills[i].pixels * fills[i].instr > fills[best].pixels * fills[best].instr) {
+                best = i;
+            }
+        }
+        if (nfills == 0 || fills[best].pixels == 0) {
+            break;
+        }
+        fprintf(stderr, "fill:   %8llu fragments, %3u instructions, %u texels, %2u registers%s%s (program %x)\n",
+                (unsigned long long) (fills[best].pixels / n), fills[best].instr, fills[best].texels, fills[best].regs,
+                fills[best].blend ? ", blended" : "", fills[best].zwrite ? ", depth" : "", fills[best].offset);
+        fills[best].pixels = 0;
+    }
 }
 
 void soft_set_dump(const char* prefix)
@@ -219,9 +306,25 @@ void* dev_ring_alloc(u32 size, u32* io_offset)
     return p;
 }
 
+void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
+{
+    return dev_local_alloc(128, size, offset);
+}
+
+void dev_zcull(u32 offset, u32 w, u32 h) {}
+
+void dev_memory_modes(bool tiled, bool zcull) {}
+
+void dev_shutdown(void) {}
+
 void dev_target(const DevTarget* t)
 {
     target = *t;
+    if (t->depth_pitch != 0 && t->color_offset != fill_efb) {
+        fill_efb = t->color_offset;
+        fill_copies += !dropping();
+    }
+    fill_copies += !dropping() && t->depth_pitch == 0 && t->width >= SCREEN_W;
 }
 
 void dev_viewport(const float scale[4], const float offset[4])
@@ -317,9 +420,10 @@ void dev_vp_constants(u32 first, u32 count, const float* v)
     memcpy(vconst[first], v, 16u * count);
 }
 
-void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth)
+void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth, bool half)
 {
     fp_offset = offset;
+    fp_regs = regs;
     fp_depth = depth;
 }
 
@@ -590,8 +694,10 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     z = clamp01(b0 * v0->z + b1 * v1->z + b2 * v2->z + depth_bias / 16777215.0f);
     // With depth export the test waits for the program's depth.
     if (!fp_depth && zp != NULL && depth_test && !compare(depth_func, z, (float) (*zp >> 8) / 16777215.0f)) {
+        row_hidden++;
         return 0;
     }
+    row_shaded++;
     iw = b0 * v0->iw + b1 * v1->iw + b2 * v2->iw;
     memset(in, 0, sizeof(in));
     for (k = 0; k < 16; k++) {
@@ -678,6 +784,7 @@ static u32 rows(int first, int step)
     u32 pixels = 0;
     int x, y;
 
+    row_shaded = row_hidden = 0;
     for (y = job.y0 + first; y < job.y1; y += step) {
         bool inside = false;
 
@@ -694,6 +801,10 @@ static u32 rows(int first, int step)
                 break; // a row's pixels are in one piece
             }
         }
+    }
+    if (soft_fill) {
+        __atomic_fetch_add(&fills[fill_at].pixels, row_shaded, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&fills[fill_at].hidden, row_hidden, __ATOMIC_RELAXED);
     }
     return pixels;
 }
@@ -913,6 +1024,9 @@ void dev_draw(u32 prim, u32 count)
         return;
     }
     run_flush_hook();
+    if (soft_fill) {
+        fill_program();
+    }
     for (i = 0; i < count; i++) {
         transform(i, &v[i]);
     }
@@ -962,6 +1076,9 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
         return;
     }
     run_flush_hook();
+    if (soft_fill) {
+        fill_program();
+    }
     for (i = 0; i < count; i++) {
         u32 k = (u32) (p[2 * i] << 8 | p[2 * i + 1]);
 
@@ -1038,7 +1155,7 @@ void dev_finish(void)
 }
 
 void dev_set_present_programs(const u32 (*vp)[4], u32 vp_n, u32 vp_inputs, u32 vp_outputs, u32 fp_offset,
-                              u32 fp_regs, u16 fp_texcoords)
+                              u32 fp_regs, u16 fp_texcoords, bool fp_half)
 {
 }
 
@@ -1058,6 +1175,12 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     presents++;
     soft_width = w;
     soft_height = h;
+    if (soft_fill && nfills != 0) {
+        if (dump_prefix[0] != 0 && presents % dump_every == 0 && presents >= soft_dump_from) {
+            fill_report();
+            nfills = fill_copies = 0;
+        }
+    }
     if (soft_drop && (dump_prefix[0] == 0 || presents % dump_every != 0 || presents < soft_dump_from)) {
         return;
     }
