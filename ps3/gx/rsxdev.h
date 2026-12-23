@@ -174,6 +174,8 @@ void* dev_main_alloc(uint32_t size);
 // The RSX copies lines of bytes from local memory to dst, inside dev_main_alloc's block, after the draws so far. It does
 // this later: until then the PPE reads what was there before.
 void dev_read_local(void* dst, uint32_t dst_pitch, uint32_t src_offset, uint32_t src_pitch, uint32_t bytes, uint32_t lines);
+// Whether the RSX's working time is measured, for PROF_RSX. The time appears there about a tenth of a second late.
+void dev_time(bool on);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).
 void dev_barrier(void);
 // fn runs before each move of the RSX's PUT, the command buffer segments' too, after which the RSX reads what is

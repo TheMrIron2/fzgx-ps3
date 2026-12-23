@@ -6,7 +6,7 @@
 #include "gp.h"
 #include "rsxdev.h"
 
-// The EFB as the RSX holds it.
+// The EFB as the game sees it. The RSX's may be larger (gx_rsx_set_size).
 #define EFB_WIDTH 640
 #define EFB_HEIGHT 528
 
@@ -19,9 +19,15 @@ void gx_rsx_present(u32 xfb);
 // Whether the system draws over the game (the XMB). Any thread; the presents read it.
 void gx_rsx_set_overlay(bool on);
 
-// What the presents show besides the game: the picture at 16:9, and a picture over it (pixels 0: none).
+// The size the RSX draws the game's 640x448 picture at.
+enum { GX_RSX_640X448, GX_RSX_1280X720 };
+// Any thread. The size changes at the end of the picture being drawn. wide: the pictures ending from now on are made for
+// a 16:9 screen.
+void gx_rsx_set_size(int size);
+void gx_rsx_set_wide(bool wide);
+
+// What the presents show besides the game: a picture over it (pixels 0: none).
 typedef struct GxRsxScreen {
-    bool wide;
     DevOverlay overlay;
 } GxRsxScreen;
 // fn fills a GxRsxScreen at each present, on the GP thread.

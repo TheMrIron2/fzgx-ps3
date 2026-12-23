@@ -819,6 +819,21 @@ static inline s8 camera_mode(Obj_1_bss_F68_Target *camera) {
     return camera->unk_48;
 }
 
+#ifdef TARGET_PS3
+/* The views of a race keep the screen's width from its start: the port can change it later (ps3/os/options.c). */
+void ps3_camera_widen(f32 factor) {
+    s32 i;
+
+    if (lbl_1_bss_F68 != 0) {
+        for (i = 0; i < 4; i++) {
+            game_camera_entries[i].unk_C *= factor;
+        }
+        live_camera->unk_60 *= factor;
+        lbl_1_bss_7ADE8.aspect *= factor;
+    }
+}
+#endif
+
 void fn_1_627C(void) {
     f32 width;
     f32 height;

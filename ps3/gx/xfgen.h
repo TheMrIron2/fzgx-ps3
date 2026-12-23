@@ -61,9 +61,6 @@ int xf_gen(const XfKey* key, VpProg* p);
 #define XF_CONST_REGS_0 (0x03003C00u | XF_VIEWPORT_REGS)
 #define XF_CONST_REGS_1 0x0000007Fu
 
-// Perspective projections into the whole EFB width show 16:9 in its 640 pixels, which the present widens.
-extern bool xf_widescreen;
-
 // The XF part of the constants (C_MTX to C_MISC) as GpState's dirty bits mem_dirty and reg_dirty mark, or all of it
 // when they are NULL. Rows that differ are written as float bits and marked in changed; C_DQ and C_TEV stay.
 void xf_constants(const GpState* s, const u32* mem_dirty, const u32* reg_dirty, float c[C_COUNT][4], u32* changed);

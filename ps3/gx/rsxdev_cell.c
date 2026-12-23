@@ -13,6 +13,7 @@
 
 #include "../os/diag.h"
 #include "../os/prof.h"
+#include "../os/sys.h"
 #include "../os/udplog.h"
 #include "rsxcmd.h"
 
@@ -61,12 +62,56 @@ s32 rsxContextCallback(gcmContextData* context, u32 count);
 static gcmContextCallback sys_callback;
 static u32 hook_opd[2];
 
+// The RSX gets its commands in pieces, each at a move of PUT, and notes the time before and after each: the times between
+// two pieces are waits for the PPE. A piece's place is needed again TIMED pieces later, when the RSX has long done it.
+#define TIMED 128
+static bool time_on, time_open;
+static u32 time_piece;
+
+void dev_time(bool on)
+{
+    time_on = on;
+}
+
+static void time_begin(void)
+{
+    if (time_on) {
+        time_open = true;
+        rsxSetTimeStamp(ctx, time_piece % TIMED * 2);
+    }
+}
+
+// Without room for the command, the piece goes on into the next.
+static void time_end(void)
+{
+    const volatile gcmReportData* report;
+
+    if (!time_open || ctx->current + 2 > ctx->end) {
+        return;
+    }
+    time_open = false;
+    rsxSetTimeStamp(ctx, time_piece % TIMED * 2 + 1);
+    if (++time_piece >= TIMED) {
+        report = gcmGetReportDataAddress(time_piece % TIMED * 2);
+        // Nanoseconds.
+        u64 from = report[0].timer, to = report[1].timer;
+
+        if (from < to && to - from < 1000000000) {
+            ps3_prof.ticks[PROF_RSX] += (to - from) * ps3_sys_timebase_freq() / 1000000000;
+        }
+    }
+}
+
 static void flush(void)
 {
     if (flush_hook != NULL) {
         flush_hook();
     }
+    time_end();
     rsxFlushBuffer(ctx);
+    if (!time_open) {
+        time_begin();
+    }
 }
 
 // At each command buffer segment's end the system's callback moves PUT: the flush hook runs before it.
@@ -78,7 +123,11 @@ static s32 segment_callback(gcmContextData* context, u32 count)
         flush_hook();
     }
     context->callback = sys_callback;
+    time_end();
     r = rsxContextCallback(context, count);
+    if (r == 0 && !time_open) {
+        time_begin();
+    }
     context->callback = (gcmContextCallback) (uintptr_t) hook_opd;
     return r;
 }

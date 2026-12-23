@@ -17,9 +17,10 @@
 #define WINDOW 60
 #define START 30         // a scene's first pictures convert its textures: reported apart
 
-enum { WHOLE, MAIN, GP, RSX, KINDS };
+enum { WHOLE, MAIN, GP, RSX, RSX_WORK, KINDS };
 
-static const char* const kind_names[KINDS] = { "whole", "main thread works", "GP thread works", "GP waits for the RSX" };
+static const char* const kind_names[KINDS] = { "whole", "main thread works", "GP thread works", "GP waits for the RSX",
+                                               "RSX works" };
 
 static int courses[MAX_COURSES] = { 1, 16, 8, 26, 5, 14, 7, 11, 13, 3, 15, 10, 29, 9 };
 static int ncourses = 14, at = -1;
@@ -250,6 +251,7 @@ int ps3_bench_picture(void)
         us[MAIN][count] = less(span, d[PROF_MAIN_SLEEP] + d[PROF_MAIN_RING]);
         us[GP][count] = less(span, d[PROF_GP_IDLE] + d[PROF_GP_RSX] + d[PROF_GP_FLIP]);
         us[RSX][count] = to_us(d[PROF_GP_RSX]);
+        us[RSX_WORK][count] = to_us(d[PROF_RSX]);
         keep_slow(count, us[WHOLE][count], d);
         late += n > 1;
         window += us[WHOLE][count];

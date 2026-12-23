@@ -571,7 +571,7 @@ const SEED_STATUS = {
   "GXP-37": "done",
   "GXP-49": "done",
   "GXP-50": "done",
-  "GXP-51": "todo"
+  "GXP-51": "prog"
 };
 const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true], "GXP-9": [true, true], "GXP-10": [true, true], "GXP-11": [true, true], "GXP-12": [true, true, true], "GXP-14": [true, false], "GXP-19": [true, true], "GXP-20": [true, true], "GXP-21": [true, true], "GXP-22": [true], "GXP-37": [true], "GXP-49": [true, true, true]};
 const ACTIVITY = [
@@ -697,6 +697,11 @@ const ACTIVITY = [
   {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Sand Ocean was blurry close to the machine. The game reads the depth of 66 points of the picture to limit the heat shimmer to the distance, and our function always answered \"far away\". The RSX now copies the depth to main memory while the game asks for it. In RPCS3 the picture is sharp in front of the machine. RPCS3 needs its option \"Write Depth Buffer\" for this. This needs a check on the PS3."},
   {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "A cause of the short crackles in the sound is fixed. After a late moment the sound program could play the last 5 ms again and leave out the next 5 ms, as it did not wait for the game to name the next buffer. A new test of a plain tone had 720 breaks before and has none now. The log counts these moments, so a race on the PS3 can show whether other causes remain."},
   {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "For T2 the short SPE jobs go to one shared queue with libspumars, part of our toolchain. An SPE is then free as soon as its job ends. The start line's video decoder is the first job. Sound and the command reader keep their own SPEs. The load of each SPE is measured first."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "The SELECT menu has RESOLUTION: 640X448, the default, or 1280X720. At 1280x720 the RSX draws every pixel of that size; the picture is not enlarged. The game's own 16:9 mode goes on with it, for the views, the menus and the text, and the saved setting stays as it was. The change works during a race, in both directions. Copies of the picture to textures (shadows, heat shimmer) have the larger size too."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "A picture in the game's own 16:9 mode, chosen in the game's options, now fills a 16:9 screen at 640x448 too. Before, it was shown at 4:3."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "PERFORMANCE shows a third time, RSX: how long the graphics chip works on a picture, without its waits. The log and the benchmark have it as well. In RPCS3 the number includes the emulator's own work, so only the console's number counts."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "Checked: all host tests, with the test scene at both sizes; in RPCS3 the menus, a Mute City race with the size changed in it, Sand Ocean and Lightning at 1280x720. Not checked: split screen at 1280x720, the 16:9 mode at 640x448, and anything of this on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "Next console session, with build/fzgx.pkg and PERFORMANCE on. First at 640x448, the four repairs: the end of a cup, Lightning's walls, Sand Ocean's shimmer, the sound. Then the same courses at 1280x720. An RSX time above 16.6 ms with GAME and DRAW below it means that the graphics chip is the limit."},
   {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "The opening movie no longer stops the game in RPCS3. This needs a check on the PS3."}
 ];
 

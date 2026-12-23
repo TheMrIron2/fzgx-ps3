@@ -156,6 +156,10 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                  ps3_prof.spu_jobs - last_spu_jobs, ps3_prof.spu_ppe - last_spu_ppe,
                  ps3_prof.spu_waits - last_spu_waits,
                  (u32) (span != 0 ? (ps3_prof.spu_wait_ticks - last_spu_ticks) * 1000 / span : 0));
+        if (d[PROF_RSX] != 0 && rs->presents != last_presents) {
+            OSReport("heartbeat %u: RSX: %u us a picture\n", n,
+                     (u32) (d[PROF_RSX] * 1000000 / ps3_sys_timebase_freq() / (rs->presents - last_presents)));
+        }
     }
     last_tev_setups = ps3_prof.tev_setups;
     last_tev_builds = ps3_prof.tev_builds;

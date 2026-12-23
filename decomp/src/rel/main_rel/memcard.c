@@ -2028,6 +2028,9 @@ extern void fn_1_7F49C(u8, s16, u32 *);
 extern void sound_se_play_always(u32);
 extern void fn_1_A6840(u8 value);
 extern u32 fn_1_A6F1C(void);
+#ifdef TARGET_PS3
+extern u32 *fn_1_A6F10(void);
+#endif
 extern u32 fn_1_F4810(void *a0, void *a1, void *a2, void *a3, void *a4, void *a5, void *a6, void *a7, void *a8);
 extern void RumbleSetEnableMask(u8 value);
 extern s32 is_game_progress_dirty(void);
@@ -14889,7 +14892,11 @@ void fn_1_C3378(void) {
     fn_80008BA8(lbl_1_bss_718E0.cal_center, lbl_1_data_2B40, 0x8);
     fn_80008BA8(lbl_1_bss_718E0.cal_max, lbl_1_data_2B50, 0x8);
     fn_80008BA8(lbl_1_bss_718E0.cal_dead, lbl_1_data_2B58, 0x8);
+#ifdef TARGET_PS3 /* the setting, not the port's choice */
+    lbl_1_bss_718E0.display_mode = *fn_1_A6F10();
+#else
     lbl_1_bss_718E0.display_mode = VERSION_SELECT(fn_1_A6F1C(), fn_1_A6F1C(), 0);
+#endif
     pad_init_state();
     fn_80008BA8(lbl_1_bss_718E0.pad_cfg, lbl_1_bss_AA0, 0x150);
     fn_80008BA8(lbl_1_bss_718E0.unk_5556, lbl_1_data_2B60, 0x4);

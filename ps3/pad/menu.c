@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../gx/backend.h"
+#include "../os/bench.h"
 #include "../os/options.h"
 #include "../os/prof.h"
 #include "../os/sys.h"
@@ -14,7 +15,7 @@
 #define MENU_W 448
 #define MENU_H 224
 #define TIMES_W 176
-#define TIMES_H 64
+#define TIMES_H 83
 #define MARGIN 14
 #define CELL_W 12
 #define LINE_H 22
@@ -181,6 +182,9 @@ static bool draw_times(void)
         v = work(span, d[PROF_GP_IDLE] + d[PROF_GP_RSX] + d[PROF_GP_FLIP], presents);
         snprintf(line, sizeof(line), "DRAW %u.%u MS", v / 10, v % 10);
         text(&m, 8, 44, line, COLOR_TEXT);
+        v = work(d[PROF_RSX], 0, presents);
+        snprintf(line, sizeof(line), "RSX  %u.%u MS", v / 10, v % 10);
+        text(&m, 8, 63, line, COLOR_TEXT);
         have_times = true;
     }
     last_now = now;
@@ -196,6 +200,7 @@ static void screen(GxRsxScreen* out)
     static bool was_open;
     u32 s = serial;
 
+    dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on());
     if (open) {
         if (s != drawn || !was_open) {
             draw_menu();

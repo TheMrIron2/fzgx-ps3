@@ -12,7 +12,7 @@
 
 #include "rsx_interp.h"
 
-#define LOCAL_SIZE (96u << 20)
+#define LOCAL_SIZE (128u << 20)
 #define RING_SIZE (16u << 20)
 // As on the PS3, a reservation ends at a segment end.
 #define RING_SEGMENT (RING_SIZE / 4)
@@ -82,6 +82,8 @@ static void run_flush_hook(void)
 
 // Draws drawn and pixels written, for the tests.
 u32 soft_draws, soft_pixels;
+// The size of the last picture presented; the screen here is always SCREEN_W x SCREEN_H.
+u32 soft_width, soft_height;
 // Draws and clears are counted, not drawn: the host game build runs the backend at speed.
 bool soft_drop;
 // With soft_drop: the frames before a dump that are drawn. 3 are enough for the picture shown, which is an earlier
@@ -1009,6 +1011,8 @@ void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
 
 void dev_barrier(void) {}
 
+void dev_time(bool on) {}
+
 void* dev_main_alloc(u32 size)
 {
     return calloc(1, size);
@@ -1052,6 +1056,8 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     dev_attrib(0, 0, 24, 4, 2);
     dev_attrib(8, 16, 24, 2, 2);
     presents++;
+    soft_width = w;
+    soft_height = h;
     if (soft_drop && (dump_prefix[0] == 0 || presents % dump_every != 0 || presents < soft_dump_from)) {
         return;
     }
@@ -1083,6 +1089,19 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     snprintf(path, sizeof(path), "%s%03u.ppm", dump_prefix, presents);
     f = fopen(path, "wb");
     if (f == NULL) {
+        return;
+    }
+    // A larger picture whole, without the overlay.
+    if (w > SCREEN_W) {
+        fprintf(f, "P6\n%u %u\n255\n", w, h);
+        for (y = 0; y < h; y++) {
+            for (x = 0; x < w; x++) {
+                u32 p = *(u32*) (local + src_offset + y * src_pitch + x * 4);
+                u8 rgb[3] = { (u8) (p >> 16), (u8) (p >> 8), (u8) p };
+                fwrite(rgb, 1, 3, f);
+            }
+        }
+        fclose(f);
         return;
     }
     fprintf(f, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);

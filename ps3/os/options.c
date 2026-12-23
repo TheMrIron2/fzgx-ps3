@@ -7,16 +7,21 @@
 
 #include <dolphin/os.h>
 
+#include "../gx/backend.h"
 #include "../gx/gp.h"
+#include "../include/gx_pipe.h"
 #include "sys.h"
 
+static const char* const resolutions[] = { "640X448", "1280X720" };
 static const char* const off_on[] = { "OFF", "ON" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
+    [OPT_RESOLUTION] = { "resolution", "RESOLUTION",
+                         { "1280X720 IS SHARPER, AND TURNS ON", "THE GAME'S OWN 16:9 PICTURE." }, resolutions, 2, 0 },
     [OPT_FRAME_OVERLAP] = { "frame_overlap", "FRAME OVERLAP",
                             { "PREPARE THE NEXT PICTURE WHILE", "THE LAST ONE IS DRAWN. FASTER." }, off_on, 2, 1 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
-                          { "SHOW THE FRAME RATE AND EACH", "THREAD'S TIME FOR A PICTURE." }, off_on, 2, 0 },
+                          { "SHOW THE FRAME RATE AND HOW LONG", "THE GAME, DRAWING AND RSX TAKE." }, off_on, 2, 0 },
 };
 
 static volatile int value[OPT_COUNT];
@@ -70,8 +75,41 @@ void ps3_options_save(void)
     }
 }
 
+// decomp/src/rel/main_rel: whether the game shows 16:9, by its own setting or by ps3_widescreen; and the change of the
+// width of the views of a race that runs.
+signed char fn_1_A5DC4(void);
+void ps3_camera_widen(float factor);
+
+// The resolution in effect, which the menu's value becomes between two pictures.
+static int resolution;
+
+int ps3_widescreen(void)
+{
+    return resolution != GX_RSX_640X448;
+}
+
+static void apply_resolution(void)
+{
+    static bool wide;
+    int wanted = ps3_option(OPT_RESOLUTION);
+
+    if (wanted != resolution) {
+        // The pictures so far end with the shape they were made for.
+        __GXPipeWaitIdle();
+        resolution = wanted;
+        gx_rsx_set_size(wanted);
+    }
+    if ((fn_1_A5DC4() != 0) != wide) {
+        wide = !wide;
+        gx_rsx_set_wide(wide);
+        ps3_camera_widen(wide ? 4.0f / 3.0f : 3.0f / 4.0f);
+        OSReport("option: the picture is %s\n", wide ? "16:9" : "4:3");
+    }
+}
+
 void ps3_options_apply(void)
 {
+    apply_resolution();
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
 }

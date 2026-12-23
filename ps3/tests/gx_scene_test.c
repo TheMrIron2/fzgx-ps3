@@ -18,7 +18,7 @@
 
 void soft_set_dump(const char* prefix);
 const u32* soft_screen(void);
-extern u32 soft_draws, soft_pixels;
+extern u32 soft_draws, soft_pixels, soft_width, soft_height;
 uint32_t soft_texel(const DevTexture* t, uint32_t x, uint32_t y);
 
 // Expects the screen pixel at (x, y) within tol of rgb.
@@ -162,6 +162,49 @@ static void check_peek(void)
     }
 }
 
+// The last picture shown, in 640x448 pixels at every size.
+static void check_cells(void)
+{
+    // Cell 1: the checker's top-left square is red.
+    expect("checker", 228, 28, 0xFF0000, 8);
+    // Cell 2: the right of the gradient is green only.
+    expect("I8 x konst", 600, 77, 0x00F0C0 & 0x00FF00, 40);
+    // Cell 3: the first, middle and last bars of the palette, then the CMPR texture.
+    expect("palette red", 25, 222, 0xFF0000, 8);
+    expect("palette cyan", 65, 222, 0x00FFFF, 8);
+    expect("palette white", 95, 222, 0xFFFFFF, 8);
+    expect("CMPR green", 180, 190, 0x00FF00, 8);
+    // Cell 4: the lit side of the sphere, its dark side, and beside it.
+    expect("sphere, lit", 305, 207, 0xffffff, 12);
+    expect("sphere, dark", 345, 250, 0x230202, 12);
+    expect("background", 230, 222, 0x181830, 4);
+    // Cell 6: red at half alpha over blue.
+    expect("blend", 10 + 0.45 * 200, 300 + 0.3 * 135, 0x800080, 6);
+    // Cell 8: the clockwise triangle shows, the other is culled.
+    expect("cull keeps", 430 + 0.12 * 200, 300 + 0.88 * 135, 0xFFFF00, 8);
+    expect("cull drops", 430 + 0.12 * 200, 300 + 0.14 * 135, 0x181830, 8);
+}
+
+// The same picture at 1280x720: the size changes at the end of a picture, and a copy to a texture then has it too.
+static void check_large(void)
+{
+    u32 xfb = 0, n;
+
+    gx_rsx_set_size(GX_RSX_1280X720);
+    for (n = 0; n < 3; n++) {
+        gx_rsx_peek_z(300, 367);
+        xfb = gx_scene_frame(10);
+        gp_fifo_sync();
+        gx_rsx_present(xfb);
+    }
+    if (soft_width != 1280 || soft_height != 720) {
+        printf("FAIL large: %ux%u\n", soft_width, soft_height);
+        failures++;
+    }
+    check_cells();
+    check_peek();
+}
+
 int main(int argc, char** argv)
 {
     u8* arena = memalign(32, ARENA_SIZE);
@@ -199,29 +242,13 @@ int main(int argc, char** argv)
            st.draws, st.dropped_draws, st.vertex_programs, st.fragment_programs, st.textures, st.efb_copies,
            st.xfb_copies, st.presents, st.unsupported);
     printf("software RSX: %u draws, %u pixels\n", soft_draws, soft_pixels);
-    // Cell 1: the checker's top-left square is red.
-    expect("checker", 228, 28, 0xFF0000, 8);
-    // Cell 2: the right of the gradient is green only.
-    expect("I8 x konst", 600, 77, 0x00F0C0 & 0x00FF00, 40);
-    // Cell 3: the first, middle and last bars of the palette, then the CMPR texture.
-    expect("palette red", 25, 222, 0xFF0000, 8);
-    expect("palette cyan", 65, 222, 0x00FFFF, 8);
-    expect("palette white", 95, 222, 0xFFFFFF, 8);
-    expect("CMPR green", 180, 190, 0x00FF00, 8);
-    // Cell 4: the lit side of the sphere, its dark side, and beside it.
-    expect("sphere, lit", 305, 207, 0xffffff, 12);
-    expect("sphere, dark", 345, 250, 0x230202, 12);
-    expect("background", 230, 222, 0x181830, 4);
-    // Cell 6: red at half alpha over blue.
-    expect("blend", 10 + 0.45 * 200, 300 + 0.3 * 135, 0x800080, 6);
-    // Cell 8: the clockwise triangle shows, the other is culled.
-    expect("cull keeps", 430 + 0.12 * 200, 300 + 0.88 * 135, 0xFFFF00, 8);
-    expect("cull drops", 430 + 0.12 * 200, 300 + 0.14 * 135, 0x181830, 8);
+    check_cells();
     if (st.presents != 2 || st.dropped_draws != 0 || gs.unknown_opcodes != 0) {
         printf("FAIL: presents %u, dropped draws %u\n", st.presents, st.dropped_draws);
         failures++;
     }
     check_peek();
+    check_large();
     check_textures();
     printf("%s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures != 0;
