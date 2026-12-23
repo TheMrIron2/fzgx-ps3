@@ -863,19 +863,7 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
             code |= (u16) (1u << (4 + i));
         }
     }
-    for (i = 0; i < 6; i++) {
-        if (!((rows >> i) & 1)) {
-            continue;
-        }
-        if (slot < 8) {
-            cfg->min[i / 2][i & 1] = (s8) (FIN_TC0 + slot++);
-            ind_row(s, i / 2, i & 1, vals[10 + i]);
-            *mask |= (u16) (1u << (10 + i));
-        } else {
-            ind_row(s, i / 2, i & 1, cfg->mval[i / 2][i & 1]);
-            code |= (u16) (1u << (10 + i));
-        }
-    }
+    // The interpolants go in the order of the mask's bits, as the vertex program writes them: fog before the matrices.
     cfg->fog = (u8) ((s->bp[0xF1] >> 21) & 7);
     if (cfg->fog == 1 || cfg->fog == 3) {
         cfg->fog = FOG_NONE;
@@ -898,6 +886,19 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
         } else {
             memcpy(cfg->fog_color, fog_color, 16);
             code |= 1u << 9;
+        }
+    }
+    for (i = 0; i < 6; i++) {
+        if (!((rows >> i) & 1)) {
+            continue;
+        }
+        if (slot < 8) {
+            cfg->min[i / 2][i & 1] = (s8) (FIN_TC0 + slot++);
+            ind_row(s, i / 2, i & 1, vals[10 + i]);
+            *mask |= (u16) (1u << (10 + i));
+        } else {
+            ind_row(s, i / 2, i & 1, cfg->mval[i / 2][i & 1]);
+            code |= (u16) (1u << (10 + i));
         }
     }
     if (((s->bp[0xF5] >> 2) & 3) == ZT_ADD || ((s->bp[0xF5] >> 2) & 3) == ZT_REPLACE) {
@@ -1086,6 +1087,21 @@ static void tev_check(const GpState* s, u32 numtexgens, u32 tco)
     memset(vals, 0, sizeof(vals));
     build_tev(s, (int) numtexgens, tco, &cfg, vals, &mask);
     checks++;
+    // The vertex program writes the rows in the order of the mask's bits: so must the fragment program read them.
+    {
+        int i, slot = FIN_TC0 + (int) numtexgens;
+
+        for (i = 0; i < 16; i++) {
+            if ((mask >> i) & 1) {
+                int pin = i < 4 ? cfg.kin[i] : i < 8 ? cfg.rin[i - 4] : i == 8 ? cfg.fog_pin : i == 9 ? cfg.fog_cin :
+                          cfg.min[(i - 10) / 2][(i - 10) & 1];
+
+                if (pin != slot++ && errors++ < 20) {
+                    ps3_log("tev check: setup %u has row %d in input %d (mask %#x)\n", checks, i, pin, mask);
+                }
+            }
+        }
+    }
     if (fp_get(&cfg) != memo.f || mask != memo.tev_mask || memcmp(vals, memo.tev, sizeof(vals)) != 0) {
         if (errors++ < 20) {
             ps3_log("tev check: setup %u differs: mask %#x against %#x, program %s\n", checks, mask, memo.tev_mask,
