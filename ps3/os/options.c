@@ -13,6 +13,7 @@
 #include "sys.h"
 
 static const char* const resolutions[] = { "640X448", "1280X720", "1920X1080" };
+static const char* const original_native[] = { "ORIGINAL", "NATIVE" };
 static const char* const off_on[] = { "OFF", "ON" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
@@ -26,6 +27,10 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                     { "PIXELS NEAR EACH OTHER ARE SO IN", "MEMORY, DEPTHS PACKED. FASTER." }, off_on, 2, 1 },
     [OPT_ZCULL] = { "zcull", "ZCULL",
                     { "THE RSX SKIPS WHOLE BLOCKS OF", "HIDDEN PIXELS. FASTER." }, off_on, 2, 1 },
+    [OPT_SOLID] = { "solid", "SOLID DRAWS",
+                    { "NO BLENDING WHERE THE PICTURE IS", "THE SAME WITHOUT IT. FASTER." }, off_on, 2, 1 },
+    [OPT_LAYERS] = { "layers", "HAZE AND GLASS",
+                     { "ORIGINAL DRAWS THEM TWICE, AS THE", "GAMECUBE'S RESULT NEEDS HERE." }, original_native, 2, 1 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
                           { "SHOW THE FRAME RATE AND HOW LONG", "THE GAME, DRAWING AND RSX TAKE." }, off_on, 2, 0 },
 };
@@ -117,7 +122,8 @@ void ps3_options_apply(void)
 {
     apply_resolution();
     gx_rsx_set_ways((ps3_option(OPT_SHADERS) ? GX_RSX_SHORT_PROGRAMS : 0) | (ps3_option(OPT_TILES) ? GX_RSX_TILED : 0) |
-                    (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0));
+                    (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0) | (ps3_option(OPT_SOLID) ? GX_RSX_SOLID : 0) |
+                    (ps3_option(OPT_LAYERS) ? GX_RSX_COVER : 0));
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
 }

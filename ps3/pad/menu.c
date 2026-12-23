@@ -70,8 +70,19 @@ typedef struct Image {
 static u32 menu_pixels[MENU_W * MENU_H] __attribute__((aligned(128)));
 static u32 times_pixels[TIMES_W * TIMES_H] __attribute__((aligned(128)));
 
+// A page's rows: options, or another page.
+#define TO_GRAPHICS OPT_COUNT
+static const struct {
+    const char* title;
+    int n, rows[6];
+} pages[] = {
+    { "PS3 OPTIONS", 4, { OPT_RESOLUTION, TO_GRAPHICS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE } },
+    { "GRAPHICS", 5, { OPT_LAYERS, OPT_SOLID, OPT_SHADERS, OPT_TILES, OPT_ZCULL } },
+};
+#define AT(page, row) ((page) << 8 | (row))
+
 static volatile bool open;
-static volatile int row;
+static volatile int at; // AT(page, row), one value for both threads
 // Changes with the menu's picture; the GP thread draws it again when it differs from drawn.
 static volatile u32 serial = 1;
 static u32 drawn;
@@ -119,26 +130,35 @@ static void text(const Image* m, int x, int y, const char* s, u32 argb)
 static void draw_menu(void)
 {
     const Image m = { menu_pixels, MENU_W, MENU_H };
-    int r, at = row, y = MARGIN;
+    const int now = at, page = now >> 8, cursor = now & 0xFF, which = pages[page].rows[cursor];
+    int r, y = MARGIN;
 
     panel(&m);
-    text(&m, MARGIN, y, "PS3 OPTIONS", COLOR_TITLE);
+    text(&m, MARGIN, y, pages[page].title, COLOR_TITLE);
     y += LINE_H + LINE_H / 2;
-    for (r = 0; r < OPT_COUNT; r++, y += LINE_H) {
-        const Ps3Option* o = &ps3_options[r];
+    for (r = 0; r < pages[page].n; r++, y += LINE_H) {
+        const int option = pages[page].rows[r];
+        const Ps3Option* o = &ps3_options[option];
         char v[24];
 
-        if (r == at) {
+        if (r == cursor) {
             fill(&m, MARGIN - 6, y - 4, MENU_W - 2 * MARGIN + 12, LINE_H, COLOR_CURSOR);
         }
+        if (option == TO_GRAPHICS) {
+            text(&m, MARGIN, y, "GRAPHICS", COLOR_TEXT);
+            text(&m, VALUE_X, y, "  OPEN >", COLOR_TEXT);
+            continue;
+        }
         text(&m, MARGIN, y, o->label, COLOR_TEXT);
-        snprintf(v, sizeof(v), r == at ? "< %s >" : "  %s", o->values[ps3_option(r)]);
+        snprintf(v, sizeof(v), r == cursor ? "< %s >" : "  %s", o->values[ps3_option(option)]);
         text(&m, VALUE_X, y, v, COLOR_TEXT);
     }
     y = MENU_H - MARGIN - 3 * LINE_H;
-    text(&m, MARGIN, y, ps3_options[at].help[0], COLOR_DIM);
-    text(&m, MARGIN, y + LINE_H - 4, ps3_options[at].help[1], COLOR_DIM);
-    text(&m, MARGIN, MENU_H - MARGIN - 14, "LEFT/RIGHT CHANGE    SELECT CLOSE", COLOR_TITLE);
+    text(&m, MARGIN, y, which == TO_GRAPHICS ? "HOW THE PICTURE IS DRAWN: AS THE" : ps3_options[which].help[0], COLOR_DIM);
+    text(&m, MARGIN, y + LINE_H - 4, which == TO_GRAPHICS ? "GAMECUBE DID, OR AS THE PS3 WOULD." : ps3_options[which].help[1],
+         COLOR_DIM);
+    text(&m, MARGIN, MENU_H - MARGIN - 14,
+         page != 0 ? "LEFT/RIGHT CHANGE    CIRCLE BACK" : "LEFT/RIGHT CHANGE    SELECT CLOSE", COLOR_TITLE);
 }
 
 // Tenths of a millisecond of the span's work for each of n pictures.
@@ -243,16 +263,19 @@ static void close_menu(u16 down)
 
 static void navigate(u16 down, u8 dir)
 {
-    int r = row, step = (dir & DIR_LEFT) ? -1 : (dir & DIR_RIGHT) || (down & PAD_BUTTON_A) ? 1 : 0;
+    const int page = at >> 8, r = at & 0xFF, n = pages[page].n, option = pages[page].rows[r];
+    int step = (dir & DIR_LEFT) ? -1 : (dir & DIR_RIGHT) || (down & PAD_BUTTON_A) ? 1 : 0;
 
     if (dir & DIR_UP) {
-        row = (r + OPT_COUNT - 1) % OPT_COUNT;
+        at = AT(page, (r + n - 1) % n);
     } else if (dir & DIR_DOWN) {
-        row = (r + 1) % OPT_COUNT;
-    } else if (step != 0) {
-        int n = ps3_options[r].count;
+        at = AT(page, (r + 1) % n);
+    } else if (step > 0 && option == TO_GRAPHICS) {
+        at = AT(1, 0);
+    } else if (step != 0 && option != TO_GRAPHICS) {
+        const int values = ps3_options[option].count;
 
-        ps3_option_set(r, (ps3_option(r) + step + n) % n);
+        ps3_option_set(option, (ps3_option(option) + step + values) % values);
         changed = true;
     } else {
         return;
@@ -301,7 +324,11 @@ bool ps3_menu_pad(PADStatus status[PAD_MAX_CONTROLLERS], bool select)
         select = true;
     }
     if (open) {
-        if (select || (down & (PAD_BUTTON_START | PAD_BUTTON_B))) {
+        if ((down & (PAD_BUTTON_B | PAD_BUTTON_X)) && (at >> 8) != 0) {
+            // Back to the row that opened the page.
+            at = AT(0, 1);
+            serial++;
+        } else if (select || (down & (PAD_BUTTON_START | PAD_BUTTON_B | PAD_BUTTON_X))) {
             close_menu(down);
         } else {
             navigate(down, dir_down);

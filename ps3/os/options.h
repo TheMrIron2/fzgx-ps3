@@ -11,6 +11,8 @@ enum {
     OPT_SHADERS,       // ways the RSX works faster (gx_rsx_set_ways), to compare
     OPT_TILES,
     OPT_ZCULL,
+    OPT_SOLID,
+    OPT_LAYERS,        // GX_RSX_COVER
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };

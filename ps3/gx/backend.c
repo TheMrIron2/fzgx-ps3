@@ -214,7 +214,7 @@ static const EfbSize efb_sizes[] = {
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
 static volatile bool wide_wanted;
-#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL)
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER)
 static unsigned ways = WAYS_ALL; // in effect
 static volatile unsigned ways_wanted = WAYS_ALL;
 
@@ -291,12 +291,16 @@ static struct {
     const FpEntry* dst_f;
     AlphaTest alpha;
     bool depth_test, color_write;
-    // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), and whether the
-    // RSX has the blend of the one pass.
-    bool dst_one, dst_one_set;
+    // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), or whether one
+    // pass is to do all the same (GX_RSX_COVER); and which blend of one pass the RSX has.
+    bool dst_one, dst_cover;
+    enum { ONE_NONE, ONE_ALPHA, ONE_SOLID, ONE_COVER } dst_one_set;
     u32 depth_func;
     bool depth_write;
     u16 blend_src, blend_dst, blend_eq;
+    // Whether the registers ask for a blend by the program's alpha ("over"), and whether the RSX has it off as the
+    // program's alpha is 1 at every pixel (solid_blend).
+    bool blend_over, blend_off;
     // The textures as bind_textures left them: the units the program samples. tex_memo has their register words.
     u32 tex_gen, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
 } memo;
@@ -1402,7 +1406,26 @@ static void set_blend(bool on, u16 src, u16 dst, u16 eq)
     memo.blend_src = src;
     memo.blend_dst = dst;
     memo.blend_eq = eq;
+    memo.blend_over = on && (src == DEV_SRC_ALPHA || src == DEV_ONE) && dst == DEV_ONE_MINUS_SRC_ALPHA &&
+                      eq == DEV_EQ_ADD;
+    memo.blend_off = false;
     dev_blend(on, src, dst, eq);
+}
+
+// The game draws solid things, the track and the walls too, with the blend of clear ones and an alpha of 1. The GameCube
+// has its picture in the chip, so that costs it nothing. The RSX reads the pixel from memory first: there the blend goes
+// off where it changes nothing. Returns whether it is off.
+static bool program_alpha_one(const GpState* s, const FpEntry* f);
+
+static bool solid_blend(const GpState* s, const FpEntry* f)
+{
+    bool off = memo.blend_over && memo.dst_mode == DST_OFF && (ways & GX_RSX_SOLID) && program_alpha_one(s, f);
+
+    if (off != memo.blend_off) {
+        memo.blend_off = off;
+        dev_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
+    }
+    return off;
 }
 
 static void set_depth(bool test, u32 func, bool write)
@@ -1416,7 +1439,7 @@ static void set_depth(bool test, u32 func, bool write)
 // The blend of DST_BLENDED: the program has the source factor in its colour, and its alpha goes in as it is.
 static void dst_blended(void)
 {
-    dev_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255);
+    dev_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255, false);
     dst_test(memo.dst_word);
 }
 
@@ -1444,7 +1467,7 @@ static void apply_dst_alpha(const GpState* s)
     }
     if (blended && memo.color_write) {
         memo.dst_mode = DST_TWO_PASSES;
-        memo.dst_one_set = false;
+        memo.dst_one_set = ONE_NONE;
         dev_color_mask(true, false);
         // The first pass has changed the alpha by then.
         if (!(cm0 & (1u << 11)) && (((cm0 >> 8) & 7) >= 6 || ((cm0 >> 5) & 7) >= 6)) {
@@ -1583,6 +1606,10 @@ static void state_check(const GpState* s)
         // The last draw's one pass (issue) follows its program, not the registers.
         dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
         dev_color_mask(true, false);
+    }
+    if (memo.blend_off) {
+        // So does solid_blend's.
+        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
     }
     n = dev_debug_raster(before, sizeof(before));
     memo.state_ok = false;
@@ -2524,7 +2551,7 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     dev_finish();
     memcpy(before[0], efb[0], BYTES);
     memcpy(before[1], efb[1], BYTES);
-    memo.dst_one = false;
+    memo.dst_one = memo.dst_cover = false;
     memo.dst_f = dst_program(memo.f, memo.dst_word & ~DST_MUL, true);
     issue(indexed, prim, at, count);
     dev_finish();
@@ -2569,15 +2596,25 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
     }
 #endif
     before_rsx_draw();
-    if (memo.dst_mode == DST_TWO_PASSES && memo.dst_one) {
-        if (!memo.dst_one_set) {
-            memo.dst_one_set = true;
-            dev_blend_alpha(memo.blend_src, memo.blend_dst, memo.blend_eq, (u8) memo.dst_word);
+    if (memo.dst_mode == DST_TWO_PASSES && (memo.dst_one || memo.dst_cover)) {
+        // The program's own alpha of 1 is the constant 255: no blend at all.
+        int set = !memo.dst_one ? ONE_COVER :
+                  memo.blend_over && (memo.dst_word & 0xFF) == 255 && (ways & GX_RSX_SOLID) ? ONE_SOLID : ONE_ALPHA;
+
+        if (memo.dst_one_set != set) {
+            memo.dst_one_set = set;
+            if (set == ONE_SOLID) {
+                dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+            } else {
+                dev_blend_alpha(memo.blend_src, memo.blend_dst, memo.blend_eq, (u8) memo.dst_word, set == ONE_COVER);
+            }
             dev_color_mask(true, true);
         }
-        stats.dst_one_draws++;
+        stats.dst_one_draws += memo.dst_one;
+        stats.dst_cover_draws += !memo.dst_one;
+        stats.solid_draws += set == ONE_SOLID;
     } else if (memo.dst_mode == DST_TWO_PASSES) {
-        memo.dst_one_set = false;
+        memo.dst_one_set = ONE_NONE;
         use_fp(memo.dst_f);
         dst_test(memo.dst_word);
         dev_depth(memo.depth_test, memo.depth_func, false);
@@ -3012,7 +3049,8 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     use_vp(v);
     memo.dst_f = f;
     memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
-    if (memo.dst_mode != DST_OFF && !memo.dst_one) {
+    memo.dst_cover = memo.dst_mode == DST_TWO_PASSES && !memo.dst_one && memo.blend_over && (ways & GX_RSX_COVER);
+    if (memo.dst_mode != DST_OFF && !memo.dst_one && !memo.dst_cover) {
         bool first = memo.dst_mode == DST_TWO_PASSES;
 
         memo.dst_f = dst_program(f, memo.dst_word, first);
@@ -3025,6 +3063,9 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         if (memo.dst_f == NULL) {
             return NULL;
         }
+    }
+    if (memo.dst_mode == DST_OFF && memo.blend_over) {
+        stats.solid_draws += solid_blend(s, f);
     }
     use_fp(memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED ? memo.dst_f : f);
     dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);

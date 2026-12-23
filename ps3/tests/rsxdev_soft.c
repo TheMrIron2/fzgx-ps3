@@ -37,6 +37,7 @@ static u32 depth_func;
 static float depth_bias;
 static bool blend_on;
 static u16 blend_src, blend_dst, blend_eq;
+static bool blend_alpha_over;
 static int blend_alpha = -1; // dev_blend_alpha's, or -1
 static bool alpha_on;
 static u32 alpha_func;
@@ -113,6 +114,22 @@ static struct {
 static u32 nfills, fill_at, fill_copies; // display copies, or changes of the EFB's memory: each is a picture drawn
 static u32 fill_efb;
 static __thread u32 row_shaded, row_hidden;
+static u32 draw_shaded, draw_hidden;
+FILE* soft_trace; // a line for each draw that is drawn: what it costs and how it is drawn
+
+static void trace_draw(u32 count)
+{
+    fprintf(soft_trace, "%u %u %u %u %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
+            presents, soft_draws, count, draw_shaded, draw_hidden, blend_on, blend_src, blend_dst, blend_eq,
+            depth_test, depth_func, depth_write, alpha_on, mask_rgb, mask_alpha, fp_offset, fills[fill_at].instr,
+            fills[fill_at].texels, target.color_offset, sc_w, sc_h);
+    for (u32 i = 0; i < 8; i++) {
+        if (tex_on[i]) {
+            fprintf(soft_trace, " tex%u %x %ux%u", i, tex[i].offset, tex[i].width, tex[i].height);
+        }
+    }
+    fputc('\n', soft_trace);
+}
 
 static void fill_program(void)
 {
@@ -353,15 +370,17 @@ void dev_depth_bias(float units)
     depth_bias = units;
 }
 
-void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha)
+void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha, bool over)
 {
     dev_blend(true, src, dst, eq);
     blend_alpha = alpha;
+    blend_alpha_over = over;
 }
 
 void dev_blend(bool enable, u16 src, u16 dst, u16 eq)
 {
     blend_alpha = -1;
+    blend_alpha_over = false;
     blend_on = enable;
     blend_src = src;
     blend_dst = dst;
@@ -507,6 +526,7 @@ uint32_t dev_debug_raster(void* out, uint32_t size)
     RASTER(blend_dst)
     RASTER(blend_eq)
     RASTER(blend_alpha)
+    RASTER(blend_alpha_over)
     RASTER(alpha_on)
     RASTER(alpha_func)
     RASTER(alpha_ref)
@@ -748,7 +768,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
             r[i] = clamp01(blend_eq == DEV_EQ_REVERSE_SUBTRACT ? d - s : s + d);
         }
         if (blend_alpha >= 0) {
-            r[3] = col[3] * (float) blend_alpha / 255.0f;
+            r[3] = clamp01(col[3] * (float) blend_alpha / 255.0f + (blend_alpha_over ? dst[3] * (1.0f - col[3]) : 0.0f));
         }
         memcpy(col, r, 16);
     }
@@ -805,6 +825,8 @@ static u32 rows(int first, int step)
     if (soft_fill) {
         __atomic_fetch_add(&fills[fill_at].pixels, row_shaded, __ATOMIC_RELAXED);
         __atomic_fetch_add(&fills[fill_at].hidden, row_hidden, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&draw_shaded, row_shaded, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&draw_hidden, row_hidden, __ATOMIC_RELAXED);
     }
     return pixels;
 }
@@ -1026,6 +1048,7 @@ void dev_draw(u32 prim, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
+        draw_shaded = draw_hidden = 0;
     }
     for (i = 0; i < count; i++) {
         transform(i, &v[i]);
@@ -1063,6 +1086,9 @@ void dev_draw(u32 prim, u32 count)
         break;
     }
     free(v);
+    if (soft_trace != NULL) {
+        trace_draw(count);
+    }
 }
 
 void dev_draw_indexed(u32 prim, u32 offset, u32 count)
@@ -1078,6 +1104,7 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
+        draw_shaded = draw_hidden = 0;
     }
     for (i = 0; i < count; i++) {
         u32 k = (u32) (p[2 * i] << 8 | p[2 * i + 1]);
@@ -1100,6 +1127,9 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     }
 #undef IDX
     free(v);
+    if (soft_trace != NULL) {
+        trace_draw(count);
+    }
 }
 
 void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)

@@ -92,8 +92,9 @@ void dev_depth(bool test, uint32_t func, bool write);
 // Moves later polygons by units of the smallest depth step (negative: nearer); 0 turns the offset off.
 void dev_depth_bias(float units);
 void dev_blend(bool enable, uint16_t src, uint16_t dst, uint16_t eq);
-// Blends the colours as dev_blend; the alpha written is the program's times alpha / 255, whatever was there.
-void dev_blend_alpha(uint16_t src, uint16_t dst, uint16_t eq, uint8_t alpha);
+// Blends the colours as dev_blend; the alpha written is the program's times alpha / 255, whatever was there. With over,
+// the alpha that was there stays by the part the program's leaves: from it to alpha / 255 by the program's.
+void dev_blend_alpha(uint16_t src, uint16_t dst, uint16_t eq, uint8_t alpha, bool over);
 void dev_alpha_test(bool enable, uint32_t func, uint8_t ref);
 void dev_color_mask(bool rgb, bool alpha);
 // cull_cw: cull the primitives that are clockwise on the screen; cull_ccw the others.

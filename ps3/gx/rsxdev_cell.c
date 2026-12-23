@@ -612,7 +612,7 @@ void dev_blend(bool enable, u16 src, u16 dst, u16 eq)
     cmd_end(p);
 }
 
-void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha)
+void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha, bool over)
 {
     // The two ends need no blend colour, so no rounding of theirs.
     u32 factor = alpha == 255 ? GCM_ONE : alpha == 0 ? GCM_ZERO : GCM_CONSTANT_ALPHA;
@@ -622,7 +622,7 @@ void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha)
         return;
     }
     p = cmd_1(p, NV40TCL_BLEND_ENABLE, GCM_TRUE);
-    p = cmd_blend_func(p, src, dst, factor, GCM_ZERO);
+    p = cmd_blend_func(p, src, dst, factor, over ? GCM_ONE_MINUS_SRC_ALPHA : GCM_ZERO);
     p = cmd_blend_equation(p, eq, GCM_FUNC_ADD);
     if (factor == GCM_CONSTANT_ALPHA) {
         p = cmd_blend_color(p, alpha * 0x01010101u, 0);
