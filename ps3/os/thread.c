@@ -42,6 +42,7 @@ typedef struct Slot {
 OSThread* __OSCurrentThread;
 OSThreadQueue __OSActiveThreadQueue;
 volatile bool ps3_thread_hint;
+bool (*ps3_thread_stay_awake)(void);
 
 static OSThread main_thread;
 static Slot slots[MAX_SLOTS];
@@ -291,9 +292,22 @@ static void leave(Slot* slot)
     ps_thread_exit();
 }
 
+static bool awake_ends(void)
+{
+    return __atomic_load_n(&running_slot, __ATOMIC_ACQUIRE) != NULL || !ps3_thread_stay_awake();
+}
+
 static void wait_for_cpu(void)
 {
     while (running_slot != self && !self->dead) {
+        if (self == &slots[0] && running_slot == NULL && ps3_thread_stay_awake != NULL && ps3_thread_stay_awake()) {
+            ps3_intr_wait_awake(awake_ends);
+            // The handlers ran on this thread, which select_thread does not take for an idle CPU.
+            if (running_slot == NULL && run_bits != 0) {
+                dispatch();
+            }
+            continue;
+        }
         ps3_intr_wait(&self->cond, 0);
     }
     if (self->dead) {

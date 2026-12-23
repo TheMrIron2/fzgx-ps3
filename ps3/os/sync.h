@@ -3,6 +3,8 @@
 #ifndef PS3_OS_SYNC_H
 #define PS3_OS_SYNC_H
 
+#include <stdbool.h>
+
 // Standard C types only, so SDK sources can include it. Zeroed objects are valid; each is created on first use.
 typedef struct PsMutex {
     unsigned long long storage[8];
@@ -20,6 +22,8 @@ typedef struct PsCond {
 
 void ps_mutex_lock(PsMutex* m);
 void ps_mutex_unlock(PsMutex* m);
+// Takes m if nobody holds it, and does not wait.
+bool ps_mutex_try(PsMutex* m);
 // The caller holds m; it holds it again on return.
 void ps_cond_wait(PsCond* c, PsMutex* m);
 // As ps_cond_wait, for at most usec microseconds; a wakeup may also come early, so recheck the condition.

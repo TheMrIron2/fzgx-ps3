@@ -55,6 +55,9 @@ bool gp_fifo_reader(void);
 // the registers as they are now, or takes it out (NULL). False when the SPU did not answer: nothing changed, and it is not to be asked again.
 bool gp_fifo_set_reader(const struct FeRegisters* registers);
 
+// Any thread: whether the GP thread has something to do, so far as it knows.
+bool gp_fifo_busy(void);
+
 // Producer side: publishes the pipe and waits until the GP thread has run every published byte.
 void gp_fifo_sync(void);
 

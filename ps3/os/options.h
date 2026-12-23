@@ -7,6 +7,7 @@
 
 enum {
     OPT_FRAME_OVERLAP, // the game prepares a picture while the last one is drawn (avframe.c)
+    OPT_STAY_AWAKE,    // the game waits without sleep while the last picture is drawn (thread.h)
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };

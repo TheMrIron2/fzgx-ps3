@@ -53,6 +53,11 @@ void ps_mutex_lock(PsMutex* m)
     pthread_mutex_lock(mutex(m));
 }
 
+bool ps_mutex_try(PsMutex* m)
+{
+    return pthread_mutex_trylock(mutex(m)) == 0;
+}
+
 void ps_mutex_unlock(PsMutex* m)
 {
     pthread_mutex_unlock(mutex(m));

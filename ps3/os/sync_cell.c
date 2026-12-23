@@ -57,6 +57,11 @@ void ps_mutex_lock(PsMutex* m)
     sysLwMutexLock(lwmutex(m), 0);
 }
 
+bool ps_mutex_try(PsMutex* m)
+{
+    return sysLwMutexTryLock(lwmutex(m)) == 0;
+}
+
 void ps_mutex_unlock(PsMutex* m)
 {
     sysLwMutexUnlock((sys_lwmutex_t*) m->storage);
