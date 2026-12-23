@@ -28,9 +28,8 @@ Checked against: PSL1GHT `4c139d963` (2026-12-22), ps3toolchain `nightly-2026-12
 
 ## How to submit the GCC patches
 
-ps3toolchain keeps one patch per GCC version. For each pull request, apply `patches/gcc-13.2.0-PS3.patch` to clean GCC
-13.2.0 sources, apply the relevant fix from this directory, and regenerate the changed file diffs against clean GCC
-13.2.0. Fold them into `patches/gcc-13.2.0-PS3.patch`, which the existing PPU build script already applies.
+Open GCC pull requests against [ps3dev/gcc-PS3](https://github.com/ps3dev/gcc-PS3) (`master` is the PPU's GCC 13.2.0), not
+ps3toolchain. ps3toolchain's `patches/gcc-13.2.0-PS3.patch` is generated from it with `ps3-patch.sh`.
 
 Each of `fp-contract-on`, `os-register-helpers` and `mptr32` applies alone (checked against ps3toolchain `2b1016d`).
 `mlong32` needs `mptr32` first. With all four, the whole toolchain builds from
