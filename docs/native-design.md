@@ -77,6 +77,32 @@ Why this shape:
 
 It frees most of the graphics thread, the GameCube commands' part of the game thread and two SPEs. It takes conversion out of loading. **It does not by itself make the RSX faster** in the dusty corner: there only fewer pixels help, from near-first order, from drawing each layer once, and from smaller effect targets where they look right.
 
+## Later: antialiasing and a sharp HUD
+
+Ideas for after the native renderer. Nothing here is measured yet. The aim is 1920x1080 at a locked 60 with antialiasing on top, so a picture needs a reserve on the RSX, not just to fit in 16.7 ms.
+
+**Antialiasing**, a choice in the GRAPHICS menu:
+
+| Way | Where it runs | What it costs | Fit |
+|---|---|---|---|
+| MSAA 2x | RSX | Twice the pixels in memory, each shaded once. About 22 MB more | First to try. Edges only |
+| MSAA 4x | RSX | Four times the memory traffic | For comparing. Traffic is already the limit |
+| SSAA 4x | RSX | Four times everything | Not at 60 Hz: today's pictures take 10 to 17 ms without it |
+| FXAA | RSX | One pass over the screen | Simple. Softens textures a little |
+| MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
+| TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
+
+- MSAA must work with the copies the game makes of its picture, for shimmer, glow and shadows: each needs a resolved picture. The HUD is to be drawn after the resolve.
+- Post antialiasing runs before the HUD too, so text stays sharp.
+- TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
+
+**Integer HUD.** The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
+
+- Nearly all sprites pass through one queue (`sprite.c`, `fn_1_4F734`), so one place can scale them. Three other places set up a 2D view of their own.
+- Each group keeps its place on the screen: the lap counter its corner, a menu its centre. So sprites need a group, not only a scale.
+- Backgrounds and fades that cover the screen stay as they are.
+- A sprite that the game itself draws larger or smaller than its texture is not sharp by this alone.
+
 ## The order of the work
 
 1. **Time the RSX by group of draws** on the console: course, machines, haze, shimmer, 2D. It decides which effects need a native form.
