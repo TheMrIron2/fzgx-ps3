@@ -3006,6 +3006,7 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
 // The largest entry: vertices, then indices.
 #define VC_STAGE (1u << 20)
 
+// What a draw of a cached list reads comes first, in one cache line; the ranges of its arrays are in the next.
 typedef struct VcEntry {
     u32 paddr, size;
     // used: the slot is taken; linked: in its hash chain. A stale cached entry keeps its slot until its heap
@@ -3014,14 +3015,11 @@ typedef struct VcEntry {
     // false: a list run as commands (other commands, several VATs or families, too large)
     bool cached;
     u8 vat, prim;
-    u32 family;
     // The arrays the vertices were converted with (the rest of that state is in its VcKey).
     u16 arrays;
     u32 base[VTX_ARRAYS];
-    u8 stride[VTX_ARRAYS];
-    // The physical bytes read from each array, and the ps3_mem_stamp they were read at.
-    u32 read_at[VTX_ARRAYS], read_len[VTX_ARRAYS];
-    u32 stamp;
+    u32 family;
+    u32 stamp; // the ps3_mem_stamp the list and the arrays were read at
     // Local memory: off from the heap start, the indices at off + idx_at.
     u32 off, bytes, idx_at;
     u32 nidx, ndraws, nverts;
@@ -3031,7 +3029,13 @@ typedef struct VcEntry {
     // The flicker detector's GX frame and draw count of this list in it.
     u32 watch_frame;
     u16 watch_occ;
+    // The entry drawn after this one the last time: vc_find's first guess, fetched ahead.
+    u16 after;
+    // The physical bytes read from each array.
+    u32 read_at[VTX_ARRAYS] __attribute__((aligned(128)));
+    u32 read_len[VTX_ARRAYS];
 } VcEntry;
+_Static_assert(offsetof(VcEntry, read_at) == 128 && sizeof(VcEntry) == 256, "a cached draw reads one line of these");
 
 static VcEntry vc_entries[VC_ENTRIES];
 // What vc_find compares of each entry, apart, so a chain walk reads a few lines. The VAT words and default matrix
@@ -3042,7 +3046,8 @@ typedef struct VcKey {
     s32 next; // hash chain
     bool cached;
     u8 vat;
-} VcKey;
+    u8 stride[VTX_ARRAYS];
+} __attribute__((aligned(64))) VcKey;
 static VcKey vc_keys[VC_ENTRIES];
 static s32 vc_bucket[VC_BUCKETS];
 static s32 vc_free[VC_ENTRIES];
@@ -3052,6 +3057,8 @@ static u32 vc_nuncached;
 // The entries in the heap, oldest first.
 static s32 vc_order[VC_ENTRIES];
 static u32 vc_order_first, vc_order_count;
+// The entry of the last cached list drawn.
+static u32 vc_last;
 static void* vc_mem;
 static u32 vc_mem_off, vc_head;
 static u8* vc_stage;
@@ -3131,7 +3138,7 @@ static VcEntry* vc_new(u32 paddr, u32 size)
     VcEntry* e;
     VcKey* k;
 
-    // Not without a reason: the table is 500 KB, and a full one stays full.
+    // Not without a reason: the table is 1 MB, and a full one stays full.
     if (vc_nfree == 0 && vc_nuncached != 0) {
         // The lists run as commands go first: they are found again with one parse each.
         for (i = 0; i < VC_ENTRIES; i++) {
@@ -3233,45 +3240,70 @@ static const u32* vc_masks(u32 lo, u32 hi)
     return m;
 }
 
+// Whether entry i is the list's under the current state; m from vc_masks.
+static inline bool vc_matches(const GpState* s, u32 i, u32 paddr, u32 size, const u32* m)
+{
+    const VcKey* c = &vc_keys[i];
+    const VcEntry* e = &vc_entries[i];
+    u32 left;
+
+    if (c->paddr != paddr || c->size != size || c->vcd_lo != s->vcd_lo || c->vcd_hi != s->vcd_hi) {
+        return false;
+    }
+    if (!c->cached) {
+        return true;
+    }
+    if (c->vat_a != (s->vat_a[c->vat] & m[0]) || c->vat_b != (s->vat_b[c->vat] & m[1]) ||
+        c->vat_c != (s->vat_c[c->vat] & m[2]) || c->mtx_a != (s->xf_regs[0x18] & m[3]) ||
+        c->mtx_b != (s->xf_regs[0x19] & m[4])) {
+        return false;
+    }
+    for (left = e->arrays; left != 0; left &= left - 1) {
+        u32 k = (u32) __builtin_ctz(left);
+
+        if (e->base[k] != s->array_base[k] || c->stride[k] != s->array_stride[k]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // The entry for the list under the current state: its VCD, the VAT, arrays and default matrix indices it read.
 static VcEntry* vc_find(const GpState* s, u32 paddr, u32 size)
 {
     const u32* m = vc_masks(s->vcd_lo, s->vcd_hi);
-    s32 i;
+    s32 i = vc_entries[vc_last].after;
 
+    // Pictures mostly draw their lists in the order of the last one.
+    if (vc_entries[i].linked && vc_keys[i].cached && vc_matches(s, (u32) i, paddr, size, m)) {
+        return &vc_entries[i];
+    }
     for (i = vc_bucket[vc_hash(paddr, size)]; i >= 0; i = vc_keys[i].next) {
-        const VcKey* c = &vc_keys[i];
-        VcEntry* e;
-        u32 k;
-
-        if (c->paddr != paddr || c->size != size || c->vcd_lo != s->vcd_lo || c->vcd_hi != s->vcd_hi) {
-            continue;
-        }
-        e = &vc_entries[i];
-        if (!c->cached) {
-            return e;
-        }
-        if (c->vat_a != (s->vat_a[c->vat] & m[0]) || c->vat_b != (s->vat_b[c->vat] & m[1]) ||
-            c->vat_c != (s->vat_c[c->vat] & m[2]) || c->mtx_a != (s->xf_regs[0x18] & m[3]) ||
-            c->mtx_b != (s->xf_regs[0x19] & m[4])) {
-            continue;
-        }
-        for (k = 0; k < VTX_ARRAYS; k++) {
-            if (((e->arrays >> k) & 1) && (e->base[k] != s->array_base[k] || e->stride[k] != s->array_stride[k])) {
-                break;
-            }
-        }
-        if (k == VTX_ARRAYS) {
-            return e;
+        if (vc_matches(s, (u32) i, paddr, size, m)) {
+            return &vc_entries[i];
         }
     }
     return NULL;
 }
 
+// e is drawn: it comes after the last one, and the lines that the one after it needs are fetched meanwhile.
+static inline void vc_follow(VcEntry* e)
+{
+    u32 i = (u32) (e - vc_entries);
+
+    if (vc_entries[vc_last].after != i) {
+        vc_entries[vc_last].after = (u16) i;
+    }
+    vc_last = i;
+    __builtin_prefetch(&vc_keys[e->after]);
+    __builtin_prefetch(&vc_entries[e->after]);
+    __builtin_prefetch(vc_entries[e->after].read_at);
+}
+
 // False when the list or the array bytes it read were written since it was converted.
 static bool vc_current(VcEntry* e)
 {
-    u32 now = ps3_mem_stamp(), k;
+    u32 now = ps3_mem_stamp(), left;
 
     if (now == e->stamp) {
         return true;
@@ -3279,8 +3311,10 @@ static bool vc_current(VcEntry* e)
     if (ps3_mem_written_since(e->paddr, e->size, e->stamp)) {
         return false;
     }
-    for (k = 0; k < VTX_ARRAYS; k++) {
-        if (((e->arrays >> k) & 1) && ps3_mem_written_since(e->read_at[k], e->read_len[k], e->stamp)) {
+    for (left = e->arrays; left != 0; left &= left - 1) {
+        u32 k = (u32) __builtin_ctz(left);
+
+        if (ps3_mem_written_since(e->read_at[k], e->read_len[k], e->stamp)) {
             return false;
         }
     }
@@ -3397,7 +3431,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
         if (l->extent[k] != 0 && lo[k] <= hi[k]) {
             e->arrays |= (u16) (1u << k);
             e->base[k] = s->array_base[k];
-            e->stride[k] = (u8) s->array_stride[k];
+            c->stride[k] = (u8) s->array_stride[k];
             e->read_at[k] = s->array_base[k] + lo[k] * s->array_stride[k];
             e->read_len[k] = (hi[k] - lo[k]) * s->array_stride[k] + l->extent[k];
         }
@@ -3601,6 +3635,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
 #ifdef GX_VCACHE_CHECK
     vc_check(s, e, list, size);
 #endif
+    vc_follow(e);
     batch_flush();
     stats.draws += e->ndraws;
     stats.vertices += e->nverts;
