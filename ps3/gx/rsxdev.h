@@ -60,6 +60,7 @@ typedef struct DevTexture {
     uint8_t wrap_s, wrap_t, min_filter, mag_filter;
     uint16_t min_lod, max_lod; // 4.8 fixed point
     int16_t lod_bias;         // 4.8 fixed point, signed
+    uint8_t aniso;            // samples along a slanted surface: 1 (or 0), 2, 4, 8, 16
 } DevTexture;
 
 bool dev_init(void);

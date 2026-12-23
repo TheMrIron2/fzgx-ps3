@@ -76,13 +76,13 @@ int main(void)
         g.pitch = (a >> 8) & 0xFFFF;
         g.offset = b & 0x0FFFFF80;
         rsxLoadTexture(ctx, (u8) unit, &g);
-        rsxTextureControl(ctx, (u8) unit, a & 1, (u16) (b & 0xFFF), (u16) (c & 0xFFF), GCM_TEXTURE_MAX_ANISO_1);
+        rsxTextureControl(ctx, (u8) unit, a & 1, (u16) (b & 0xFFF), (u16) (c & 0xFFF), (u8) (d >> 29));
         rsxTextureFilter(ctx, (u8) unit, (u16) (d & 0x1FFF), (u8) (1 + a % 6), (u8) (1 + b % 2),
                          GCM_TEXTURE_CONVOLUTION_QUINCUNX);
         rsxTextureWrapMode(ctx, (u8) unit, (u8) (1 + a % 3), (u8) (1 + b % 3), GCM_TEXTURE_CLAMP_TO_EDGE, 0,
                            GCM_TEXTURE_ZFUNC_LESS, 0);
         p = cmd_texture(own, unit, g.offset, g.format, g.mipmap, g.remap, g.width, g.height, g.pitch);
-        p = cmd_texture_control(p, unit, a & 1, b & 0xFFF, c & 0xFFF);
+        p = cmd_texture_control(p, unit, a & 1, b & 0xFFF, c & 0xFFF, d >> 29);
         p = cmd_texture_filter(p, unit, d & 0x1FFF, 1 + a % 6, 1 + b % 2);
         p = cmd_texture_wrap(p, unit, 1 + a % 3, 1 + b % 3);
         compare("texture", p, CMD_TEXTURE_WORDS + 6);

@@ -802,6 +802,10 @@ char lbl_1_data_1BCF4[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq
 
 /* F-Zero AX (GFZJ8P Rev C, main.dol, 80051cc8) reads the flags again after the last vertex. Retail reads them during
  * the vertices because `sprite` points to const: the scheduler moves a load from a const object past volatile stores. */
+#ifdef TARGET_PS3 /* sprite.c */
+void ps3_hud_scale(u32 flags, f32 pivot, Vec3 *v);
+void *ps3_hud_texture(u32 flags, f32 pivot, f32 scale_x, f32 scale_y, s32 turned, void *texture);
+#endif
 void fn_1_48D80(const fn_1_48D80_Sprite *sprite) {
     /* the font data block also holds the texture table and the assert strings */
     Vec3 *p2;
@@ -894,9 +898,15 @@ void fn_1_48D80(const fn_1_48D80_Sprite *sprite) {
     }
 
     if ((sprite->flags & 0x8000000) && (fn_1_A6F1C() == 1 || fn_1_A6F1C() == 2)) {
+#ifdef TARGET_PS3
+        lbl_8006D7F4((s32)sprite->offsetX & 1023, 0.0f, 0.0f);
+        lbl_8006E15C(0.75f, 1.0f, 1.0f);
+        mathutil_mtxA_translate_x(-((s32)sprite->offsetX & 1023));
+#else
         lbl_8006D7F4(sprite->offsetX, 0.0f, 0.0f);
         lbl_8006E15C(0.75f, 1.0f, 1.0f);
         mathutil_mtxA_translate_x(-sprite->offsetX);
+#endif
         lbl_8006E0B4(x, y, 0.0f);
     } else {
         lbl_8006D7F4(x, y, 0.0f);
@@ -908,7 +918,25 @@ void fn_1_48D80(const fn_1_48D80_Sprite *sprite) {
     lbl_8006E1B0(p2, p2);
     lbl_8006E1B0(p3, p3);
     fn_1_492F0((void *)sprite, (void *)&v0);
+#ifdef TARGET_PS3
+    {
+        Vec3 v[4];
+
+        v[0] = v0;
+        v[1] = v1;
+        v[2] = v2;
+        v[3] = v3;
+        ps3_hud_scale(sprite->flags, sprite->offsetX, v);
+        v0 = v[0];
+        v1 = v[1];
+        v2 = v[2];
+        v3 = v[3];
+    }
+    fn_80073778(ps3_hud_texture(sprite->flags, sprite->offsetX, sprite->scaleX, sprite->scaleY, sprite->rot != 0,
+                                &lbl_1_bss_40C6C[texId]), 0);
+#else
     fn_80073778(&lbl_1_bss_40C6C[texId], 0);
+#endif
 
     if (sprite->flags & 0x10000000) {
         color.r = sprite->color.r;

@@ -217,6 +217,8 @@ static volatile bool wide_wanted;
 #define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER)
 static unsigned ways = WAYS_ALL; // in effect
 static volatile unsigned ways_wanted = WAYS_ALL;
+static int aniso = 1; // gx_rsx_set_aniso, in effect
+static volatile int aniso_wanted = 1;
 
 // A line of the game's EFB in the RSX's, to the nearest: rectangles that touch still do.
 static inline u32 efb_line(u32 y)
@@ -2170,6 +2172,8 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
         d->max_lod = (u16) (((mode1 >> 8) & 0xFF) << 4);
     }
     d->lod_bias = (s16) ((s8) ((mode0 >> 9) & 0xFF) * 8);
+    // The game's own: 1, 2 or 4. Without smaller levels there is nothing to gain.
+    d->aniso = (u8) (e->levels > 1 ? 1 << ((mode0 >> 19) & 3) : 1);
     return e;
 }
 
@@ -2314,6 +2318,7 @@ static void bind_textures(const GpState* s, u32 units)
         if (!same || !textures_bound || bound[i] != tex_memo[i].e) {
             const TexEntry* e = tex_memo[i].e;
             const DevTexture* d = e != NULL ? &tex_memo[i].d : NULL;
+            DevTexture more;
 
             if (draw_ab & 256) {
                 dev_barrier();
@@ -2325,6 +2330,11 @@ static void bind_textures(const GpState* s, u32 units)
 #ifdef GX_TCACHE_CHECK
             tex_binds++;
 #endif
+            if (d != NULL && d->levels > 1 && d->aniso < aniso) {
+                more = *d;
+                more.aniso = (u8) aniso;
+                d = &more;
+            }
             dev_texture(i, d);
             tex_bind(i, e);
         }
@@ -4106,6 +4116,10 @@ static void efb_change(void)
 {
     const unsigned w = ways_wanted;
 
+    if (aniso != aniso_wanted) {
+        aniso = aniso_wanted;
+        textures_bound = false;
+    }
     if (efb == efb_wanted && ways == w) {
         return;
     }
@@ -4143,6 +4157,11 @@ void gx_rsx_set_size(int size)
 void gx_rsx_set_ways(unsigned w)
 {
     ways_wanted = w;
+}
+
+void gx_rsx_set_aniso(int samples)
+{
+    aniso_wanted = samples;
 }
 
 void gx_rsx_set_wide(bool wide)

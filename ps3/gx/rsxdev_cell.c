@@ -799,21 +799,26 @@ void dev_texture(int unit, const DevTexture* t)
     };
 #undef REMAP
     CmdPtr p = cmd_begin(CMD_TEXTURE_WORDS + 6);
-    u32 u = (u32) unit;
+    u32 u = (u32) unit, aniso;
 
     if (p == NULL) {
         return;
     }
     if (t == NULL) {
-        cmd_end(cmd_texture_control(p, u, GCM_FALSE, 0, 0));
+        cmd_end(cmd_texture_control(p, u, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1));
         return;
     }
+    aniso = t->aniso >= 16  ? GCM_TEXTURE_MAX_ANISO_16
+            : t->aniso >= 8 ? GCM_TEXTURE_MAX_ANISO_8
+            : t->aniso >= 4 ? GCM_TEXTURE_MAX_ANISO_4
+            : t->aniso >= 2 ? GCM_TEXTURE_MAX_ANISO_2
+                            : GCM_TEXTURE_MAX_ANISO_1;
     // A level count, not a flag.
     p = cmd_texture(p, u, t->offset, kinds[t->kind].format | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN),
                     t->levels ? t->levels : 1, kinds[t->kind].remap, t->width, t->height, t->swizzled ? 0 : t->pitch);
     // LODs in 4.8 fixed point. One level keeps DolphinPS3's 0 to 12, proven on hardware: max_lod 0 can show nothing.
-    p = t->levels <= 1 ? cmd_texture_control(p, u, GCM_TRUE, 0, 12 << 8)
-                       : cmd_texture_control(p, u, GCM_TRUE, t->min_lod, t->max_lod);
+    p = t->levels <= 1 ? cmd_texture_control(p, u, GCM_TRUE, 0, 12 << 8, aniso)
+                       : cmd_texture_control(p, u, GCM_TRUE, t->min_lod, t->max_lod, aniso);
     p = cmd_texture_filter(p, u, (u32) t->lod_bias, t->min_filter, t->mag_filter);
     cmd_end(cmd_texture_wrap(p, u, t->wrap_s, t->wrap_t));
 }

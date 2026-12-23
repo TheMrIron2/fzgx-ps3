@@ -509,6 +509,49 @@ void fn_1_4E060(void) {
 }
 /* fzgx:end fn_1_4E060 */
 
+#ifdef TARGET_PS3
+/* The race's HUD at two pixels a texel (GRAPHICS, HUD SIZE). At 1920x1080 a unit of the 640x480 screen is 2.25 pixels, in a
+ * group that 16:9 squeezes also across, so 8/9 of the size is exactly 2. A group shrinks towards its pivot across and
+ * towards its line down, a multiple of 4 units: then whole units are whole pixels. The line travels with the pivot, as
+ * (line / 4 + 1) * 1024; groups without one keep their size. */
+#define HUD_PIVOT(pivot) ((s32)(pivot) & 1023)
+#define HUD_LINE(pivot) ((s32)(pivot) >> 10)
+enum { HUD_ORIGINAL, HUD_SMOOTH, HUD_SHARP };
+extern int ps3_hud_size(void);
+
+void ps3_hud_line(s32 y) {
+    if (lbl_1_bss_4E6A8 != 0) {
+        lbl_1_bss_4E6AC = HUD_PIVOT(lbl_1_bss_4E6AC) | (y / 4 + 1) << 10;
+    }
+}
+
+void ps3_hud_scale(u32 flags, f32 pivot, Vec3 *v) {
+    s32 i;
+
+    if ((flags & 0x8000000) && HUD_LINE(pivot) != 0 && ps3_hud_size() != HUD_ORIGINAL) {
+        f32 x = HUD_PIVOT(pivot), y = (HUD_LINE(pivot) - 1) * 4;
+
+        for (i = 0; i < 4; i++) {
+            v[i].x = x + (v[i].x - x) * (8.0f / 9.0f);
+            v[i].y = y + (v[i].y - y) * (8.0f / 9.0f);
+        }
+    }
+}
+
+/* The texture, or one with the nearest texel for a sprite that is not stretched or turned. */
+void *ps3_hud_texture(u32 flags, f32 pivot, f32 scale_x, f32 scale_y, s32 turned, void *texture) {
+    static GXTexObj nearest;
+
+    if (!(flags & 0x8000000) || HUD_LINE(pivot) == 0 || ps3_hud_size() != HUD_SHARP || turned ||
+        (scale_x != 1.0f && scale_x != -1.0f) || (scale_y != 1.0f && scale_y != -1.0f)) {
+        return texture;
+    }
+    nearest = *(GXTexObj *)texture;
+    GXInitTexObjLOD(&nearest, 0, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+    return &nearest;
+}
+#endif
+
 /* fzgx:begin fn_1_4E0A4 */
 int fn_1_4E0A4(u16 *left, u16 *right) {
     u16 left_index;
@@ -712,7 +755,16 @@ s32 fn_1_4EB74(const FontDrawPacket *self) {
     info = &lbl_1_data_FCD4[index].images->info[self->image & 0xff];
     x = info->width;
     y = info->height;
+#ifdef TARGET_PS3
+    {
+        const DrawFields *p = (const DrawFields *)self;
+
+        fn_80073778(ps3_hud_texture(p->flags, p->pivot, p->scale_x, p->scale_y, p->angle_z != 0 || p->angle_y != 0,
+                                    lbl_1_data_FCD4[index].images->textures[self->image & 0xff]), 0);
+    }
+#else
     fn_80073778((void *)(lbl_1_data_FCD4[index].images->textures[self->image & 0xff]), 0);
+#endif
     fn_1_4EDAC((FontDrawPacket *)self, x, y);
     return 1;
 }
@@ -852,9 +904,15 @@ void fn_1_4EDAC(FontDrawPacket *arg0, f32 arg1, f32 arg2) {
     }
     }
     if ((arg0->flags & 0x8000000) && (fn_1_A6F1C() == 1 || fn_1_A6F1C() == 2)) {
+#ifdef TARGET_PS3
+        lbl_8006D7F4(HUD_PIVOT(packet->pivot), 0.0f, 0.0f);
+        lbl_8006E15C(0.75f, 1.0f, 1.0f);
+        lbl_8006E0B4(v1 - HUD_PIVOT(packet->pivot), y, 0.0f);
+#else
         lbl_8006D7F4(packet->pivot, 0.0f, 0.0f);
         lbl_8006E15C(0.75f, 1.0f, 1.0f);
         lbl_8006E0B4(v1 - packet->pivot, y, 0.0f);
+#endif
     } else {
         lbl_8006D7F4(v1, y, 0.0f);
     }
@@ -868,6 +926,9 @@ void fn_1_4EDAC(FontDrawPacket *arg0, f32 arg1, f32 arg2) {
     lbl_8006E1B0((void *)&v2[2], (void *)&v2[2]);
     lbl_8006E1B0((void *)&v2[3], (void *)&v2[3]);
     fn_1_492F0((void *)arg0, (void *)v2);
+#ifdef TARGET_PS3
+    ps3_hud_scale(packet->flags, packet->pivot, v2);
+#endif
     if (perspective) {
         f32 scratch;
         f32 scale;

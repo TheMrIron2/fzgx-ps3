@@ -789,6 +789,12 @@ extern f32 fn_1_51AC0(f32 value);
 extern void fn_1_51C74(Sprite *);
 extern void fn_1_51E60(FontDrawPacket *src);
 extern void fn_1_52070(u32 value);
+#ifdef TARGET_PS3 /* sprite.c: the height that the group's next sprites shrink towards */
+extern void ps3_hud_line(s32 y);
+#define HUD_LINE(y) ps3_hud_line(y);
+#else
+#define HUD_LINE(y)
+#endif
 extern void fn_1_52088(void);
 extern void fn_1_520A0(void);
 extern void fn_1_520CC(void);
@@ -1007,6 +1013,7 @@ void fn_1_C6F8C(void) {
 	if (fn_1_58C4() == 1) {
 		fn_1_52070(0x60);
 	}
+	HUD_LINE(24)
 
 	if ((lbl_1_data_3D544[0] >> 31) && camera_get_flags() == 0 && lbl_1_bss_3C30.unk_8 < 2) {
 		u8 kind = fn_1_D2D48();
@@ -1025,6 +1032,7 @@ void fn_1_C6F8C(void) {
 	if (fn_1_58C4() == 1) {
 		fn_1_52070(0x140);
 	}
+	HUD_LINE(80)
 
 	if (lbl_1_bss_8B3A0.flags & 0x40000000) {
 		s32 v;
@@ -1083,20 +1091,27 @@ void fn_1_C72D4(void) {
     if (enemy != 0) {
         if (fn_1_58C4() == 1)
             fn_1_52070(0x60);
+        HUD_LINE(432)
         fn_1_CA8FC(mode);
         fn_1_52088();
         if (fn_1_58C4() == 1)
             fn_1_52070(0x140);
+        HUD_LINE(80)
         fn_1_CA2A4(mode);
+        HUD_LINE(240)
         fn_1_CD51C(mode);
         fn_1_CDC8C();
+        HUD_LINE(240)
         fn_1_CEB38();
         fn_1_52088();
         if (fn_1_58C4() == 1)
             fn_1_52070(0x220);
         offset = 0;
+        HUD_LINE(24)
         fn_1_C8DC0(mode);
+        HUD_LINE(444)
         fn_1_CADC4(mode);
+        HUD_LINE(24)
         fn_1_CC280(0x19a, 0x18, enemy->field_118 + 1,
             fn_1_3F114());
         if (((u8)fn_1_CFA0C(0x268, 0x43)) != 0)
@@ -1164,6 +1179,7 @@ for (i = 0; i < 6; i++) {
 x = pos->x + off->x;
 y = pos->y + off->y;
 fn_1_52070((s32)fn_1_519FC((f32)*val));
+HUD_LINE((s32)y & ~3)
 (*fn)(mode, x, y);
 fn_1_52088();
 pos++;
@@ -1205,11 +1221,13 @@ void fn_1_C771C(void) {
     if (fn_1_58C4() == 1) {
         fn_1_52070( (int)(0x60));
     }
+    HUD_LINE(432)
     fn_1_CA690(mode, 0x18, 0x19c);
     fn_1_52088();
     if (fn_1_58C4() == 1) {
         fn_1_52070( (int)(0x140));
     }
+    HUD_LINE(240)
     fn_1_CD51C(mode);
     fn_1_CD7BC(mode);
     fn_1_52088();
@@ -1217,8 +1235,11 @@ void fn_1_C771C(void) {
         fn_1_52070( (int)(0x220));
     }
     value = 0;
+    HUD_LINE(24)
     fn_1_C8DC0(mode);
+    HUD_LINE(444)
     fn_1_CADC4(mode);
+    HUD_LINE(24)
     fn_1_CC280(0x19a, 0x18, ctrl->field_118 + 1, fn_1_3F114());
     if ((fn_1_CFA0C(0x268, 0x43) & 0xff) != 0) {
         value = 0x25;
@@ -2990,12 +3011,14 @@ void fn_1_CDC8C(void) {
     if (lbl_1_bss_84.unk_0 != NULL) {
         n = *lbl_1_bss_84.unk_0;
     }
+    HUD_LINE(80)
     fn_1_CF5B0(n);
 
     if (((lbl_1_data_3D544)[fn_1_5910()] >> 14) & 1) {
         if (fn_1_58C4() == 1) {
             fn_1_52070(0xA0);
         }
+        HUD_LINE(24)
         p1 = lbl_1_rodata_26F8;
         p1.image = 0xBA0D;
         p1.x = 108.0f;
@@ -3072,6 +3095,7 @@ void fn_1_CDC8C(void) {
         if (fn_1_58C4() == 1) {
             fn_1_52070(0);
         }
+        HUD_LINE(240)
         if (lbl_1_bss_84.unk_4 != NULL) {
             n = *lbl_1_bss_84.unk_4;
         }
@@ -3181,6 +3205,7 @@ void fn_1_CDC8C(void) {
             Fn1CDC8CUnk8 *u8p = (Fn1CDC8CUnk8 *)lbl_1_bss_84.unk_8;
             v = u8p->unk_FC * lbl_1_bss_84.unk_C[4] - u8p->unk_F8;
         }
+        HUD_LINE(24)
         x0 = 105.0f;
         y0 = 24.0f;
         s = 1.0f;
@@ -3515,6 +3540,7 @@ void fn_1_CFA4C(u32 arg0, u32 arg1) {
     /* frame */
     fn_1_520A0();
     fn_1_52070(640);
+    HUD_LINE((s32)arg1 & ~3)
     loc_8 = lbl_1_rodata_26F8;
     v0 = (s32)(arg0 + 304);
     v1 = 0x941C;

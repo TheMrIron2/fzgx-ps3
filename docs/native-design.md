@@ -79,7 +79,7 @@ It frees most of the graphics thread, the GameCube commands' part of the game th
 
 ## Later: antialiasing and a sharp HUD
 
-Ideas for after the native renderer. Nothing here is measured yet. The aim is 1920x1080 at a locked 60 with antialiasing on top, so a picture needs a reserve on the RSX, not just to fit in 16.7 ms.
+For after the native renderer, except the race display at 2x and anisotropic filtering, which can be tried now. Nothing here is measured on the PS3 yet. The aim is 1920x1080 at a locked 60 with antialiasing on top, so a picture needs a reserve on the RSX, not just to fit in 16.7 ms.
 
 **Antialiasing**, a choice in the GRAPHICS menu:
 
@@ -87,8 +87,9 @@ Ideas for after the native renderer. Nothing here is measured yet. The aim is 19
 |---|---|---|---|
 | MSAA 2x | RSX | Twice the pixels in memory, each shaded once. About 22 MB more | First to try. Edges only |
 | MSAA 4x | RSX | Four times the memory traffic | For comparing. Traffic is already the limit |
+| SSAA 2x | RSX | Twice everything | Smooths textures and shading too. An estimate from the times at 720p and 1080p: Mute City about 14 ms, Sand Ocean 16 to 17, Casino Palace 20, so it needs the native renderer's savings |
 | SSAA 4x | RSX | Four times everything | Not at 60 Hz: today's pictures take 10 to 17 ms without it |
-| FXAA | RSX | One pass over the screen | Simple. Softens textures a little |
+| FXAA | RSX | One pass over the screen | Simple, but soft. The maintainer prefers the next row |
 | MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
 | TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
 
@@ -96,12 +97,35 @@ Ideas for after the native renderer. Nothing here is measured yet. The aim is 19
 - Post antialiasing runs before the HUD too, so text stays sharp.
 - TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
 
-**Integer HUD.** The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
+**Anisotropic filtering** (GRAPHICS, ANISOTROPIC). A slanted surface needs more samples along its slope than across it. The RSX's texture units do this while they shade, up to 16 samples, for the surfaces that need it. An SPE cannot do it afterwards: it would have only the finished pixels, from which the detail is gone. The cost is more texture reading, which shares the RSX's memory with everything else; the console has to say how much.
+
+- The game itself asks for 4 samples on a few textures. The port ignored that until now; ORIGINAL follows it.
+- Only textures with smaller levels take part, so the 2D costs nothing more.
+
+**Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
 
 - Nearly all sprites pass through one queue (`sprite.c`, `fn_1_4F734`), so one place can scale them. Three other places set up a 2D view of their own.
-- Each group keeps its place on the screen: the lap counter its corner, a menu its centre. So sprites need a group, not only a scale.
+- Each group keeps its place on the screen. The game already groups the race's sprites around a point across, for its own 16:9; `HUD_LINE` in `enemy_ctrl_b.c` adds the height. With whole units and a height that is a multiple of 4, every texel is exactly 2x2 pixels.
+- 2X SMOOTH keeps the game's filter, 2X SHARP takes the nearest texel.
+- Menus, the course's name and messages such as the countdown keep their size: the menus mix sprites with windows of 3D and with cut-out rectangles, which must shrink together.
 - Backgrounds and fades that cover the screen stay as they are.
 - A sprite that the game itself draws larger or smaller than its texture is not sharp by this alone.
+
+## Later: 4:3 and 16:9 at any resolution
+
+Decided with the maintainer, not built yet. Today 640x448 follows the game's own setting and the HD resolutions force 16:9. The overlay's GRAPHICS menu gets a choice of its own, 4:3 or 16:9, at every resolution: HD does not have to mean widescreen.
+
+The RSX draws only the pixels of the shape, one for one with the display's, with black bars beside a 4:3 picture:
+
+| Resolution | 4:3 | 16:9 |
+|---|---|---|
+| 480 lines | 640 wide, as today | the full width, about 848: no picture squeezed into 640 (the exception to the game's own way) |
+| 1280x720 | 960x720 | 1280x720 |
+| 1920x1080 | 1440x1080 | 1920x1080 |
+
+- 4:3 in HD has a quarter fewer pixels to draw and is not rescaled across.
+- The sizes across are no longer whole multiples of 640 (1.5, 2.25, about 1.33), so `EfbSize` needs a fraction for x as it has for y, and copies and scissors must round as the lines do.
+- In 4:3 the game does not squeeze sprite groups. A unit is then 2.25 pixels both ways at 1440x1080, so the 2x HUD works there too, but its groups must also shrink across without the 16:9 squeeze.
 
 ## The order of the work
 

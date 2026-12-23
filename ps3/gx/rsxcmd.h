@@ -72,12 +72,12 @@ static inline CmdPtr cmd_texture(CmdPtr p, u32 unit, u32 offset, u32 format, u32
     return cmd_1(p, NV40TCL_TEX_SIZE1(unit), 1u << NV40TCL_TEX_SIZE1_DEPTH_SHIFT | pitch);
 }
 
-// rsxTextureControl without anisotropy.
-static inline CmdPtr cmd_texture_control(CmdPtr p, u32 unit, u32 enable, u32 min_lod, u32 max_lod)
+// rsxTextureControl. aniso: GCM_TEXTURE_MAX_ANISO_*.
+static inline CmdPtr cmd_texture_control(CmdPtr p, u32 unit, u32 enable, u32 min_lod, u32 max_lod, u32 aniso)
 {
     return cmd_1(p, NV40TCL_TEX_ENABLE(unit),
                  enable << NV40TCL_TEX_ENABLE_SHIFT | min_lod << NV40TCL_TEX_MINLOD_SHIFT |
-                     max_lod << NV40TCL_TEX_MAXLOD_SHIFT | GCM_TEXTURE_MAX_ANISO_1 << NV40TCL_TEX_MAXANISO_SHIFT);
+                     max_lod << NV40TCL_TEX_MAXLOD_SHIFT | aniso << NV40TCL_TEX_MAXANISO_SHIFT);
 }
 
 // rsxTextureFilter with the quincunx convolution.
