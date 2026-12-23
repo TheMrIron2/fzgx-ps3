@@ -52,6 +52,8 @@ typedef struct Ps3Prof {
     volatile uint32_t spu_jobs, spu_ppe, spu_waits;
     volatile uint64_t spu_wait_ticks;
     volatile uint64_t upload_bytes;
+    // PROF_RSX by what the RSX worked on, DEV_KIND_* (rsxdev.h).
+    volatile uint64_t rsx_kinds[8];
 } Ps3Prof;
 
 extern Ps3Prof ps3_prof;

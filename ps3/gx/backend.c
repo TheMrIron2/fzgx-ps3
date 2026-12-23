@@ -300,7 +300,7 @@ static struct {
     u16 blend_src, blend_dst, blend_eq;
     // Whether the registers ask for a blend by the program's alpha ("over"), and whether the RSX has it off as the
     // program's alpha is 1 at every pixel (solid_blend).
-    bool blend_over, blend_off;
+    bool blend_on, blend_over, blend_off;
     // The textures as bind_textures left them: the units the program samples. tex_memo has their register words.
     u32 tex_gen, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
 } memo;
@@ -1406,6 +1406,7 @@ static void set_blend(bool on, u16 src, u16 dst, u16 eq)
     memo.blend_src = src;
     memo.blend_dst = dst;
     memo.blend_eq = eq;
+    memo.blend_on = on;
     memo.blend_over = on && (src == DEV_SRC_ALPHA || src == DEV_ONE) && dst == DEV_ONE_MINUS_SRC_ALPHA &&
                       eq == DEV_EQ_ADD;
     memo.blend_off = false;
@@ -2585,6 +2586,15 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
 }
 #endif
 
+// For the RSX's times.
+static int draw_kind(void)
+{
+    return memo.nind != 0 ? DEV_KIND_SHIMMER :
+           !memo.depth_test ? DEV_KIND_FLAT :
+           !memo.blend_on || memo.blend_off || (memo.dst_mode == DST_TWO_PASSES && memo.dst_one) ? DEV_KIND_SOLID :
+           memo.dst_mode == DST_TWO_PASSES ? DEV_KIND_HAZE : DEV_KIND_CLEAR;
+}
+
 // One RSX draw of a GX draw under the state of draw_setup, or two for a constant destination alpha: first the alpha
 // alone, against the depths the draw itself finds, then the colours. One will do where the program's alpha is always 1.
 static void issue(bool indexed, u32 prim, u32 at, u32 count)
@@ -2595,6 +2605,7 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         return;
     }
 #endif
+    dev_time_kind(draw_kind());
     before_rsx_draw();
     if (memo.dst_mode == DST_TWO_PASSES && (memo.dst_one || memo.dst_cover)) {
         // The program's own alpha of 1 is the constant 255: no blend at all.
@@ -3921,6 +3932,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     u32 io;
     int i;
 
+    dev_time_kind(DEV_KIND_COPY);
     q = dev_ring_alloc(4 * sizeof(CopyVertex), &io);
     if (q == NULL) {
         return;
@@ -4268,6 +4280,7 @@ static void efb_copy(GpState* s)
             // An EFB without alpha reads as 1, whatever this memory had.
             dev_color_mask(true, true);
         }
+        dev_time_kind(DEV_KIND_COPY);
         dev_clear((cm0 >> 3) & 1, fresh || (((cm0 >> 4) & 1) && efb_has_alpha(s)), (s->bp[0x40] >> 4) & 1, argb,
                   s->bp[0x51] & 0xFFFFFF);
     }
@@ -4448,6 +4461,7 @@ void gx_rsx_present(u32 xfb)
                 dev_debug_dump("xfb", stats.presents + 1, xfbs[i].mem, EFB_PITCH, xfbs[i].width, xfbs[i].height);
             }
 #endif
+            dev_time_kind(DEV_KIND_SHOW);
             dev_present(xfbs[i].offset, EFB_PITCH, xfbs[i].width, xfbs[i].height, xfbs[i].wide, &screen.overlay);
             if (ps3_diag.gx_ab & 512) {
                 dev_finish();

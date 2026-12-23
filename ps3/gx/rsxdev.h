@@ -188,6 +188,19 @@ void* dev_main_alloc(uint32_t size);
 void dev_read_local(void* dst, uint32_t dst_pitch, uint32_t src_offset, uint32_t src_pitch, uint32_t bytes, uint32_t lines);
 // Whether the RSX's working time is measured, for PROF_RSX. The time appears there about a tenth of a second late.
 void dev_time(bool on);
+// What the RSX works on from here: the measured time goes to that kind as well (ps3_prof.rsx_kinds). The RSX works on
+// more than one draw at once, so a kind's time is not exact where kinds follow each other in small draws.
+enum {
+    DEV_KIND_SOLID,   // draws that cover what is behind them
+    DEV_KIND_HAZE,    // clear draws that write a constant alpha: dust, glass (backend.c, DST_TWO_PASSES)
+    DEV_KIND_CLEAR,   // other blended draws
+    DEV_KIND_SHIMMER, // draws that bend a texture by another
+    DEV_KIND_FLAT,    // draws without a depth test: the 2D
+    DEV_KIND_COPY,    // EFB copies and clears
+    DEV_KIND_SHOW,    // the picture into the display buffer, with the overlay
+    DEV_KINDS
+};
+void dev_time_kind(int kind);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).
 void dev_barrier(void);
 // fn runs before each move of the RSX's PUT, the command buffer segments' too, after which the RSX reads what is

@@ -70,14 +70,15 @@ typedef struct Image {
 static u32 menu_pixels[MENU_W * MENU_H] __attribute__((aligned(128)));
 static u32 times_pixels[TIMES_W * TIMES_H] __attribute__((aligned(128)));
 
-// A page's rows: options, or another page.
+// A page's rows: options, or another page. The menu has what a player can see or may want to choose. Ways of drawing that
+// leave the picture as it is are always on; only the setting "options" turns them off, to measure them.
 #define TO_GRAPHICS OPT_COUNT
 static const struct {
     const char* title;
     int n, rows[6];
 } pages[] = {
     { "PS3 OPTIONS", 4, { OPT_RESOLUTION, TO_GRAPHICS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE } },
-    { "GRAPHICS", 5, { OPT_LAYERS, OPT_SOLID, OPT_SHADERS, OPT_TILES, OPT_ZCULL } },
+    { "GRAPHICS", 1, { OPT_LAYERS } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 

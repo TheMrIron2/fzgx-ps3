@@ -1,0 +1,95 @@
+# F-Zero GX as a native PS3 game
+
+How the port is meant to use the PS3, what it does today, and the order of the work. The rule: ask how a PS3 game would do it. Work that only makes a GameCube interface faster is not done when the native form is to replace it.
+
+**ORIGINAL and NATIVE.** ORIGINAL means the game's own picture, not its own method. A change that leaves the picture the same is always on. Only a change that can be seen becomes a choice in the GRAPHICS menu.
+
+## What the console says
+
+A run of the Ruby Cup at 1920x1080, 23 December 2026, before HAZE AND GLASS and SOLID DRAWS. Each value is a mean of one second, a picture:
+
+| Part | Median | 95% | Kind of work |
+|---|---|---|---|
+| Game thread (PPE) | 8.5 ms | 10.4 ms | The game, and writing GameCube commands |
+| Graphics thread (PPE): draws | 4.2 ms | 6.9 ms | Turning GameCube state into RSX state |
+| Graphics thread (PPE): other | 0.8 ms | 1.3 ms | Reading commands |
+| RSX draws | 800 | 1300 | |
+| Models' display lists | 520 | 990 | All from `avdisp.c` |
+| Vertex jobs (SPE) | 310 | 730 | Vertices the game writes each picture |
+
+Limit: 16.7 ms. In the heaviest corner of Sand Ocean the RSX needs 17.2 ms, and turning tiled memory off makes that 40 ms. So at 1080p **the RSX's memory traffic is the limit, not the processors.**
+
+Four of the six SPEs have a program: sound, vertices, command reader, video. Two of these exist only because the game speaks GameCube. The video SPE works only at the start line. How busy each one is has not been measured on the console.
+
+## What the RSX draws is already hardware
+
+Dust, haze and the heat shimmer are drawn by the RSX, with its own programs, blending and textures. No processor touches their pixels. The dust is large clear sheets; the shimmer is one copy of part of the picture at a smaller size and one draw. Two parts were not native:
+
+- Each sheet was drawn twice, for a GameCube feature the RSX lacks. HAZE AND GLASS: NATIVE draws it once.
+- The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`). A PS3 game would let the RSX count the visible pixels of a small shape. To do.
+
+What remains is true overdraw. Half resolution makes that a quarter, but adds a pass over the screen to put the result back, and edges need care. It is worth a NATIVE choice if the dust still costs more than that pass once it is drawn once. That needs the RSX's time for each group of draws, which is the first task below.
+
+## The design
+
+### Data: converted ahead of time
+
+A converter on the PC reads the user's own disc image and writes one pack file beside it. The package never has game data in it, and the pack is never shared or committed.
+
+- **Models:** each material becomes one indexed triangle list in the RSX's vertex formats, ordered for its vertex cache.
+- **Materials:** the finished RSX state and the finished fragment and vertex programs. No program is built during a race.
+- **Textures:** in the RSX's formats and layout, with their levels. Loading one is one read into its place.
+
+This removes the format conversion that the log shows in the long pictures at course loads. The time to read the disk remains, so the pack keeps the files of a course together.
+
+### Drawing: models, not commands
+
+Every model goes through four functions of `avdisp.c`. Each has a model, a matrix, a set of lights and a small state. The native renderer takes over there: the game adds a small packet to a list instead of writing hundreds of GameCube commands. Solid draws can then be put in the RSX's best order: near ones first, so that it rejects hidden pixels early, and equal materials together. Clear draws keep the game's order.
+
+Menus, text, trails and particles use the GX interface directly. They get a small native batch interface afterwards. When nothing in a race uses GX any more, the command reader, the vertex converter and the graphics thread's translation go.
+
+### The processors
+
+| Unit | Work |
+|---|---|
+| PPE thread 1 | The game's simulation, and packets for what it draws |
+| PPE thread 2 | Starts the frame's jobs, hands the finished commands to the RSX, reads files |
+| SPE 1 | Sound, alone |
+| SPE 2 to 6 | One libspumars queue of short jobs |
+| RSX | All pixels |
+
+Jobs of the queue, by frame order:
+
+1. **Cull and sort** the frame's packets.
+2. **Skin** the models that have bones.
+3. **Expand** trails, sparks and particles to vertices.
+4. **Build RSX commands**, some tens of packets a job, each job into its own part of the frame's command buffer. The RSX runs the parts in order.
+5. **Decode video** where there is any.
+
+Why this shape:
+
+- **Sound stays alone.** nucleus-ps3 tried its mixer in the shared queue and it missed its time, because long jobs hold their SPEs.
+- **Short jobs share the rest.** An SPE is free as soon as its job ends, and libspumars loads the next job while one runs.
+- **The simulation stays on the PPE.** An SPE rounds single precision numbers another way than the GameCube and the PPE, so races, ghosts and replays could come out different. Only work whose result is the same bit for bit may move.
+- **SPEs do not draw pixels.** Nucleus lights whole pictures on SPEs, which suits a deferred renderer with many lights. This game has little lighting for each pixel. Its cost is blending, and that is the RSX's own job.
+
+### What this gives, and what it does not
+
+It frees most of the graphics thread, the GameCube commands' part of the game thread and two SPEs. It takes conversion out of loading. **It does not by itself make the RSX faster** in the dusty corner: there only fewer pixels help, from near-first order, from drawing each layer once, and from smaller effect targets where they look right.
+
+## The order of the work
+
+1. **Time the RSX by group of draws** on the console: course, machines, haze, shimmer, 2D. It decides which effects need a native form.
+2. **The converter and the pack**, models first. Check: each converted model gives the same picture as today's path in the PC renderer.
+3. **Native model drawing** from the pack, on the PPE first. Check: the same pictures; then the console's times.
+4. **The queue:** command building, skinning and expansion as jobs; the video decoder moves in.
+5. **The rest of GX** in a race: trails, particles, 2D. Then the reader and converter SPEs go.
+6. **Native effects**, chosen by the numbers of step 1, each with ORIGINAL kept.
+
+Steps 2 and 3 replace the translation; nothing more is spent on making it faster.
+
+## Sources
+
+- [nucleus-ps3](https://github.com/ps3dev/nucleus-ps3) (MIT, Copyright (c) 2026 ps3dev): jobs on libspumars, labels between SPEs and RSX, the experience with sound.
+- libspumars, part of PSL1GHT.
+- Duskdega (GPL-2.0-or-later): the short fragment programs in `ps3/gx/fpgen.c` and `tevgen.c`.

@@ -1160,6 +1160,8 @@ void dev_barrier(void) {}
 
 void dev_time(bool on) {}
 
+void dev_time_kind(int kind) {}
+
 void* dev_main_alloc(u32 size)
 {
     return calloc(1, size);

@@ -8,7 +8,7 @@
 enum {
     OPT_RESOLUTION,    // what the RSX draws the game at; above 640x448 the game's own 16:9 mode is on
     OPT_FRAME_OVERLAP, // the game prepares a picture while the last one is drawn (avframe.c)
-    OPT_SHADERS,       // ways the RSX works faster (gx_rsx_set_ways), to compare
+    OPT_SHADERS,       // this to OPT_SOLID: ways the RSX works faster with the same picture (gx_rsx_set_ways); not in the menu
     OPT_TILES,
     OPT_ZCULL,
     OPT_SOLID,

@@ -64,10 +64,15 @@ static gcmContextCallback sys_callback;
 static u32 hook_opd[2];
 
 // The RSX gets its commands in pieces, each at a move of PUT, and notes the time before and after each: the times between
-// two pieces are waits for the PPE. A piece's place is needed again TIMED pieces later, when the RSX has long done it.
-#define TIMED 128
+// two pieces are waits for the PPE. A new kind of work (dev_time_kind) starts a piece too. The times are read once the
+// picture they belong to is TIME_LATE pictures old, when the RSX has long done it.
+#define TIMED 1024 // two reports each, of the RSX's 2048
+#define TIME_LATE 5
 static bool time_on, time_open;
-static u32 time_piece;
+static u32 time_piece, time_read;
+static int time_kind;
+static u8 piece_kind[TIMED];
+static u32 piece_picture[TIMED];
 
 void dev_time(bool on)
 {
@@ -78,6 +83,8 @@ static void time_begin(void)
 {
     if (time_on) {
         time_open = true;
+        piece_kind[time_piece % TIMED] = (u8) time_kind;
+        piece_picture[time_piece % TIMED] = flips_queued;
         rsxSetTimeStamp(ctx, time_piece % TIMED * 2);
     }
 }
@@ -92,14 +99,19 @@ static void time_end(void)
     }
     time_open = false;
     rsxSetTimeStamp(ctx, time_piece % TIMED * 2 + 1);
-    if (++time_piece >= TIMED) {
-        report = gcmGetReportDataAddress(time_piece % TIMED * 2);
+    time_piece++;
+    while (time_read != time_piece &&
+           (flips_queued - piece_picture[time_read % TIMED] >= TIME_LATE || time_piece - time_read >= TIMED)) {
+        report = gcmGetReportDataAddress(time_read % TIMED * 2);
         // Nanoseconds.
         u64 from = report[0].timer, to = report[1].timer;
 
         if (from < to && to - from < 1000000000) {
-            ps3_prof.ticks[PROF_RSX] += (to - from) * ps3_sys_timebase_freq() / 1000000000;
+            to = (to - from) * ps3_sys_timebase_freq() / 1000000000;
+            ps3_prof.ticks[PROF_RSX] += to;
+            ps3_prof.rsx_kinds[piece_kind[time_read % TIMED]] += to;
         }
+        time_read++;
     }
 }
 
@@ -182,6 +194,21 @@ static inline CmdPtr cmd_begin(u32 n)
 static inline void cmd_end(CmdPtr p)
 {
     ctx->current = (u32*) p;
+}
+
+void dev_time_kind(int kind)
+{
+    if (kind == time_kind) {
+        return;
+    }
+    time_kind = kind;
+    // Room for both times first: a new segment ends the piece by itself.
+    if (time_open && cmd_begin(8) != NULL) {
+        time_end();
+        if (!time_open) {
+            time_begin();
+        }
+    }
 }
 
 void dev_set_flush_hook(void (*fn)(void))

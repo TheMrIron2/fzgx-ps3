@@ -113,9 +113,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     static u32 last_tex_evictions, last_tex_waits, last_tex_failures, last_indirect, last_tev_setups, last_tev_builds;
     static u32 last_spu_jobs, last_spu_ppe, last_spu_waits;
     static u32 last_dst_one;
-    static uint64_t last_spu_ticks;
+    static uint64_t last_spu_ticks, last_kinds[DEV_KINDS];
     uint64_t now = ps3_prof_now(), d[PROF_COUNT], span = now - last_now, other;
-    u32 pm[PROF_COUNT], i;
+    u32 pm[PROF_COUNT], kinds[DEV_KINDS], i;
 
     for (i = 0; i < PROF_COUNT; i++) {
         uint64_t v = ps3_prof.ticks[i];
@@ -159,6 +159,13 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
         if (d[PROF_RSX] != 0 && rs->presents != last_presents) {
             OSReport("heartbeat %u: RSX: %u us a picture\n", n,
                      (u32) (d[PROF_RSX] * 1000000 / ps3_sys_timebase_freq() / (rs->presents - last_presents)));
+            for (i = 0; i < DEV_KINDS; i++) {
+                kinds[i] = (u32) ((ps3_prof.rsx_kinds[i] - last_kinds[i]) * 1000000 / ps3_sys_timebase_freq() /
+                                  (rs->presents - last_presents));
+            }
+            OSReport("heartbeat %u: RSX, us a picture: solid %u, haze %u, clear %u, shimmer %u, flat %u, copies %u, "
+                     "show %u\n", n, kinds[DEV_KIND_SOLID], kinds[DEV_KIND_HAZE], kinds[DEV_KIND_CLEAR],
+                     kinds[DEV_KIND_SHIMMER], kinds[DEV_KIND_FLAT], kinds[DEV_KIND_COPY], kinds[DEV_KIND_SHOW]);
         }
     }
     last_tev_setups = ps3_prof.tev_setups;
@@ -183,6 +190,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     last_rsx = rs->rsx_draws;
     last_alpha = rs->dst_alpha_draws;
     last_dst_one = rs->dst_one_draws;
+    for (i = 0; i < DEV_KINDS; i++) {
+        last_kinds[i] = ps3_prof.rsx_kinds[i];
+    }
     last_reuses = ps3_prof.state_reuses;
     last_reloads = ps3_prof.xf_reloads;
     last_vp = rs->vp_loads;
