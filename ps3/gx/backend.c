@@ -112,6 +112,11 @@ static u32 vc_changed[(C_COUNT + 31) / 32];
 static bool vc_valid;
 
 static FpEntry fp_cache[FP_CACHE];
+// program_alpha_one's last answer for each, and all it was made from: a program's materials mostly have the same.
+static struct {
+    u32 from[28];
+    bool known;
+} fp_alpha[FP_CACHE];
 static FpProg fp_scratch;
 static u32 fp_words[FP_MAXI * 8];
 static const FpEntry* fp_current;
@@ -316,6 +321,7 @@ static void clear_fp_cache(void)
     }
     memset(tev_keys, 0, sizeof(tev_keys));
     memset(dst_programs, 0, sizeof(dst_programs));
+    memset(fp_alpha, 0, sizeof(fp_alpha));
     fp_current = NULL;
     memo.tev_ok = false;
     memo.f = NULL;
@@ -2616,6 +2622,7 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
     const u32 xf[5] = { x[0x09], x[0x0C], x[0x0D], x[0x10], x[0x11] };
     const TevConfig* cfg = &f->cfg;
     float konst[4][4], reg[4], ras[2];
+    u32 from[28], differs = 0, *was;
     int i;
 
     if (memo.dst_one_ok && memo.dst_one_f == f && memo.dst_one_tev == s->tev_gen &&
@@ -2629,6 +2636,35 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
     memo.dst_one_col = draw_col_one;
     memo.dst_one_tex = memo.tex_opaque;
     memcpy(memo.dst_one_xf, xf, sizeof(xf));
+    // As words, for the compare. What the config has itself goes with the program.
+    for (i = 0; i < 4; i++) {
+        const u32* k = (const u32*) memo.tev[i];
+        u32 used = cfg->kin[i] >= 0 ? ~0u : 0;
+
+        from[4 * i] = k[0] & used;
+        from[4 * i + 1] = k[1] & used;
+        from[4 * i + 2] = k[2] & used;
+        from[4 * i + 3] = k[3] & used;
+        from[16 + i] = cfg->rin[i] >= 0 ? ((const u32*) memo.tev[4 + i])[3] : 0;
+    }
+    from[20] = xf[0] & 3;
+    from[21] = xf[1] & 0xFF;
+    from[22] = xf[2] & 0xFF;
+    from[23] = xf[3] & 3;
+    from[24] = xf[4] & 3;
+    from[25] = draw_col_one;
+    from[26] = memo.tex_opaque;
+    from[27] = 1; // unlike an empty entry
+    was = fp_alpha[f - fp_cache].from;
+    for (i = 0; i < 28; i++) {
+        differs |= from[i] ^ was[i];
+    }
+#ifndef GX_ALPHA_CHECK
+    if (differs == 0) {
+        memo.dst_one_known = fp_alpha[f - fp_cache].known;
+        return memo.dst_one_known;
+    }
+#endif
     for (i = 0; i < 4; i++) {
         memcpy(konst[i], cfg->kin[i] >= 0 ? memo.tev[i] : cfg->kval[i], sizeof(konst[i]));
         reg[i] = cfg->rin[i] >= 0 ? memo.tev[4 + i][3] : cfg->reg[i][3];
@@ -2644,6 +2680,21 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
         }
     }
     memo.dst_one_known = tev_alpha_one(cfg, konst, reg, ras, memo.tex_opaque);
+#ifdef GX_ALPHA_CHECK
+    {
+        // Check build: the kept answer is the one the config gives.
+        static u32 kept, errors;
+
+        if (differs == 0) {
+            errors += fp_alpha[f - fp_cache].known != memo.dst_one_known;
+            if (++kept % 50000 == 0) {
+                ps3_log("alpha check: %u kept, %u differ\n", kept, errors);
+            }
+        }
+    }
+#endif
+    memcpy(was, from, sizeof(from));
+    fp_alpha[f - fp_cache].known = memo.dst_one_known;
     return memo.dst_one_known;
 }
 

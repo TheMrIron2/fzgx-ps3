@@ -545,6 +545,9 @@ void GXInvalidateVtxCache(void) {
 void __GXSetMatrixIndex(GXAttr index);
 
 void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc src_param, u32 mtx, GXBool normalize, u32 pt_texmtx) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg = 0;
     u32 row;
     u32 bumprow;  // unused
@@ -651,6 +654,9 @@ void GXSetTexCoordGen2(GXTexCoordID dst_coord, GXTexGenType func, GXTexGenSrc sr
 // Hardware FIFO register is intentionally volatile.
 
 void GXSetNumTexGens(u8 nTexGens) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     SET_REG_FIELD(gx->genMode, 4, 0, nTexGens);
     GX_WRITE_XF_REG(0x3F, nTexGens);
 #ifdef TARGET_PS3

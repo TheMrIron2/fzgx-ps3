@@ -71,11 +71,12 @@ void fn_800734A8(s32 stage, s32 coord, s32 map, s32 color)
         enabled = (gx->tevTcEnab & ~bit) | (has_coord ? bit : 0);
         if (((*at >> shift) & 0x3FF) != v || gx->texmapId[stage] != map || gx->tevTcEnab != enabled) {
             gx->dirtyState |= 1;
+            PS3_MATERIAL_FORGET();
         }
         gx->texmapId[stage] = map;
         gx->tevTcEnab = enabled;
     }
-    ps3_gx_put(PUT_BP, at, 0x3FFu << shift, v << shift);
+    ps3_gx_put(PUT_ORDER, at, 0x3FFu << shift, v << shift);
 }
 
 void fn_800735C8(s32 stage, s32 select)

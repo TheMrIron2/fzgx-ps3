@@ -9,6 +9,9 @@
 #endif
 
 void GXSetTevIndirect(GXTevStageID tev_stage, GXIndTexStageID ind_stage, GXIndTexFormat format, GXIndTexBiasSel bias_sel, GXIndTexMtxID matrix_sel, GXIndTexWrap wrap_s, GXIndTexWrap wrap_t, GXBool add_prev, GXBool utc_lod, GXIndTexAlphaSel alpha_sel) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg;
 
     reg = 0;
@@ -157,6 +160,9 @@ void GXSetIndTexOrder(GXIndTexStageID ind_stage, GXTexCoordID tex_coord, GXTexMa
 }
 
 void GXSetNumIndStages(u8 nIndStages) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     SET_REG_FIELD(gx->genMode, 3, 16, nIndStages);
     gx->dirtyState |= 6;
 }

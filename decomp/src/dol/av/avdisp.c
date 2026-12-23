@@ -129,6 +129,9 @@ void fn_80078884(u32 attributes, void *vertices, void *list, u32 count);
 void fn_80078944(u32 attributes, void *vertices, void *list, u32 count);
 #endif
 AvMaterial *fn_800789D8(AvModel *model, AvMaterial *material, AvTexture *textures);
+#ifdef TARGET_PS3
+void ps3_gx_cull(u32 mode);
+#endif
 void fn_80078BC4(u8 *matrices);
 void fn_80078C28(AvModel *model);
 void fn_80078CDC(s32 skinned);
@@ -938,6 +941,17 @@ AvMaterial *fn_800789D8(AvModel *model, AvMaterial *material, AvTexture *texture
 #endif
     if (BeginMaterial(material, textures)) {
         WAIT_GATHER_PIPE();
+#ifdef TARGET_PS3
+        if (material->lists & 3) {
+            /* The first list's culling, in the same write as the rest of the mode. */
+            AvCullMode first = (material->lists & 1) || mode == 0 ? mode : (AvCullMode)(lbl_801A6D98 ^ 1);
+
+            if (lbl_801A6D9C != first) {
+                lbl_801A6D9C = first;
+                ps3_gx_cull(first);
+            }
+        }
+#endif
         __GXSetDirtyState();
         WAIT_GATHER_PIPE();
         for (i = 0; i < 2; i++) {

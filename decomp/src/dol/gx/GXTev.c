@@ -7,7 +7,22 @@
 
 #ifdef TARGET_PS3
 #include <gx_put.h>
-Ps3GxRegs ps3_gx_regs = {{[0 ... 0x57] = ~0u}, {[0 ... 15] = ~0u}, {[0 ... 7] = ~0u}, {[0 ... 7] = {[0 ... 4] = ~0u}}};
+Ps3GxRegs ps3_gx_regs = {{[0 ... 0x57] = ~0u}, {[0 ... 15] = ~0u}, {[0 ... 7] = ~0u}, {[0 ... 7] = {[0 ... 4] = ~0u}}, {[0 ... 3] = {~0u, ~0u}}, {[0 ... 6] = ~0u}};
+
+const void *ps3_material_last;
+
+/* Four writes on the GameCube, which has a fault here. */
+static void ps3_tev_color(u32 id, u32 ra, u32 bg) {
+    u32 *was = ps3_gx_regs.color[id];
+
+    if (was[0] != ra || was[1] != bg) {
+        was[0] = ra;
+        was[1] = bg;
+        GX_WRITE_RAS_REG(ra);
+        GX_WRITE_RAS_REG(bg);
+        gx->bpSentNot = 0;
+    }
+}
 #endif
 
 static struct GXTevData lbl_8012B368 = {
@@ -18,6 +33,9 @@ static struct GXTevData lbl_8012B368 = {
 };
 
 void GXSetTevOp(GXTevStageID stage, GXTevMode mode) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     struct GXTevData *data = &lbl_8012B368;
 
     u32 *color;
@@ -51,6 +69,9 @@ void GXSetTevOp(GXTevStageID stage, GXTevMode mode) {
 
 
 void GXSetTevColorIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg = gx->tevc[stage];
 
     SET_REG_FIELD_RLWIMI(reg, 4, 12, a);
@@ -64,6 +85,9 @@ void GXSetTevColorIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
 }
 
 void GXSetTevAlphaIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg = gx->teva[stage];
 
     SET_REG_FIELD_RLWIMI(reg, 3, 13, a);
@@ -76,6 +100,9 @@ void GXSetTevAlphaIn(s32 stage, s32 a, s32 b, s32 c, s32 d) {
 }
 
 void GXSetTevColorOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out_reg) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg = gx->tevc[stage];
 
     SET_REG_FIELD_RLWIMI(reg, 1, 18, op & 1);
@@ -94,6 +121,9 @@ void GXSetTevColorOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out_r
 }
 
 void GXSetTevAlphaOp(s32 stage, s32 op, s32 bias, s32 scale, u8 clamp, s32 out_reg) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg = gx->teva[stage];
 
     SET_REG_FIELD_RLWIMI(reg, 1, 18, op & 1);
@@ -122,11 +152,15 @@ void GXSetTevColor(s32 id, GXColor color) {
     SET_REG_FIELD(reg_bg, 11, 0, color.b);
     SET_REG_FIELD(reg_bg, 11, 12, color.g);
     SET_REG_FIELD(reg_bg, 8, 24, 0xe1 + id * 2);
+#ifdef TARGET_PS3
+    ps3_tev_color(id, reg_ra, reg_bg);
+#else
     GX_WRITE_RAS_REG(reg_ra);
     GX_WRITE_RAS_REG(reg_bg);
     GX_WRITE_RAS_REG(reg_bg);
     GX_WRITE_RAS_REG(reg_bg);
     gx->bpSentNot = 0;
+#endif
 }
 
 void GXSetTevColorS10(s32 id, GXColorS10 color) {
@@ -139,14 +173,21 @@ void GXSetTevColorS10(s32 id, GXColorS10 color) {
     SET_REG_FIELD(reg_bg, 11, 0, color.b & 0x7ff);
     SET_REG_FIELD(reg_bg, 11, 12, color.g & 0x7ff);
     SET_REG_FIELD(reg_bg, 8, 24, 0xe1 + id * 2);
+#ifdef TARGET_PS3
+    ps3_tev_color(id, reg_ra, reg_bg);
+#else
     GX_WRITE_RAS_REG(reg_ra);
     GX_WRITE_RAS_REG(reg_bg);
     GX_WRITE_RAS_REG(reg_bg);
     GX_WRITE_RAS_REG(reg_bg);
     gx->bpSentNot = 0;
+#endif
 }
 
 void GXSetTevKColor(s32 id, GXColor color) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg_ra = 0;
     u32 reg_bg = 0;
 
@@ -168,6 +209,9 @@ void GXSetTevKColor(s32 id, GXColor color) {
 }
 
 void GXSetTevKColorSel(GXTevStageID stage, GXTevKColorSel sel) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32* Kreg;
 
     Kreg = &gx->tevKsel[stage >> 1];
@@ -182,6 +226,9 @@ void GXSetTevKColorSel(GXTevStageID stage, GXTevKColorSel sel) {
 }
 
 void GXSetTevKAlphaSel(GXTevStageID stage, GXTevKAlphaSel sel) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32* Kreg;
 
     Kreg = &gx->tevKsel[stage >> 1];
@@ -196,6 +243,9 @@ void GXSetTevKAlphaSel(GXTevStageID stage, GXTevKAlphaSel sel) {
 }
 
 void GXSetTevSwapMode(GXTevStageID stage, GXTevSwapSel ras_sel, GXTevSwapSel tex_sel) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32* pTevReg;
 
     pTevReg = &gx->teva[stage];
@@ -207,6 +257,9 @@ void GXSetTevSwapMode(GXTevStageID stage, GXTevSwapSel ras_sel, GXTevSwapSel tex
 }
 
 void GXSetTevSwapModeTable(GXTevSwapSel table, GXTevColorChan red, GXTevColorChan green, GXTevColorChan blue, GXTevColorChan alpha) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32* Kreg;
     int index = table * 2;
 
@@ -278,6 +331,9 @@ static int lbl_8012B3B8[10] = {
 };
 
 void GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXChannelID color) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32* ptref;
     u32 tmap;
     u32 tcoord;
@@ -314,6 +370,9 @@ void GXSetTevOrder(GXTevStageID stage, GXTexCoordID coord, GXTexMapID map, GXCha
 }
 
 void GXSetNumTevStages(u8 nStages) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
 
     SET_REG_FIELD(gx->genMode, 4, 10, nStages - 1);
     gx->dirtyState |= 4;

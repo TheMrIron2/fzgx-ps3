@@ -103,6 +103,14 @@ void GXSetCullMode(GXCullMode mode) {
     gx->dirtyState |= 4;
 }
 
+#ifdef TARGET_PS3
+/* For avdisp.c: the culling by the register's numbers, sent with the rest of the draw's state. */
+void ps3_gx_cull(u32 mode) {
+    SET_REG_FIELD(gx->genMode, 2, 14, mode);
+    gx->dirtyState |= 4;
+}
+#endif
+
 void GXSetCoPlanar(GXBool enable) {
     u32 reg;
 

@@ -505,14 +505,23 @@ GXTlutRegionCallback GXSetTlutRegionCallback(GXTlutRegionCallback f) {
 
 
 static void __SetSURegs(u32 tmap, u32 tcoord) {
+#ifdef TARGET_PS3
+    u32 image = gx->tImage0[tmap], mode = gx->tMode0[tmap];
+    u32 s = (gx->suTs0[tcoord] & ~0x1FFFFu) | (image & 0x3FF) | (u32)((mode & 3) == 1) << 16;
+    u32 t = (gx->suTs1[tcoord] & ~0x1FFFFu) | (image >> 10 & 0x3FF) | (u32)((mode >> 2 & 3) == 1) << 16;
+
+    if (gx->suTs0[tcoord] != s || gx->suTs1[tcoord] != t) {
+        gx->suTs0[tcoord] = s;
+        gx->suTs1[tcoord] = t;
+        GX_WRITE_RAS_REG(s);
+        GX_WRITE_RAS_REG(t);
+        gx->bpSentNot = 0;
+    }
+#else
     u32 w;
     u32 h;
     u8 s_bias;
     u8 t_bias;
-#ifdef TARGET_PS3
-    u32 s_before = gx->suTs0[tcoord];
-    u32 t_before = gx->suTs1[tcoord];
-#endif
 
     w = GET_REG_FIELD(gx->tImage0[tmap], 10, 0);
     h = GET_REG_FIELD(gx->tImage0[tmap], 10, 10);
@@ -522,14 +531,10 @@ static void __SetSURegs(u32 tmap, u32 tcoord) {
     t_bias = GET_REG_FIELD(gx->tMode0[tmap], 2, 2) == 1;
     SET_REG_FIELD(gx->suTs0[tcoord], 1, 16, s_bias);
     SET_REG_FIELD(gx->suTs1[tcoord], 1, 16, t_bias);
-#ifdef TARGET_PS3
-    if (gx->suTs0[tcoord] == s_before && gx->suTs1[tcoord] == t_before) {
-        return;
-    }
-#endif
     GX_WRITE_RAS_REG(gx->suTs0[tcoord]);
     GX_WRITE_RAS_REG(gx->suTs1[tcoord]);
     gx->bpSentNot = 0;
+#endif
 }
 
 void __GXSetSUTexRegs(void) {
@@ -568,6 +573,22 @@ void __GXSetSUTexRegs(void) {
             }
         }
 
+#ifdef TARGET_PS3
+        {
+            /* The stages with a coordinate and a texture. */
+            u32 left = gx->tevTcEnab & ((1u << nStages) - 1);
+
+            for (i = 0; left != 0; i++, left >>= 1) {
+                if (left & 1) {
+                    tmap = gx->texmapId[i] & 0xFFFFFEFF;
+                    coord = gx->tref[i / 2] >> ((i & 1) ? 15 : 3) & 7;
+                    if (tmap != 0xFF && !(gx->tcsManEnab & (1 << coord))) {
+                        __SetSURegs(tmap, coord);
+                    }
+                }
+            }
+        }
+#else
         i = 0;
         for (i = 0; i < nStages; i++) {
             ptref = &gx->tref[i / 2];
@@ -582,6 +603,7 @@ void __GXSetSUTexRegs(void) {
                 __SetSURegs(tmap, coord);
             }
         }
+#endif
     }
 }
 

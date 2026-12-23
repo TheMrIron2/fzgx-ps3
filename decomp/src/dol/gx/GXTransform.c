@@ -6,6 +6,19 @@
 #include "psvec_fifo.h"
 #include "psvec_copy6.h"
 #include "dolphin/hw_regs.h"
+#ifdef TARGET_PS3
+#include <gx_put.h>
+
+u32 ps3_gx_matrices[0x600] __attribute__((aligned(128))) = {[0 ... 0x5FF] = ~0u};
+
+static void ps3_projection(void) {
+    u32 v[7];
+
+    __builtin_memcpy(v, gx->projMtx, 24);
+    v[6] = gx->projType;
+    ps3_gx_xf(0x1020, ps3_gx_regs.projection, v, 7);
+}
+#endif
 
 /* Built with -fp_contract off (extra_cflags in units.json): retail never fuses the viewport depth offset. */
 
@@ -87,6 +100,9 @@ void GXSetProjection(const Mtx44 proj, GXProjectionType type) {
         gx->projMtx[1] = proj[0][2];
         gx->projMtx[3] = proj[1][2];
     }
+#ifdef TARGET_PS3
+    ps3_projection();
+#else
     reg = 0x00061020;
     GX_PIPE_STORE(u8, (u8)(0x10));
     GX_PIPE_STORE(u32, (u32)(reg));
@@ -117,6 +133,7 @@ void GXSetProjection(const Mtx44 proj, GXProjectionType type) {
     do {
         GX_PIPE_STORE(u32, (u32)(gx->projType));
     } while (0);
+#endif
     gx->bpSentNot = ((GXBool)1);
 }
 #endif
@@ -154,6 +171,9 @@ void GXSetProjectionv(f32* values) {
     context->projMtx[4] = values[5];
     context->projMtx[5] = values[6];
 
+#ifdef TARGET_PS3
+    ps3_projection();
+#else
     GX_PIPE_STORE(u8, 0x10);
     GX_PIPE_STORE(u32, 0x00061020);
     GX_PIPE_STORE(f32, context->projMtx[0]);
@@ -163,6 +183,7 @@ void GXSetProjectionv(f32* values) {
     GX_PIPE_STORE(f32, context->projMtx[4]);
     GX_PIPE_STORE(f32, context->projMtx[5]);
     GX_PIPE_STORE(u32, context->projType);
+#endif
     context->bpSentNot = 1;
 }
 
@@ -179,6 +200,9 @@ void GXGetProjectionv(f32* out) {
 #endif
 
 void GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
+#ifdef TARGET_PS3
+    ps3_gx_matrix(id * 4, mtx, 12);
+#else
     u32 reg;
     u32 addr;
 
@@ -187,9 +211,19 @@ void GXLoadPosMtxImm(const f32 mtx[3][4], u32 id) {
     GX_PIPE_STORE(u8, 0x10);
     GX_PIPE_STORE(u32, reg);
     WriteMTXPS4x3(mtx, &GXWGFifo);
+#endif
 }
 
 void GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
+#ifdef TARGET_PS3
+    u32 v[9];
+    u32 i;
+
+    for (i = 0; i < 9; i++) {
+        v[i] = ((const u32 *)mtx)[i / 3 * 4 + i % 3];
+    }
+    ps3_gx_matrix(id * 3 + 0x400, v, 9);
+#else
     u32 reg;
     u32 addr;
 
@@ -198,6 +232,7 @@ void GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id) {
     GX_PIPE_STORE(u8, 0x10);
     GX_PIPE_STORE(u32, reg);
     WriteMTXPS3x3from3x4(mtx, &GXWGFifo);
+#endif
 }
 
 extern void __GXSetMatrixIndex(GXAttr index);
@@ -207,7 +242,32 @@ void GXSetCurrentMtx(u32 value) {
     __GXSetMatrixIndex(0);
 }
 
+#ifdef TARGET_PS3
+/* A bit for each slot that has the default matrix, by its first row. */
+static u64 ps3_default_slots;
+
+void GXLoadTexMtxImm(const f32 mtx[3][4], u32 id, s32 type);
+
+void ps3_gx_default_forget(void) {
+    ps3_default_slots = 0;
+}
+
+void ps3_gx_default_matrix(const f32 mtx[3][4], u32 id) {
+    if (!(ps3_default_slots >> id & 1)) {
+        GXLoadTexMtxImm(mtx, id, 0);
+        ps3_default_slots |= 1ull << id;
+    }
+}
+#endif
+
 void GXLoadTexMtxImm(const f32 mtx[3][4], u32 id, s32 type) {
+#ifdef TARGET_PS3
+    u32 at = id >= 64 ? (id - 64) * 4 + 0x500 : id * 4;
+
+    if (type == 1 ? ps3_gx_matrix(at, mtx, 8) : ps3_gx_matrix(at, mtx, 12)) {
+        ps3_default_slots &= ~(id < 64 ? 0x1Full << id >> 2 : 0);
+    }
+#else
     u32 command;
     u32 count;
     u32 addr;
@@ -230,6 +290,7 @@ void GXLoadTexMtxImm(const f32 mtx[3][4], u32 id, s32 type) {
     } else {
         WriteMTXPS4x2(mtx, &GXWGFifo);
     }
+#endif
 }
 
 #if VERSION == VERSION_PAL

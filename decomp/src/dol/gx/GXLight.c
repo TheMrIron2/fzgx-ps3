@@ -268,6 +268,9 @@ void GXSetChanMatColor(GXChannelID chan, GXColor mat_color) {
 
 
 void GXSetNumChans(u8 nChans) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
 
     SET_REG_FIELD(gx->genMode, 3, 4, nChans);
     GX_WRITE_XF_REG(9, nChans);
@@ -279,6 +282,9 @@ void GXSetNumChans(u8 nChans) {
 
 
 void GXSetChanCtrl(GXChannelID chan, GXBool enable, GXColorSrc amb_src, GXColorSrc mat_src, u32 light_mask, GXDiffuseFn diff_fn, GXAttnFn attn_fn) {
+#ifdef TARGET_PS3
+    PS3_MATERIAL_FORGET();
+#endif
     u32 reg;
     u32 idx;
 

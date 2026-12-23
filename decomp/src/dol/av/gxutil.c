@@ -6,6 +6,10 @@
 #include "ppc_intrinsics.h"
 #include "dolphin/gx.h"
 #include "dolphin/gx/GXPriv.h"
+#ifdef TARGET_PS3
+extern void GXLoadPosMtxImm(const f32 mtx[3][4], u32 id);
+extern void GXLoadNrmMtxImm(const f32 mtx[3][4], u32 id);
+#endif
 #include "dol/av_vertex_format.h"
 #include "dol/gx_state_cache.h"
 
@@ -401,6 +405,25 @@ u32 fn_80072404(u32 mask, s32 select) {
 }
 
 void fn_8007245C(u32 value) {
+#ifdef TARGET_PS3
+    /* The formats' register words, by what they were made from. */
+    static struct {
+        u32 value, lo, hi;
+        u8 normals, binormals, type;
+    } made[32];
+    u32 slot = value * 0x9E3779B1u >> 27;
+
+    if (value != 0 && value != lbl_801A6D28 && made[slot].value == value) {
+        lbl_801A6D28 = value;
+        gx->vcdLo = made[slot].lo;
+        gx->vcdHi = made[slot].hi;
+        gx->hasNrms = made[slot].normals;
+        gx->hasBiNrms = made[slot].binormals;
+        gx->nrmType = made[slot].type;
+        gx->dirtyState |= 8;
+        return;
+    }
+#endif
     u32 index;
 
     if (value != lbl_801A6D28) {
@@ -414,6 +437,14 @@ void fn_8007245C(u32 value) {
             index++;
             value >>= 1;
         }
+#ifdef TARGET_PS3
+        made[slot].value = lbl_801A6D28;
+        made[slot].lo = gx->vcdLo;
+        made[slot].hi = gx->vcdHi;
+        made[slot].normals = gx->hasNrms;
+        made[slot].binormals = gx->hasBiNrms;
+        made[slot].type = gx->nrmType;
+#endif
     }
 }
 
@@ -483,6 +514,10 @@ wait3:
 #else
 /* The matrix as position matrix id, and its 3x3 part as normal matrix id. */
 void u_gxutil_upload_some_mtx(void *matrix, s32 id) {
+#ifdef TARGET_PS3
+    GXLoadPosMtxImm(matrix, 3 * id);
+    GXLoadNrmMtxImm(matrix, 3 * id);
+#else
     const f32 *m = matrix;
     s32 row, col;
 
@@ -498,6 +533,7 @@ void u_gxutil_upload_some_mtx(void *matrix, s32 id) {
             GX_WRITE_F32(m[row * 4 + col]);
         }
     }
+#endif
 }
 #endif
 

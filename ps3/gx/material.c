@@ -10,6 +10,9 @@
 #include <dolphin/os.h>
 #include <gx_material.h>
 #include <gx_put.h>
+#ifdef GX_MATERIAL_CHECK
+extern void ps3_log(const char* format, ...);
+#endif
 
 #define BINDING_BITS 12 // a race has about 1100, some with two modes
 #define BINDINGS (1 << BINDING_BITS)
@@ -164,6 +167,7 @@ static const Program* record(AvMaterial* material, AvTexture* textures)
     if (nprograms == PROGRAMS) {
         memset(bindings, 0, sizeof(bindings));
         nprograms = 0;
+        ps3_material_last = NULL;
     }
     programs[nprograms] = rec;
     return &programs[nprograms++];
@@ -184,7 +188,7 @@ static void replay(const Program* p, const Binding* b)
 {
     AvMaterialState* s = &lbl_801A3220;
     const u16* end = p->end;
-    u32 i;
+    u32 i, differs = 0;
 
     if (p->normals) {
         fn_8007264C(0, p->tangents ? 25 : 10, p->tangents, 4, 0);
@@ -195,15 +199,44 @@ static void replay(const Program* p, const Binding* b)
     for (i = 0; i < p->textures; i++) {
         ps3_gx_texture(b->layer[i].object, p->texture_map[i]);
     }
-    for (i = 0; i < p->stages; i++) {
-        gx->texmapId[i] = p->map[i];
+#ifdef GX_MATERIAL_CHECK
+    // Check build: what the last material's program set is still there.
+    if (ps3_material_last == p) {
+        static u32 checks, errors;
+
+        for (i = 0; i < p->end[PUT_KINDS - 1]; i++) {
+            differs |= (*p->put[i].at & p->put[i].mask) ^ p->put[i].value;
+        }
+        for (i = 0; i < p->stages; i++) {
+            differs |= gx->texmapId[i] ^ p->map[i];
+        }
+        differs |= (gx->tevTcEnab & p->coord_mask) ^ p->coords;
+        if (differs != 0 && errors++ < 20) {
+            ps3_log("material check: %u differs\n", checks);
+        }
+        if (++checks % 50000 == 0) {
+            ps3_log("material check: %u kept, %u differ\n", checks, errors);
+        }
+        differs = 0;
     }
-    gx->tevTcEnab = (gx->tevTcEnab & ~p->coord_mask) | p->coords;
-    gx->dirtyState |= 1;
-    run_puts(PUT_BP, p->put, &p->put[end[PUT_BP]]);
-    run_puts(PUT_XF, &p->put[end[PUT_BP]], &p->put[end[PUT_XF]]);
-    run_puts(PUT_MATIDX, &p->put[end[PUT_XF]], &p->put[end[PUT_MATIDX]]);
-    run_puts(PUT_GENMODE, &p->put[end[PUT_MATIDX]], &p->put[end[PUT_GENMODE]]);
+#endif
+    // More than half of the materials set what the one before did.
+    if (ps3_material_last != p) {
+        for (i = 0; i < p->stages; i++) {
+            differs |= gx->texmapId[i] ^ p->map[i];
+            gx->texmapId[i] = p->map[i];
+        }
+        i = (gx->tevTcEnab & ~p->coord_mask) | p->coords;
+        differs |= gx->tevTcEnab ^ i;
+        gx->tevTcEnab = i;
+        gx->dirtyState |= differs != 0;
+        run_puts(PUT_BP, p->put, &p->put[end[PUT_BP]]);
+        run_puts(PUT_ORDER, &p->put[end[PUT_BP]], &p->put[end[PUT_ORDER]]);
+        run_puts(PUT_XF, &p->put[end[PUT_ORDER]], &p->put[end[PUT_XF]]);
+        run_puts(PUT_MATIDX, &p->put[end[PUT_XF]], &p->put[end[PUT_MATIDX]]);
+        run_puts(PUT_GENMODE, &p->put[end[PUT_MATIDX]], &p->put[end[PUT_GENMODE]]);
+        ps3_material_last = p;
+    }
     s->lighting = p->lighting;
     s->multiplyStage = p->multiply_stage;
     s->color = p->color;

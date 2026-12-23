@@ -20,6 +20,11 @@ void av_material_setup(AvMaterial* material, AvTexture* textures);
 void av_material_needs(AvTevState* tev, u32 needs);
 void av_material_own_color(AvMaterial* material);
 
+// GXTransform.c: GXLoadTexMtxImm of the matrix that the unused slots have, always the same one, for the slots of 3 rows
+// from 30 to 57. Forget it before it changes.
+void ps3_gx_default_matrix(const f32 matrix[3][4], u32 id);
+void ps3_gx_default_forget(void);
+
 // material.c, from the setup.
 void ps3_material_need(u32 needs);
 void ps3_material_normals(bool tangents);

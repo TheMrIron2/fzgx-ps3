@@ -82,6 +82,11 @@ s32 fn_80076CD4(AvMaterial *material, AvTevState *tev, AvTexture *textures, AvTe
 #else
 #define AV_LIVE
 #endif
+#ifdef TARGET_PS3
+#define AV_LOAD_DEFAULT_MATRIX(id) ps3_gx_default_matrix(lbl_8019F178, id)
+#else
+#define AV_LOAD_DEFAULT_MATRIX(id) GXLoadTexMtxImm(lbl_8019F178, id, 0)
+#endif
 
 /* LOST CODE (docs/LOST_CODE.md): a function that cleared this file's state is gone. Only the order it gave .bss and
  * the pool is left.
@@ -327,17 +332,23 @@ void fn_80075080(AvMaterial *material) {
 
         /* All from 0 to below 2. */
         if (scale[0] < 0x40000000 && scale[1] < 0x40000000 && scale[2] < 0x40000000 && scale[3] < 0x40000000) {
-            u32 on = useAmbient ? 0 : 0xFF;
+            /* The last scaled colour and what it was made from: the materials of a model mostly have the same. */
+            static u32 from[5], made;
+            u32 unscaled = *(const u32 *)&material->ambient | (useAmbient ? 0xFF : 0xFFFFFFFF);
 
-            ambient.r = ScaleByte(material->ambient.r | on, scale[0]);
-            ambient.g = ScaleByte(material->ambient.g | on, scale[1]);
-            ambient.b = ScaleByte(material->ambient.b | on, scale[2]);
-            ambient.a = ScaleByte(0xFF, scale[3]);
-            on = useMaterial ? 0 : 0xFF;
-            color.r = material->material.r | on;
-            color.g = material->material.g | on;
-            color.b = material->material.b | on;
-            color.a = ScaleByte(material->alpha, scale[3]);
+            if (((unscaled ^ from[4]) | (scale[0] ^ from[0]) | (scale[1] ^ from[1]) | (scale[2] ^ from[2]) |
+                 (scale[3] ^ from[3])) != 0) {
+                from[0] = scale[0];
+                from[1] = scale[1];
+                from[2] = scale[2];
+                from[3] = scale[3];
+                from[4] = unscaled;
+                made = (u32)ScaleByte(unscaled >> 24, scale[0]) << 24 | (u32)ScaleByte(unscaled >> 16 & 0xFF, scale[1]) << 16 |
+                       (u32)ScaleByte(unscaled >> 8 & 0xFF, scale[2]) << 8 | ScaleByte(0xFF, scale[3]);
+            }
+            *(u32 *)&ambient = made;
+            *(u32 *)&color = ((*(const u32 *)&material->material | (useMaterial ? 0 : 0xFFFFFFFF)) & 0xFFFFFF00) |
+                             ScaleByte(material->alpha, scale[3]);
             fn_80072614(ambient);
             fn_800725DC(color);
             return;
@@ -391,6 +402,9 @@ void fn_80075240(void) {
     lbl_8019F120[2] = 0;
     lbl_8006D7F4(0.0f, 0.0f, 1.0f);
     lbl_8006DB74(lbl_8019F178);
+#ifdef TARGET_PS3
+    ps3_gx_default_forget();
+#endif
     GXLoadTexMtxImm(lbl_8019F178, 33, 0);
 
     up.x = 0.0f;
@@ -463,13 +477,13 @@ void fn_800756B0(AvModel *model, AvMaterial *material) {
     if (lbl_801A6D78 != 0) {
         GXLoadTexMtxImm(lbl_8019F060, 36, 0);
     } else {
-        GXLoadTexMtxImm(lbl_8019F178, 36, 0);
+        AV_LOAD_DEFAULT_MATRIX(36);
     }
     for (i = 0; i < 3; i++) {
         if (lbl_8019F120[i] != 0) {
             GXLoadTexMtxImm(lbl_8019F090[i], 51 + i * 3, 0);
         } else {
-            GXLoadTexMtxImm(lbl_8019F178, 51 + i * 3, 0);
+            AV_LOAD_DEFAULT_MATRIX(51 + i * 3);
         }
     }
     fn_80075080(material);
