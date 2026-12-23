@@ -263,13 +263,16 @@ void GXPokeZMode(GXBool compare_enable, GXCompare func, GXBool update_enable) {
 }
 
 #ifdef TARGET_PS3
-/* TODO: read the pixel back from the RSX. For now, black at the far plane. */
+/* TODO: read the colour back from the RSX. The game keeps only its alpha, which nothing uses. */
 void GXPeekARGB(u16 x, u16 y, u32* color) {
     *color = 0;
 }
 
+/* ps3/gx/backend.c */
+extern u32 gx_rsx_peek_z(u32 x, u32 y);
+
 void GXPeekZ(u16 x, u16 y, u32* z) {
-    *z = 0xFFFFFF;
+    *z = gx_rsx_peek_z(x, y);
 }
 #else
 void GXPeekARGB(u16 x, u16 y, u32* color) {

@@ -27,6 +27,10 @@ typedef struct GxRsxScreen {
 // fn fills a GxRsxScreen at each present, on the GP thread.
 void gx_rsx_set_screen(void (*fn)(GxRsxScreen* out));
 
+// GXPeekZ: the depth of a pixel at the end of the last picture that the RSX finished. Any thread, no wait. The original
+// reads the picture being drawn, but its callers use the value one picture later.
+u32 gx_rsx_peek_z(u32 x, u32 y);
+
 typedef struct GxRsxStats {
     u32 draws, vertices, dropped_draws, rsx_draws;
     u32 dst_alpha_draws; // the RSX draws only for a constant destination alpha
@@ -34,6 +38,7 @@ typedef struct GxRsxStats {
     u32 hidden_draws; // draws and lists that show nothing: an empty scissor box, both faces culled
     u32 vertex_programs, fragment_programs, vp_loads;
     u32 textures, texture_uploads, efb_copies, xfb_copies, presents;
+    u32 peeks, peek_min, peek_max; // gx_rsx_peek_z in the last picture, and the range of its depths
     u32 unsupported; // bit per feature the backend does not draw (see backend.c)
 } GxRsxStats;
 void gx_rsx_get_stats(GxRsxStats* out);

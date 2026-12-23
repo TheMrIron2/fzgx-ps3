@@ -1009,6 +1009,20 @@ void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
 
 void dev_barrier(void) {}
 
+void* dev_main_alloc(u32 size)
+{
+    return calloc(1, size);
+}
+
+void dev_read_local(void* dst, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 bytes, u32 lines)
+{
+    u32 y;
+
+    for (y = 0; y < lines; y++) {
+        memcpy((u8*) dst + y * dst_pitch, local + src_offset + y * src_pitch, bytes);
+    }
+}
+
 void dev_flush(void)
 {
     run_flush_hook();

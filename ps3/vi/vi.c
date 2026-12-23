@@ -282,6 +282,9 @@ static void heartbeat_main(void* arg)
         OSReport("heartbeat %u: %u retraces; GP %u commands, %u draws; %u presents, %u dropped draws, "
                  "%u hidden\n", n,
                  retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws, rs.hidden_draws);
+        if (rs.peeks != 0) {
+            OSReport("heartbeat %u: %u depths read back, %06x to %06x\n", n, rs.peeks, rs.peek_min, rs.peek_max);
+        }
         OSReport("heartbeat %u: main %u disables, %u retrace waits; %u alarms, %u pad reads, %u CARD calls; "
                  "DVD %u reads, %u callbacks; ARQ %u posts, %u callbacks\n",
                  n, ps3_diag.main_disables, ps3_diag.retrace_waits, ps3_diag.alarms, ps3_diag.pad_reads,

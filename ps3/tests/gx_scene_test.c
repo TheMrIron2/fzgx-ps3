@@ -141,6 +141,27 @@ static void check_textures(void)
     free(want);
 }
 
+// The depths of the fog cell's four squares and beside them, one picture after the first peek asked for them.
+static void check_peek(void)
+{
+    static const float depth[4] = { 2.0f, 3.5f, 5.0f, 6.5f };
+    int i;
+
+    for (i = 0; i < 4; i++) {
+        u32 x = 220 + (u32) (200 * (0.5f + (-0.72f + 0.48f * i) / 2)), want, z = gx_rsx_peek_z(x, 367);
+
+        want = (u32) (16777215.0 * 20.0 / 19.5 * (1.0 - 0.5 / depth[i]));
+        if (z + 64 < want || z > want + 64) {
+            printf("FAIL peek %d: %06x, want %06x\n", i, z, want);
+            failures++;
+        }
+    }
+    if (gx_rsx_peek_z(222, 302) != 0xFFFFFF) {
+        printf("FAIL peek: %06x beside the squares\n", gx_rsx_peek_z(222, 302));
+        failures++;
+    }
+}
+
 int main(int argc, char** argv)
 {
     u8* arena = memalign(32, ARENA_SIZE);
@@ -161,6 +182,10 @@ int main(int argc, char** argv)
     gp_init(gx_rsx_backend(), 1 << 20);
     GXInit(arena, FIFO_SIZE);
     gx_scene_init(arena + FIFO_SIZE, ARENA_SIZE - FIFO_SIZE);
+    if (gx_rsx_peek_z(300, 367) != 0xFFFFFF) {
+        printf("FAIL peek: not the far plane before the first picture\n");
+        failures++;
+    }
     for (n = 0; n < 2; n++) {
         xfb = gx_scene_frame(n * 10);
         gp_fifo_sync();
@@ -196,6 +221,7 @@ int main(int argc, char** argv)
         printf("FAIL: presents %u, dropped draws %u\n", st.presents, st.dropped_draws);
         failures++;
     }
+    check_peek();
     check_textures();
     printf("%s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures != 0;

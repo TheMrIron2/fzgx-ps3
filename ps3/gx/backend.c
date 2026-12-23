@@ -3965,6 +3965,48 @@ static void check_shadow(const TexEntry* e)
     }
 }
 
+// The depth buffer in main memory for gx_rsx_peek_z: every second line, which halves the transfer (570 KB). One copy is
+// enough: when the RSX writes it during a read, the reader gets this picture's depth or the last one's.
+#define PEEK_LINES (EFB_HEIGHT / 2)
+#define PEEK_PICTURES 3 // the pictures copied after a peek: the GP thread may be two behind the game
+static const volatile u32* peek_mem;
+static volatile u32 peek_left;
+static volatile bool peek_ready;
+static u32 peek_count, peek_range[2]; // for the log
+
+static void peek_copy(u32 lines)
+{
+    stats.peeks = peek_count;
+    stats.peek_min = peek_range[0];
+    stats.peek_max = peek_range[1];
+    peek_count = 0;
+    if (peek_left == 0 || peek_mem == NULL) {
+        peek_ready = false;
+        return;
+    }
+    peek_left--;
+    dev_read_local((void*) peek_mem, EFB_PITCH, efb_target.depth_offset, EFB_PITCH * 2, EFB_PITCH, (lines + 1) / 2);
+    peek_ready = true;
+}
+
+u32 gx_rsx_peek_z(u32 x, u32 y)
+{
+    u32 z;
+
+    peek_left = PEEK_PICTURES;
+    // Nothing read yet: the far plane.
+    if (!peek_ready || x >= EFB_WIDTH || y >= EFB_HEIGHT) {
+        return 0xFFFFFF;
+    }
+    z = peek_mem[y / 2 * EFB_WIDTH + x] >> 8;
+    if (peek_count++ == 0) {
+        peek_range[0] = peek_range[1] = z;
+    }
+    peek_range[0] = z < peek_range[0] ? z : peek_range[0];
+    peek_range[1] = z > peek_range[1] ? z : peek_range[1];
+    return z;
+}
+
 static void efb_copy(GpState* s)
 {
     u32 v = s->bp[BP_EFB_COPY], tl = s->bp[0x49], wh = s->bp[0x4A];
@@ -3988,6 +4030,7 @@ static void efb_copy(GpState* s)
         // The GX frame ends here, not at the present, which may come during the next frame's draws.
         frame_draws = 0;
         gx_frame++;
+        peek_copy(sy + sh);
         // Display copy: an RSX surface for the XFB at addr, the lines scaled as the copy's Y scale says.
         u32 ys = s->bp[0x4E] & 0x1FF;
         float yscale = ys == 0 ? 1.0f : ((v >> 10) & 1) ? 256.0f / (float) ys : (float) ys / 256.0f;
@@ -4184,6 +4227,7 @@ bool gx_rsx_init(void)
     efb_target.depth_pitch = EFB_PITCH;
     efb_target.width = EFB_WIDTH;
     efb_target.height = EFB_HEIGHT;
+    peek_mem = dev_main_alloc(EFB_PITCH * PEEK_LINES);
     // The copy pass program: position and texcoord 0 as they are.
     z = vp_t(0, NULL);
     vp_init(&vp_scratch);

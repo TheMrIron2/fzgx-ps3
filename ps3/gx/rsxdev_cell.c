@@ -16,10 +16,12 @@
 #include "../os/udplog.h"
 #include "rsxcmd.h"
 
-// Main memory mapped for the RSX: the command buffer, then the vertex ring. The samples' 32 MB wastes RAM.
-#define HOST_SIZE (8u << 20)
+// Main memory mapped for the RSX: the command buffer, the vertex ring, then what the RSX writes for the PPE. The samples'
+// 32 MB wastes RAM.
+#define HOST_SIZE (9u << 20)
 #define CB_SIZE (1u << 20)
-#define RING_SIZE (HOST_SIZE - CB_SIZE)
+#define READ_SIZE (1u << 20)
+#define RING_SIZE (HOST_SIZE - CB_SIZE - READ_SIZE)
 #define RING_SEGMENTS 4
 // Labels below 64 belong to the system.
 #define LABEL_SYNC 200
@@ -672,6 +674,22 @@ void dev_barrier(void)
 {
     rsxSetWriteBackendLabel(ctx, LABEL_SYNC, ++sync_value);
     rsxSetWaitLabel(ctx, LABEL_SYNC, sync_value);
+}
+
+void* dev_main_alloc(u32 size)
+{
+    if (size > READ_SIZE) {
+        return NULL;
+    }
+    memset(ring + RING_SIZE, 0, size);
+    return ring + RING_SIZE;
+}
+
+void dev_read_local(void* dst, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 bytes, u32 lines)
+{
+    dev_barrier();
+    rsxSetTransferData(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, ring_off + (u32) ((u8*) dst - ring), (s32) dst_pitch, src_offset,
+                       (s32) src_pitch, bytes, lines);
 }
 
 void dev_flush(void)
