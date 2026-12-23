@@ -4439,7 +4439,12 @@ void fn_1_81164(Car *car, s16 from, s16 to) {
         if ((u8)to >= 4) {
             sprintf(buf, (char *)(((u8 *)lbl_1_data_20530)), buf, (u8)to - 4);
         } else {
+#ifdef TARGET_PS3
+            // The original leaves out the number: it was still in the register for it.
+            sprintf(buf, (char *)(((u8 *)lbl_1_data_2053C)), buf, (u8)to);
+#else
             sprintf(buf, (char *)(((u8 *)lbl_1_data_2053C)), buf);
+#endif
         }
     } else {
         sprintf(buf, (char *)(((u8 *)lbl_1_data_20548)), buf);
@@ -4553,7 +4558,11 @@ void fn_1_81408(Car *car, u8 fromMask, u8 toMask) {
             if ((u8)to >= 4) {
                 sprintf(buf, (char *)(((u8 *)lbl_1_data_20530)), buf, (u8)to - 4);
             } else {
+#ifdef TARGET_PS3
+                sprintf(buf, (char *)(((u8 *)lbl_1_data_2053C)), buf, (u8)to);
+#else
                 sprintf(buf, (char *)(((u8 *)lbl_1_data_2053C)), buf);
+#endif
             }
         } else {
             sprintf(buf, (char *)(((u8 *)lbl_1_data_20548)), buf);
@@ -4766,7 +4775,11 @@ static inline void fn_1_818BC_move(Car *car, s16 from, s16 to) {
         if ((u8)to >= 4) {
             sprintf(buf, (char *)(lbl_1_data_20530), buf, (u8)to - 4);
         } else {
+#ifdef TARGET_PS3
+            sprintf(buf, (char *)(lbl_1_data_2053C), buf, (u8)to);
+#else
             sprintf(buf, (char *)(lbl_1_data_2053C), buf);
+#endif
         }
     } else {
         sprintf(buf, (char *)(lbl_1_data_20548), buf);
