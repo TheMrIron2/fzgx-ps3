@@ -27,7 +27,6 @@
 // Labels below 64 belong to the system.
 #define LABEL_SYNC 200
 #define LABEL_RING 201
-#define FB_COUNT 3
 #define WAIT_US 2000000
 // Unverified on hardware: the GCM front face whose triangles are clockwise on the screen (window y down).
 #define SCREEN_CW_FRONTFACE GCM_FRONTFACE_CW
@@ -42,11 +41,20 @@ static u32 target_w, target_h;
 static u32 last_depth_offset, last_depth_pitch;
 static bool cull_cw_on, cull_ccw_on;
 
-static u32 disp_w, disp_h, disp_pitch, disp_aspect;
-static u32 disp_off[FB_COUNT], disp_depth_off;
-static void* disp_mem[FB_COUNT];
+static u32 disp_w, disp_h, disp_aspect;
 static volatile u32 flips_done;
-static u32 flips_queued, disp_next;
+static u32 flips_queued;
+// The pool of dev_surface_take; the index is the display buffer's number, of which gcm has 8. The game's picture, its two
+// finished ones and three for the screen; one more when the game uses more addresses for its finished pictures.
+#define SURFACES_FIRST 6
+#define SURFACES 7
+static struct {
+    void* mem;
+    u32 offset;
+    u32 flip; // the last flip to it, counted as flips_queued; 0: none
+    bool held, overlaid;
+} surfaces[SURFACES];
+static u32 nsurfaces;
 static u32 present_vp[8][4];
 static u32 present_vp_n, present_vp_in, present_vp_out;
 static u32 present_fp_off, present_fp_regs;
@@ -398,6 +406,91 @@ void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
     return p;
 }
 
+static bool surface_add(void)
+{
+    void* p = NULL;
+    u32 offset;
+
+    if (nsurfaces < SURFACES) {
+        p = dev_target_alloc(DEV_SURFACE_PITCH * DEV_SURFACE_LINES, DEV_SURFACE_PITCH, false, &offset);
+    }
+    if (p == NULL) {
+        return false;
+    }
+    surfaces[nsurfaces].mem = p;
+    surfaces[nsurfaces].offset = offset;
+    gcmSetDisplayBuffer((u8) nsurfaces, offset, DEV_SURFACE_PITCH, disp_w, disp_h);
+    nsurfaces++;
+    return true;
+}
+
+static int surface_at(u32 offset)
+{
+    u32 i;
+
+    for (i = 0; i < nsurfaces; i++) {
+        if (surfaces[i].offset == offset) {
+            return (int) i;
+        }
+    }
+    return -1;
+}
+
+void* dev_surface_take(u32* offset)
+{
+    uint64_t t = ps3_prof_now();
+    u32 waited = 0, i, best;
+
+    for (;;) {
+        u32 done = flips_done, unheld = 0;
+
+        best = nsurfaces;
+        for (i = 0; i < nsurfaces; i++) {
+            if (surfaces[i].held) {
+                continue;
+            }
+            unheld++;
+            // The flip that is done last is the one on the screen; later ones are to come. Of the others, the oldest.
+            if ((surfaces[i].flip == 0 || (s32) (surfaces[i].flip - done) < 0) &&
+                (best == nsurfaces || surfaces[i].flip < surfaces[best].flip)) {
+                best = i;
+            }
+        }
+        if (best != nsurfaces || (unheld < 3 && surface_add())) {
+            break;
+        }
+        if (waited > WAIT_US) {
+            ps3_log("rsxdev: no free surface after 2 s (%u flips queued, %u done)\n", flips_queued, done);
+            for (best = 0; best + 1 < nsurfaces && surfaces[best].held; best++) {
+            }
+            break;
+        }
+        if (waited == 0) {
+            flush();
+        }
+        ps3_diag.gp_wait = 2;
+        usleep(100);
+        waited += 100;
+    }
+    ps3_diag.gp_wait = 0;
+    if (waited != 0) {
+        ps3_prof_lap(PROF_GP_FLIP, &t);
+    }
+    surfaces[best].held = true;
+    surfaces[best].overlaid = false;
+    *offset = surfaces[best].offset;
+    return surfaces[best].mem;
+}
+
+void dev_surface_give(u32 offset)
+{
+    int i = surface_at(offset);
+
+    if (i >= 0) {
+        surfaces[i].held = false;
+    }
+}
+
 void dev_zcull(u32 offset, u32 w, u32 h)
 {
     dev_finish();
@@ -438,8 +531,16 @@ void dev_memory_modes(bool tiled, bool zcull)
     zcull_bind();
 }
 
+static void surface_black(u32 i);
+
 void dev_shutdown(void)
 {
+    u32 i;
+
+    // The screen shows a tiled surface, whose pixels are out of order without the tile. Black is black in any order.
+    for (i = 0; i < nsurfaces; i++) {
+        surface_black(i);
+    }
     dev_finish();
     zcull_unbind();
     tiles_unbind();
@@ -567,6 +668,16 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
     target_w = w;
     target_h = h;
     tex_dirty = true;
+}
+
+static void surface_black(u32 i)
+{
+    set_surface(GCM_SURFACE_A8R8G8B8, surfaces[i].offset, DEV_SURFACE_PITCH, last_depth_offset,
+                last_depth_pitch != 0 ? last_depth_pitch : DEV_SURFACE_PITCH, disp_w, disp_h);
+    rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
+    rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
+    rsxSetClearColor(ctx, 0);
+    rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
 }
 
 void dev_target(const DevTarget* t)
@@ -963,43 +1074,29 @@ static bool init_display(void)
     vc.resolution = state.displayMode.resolution;
     vc.format = VIDEO_BUFFER_FORMAT_XRGB;
     vc.aspect = state.displayMode.aspect;
-    vc.pitch = (u32) res.width * 4;
+    vc.pitch = DEV_SURFACE_PITCH;
     if (videoConfigure(0, &vc, NULL, 0) != 0) {
         ps3_log("rsxdev: videoConfigure failed (resolution %u)\n", (u32) vc.resolution);
         return false;
     }
     disp_w = res.width;
     disp_h = res.height;
-    disp_pitch = disp_w * 4;
     disp_aspect = state.displayMode.aspect;
     ps3_log("rsxdev: video %ux%u, aspect %u\n", disp_w, disp_h, disp_aspect);
     gcmSetFlipMode(GCM_FLIP_VSYNC);
     gcmSetFlipHandler(on_flip);
-    for (i = 0; i < FB_COUNT; i++) {
-        disp_mem[i] = dev_local_alloc(64, disp_pitch * disp_h, &disp_off[i]);
-        if (disp_mem[i] == NULL) {
+    for (i = 0; i < SURFACES_FIRST; i++) {
+        if (!surface_add()) {
             return false;
         }
-        gcmSetDisplayBuffer((u8) i, disp_off[i], disp_pitch, disp_w, disp_h);
-    }
-    if (dev_local_alloc(64, disp_pitch * disp_h, &disp_depth_off) == NULL) {
-        return false;
-    }
-    // Black on all buffers, buffer 0 shown.
-    for (i = 0; i < FB_COUNT; i++) {
-        set_surface(GCM_SURFACE_X8R8G8B8, disp_off[i], disp_pitch, disp_depth_off, disp_pitch, disp_w, disp_h);
-        rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
-        rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
-        rsxSetClearColor(ctx, 0xFF000000);
-        rsxClearSurface(ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+        surface_black((u32) i);
     }
     gcmSetFlip(ctx, 0);
     flush();
     gcmSetWaitFlip(ctx);
     flips_queued = 1;
-    disp_next = 1;
-    ps3_log("rsxdev: display buffers at %08x %08x %08x, first flip queued\n", disp_off[0], disp_off[1],
-            disp_off[2]);
+    surfaces[0].flip = 1;
+    ps3_log("rsxdev: %u surfaces, first flip queued\n", nsurfaces);
     dev_finish();
     ps3_log("rsxdev: init finished on the RSX\n");
     return true;
@@ -1130,19 +1227,33 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     float scale[4] = { disp_w * 0.5f, disp_h * -0.5f, 0.5f, 0.0f };
     float offset[4] = { disp_w * 0.5f, disp_h * 0.5f, 0.5f, 0.0f };
     DevTexture t;
-    u32 b = disp_next;
+    // The picture itself, when it is what the screen needs. The menu is over a copy: a game that stands still shows the same
+    // picture again, and the menu may be another by then.
+    int own = surface_at(src_offset), i;
+    const bool direct = own >= 0 && src_pitch == DEV_SURFACE_PITCH && w == disp_w && h == disp_h && left == 0.0f &&
+                        top == 0.0f && (overlay == NULL || overlay->pixels == 0 || overlay->corner);
+    static int was_direct = -1;
+    u32 b, dst;
     uint64_t t0;
-    int i;
 
-    // Three buffers: wait only while two flips are still pending.
+    // Wait only while two flips are still pending.
     ps3_diag.gp_wait = 2;
     t0 = ps3_prof_now();
-    while ((s32) (flips_queued - flips_done) > FB_COUNT - 2) {
+    while ((s32) (flips_queued - flips_done) > 1) {
         usleep(100);
     }
     ps3_prof_lap(PROF_GP_FLIP, &t0);
     ps3_diag.gp_wait = 0;
-    set_surface(GCM_SURFACE_X8R8G8B8, disp_off[b], disp_pitch, disp_depth_off, disp_pitch, disp_w, disp_h);
+    if (direct != was_direct) {
+        was_direct = direct;
+        ps3_log("rsxdev: the screen shows %s (%ux%u)\n", direct ? "the pictures themselves" : "copies of the pictures", w, h);
+    }
+    dst = src_offset;
+    if (!direct) {
+        dev_surface_take(&dst);
+    }
+    b = (u32) surface_at(dst);
+    set_surface(GCM_SURFACE_A8R8G8B8, dst, DEV_SURFACE_PITCH, last_depth_offset, last_depth_pitch, disp_w, disp_h);
     rsxSetViewport(ctx, 0, 0, (u16) disp_w, (u16) disp_h, 0.0f, 1.0f, scale, offset);
     rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
     rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
@@ -1170,28 +1281,38 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     dev_vertex_program((const u32(*)[4]) present_vp, present_vp_n, DEV_VP_SLOTS, present_vp_in, present_vp_out,
                        1);
     dev_fragment_program(present_fp_off, present_fp_regs, present_fp_tc, 0, false, present_fp_half);
-    if (!present_quad(left, (float) disp_w - left, top, (float) disp_h - top, &t)) {
-        return;
+    if (!direct) {
+        dev_surface_give(dst);
+        if (!present_quad(left, (float) disp_w - left, top, (float) disp_h - top, &t)) {
+            return;
+        }
     }
-    present_overlay(overlay);
+    // A picture that is shown again has its overlay already.
+    if (!surfaces[b].overlaid) {
+        present_overlay(overlay);
+        surfaces[b].overlaid = overlay != NULL && overlay->pixels != 0;
+    }
     // No gcmSetWaitFlip: it would hold the GX draws until the vblank. A buffer with a flip pending is not drawn.
+    // It is not timed either: the RSX may wait there.
+    if (cmd_begin(8) != NULL) {
+        time_end();
+    }
     gcmSetFlip(ctx, (u8) b);
     // The flip runs gcm's state reset.
     attribs.valid = false;
     rsxSetZCullEnable(ctx, GCM_FALSE, GCM_FALSE);
     zc_enabled = false;
     flush();
-    flips_queued++;
+    surfaces[b].flip = ++flips_queued;
     if (flips_queued <= 4) {
         ps3_log("rsxdev: present %u queued (buffer %u, source %08x %ux%u), %u flips done\n", flips_queued, b,
                 src_offset, w, h, flips_done);
     }
 #ifdef PS3_DUMP_FRAMES
     if (flips_queued % PS3_DUMP_FRAMES == 0 && flips_queued <= 6 * PS3_DUMP_FRAMES) {
-        dev_debug_dump("display", flips_queued, disp_mem[b], disp_pitch, disp_w, disp_h);
+        dev_debug_dump("display", flips_queued, surfaces[b].mem, DEV_SURFACE_PITCH, disp_w, disp_h);
     }
 #endif
-    disp_next = (b + 1) % FB_COUNT;
 }
 
 #ifdef PS3_DUMP_FRAMES

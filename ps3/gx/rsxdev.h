@@ -70,6 +70,14 @@ void dev_local_free(void* ptr);
 // so that a block of pixels is in one place of the memory, and depths compressed. The RSX reads and writes it as if its
 // lines were plain; the PPE must not. It stays until the program ends.
 void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t* offset);
+// The full-size pictures: what the game draws into, its finished ones, and what the screen shows are all from one pool, so
+// that a finished picture goes to the screen as it is.
+#define DEV_SURFACE_PITCH 8192
+#define DEV_SURFACE_LINES 1389 // the tallest display copy at the largest size (backend.c)
+// One that nobody holds and that the screen neither shows nor is about to; it may wait for the screen.
+void* dev_surface_take(uint32_t* offset);
+// The holder is done with it. The screen may still show it.
+void dev_surface_give(uint32_t offset);
 // The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
 // of a draw's pixels away before the RSX shades them.
 void dev_zcull(uint32_t offset, uint32_t w, uint32_t h);
@@ -222,7 +230,8 @@ typedef struct DevOverlay {
     bool corner;
 } DevOverlay;
 // Shows the A8R8G8B8 rectangle at local src (w x h, pitch bytes) on the screen at 4:3 (16:9 when wide), with
-// overlay over it (NULL or no pixels: none), and flips.
+// overlay over it (NULL or no pixels: none), and flips. A surface with the screen's size and shape is shown itself, with a
+// corner overlay drawn into it; others are drawn into a surface of the screen's size.
 void dev_present(uint32_t src_offset, uint32_t src_pitch, uint32_t w, uint32_t h, bool wide,
                  const DevOverlay* overlay);
 // fn runs on each vertical blank of the display, on a system thread. Call after dev_init.

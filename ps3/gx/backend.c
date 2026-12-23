@@ -26,7 +26,7 @@
 // has tiles for.
 #define EFB_MAX_WIDTH 1920
 #define EFB_MAX_HEIGHT 1273
-#define EFB_PITCH 8192
+#define EFB_PITCH DEV_SURFACE_PITCH
 #define FP_CACHE 2048
 #define VP_CACHE 1024
 #define LAYOUTS 64
@@ -35,7 +35,7 @@
 #define TEX_VERSIONS 4
 #define XFBS 4
 #define XFB_MAX_HEIGHT 576
-#define XFB_MAX_LINES 1389 // XFB_MAX_HEIGHT at the largest size
+#define XFB_MAX_LINES DEV_SURFACE_LINES // XFB_MAX_HEIGHT at the largest size
 #define MAX_TEX_SIZE 1024
 // Texture data hashed in full up to this size, sampled above it.
 #define TEX_HASH_FULL 4096
@@ -4008,12 +4008,6 @@ static Xfb* xfb_for(u32 addr)
     }
     x = &xfbs[xfb_next];
     xfb_next = (xfb_next + 1) % XFBS;
-    if (x->mem == NULL) {
-        x->mem = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, false, &x->offset);
-        if (x->mem == NULL) {
-            return NULL;
-        }
-    }
     x->addr = addr;
     return x;
 }
@@ -4203,31 +4197,37 @@ static void efb_copy(GpState* s)
         Xfb* x = xfb_for(addr);
 
         lines = efb_line(lines > XFB_MAX_HEIGHT ? XFB_MAX_HEIGHT : lines);
-        if (x != NULL) {
+        {
             static const float ident[28] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
                                              255, 255, 255, 255, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f };
-            DevTarget t = { x->offset, EFB_PITCH, 0, 0, (u16) rw, (u16) lines };
+            void* next;
+            u32 next_offset;
 
+            // The older picture at this address goes back; the screen may still show it.
+            if (x->mem != NULL) {
+                dev_surface_give(x->offset);
+            }
+            next = dev_surface_take(&next_offset);
             x->width = (u16) rw;
             x->height = (u16) lines;
             x->wide = wide_wanted;
-            // The whole EFB, cleared next: it becomes the picture itself, and the memory of an older picture the EFB.
+            // The whole EFB, cleared next: it becomes the picture itself, and another surface the EFB.
             if (rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
                 ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s))) {
-                void* mem = x->mem;
-                u32 offset = x->offset;
-
                 x->mem = efb_color;
                 x->offset = efb_target.color_offset;
-                efb_color = mem;
-                efb_target.color_offset = offset;
+                efb_color = next;
+                efb_target.color_offset = next_offset;
                 fresh = true;
                 stats.xfb_swaps++;
                 // Earlier draws may still read the older picture.
                 dev_barrier();
             } else {
                 const FpEntry* fp = copy_program(ident, false);
+                DevTarget t = { next_offset, EFB_PITCH, 0, 0, (u16) rw, (u16) lines };
 
+                x->mem = next;
+                x->offset = next_offset;
                 if (fp != NULL) {
                     copy_pass(&t, rx, ry, rw, rh, fp, lines != rh, false);
                 }
@@ -4402,7 +4402,7 @@ bool gx_rsx_init(void)
     fp_set_text(false);
     vp_set_text(false);
     // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
-    efb_color = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, false, &efb_target.color_offset);
+    efb_color = dev_surface_take(&efb_target.color_offset);
     efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, &off);
     tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
     if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL) {

@@ -328,6 +328,62 @@ void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
     return dev_local_alloc(128, size, offset);
 }
 
+// As rsxdev_cell.c's pool, where the last two pictures shown are the one on the screen and the one to come.
+static struct {
+    void* mem;
+    u32 offset;
+    u32 shown;
+    bool held;
+} surfaces[7];
+static u32 surface_shown;
+
+static bool surface_busy(int i)
+{
+    return surfaces[i].shown != 0 && surfaces[i].shown + 2 > surface_shown;
+}
+
+void* dev_surface_take(u32* offset)
+{
+    int i, best = -1;
+
+    for (i = 0; i < 7; i++) {
+        if (surfaces[i].mem == NULL) {
+            surfaces[i].mem = dev_local_alloc(128, DEV_SURFACE_PITCH * DEV_SURFACE_LINES, &surfaces[i].offset);
+        }
+        if (!surfaces[i].held && !surface_busy(i) && (best < 0 || surfaces[i].shown < surfaces[best].shown)) {
+            best = i;
+        }
+    }
+    if (best < 0) {
+        fprintf(stderr, "rsxdev: no free surface\n");
+        abort();
+    }
+    surfaces[best].held = true;
+    *offset = surfaces[best].offset;
+    return surfaces[best].mem;
+}
+
+void dev_surface_give(u32 offset)
+{
+    int i;
+
+    for (i = 0; i < 7; i++) {
+        surfaces[i].held &= surfaces[i].offset != offset;
+    }
+}
+
+static void surface_check(u32 offset)
+{
+    int i;
+
+    for (i = 0; i < 7; i++) {
+        if (surfaces[i].mem != NULL && surfaces[i].offset == offset && (!surfaces[i].held || surface_busy(i))) {
+            fprintf(stderr, "rsxdev: a draw into a picture on the screen\n");
+            abort();
+        }
+    }
+}
+
 void dev_zcull(u32 offset, u32 w, u32 h) {}
 
 void dev_memory_modes(bool tiled, bool zcull) {}
@@ -336,6 +392,7 @@ void dev_shutdown(void) {}
 
 void dev_target(const DevTarget* t)
 {
+    surface_check(t->color_offset);
     target = *t;
     if (t->depth_pitch != 0 && t->color_offset != fill_efb) {
         fill_efb = t->color_offset;
@@ -1204,6 +1261,12 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     }
     dev_attrib(0, 0, 24, 4, 2);
     dev_attrib(8, 16, 24, 2, 2);
+    surface_shown++;
+    for (i = 0; i < 7; i++) {
+        if (surfaces[i].offset == src_offset && surfaces[i].mem != NULL) {
+            surfaces[i].shown = surface_shown;
+        }
+    }
     presents++;
     soft_width = w;
     soft_height = h;
