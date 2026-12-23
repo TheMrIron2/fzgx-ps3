@@ -108,42 +108,60 @@ static inline uint32_t dev_attrib_format(uint32_t stride, uint32_t count, uint32
     return (stride & 0xFF) << 8 | (count & 0xFF) << 4 | (type & 0xFF);
 }
 // All 16 attributes: slot i of enabled at base + offset[i] with format[i], the others off. Only the slots that
-// changed since the last call go to the RSX. A slot that is off has the format of dev_attrib_format(0, 0, VTX_F32); dev_attrib and a present make it send all of them again.
-void dev_attribs(const uint32_t format[16], const uint32_t offset[16], uint32_t base, uint32_t enabled);
+// changed since the last call go to the RSX. A slot that is off has the format of dev_attrib_format(0, 0, VTX_F32) and
+// offset 0; dev_attrib and a present make it send all of them again. same: the last call had this format, offset and
+// enabled too, and no dev_attrib or present came between.
+void dev_attribs(const uint32_t format[16], const uint32_t offset[16], uint32_t base, uint32_t enabled, bool same);
 
-// For the devices' dev_attribs. Slot i's offset word: the location in bit 31 (1 main memory), the inverse of DEV_LOCAL.
+// The devices' shadow of the attribute registers. The RSX adds its base offset register to each slot's offset, so a draw
+// with the last one's layout changes that one alone. base has DEV_LOCAL as dev_attribs' argument has.
+typedef struct DevAttribs {
+    bool valid;
+    uint32_t enabled, base;
+    uint32_t format[16], offset[16];
+} DevAttribs;
+
+// Slot i's offset word: the location in bit 31 (1 main memory), the inverse of DEV_LOCAL.
 static inline uint32_t dev_attribs_offset(const uint32_t offset[16], uint32_t base, uint32_t enabled, uint32_t i)
 {
-    return ((enabled >> i) & 1) ? (base + offset[i]) ^ DEV_LOCAL : DEV_LOCAL;
+    return ((enabled >> i) & 1) ? offset[i] | (~base & DEV_LOCAL) : DEV_LOCAL;
 }
 
-// The slots [*f0, *f1) whose format and [*o0, *o1) whose offset word differ from the shadow (all of them when !valid),
-// which takes the new words. Shared, so the host check covers the console device's ranges.
-static inline void dev_attribs_diff(const uint32_t format[16], const uint32_t offset[16], uint32_t base,
-                                    uint32_t enabled, bool valid, uint32_t shadow_format[16],
-                                    uint32_t shadow_offset[16], uint32_t* shadow_enabled, uint32_t* f0, uint32_t* f1,
-                                    uint32_t* o0, uint32_t* o1)
+// The slots [*f0, *f1) whose format and [*o0, *o1) whose offset word differ from the shadow (all of them when it is not
+// valid), which takes the new words. True when the base register changes. Shared, so the host check covers the console
+// device's ranges.
+static inline bool dev_attribs_diff(DevAttribs* d, const uint32_t format[16], const uint32_t offset[16], uint32_t base,
+                                    uint32_t enabled, bool same, uint32_t* f0, uint32_t* f1, uint32_t* o0, uint32_t* o1)
 {
-    // A slot that is off now and was off has the same words.
-    uint32_t slots = valid ? enabled | *shadow_enabled : 0xFFFF;
+    uint32_t slots;
+    bool moved = !d->valid || ((d->base ^ base) & ~DEV_LOCAL) != 0;
 
     *f0 = *o0 = 16;
     *f1 = *o1 = 0;
-    *shadow_enabled = enabled;
+    if (same && d->valid && ((d->base ^ base) & DEV_LOCAL) == 0) {
+        d->base = base;
+        return moved;
+    }
+    // A slot that is off now and was off has the same words.
+    slots = d->valid ? enabled | d->enabled : 0xFFFF;
+    d->enabled = enabled;
+    d->base = base;
     for (; slots != 0; slots &= slots - 1) {
         uint32_t i = (uint32_t) __builtin_ctz(slots), o = dev_attribs_offset(offset, base, enabled, i);
 
-        if (!valid || format[i] != shadow_format[i]) {
+        if (!d->valid || format[i] != d->format[i]) {
             *f0 = i < *f0 ? i : *f0;
             *f1 = i + 1;
-            shadow_format[i] = format[i];
+            d->format[i] = format[i];
         }
-        if (!valid || o != shadow_offset[i]) {
+        if (!d->valid || o != d->offset[i]) {
             *o0 = i < *o0 ? i : *o0;
             *o1 = i + 1;
-            shadow_offset[i] = o;
+            d->offset[i] = o;
         }
     }
+    d->valid = true;
+    return moved;
 }
 
 void dev_draw(uint32_t prim, uint32_t count);
@@ -192,7 +210,7 @@ bool dev_debug_drawing(void);
 
 #if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK)
 // Host check builds (tests/rsxdev_soft.c): the attribute format and offset registers as the commands left them
-// (location in bit 31, 1 main memory), and the raster state as bytes (at most size; returns the length).
+// (the base added, location in bit 31, 1 main memory), and the raster state as bytes (at most size; returns the length).
 void dev_debug_attribs(uint32_t format[16], uint32_t offset[16]);
 uint32_t dev_debug_raster(void* out, uint32_t size);
 #endif

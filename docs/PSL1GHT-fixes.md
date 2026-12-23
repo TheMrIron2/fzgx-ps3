@@ -60,6 +60,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Tested | Passed on a PS3, 2026-12-22 | Merged: PSL1GHT #204 |
 | 16 | ps3dev releases | `pkg-config`, libtool and `*-config` files name the build machine's folder | Tested | n/a | Patch ready |
 | 17 | sprxlinker | Accepts a program whose imports the linker script left out; it then crashes | Tested | n/a | Patch ready |
+| 18 | librsx | No call for the vertex data base offset | Read | No | To do |
+| 19 | librsx | Small state calls cost much more than the words they write | Read, compared in QEMU | n/a | To do |
 
 ## Details
 
@@ -305,6 +307,24 @@ message if import sections are left outside the table.
 and one with the `.lib.stub.btm` section of a PRX passes. The old `sprxlinker` accepts the bad one.
 
 **In this port:** `ps3/melee.ld` follows the current `lv2.ld`, and `ps3/Makefile` has its own check.
+
+### 18. Vertex data base offset
+
+The RSX adds one register, method `0x1738`, to the offset of every vertex attribute. A program whose meshes share a vertex
+layout then sends one word per mesh and not one per attribute. `nv40.h` has no name for the method and librsx no call.
+
+**Fix:** add the name and `rsxSetVertexDataBaseOffset(context, offset)`. The default is 0, so nothing else changes. Until
+then the port writes the method itself (`ps3/gx/rsxcmd.h`).
+
+### 19. Cost of the small calls
+
+Each librsx call is a function of its own: a stack frame, a check for space, and `context->current` read from memory and
+written back, for two or three words in most cases. `rsxTextureControl` runs about 40 instructions to write 2 words, and
+binding one texture takes five such calls. A picture of F-Zero GX with 30 cars makes about 20,000 calls. The `Unsafe` calls
+leave out the check only.
+
+**Fix to propose:** inline functions in a header that take and return the write pointer, with one reservation by the
+caller. `ps3/gx/rsxcmd.h` has the ones this port needs. `ps3/tests/rsxcmd_test.c` compares them with librsx, word for word.
 
 ## Not shortcomings
 

@@ -56,7 +56,7 @@ static DevTexture tex[16];
 static bool tex_on[16];
 // The RSX's attribute registers as the commands set them (rsxdev_cell.c): format, and offset with the location in
 // bit 31 (1 main memory). The draws read them.
-static u32 reg_format[16], reg_offset[16];
+static u32 reg_format[16], reg_offset[16], reg_base;
 
 static u32 screen[SCREEN_W * SCREEN_H];
 static u32 presents;
@@ -330,32 +330,32 @@ void dev_texture(int unit, const DevTexture* t)
 }
 
 // The device's shadow of the attribute registers, as rsxdev_cell.c's.
-static bool attr_valid;
-static u32 attr_enabled;
-static u32 attr_format[16], attr_offset[16];
+static DevAttribs attribs;
 
 void dev_attrib(int slot, u32 offset, u32 stride, u32 count, u32 type)
 {
     // As librsx's rsxBindVertexArrayAttrib encodes it.
-    attr_valid = false;
+    attribs.valid = false;
+    attribs.base = 0;
+    reg_base = 0;
     reg_format[slot] = (u32) (u8) stride << 8 | (u32) (u8) count << 4 | (u8) type;
     reg_offset[slot] = (offset & ~DEV_LOCAL) | ((offset & DEV_LOCAL) ? 0 : 1u << 31);
 }
 
-void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabled)
+void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabled, bool same)
 {
     u32 f0, f1, o0, o1, i;
 
-    dev_attribs_diff(format, offset, base, enabled, attr_valid, attr_format, attr_offset, &attr_enabled, &f0, &f1, &o0,
-                     &o1);
-    // Only the ranges rsxdev_cell.c's commands carry reach the registers.
+    // Only what rsxdev_cell.c's commands carry reaches the registers.
+    if (dev_attribs_diff(&attribs, format, offset, base, enabled, same, &f0, &f1, &o0, &o1)) {
+        reg_base = base & ~DEV_LOCAL;
+    }
     for (i = f0; i < f1; i++) {
-        reg_format[i] = format[i];
+        reg_format[i] = attribs.format[i];
     }
     for (i = o0; i < o1; i++) {
-        reg_offset[i] = dev_attribs_offset(offset, base, enabled, i);
+        reg_offset[i] = attribs.offset[i];
     }
-    attr_valid = true;
 }
 
 // Whether draws reach the picture now: the host game leaves out frames that nobody looks at.
@@ -368,7 +368,12 @@ bool dev_debug_drawing(void)
 void dev_debug_attribs(u32 format[16], u32 offset[16])
 {
     memcpy(format, reg_format, sizeof(reg_format));
-    memcpy(offset, reg_offset, sizeof(reg_offset));
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        // A slot that is off reads nothing.
+        offset[i] = reg_offset[i] + (((reg_format[i] >> 4) & 0xF) != 0 ? reg_base : 0);
+    }
 }
 
 uint32_t dev_debug_raster(void* out, uint32_t size)
@@ -840,7 +845,7 @@ static void fetch(u32 index, float in[16][4])
 
     for (s = 0; s < 16; s++) {
         u32 f = reg_format[s];
-        const u8* p = vertex_mem(reg_offset[s] ^ DEV_LOCAL) + index * ((f >> 8) & 0xFF);
+        const u8* p = vertex_mem((reg_offset[s] ^ DEV_LOCAL) + reg_base) + index * ((f >> 8) & 0xFF);
 
         in[s][0] = in[s][1] = in[s][2] = 0.0f;
         in[s][3] = 1.0f;

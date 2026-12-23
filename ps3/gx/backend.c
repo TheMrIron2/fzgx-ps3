@@ -160,6 +160,8 @@ static u32 overlay_presents;
 static void (*screen_fn)(GxRsxScreen* out);
 
 static VtxLayout layouts[LAYOUTS];
+// The layout of the RSX's vertex bindings; NULL after a copy or present pass bound its own.
+static const VtxLayout* bound_layout;
 static int nlayouts, layout_next;
 // Each layout's attributes for dev_attribs: format words, and offsets in the vertex.
 static struct {
@@ -1683,6 +1685,9 @@ static VtxLayout* get_layout(const GpState* s, int vat)
         layout_next = (layout_next + 1) % LAYOUTS;
     }
     vtx_layout(s, vat, &layouts[i]);
+    if (bound_layout == &layouts[i]) {
+        bound_layout = NULL;
+    }
     for (k = 0; k < 16; k++) {
         const VtxLayout* l = &layouts[i];
         bool on = (l->attrs >> k) & 1;
@@ -2353,9 +2358,6 @@ static void put_indices(u16* d, int prim, u32 b, u32 count)
     }
 }
 
-// The layout of the RSX's vertex bindings; NULL after a copy or present pass bound its own.
-static const VtxLayout* bound_layout;
-
 #ifdef GX_ATTRIB_CHECK
 // Check build (host): after each bind the device's registers must hold what the old per-slot dev_attrib calls set.
 static void attrib_check(const VtxLayout* l, u32 io)
@@ -2391,14 +2393,15 @@ static void attrib_check(const VtxLayout* l, u32 io)
 static void bind_attribs(const VtxLayout* l, u32 io)
 {
     u32 i;
+    bool same = l == bound_layout;
 
     // A/B: the RSX finishes its draws before the vertex format changes (offsets change at nearly every draw).
-    if ((ps3_diag.gx_ab & 32768) && l != bound_layout) {
+    if ((ps3_diag.gx_ab & 32768) && !same) {
         dev_barrier();
     }
     bound_layout = l;
     if (!(ps3_diag.gx_ab & 67108864)) {
-        dev_attribs(layout_attribs[l - layouts].format, layout_attribs[l - layouts].offset, io, l->attrs);
+        dev_attribs(layout_attribs[l - layouts].format, layout_attribs[l - layouts].offset, io, l->attrs, same);
     } else {
         // A/B: a librsx call per slot.
         for (i = 0; i < 16; i++) {
@@ -2552,6 +2555,17 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
     stats.rsx_draws++;
 }
 
+// memcpy into the ring, where no line is in the cache: the whole lines are cleared there first, not read from memory.
+static void ring_copy(u8* dst, const void* src, u32 size)
+{
+    uintptr_t line = ((uintptr_t) dst + 127) & ~(uintptr_t) 127;
+
+    for (; line + 128 <= (uintptr_t) dst + size; line += 128) {
+        __asm__ volatile("dcbz 0,%0" : : "b"((u64) line) : "memory");
+    }
+    memcpy(dst, src, size);
+}
+
 // Sends the open batch. Each backend call that sends other RSX commands, or waits for the RSX, calls it first.
 static void batch_flush(void)
 {
@@ -2566,7 +2580,7 @@ static void batch_flush(void)
         dev_ring_commit(0);
         return;
     }
-    memcpy(batch.base + at, batch_idx, batch.nidx * 2);
+    ring_copy(batch.base + at, batch_idx, batch.nidx * 2);
     dev_ring_commit(at + batch.nidx * 2);
     bind_attribs(batch.l, batch.io);
     issue(true, batch.family, batch.io + at, batch.nidx);
@@ -2625,6 +2639,31 @@ static void draw_direct(const GpState* s, const VtxLayout* l, int prim, u32 coun
     after_rsx_draw(false);
 }
 
+
+// The time of the draws' phases, from one draw in DRAW_SAMPLE: reading the time base in each costs more than it tells.
+// The time is 0 in the others.
+#define DRAW_SAMPLE 7
+
+static inline uint64_t draw_timed(void)
+{
+    static u32 next;
+
+    if (next-- != 0) {
+        return 0;
+    }
+    next = DRAW_SAMPLE - 1;
+    return ps3_prof_now();
+}
+
+static inline void draw_lap(int p, uint64_t* t)
+{
+    if (*t != 0) {
+        uint64_t now = ps3_prof_now();
+
+        ps3_prof.ticks[p] += (now - *t) * DRAW_SAMPLE;
+        *t = now;
+    }
+}
 
 // The layout of VAT vat under the current VCD, kept while VCD and VAT stay.
 static VtxLayout* current_layout(const GpState* s, int vat)
@@ -2817,7 +2856,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     }
 #endif
     f = memo.f;
-    ps3_prof_lap(PROF_DRAW_TEV, t);
+    draw_lap(PROF_DRAW_TEV, t);
     ps3_diag_at.gp_site = "draw: XF";
     nospec = (draw_ab & 2048) != 0;
     olddepth = (draw_ab & 4194304) != 0;
@@ -2844,7 +2883,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         memo.vp_olddepth = olddepth;
     }
     v = memo.v;
-    ps3_prof_lap(PROF_DRAW_XF, t);
+    draw_lap(PROF_DRAW_XF, t);
     ps3_diag_at.gp_site = "draw: state";
     if (f == NULL || v == NULL) {
         return NULL;
@@ -2871,10 +2910,10 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     if (reused) {
         ps3_prof.state_reuses++;
     }
-    ps3_prof_lap(PROF_DRAW_STATE, t);
+    draw_lap(PROF_DRAW_STATE, t);
     ps3_diag_at.gp_site = "draw: constants";
     update_constants(s, l, memo.tev, memo.tev_mask);
-    ps3_prof_lap(PROF_DRAW_CONST, t);
+    draw_lap(PROF_DRAW_CONST, t);
     ps3_diag_at.gp_site = "draw: programs and textures";
     // The textures are checked again after a write to their registers, a TLUT load or a memory write
     // (bind_textures).
@@ -2920,7 +2959,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         memo.tex_ok = textures_bound;
     }
     memo.tex_gen = s->tex_gen;
-    ps3_prof_lap(PROF_DRAW_TEX, t);
+    draw_lap(PROF_DRAW_TEX, t);
     use_vp(v);
     memo.dst_f = f;
     memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
@@ -2952,7 +2991,7 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
 {
     const VtxLayout* l;
     u32 family = prim_family(prim), nidx = index_count(prim, count);
-    uint64_t t0 = ps3_prof_now(), t = t0;
+    uint64_t t0 = draw_timed(), t = t0;
 
     stats.draws++;
     stats.vertices += count;
@@ -2973,8 +3012,8 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
                 stats.dropped_draws++;
             }
         }
-        ps3_prof_lap(PROF_DRAW_VTX, &t);
-        ps3_prof.ticks[PROF_DRAW] += t - t0;
+        draw_lap(PROF_DRAW_VTX, &t);
+        ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
         return;
     }
     batch_flush();
@@ -2990,8 +3029,8 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
     } else if (!batch_open(s, l, vat, count, family, nidx) || !batch_add(s, prim, count, data, nidx)) {
         stats.dropped_draws++;
     }
-    ps3_prof_lap(PROF_DRAW_VTX, &t);
-    ps3_prof.ticks[PROF_DRAW] += t - t0;
+    draw_lap(PROF_DRAW_VTX, &t);
+    ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
 }
 
 // Display list cache
@@ -3616,7 +3655,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     if (vc_mem == NULL || (ps3_diag.gx_ab & (1 | 1024))) {
         return false;
     }
-    t0 = t = ps3_prof_now();
+    t0 = t = draw_timed();
     e = vc_find(s, paddr, size);
     if (e != NULL && !vc_current(e)) {
         vc_drop(e);
@@ -3644,7 +3683,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     ps3_diag.gp_draw = stats.draws;
     ps3_prof.list_hits++;
     // The lookup and any conversion count as vertex work.
-    ps3_prof_lap(PROF_DRAW_VTX, &t);
+    draw_lap(PROF_DRAW_VTX, &t);
     draw_col_one = e->col_one;
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
     watch_draw(s, e, l != NULL);
@@ -3657,8 +3696,8 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
     e->frame = frame;
     after_rsx_draw(true);
-    ps3_prof_lap(PROF_DRAW_VTX, &t);
-    ps3_prof.ticks[PROF_DRAW] += t - t0;
+    draw_lap(PROF_DRAW_VTX, &t);
+    ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
     return true;
 }
 

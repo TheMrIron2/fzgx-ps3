@@ -14,6 +14,7 @@
 #include "../os/diag.h"
 #include "../os/prof.h"
 #include "../os/udplog.h"
+#include "rsxcmd.h"
 
 // Main memory mapped for the RSX: the command buffer, then the vertex ring. The samples' 32 MB wastes RAM.
 #define HOST_SIZE (8u << 20)
@@ -91,6 +92,44 @@ static void hook_segments(void)
     ctx->callback = (gcmContextCallback) (uintptr_t) hook_opd;
     ps3_log("rsxdev: segment callback %08x wrapped (entry %08x, TOC %08x); segment %u bytes\n",
             (u32) (uintptr_t) sys_callback, hook_opd[0], hook_opd[1], (u32) (ctx->end - ctx->begin) * 4);
+}
+
+// The command buffer is a ring twice as large as the PPE's cache: without this each line of it would come from memory,
+// only to be written over. The lines from the next command up to here are cleared in the cache instead. All of them are
+// free: the callback waits until the RSX has left a segment before it gives it out, and the RSX reads up to PUT.
+#define CLEAR_AHEAD 512
+static u32 cmd_cleared;
+
+static __attribute__((noinline)) void cmd_clear(u32 at, u32 bytes)
+{
+    const u32 end = (u32) ctx->end & ~127u, to = at + bytes + CLEAR_AHEAD;
+
+    // After a librsx call or in a new segment: from the first whole line.
+    if (cmd_cleared - at > CLEAR_AHEAD * 2 + bytes) {
+        cmd_cleared = (at + 127) & ~127u;
+    }
+    for (; cmd_cleared < to && cmd_cleared < end; cmd_cleared += 128) {
+        __asm__ volatile("dcbz 0,%0" : : "b"((u64) cmd_cleared) : "memory");
+    }
+}
+
+// Where the next commands go, n words at most; cmd_end takes the end of what was written. NULL when the callback finds no
+// space, as librsx's calls then write nothing.
+static inline CmdPtr cmd_begin(u32 n)
+{
+    if (__builtin_expect(ctx->current + n > ctx->end, 0) && rsxContextCallback(ctx, n) != 0) {
+        return NULL;
+    }
+    // Unsigned: also when cmd_cleared lies behind.
+    if (__builtin_expect(cmd_cleared - (u32) ctx->current - n * 4 > CLEAR_AHEAD * 2, 0)) {
+        cmd_clear((u32) ctx->current, n * 4);
+    }
+    return ctx->current;
+}
+
+static inline void cmd_end(CmdPtr p)
+{
+    ctx->current = (u32*) p;
 }
 
 void dev_set_flush_hook(void (*fn)(void))
@@ -319,14 +358,22 @@ void dev_viewport(const float scale[4], const float offset[4])
 
 void dev_scissor(u32 x, u32 y, u32 w, u32 h)
 {
-    rsxSetScissor(ctx, (u16) x, (u16) y, (u16) w, (u16) h);
+    CmdPtr p = cmd_begin(3);
+
+    if (p == NULL) {
+        return;
+    }
+    cmd_end(cmd_scissor(p, x & 0xFFFF, y & 0xFFFF, w & 0xFFFF, h & 0xFFFF));
 }
 
 void dev_depth(bool test, u32 func, bool write)
 {
-    rsxSetDepthTestEnable(ctx, test ? GCM_TRUE : GCM_FALSE);
-    rsxSetDepthFunc(ctx, func);
-    rsxSetDepthWriteEnable(ctx, write ? GCM_TRUE : GCM_FALSE);
+    CmdPtr p = cmd_begin(CMD_DEPTH_WORDS);
+
+    if (p == NULL) {
+        return;
+    }
+    cmd_end(cmd_depth(p, test, func, write));
 }
 
 void dev_depth_bias(float units)
@@ -341,39 +388,60 @@ void dev_depth_bias(float units)
 
 void dev_blend(bool enable, u16 src, u16 dst, u16 eq)
 {
-    rsxSetBlendEnable(ctx, enable ? GCM_TRUE : GCM_FALSE);
-    if (enable) {
-        rsxSetBlendFunc(ctx, src, dst, src, dst);
-        rsxSetBlendEquation(ctx, eq, eq);
+    CmdPtr p = cmd_begin(7);
+
+    if (p == NULL) {
+        return;
     }
+    p = cmd_1(p, NV40TCL_BLEND_ENABLE, enable);
+    if (enable) {
+        p = cmd_blend_func(p, src, dst, src, dst);
+        p = cmd_blend_equation(p, eq, eq);
+    }
+    cmd_end(p);
 }
 
 void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha)
 {
     // The two ends need no blend colour, so no rounding of theirs.
-    u16 factor = alpha == 255 ? GCM_ONE : alpha == 0 ? GCM_ZERO : GCM_CONSTANT_ALPHA;
+    u32 factor = alpha == 255 ? GCM_ONE : alpha == 0 ? GCM_ZERO : GCM_CONSTANT_ALPHA;
+    CmdPtr p = cmd_begin(11);
 
-    rsxSetBlendEnable(ctx, GCM_TRUE);
-    rsxSetBlendFunc(ctx, src, dst, factor, GCM_ZERO);
-    rsxSetBlendEquation(ctx, eq, GCM_FUNC_ADD);
-    if (factor == GCM_CONSTANT_ALPHA) {
-        rsxSetBlendColor(ctx, alpha * 0x01010101u, 0);
+    if (p == NULL) {
+        return;
     }
+    p = cmd_1(p, NV40TCL_BLEND_ENABLE, GCM_TRUE);
+    p = cmd_blend_func(p, src, dst, factor, GCM_ZERO);
+    p = cmd_blend_equation(p, eq, GCM_FUNC_ADD);
+    if (factor == GCM_CONSTANT_ALPHA) {
+        p = cmd_blend_color(p, alpha * 0x01010101u, 0);
+    }
+    cmd_end(p);
 }
 
 void dev_alpha_test(bool enable, u32 func, u8 ref)
 {
-    rsxSetAlphaTestEnable(ctx, enable ? GCM_TRUE : GCM_FALSE);
-    if (enable) {
-        rsxSetAlphaFunc(ctx, func, ref);
+    CmdPtr p = cmd_begin(5);
+
+    if (p == NULL) {
+        return;
     }
+    p = cmd_1(p, NV40TCL_ALPHA_TEST_ENABLE, enable);
+    if (enable) {
+        p = cmd_2(p, NV40TCL_ALPHA_TEST_FUNC, func, ref);
+    }
+    cmd_end(p);
 }
 
 void dev_color_mask(bool rgb, bool alpha)
 {
     u32 mask = (rgb ? GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B : 0) | (alpha ? GCM_COLOR_MASK_A : 0);
+    CmdPtr p = cmd_begin(2);
 
-    rsxSetColorMask(ctx, mask);
+    if (p == NULL) {
+        return;
+    }
+    cmd_end(cmd_1(p, NV40TCL_COLOR_MASK, mask));
 }
 
 void dev_cull(bool cw, bool ccw)
@@ -430,10 +498,17 @@ void dev_vertex_program(const u32 (*ucode)[4], u32 n, u32 start, u32 input_mask,
 {
     rsxVertexProgram vp;
 
+    if (ucode == NULL) {
+        CmdPtr p = cmd_begin(CMD_VP_WORDS);
+
+        if (p != NULL) {
+            cmd_end(cmd_vertex_program(p, start, input_mask, output_mask, regs));
+        }
+        return;
+    }
     memset(&vp, 0, sizeof(vp));
     vp.program.vertex.registerCount = (u8) regs;
-    // With no instructions PSL1GHT only sets the load and start slots, the attribute masks and the register count.
-    vp.program.vertex.instructionCount = (u16) (ucode != NULL ? n : 0);
+    vp.program.vertex.instructionCount = (u16) n;
     vp.program.vertex.instructionSlot = (u16) start;
     vp.program.vertex.inputMask = input_mask;
     vp.program.vertex.outputMask = output_mask;
@@ -442,117 +517,117 @@ void dev_vertex_program(const u32 (*ucode)[4], u32 n, u32 start, u32 input_mask,
 
 void dev_vp_constants(u32 first, u32 count, const float* v)
 {
-    rsxLoadVertexProgramParameterBlock(ctx, first, count, v);
+    CmdPtr p = cmd_begin(cmd_vp_constants_words(count));
+
+    if (p == NULL) {
+        return;
+    }
+    cmd_end(cmd_vp_constants(p, first, count, v));
 }
 
 void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth)
 {
-    rsxFragmentProgram fp;
+    // The colour comes from R0, 32-bit; the depth, if any, from R1.z.
+    CmdPtr p = cmd_begin(CMD_FP_WORDS);
 
-    memset(&fp, 0, sizeof(fp));
-    fp.program.fragment.registerCount = (u8) regs;
-    // The colour comes from R0, 32-bit (no COLOR_H0); DEPTH is depth export from R1.z.
-    fp.program.fragment.flags = depth ? RSX_SHADER_FP_DEPTH : 0;
-    fp.program.fragment.texCoordsInputMask = texcoords;
-    fp.program.fragment.texCoords2D = (u16) (texcoords & ~texcoords4);
-    // The same TEX_COORD_CONTROL words as before PSL1GHT 90882e3, which named bit 4 texcoord3D, not centroid.
-    fp.program.fragment.texCoordsCentroid = texcoords4;
-    rsxLoadFragmentProgramLocation(ctx, &fp, offset, GCM_LOCATION_RSX);
+    if (p == NULL) {
+        return;
+    }
+    cmd_end(cmd_fragment_program(p, offset, regs, texcoords, texcoords4, depth));
 }
 
 void dev_texture(int unit, const DevTexture* t)
 {
-    static const u8 formats[TEX_KINDS] = { GCM_TEXTURE_FORMAT_A8R8G8B8, GCM_TEXTURE_FORMAT_DXT1, GCM_TEXTURE_FORMAT_B8,
-                                           GCM_TEXTURE_FORMAT_G8B8, GCM_TEXTURE_FORMAT_R5G6B5,
-                                           GCM_TEXTURE_FORMAT_A1R5G5B5 };
-    gcmTexture g;
-    bool grey, opaque;
+    // The format, and where each channel comes from. B8 has its byte in B, G8B8 its alpha in G.
+#define REMAP(one, r, g, a)                                                                                    \
+    (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_B_SHIFT |                                          \
+     GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_G_SHIFT |                                          \
+     GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_R_SHIFT |                                          \
+     GCM_TEXTURE_REMAP_TYPE_##one << GCM_TEXTURE_REMAP_TYPE_A_SHIFT |                                          \
+     GCM_TEXTURE_REMAP_COLOR_B << GCM_TEXTURE_REMAP_COLOR_B_SHIFT |                                            \
+     GCM_TEXTURE_REMAP_COLOR_##g << GCM_TEXTURE_REMAP_COLOR_G_SHIFT |                                          \
+     GCM_TEXTURE_REMAP_COLOR_##r << GCM_TEXTURE_REMAP_COLOR_R_SHIFT |                                          \
+     GCM_TEXTURE_REMAP_COLOR_##a << GCM_TEXTURE_REMAP_COLOR_A_SHIFT)
+    static const struct {
+        u32 format, remap;
+    } kinds[TEX_KINDS] = {
+        [TEX_ARGB8] = { GCM_TEXTURE_FORMAT_A8R8G8B8, REMAP(REMAP, R, G, A) },
+        [TEX_DXT1] = { GCM_TEXTURE_FORMAT_DXT1, REMAP(REMAP, R, G, A) },
+        [TEX_I8] = { GCM_TEXTURE_FORMAT_B8, REMAP(REMAP, B, B, B) },
+        [TEX_AI8] = { GCM_TEXTURE_FORMAT_G8B8, REMAP(REMAP, B, B, G) },
+        [TEX_RGB565] = { GCM_TEXTURE_FORMAT_R5G6B5, REMAP(ONE, R, G, A) },
+        [TEX_RGB555] = { GCM_TEXTURE_FORMAT_A1R5G5B5, REMAP(ONE, R, G, A) },
+    };
+#undef REMAP
+    CmdPtr p = cmd_begin(2 + CMD_TEXTURE_WORDS + 6);
+    u32 u = (u32) unit;
 
-    rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
-    if (t == NULL) {
-        rsxTextureControl(ctx, (u8) unit, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    if (p == NULL) {
         return;
     }
-    memset(&g, 0, sizeof(g));
-    grey = t->kind == TEX_I8 || t->kind == TEX_AI8;
-    opaque = t->kind == TEX_RGB565 || t->kind == TEX_RGB555;
-    g.format = formats[t->kind] | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN);
-    // A level count, not a flag.
-    g.mipmap = t->levels ? t->levels : 1;
-    g.dimension = GCM_TEXTURE_DIMS_2D;
-    g.cubemap = GCM_FALSE;
-    g.remap = (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_B_SHIFT) |
-              (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_G_SHIFT) |
-              (GCM_TEXTURE_REMAP_TYPE_REMAP << GCM_TEXTURE_REMAP_TYPE_R_SHIFT) |
-              ((opaque ? GCM_TEXTURE_REMAP_TYPE_ONE : GCM_TEXTURE_REMAP_TYPE_REMAP) << GCM_TEXTURE_REMAP_TYPE_A_SHIFT) |
-              (GCM_TEXTURE_REMAP_COLOR_B << GCM_TEXTURE_REMAP_COLOR_B_SHIFT) |
-              ((grey ? GCM_TEXTURE_REMAP_COLOR_B : GCM_TEXTURE_REMAP_COLOR_G) << GCM_TEXTURE_REMAP_COLOR_G_SHIFT) |
-              ((grey ? GCM_TEXTURE_REMAP_COLOR_B : GCM_TEXTURE_REMAP_COLOR_R) << GCM_TEXTURE_REMAP_COLOR_R_SHIFT) |
-              ((t->kind == TEX_I8    ? GCM_TEXTURE_REMAP_COLOR_B
-                : t->kind == TEX_AI8 ? GCM_TEXTURE_REMAP_COLOR_G
-                                     : GCM_TEXTURE_REMAP_COLOR_A)
-               << GCM_TEXTURE_REMAP_COLOR_A_SHIFT);
-    g.width = t->width;
-    g.height = t->height;
-    g.depth = 1;
-    g.location = GCM_LOCATION_RSX;
-    g.pitch = t->swizzled ? 0 : t->pitch;
-    g.offset = t->offset;
-    rsxLoadTexture(ctx, (u8) unit, &g);
-    // LODs in 4.8 fixed point. One level keeps DolphinPS3's 0 to 12, proven on hardware: max_lod 0 can show nothing.
-    if (t->levels <= 1) {
-        rsxTextureControl(ctx, (u8) unit, GCM_TRUE, 0, 12 << 8, GCM_TEXTURE_MAX_ANISO_1);
-    } else {
-        rsxTextureControl(ctx, (u8) unit, GCM_TRUE, t->min_lod, t->max_lod, GCM_TEXTURE_MAX_ANISO_1);
+    p = cmd_1(p, NV40TCL_TEX_CACHE_CTL, GCM_INVALIDATE_TEXTURE);
+    if (t == NULL) {
+        cmd_end(cmd_texture_control(p, u, GCM_FALSE, 0, 0));
+        return;
     }
-    rsxTextureFilter(ctx, (u8) unit, (u16) (t->lod_bias & 0x1FFF), t->min_filter, t->mag_filter,
-                     GCM_TEXTURE_CONVOLUTION_QUINCUNX);
-    rsxTextureWrapMode(ctx, (u8) unit, t->wrap_s, t->wrap_t, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+    // A level count, not a flag.
+    p = cmd_texture(p, u, t->offset, kinds[t->kind].format | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN),
+                    t->levels ? t->levels : 1, kinds[t->kind].remap, t->width, t->height, t->swizzled ? 0 : t->pitch);
+    // LODs in 4.8 fixed point. One level keeps DolphinPS3's 0 to 12, proven on hardware: max_lod 0 can show nothing.
+    p = t->levels <= 1 ? cmd_texture_control(p, u, GCM_TRUE, 0, 12 << 8)
+                       : cmd_texture_control(p, u, GCM_TRUE, t->min_lod, t->max_lod);
+    p = cmd_texture_filter(p, u, (u32) t->lod_bias, t->min_filter, t->mag_filter);
+    cmd_end(cmd_texture_wrap(p, u, t->wrap_s, t->wrap_t));
 }
 
-// The attribute registers as dev_attribs last wrote them; attr_valid false after anything else wrote them.
-static bool attr_valid;
-static u32 attr_enabled;
-static u32 attr_format[16], attr_offset[16];
+// Not valid after anything but dev_attribs wrote the registers.
+static DevAttribs attribs;
 
 void dev_attrib(int slot, u32 offset, u32 stride, u32 count, u32 type)
 {
-    attr_valid = false;
+    if (attribs.valid || attribs.base != 0) {
+        CmdPtr p = cmd_begin(2);
+
+        attribs.valid = false;
+        attribs.base = 0;
+        if (p != NULL) {
+            cmd_end(cmd_1(p, CMD_VERTEX_BASE_OFFSET, 0));
+        }
+    }
     rsxBindVertexArrayAttrib(ctx, (u8) slot, 0, offset & ~DEV_LOCAL, (u8) stride, (u8) count, (u8) type,
                              (offset & DEV_LOCAL) ? GCM_LOCATION_RSX : GCM_LOCATION_CELL);
 }
 
-void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabled)
+void dev_attribs(const u32 format[16], const u32 offset[16], u32 base, u32 enabled, bool same)
 {
-    u32 f0, f1, o0, o1, n, i;
-    u32* p;
+    u32 f0, f1, o0, o1, i;
+    bool moved = dev_attribs_diff(&attribs, format, offset, base, enabled, same, &f0, &f1, &o0, &o1);
+    CmdPtr p;
 
-    dev_attribs_diff(format, offset, base, enabled, attr_valid, attr_format, attr_offset, &attr_enabled, &f0, &f1, &o0,
-                     &o1);
-    n = (f1 > f0 ? f1 - f0 + 1 : 0) + (o1 > o0 ? o1 - o0 + 1 : 0);
-    if (n == 0) {
+    if (!moved && f1 <= f0 && o1 <= o0) {
         return;
     }
-    // As librsx: one reservation, ctx->current stored once. Read from the arguments, not the shadow just stored.
-    if (ctx->current + n > ctx->end && rsxContextCallback(ctx, n) != 0) {
-        attr_valid = false;
+    p = cmd_begin(2 + 17 + 17);
+    if (p == NULL) {
+        attribs.valid = false;
         return;
     }
-    p = ctx->current;
+    if (moved) {
+        p = cmd_1(p, CMD_VERTEX_BASE_OFFSET, base & ~DEV_LOCAL);
+    }
     if (f1 > f0) {
-        *p++ = (f1 - f0) << 18 | NV40TCL_VTXFMT(f0);
+        *p++ = CMD_METHOD(NV40TCL_VTXFMT(f0), f1 - f0);
         for (i = f0; i < f1; i++) {
-            *p++ = format[i];
+            *p++ = attribs.format[i];
         }
     }
     if (o1 > o0) {
-        *p++ = (o1 - o0) << 18 | NV40TCL_VTXBUF_ADDRESS(o0);
+        *p++ = CMD_METHOD(NV40TCL_VTXBUF_ADDRESS(o0), o1 - o0);
         for (i = o0; i < o1; i++) {
-            *p++ = dev_attribs_offset(offset, base, enabled, i);
+            *p++ = attribs.offset[i];
         }
     }
-    ctx->current = p;
-    attr_valid = true;
+    cmd_end(p);
 }
 
 void dev_draw(u32 prim, u32 count)
@@ -564,10 +639,20 @@ void dev_draw(u32 prim, u32 count)
 
 void dev_draw_indexed(u32 prim, u32 offset, u32 count)
 {
-    // rsxDrawIndexArray writes 0x1714 once; the full invalidate (0x1710, then 0x1714 three times) as dev_draw.
-    rsxInvalidateVertexCache(ctx);
-    rsxDrawIndexArray(ctx, (u8) prim, offset & ~DEV_LOCAL, count, GCM_INDEX_TYPE_16B,
-                      (offset & DEV_LOCAL) ? GCM_LOCATION_RSX : GCM_LOCATION_CELL);
+    u32 location = (offset & DEV_LOCAL) ? GCM_LOCATION_RSX : GCM_LOCATION_CELL;
+    CmdPtr p;
+
+    if (count - 1 >= CMD_DRAW_INDICES) {
+        rsxInvalidateVertexCache(ctx);
+        rsxDrawIndexArray(ctx, (u8) prim, offset & ~DEV_LOCAL, count, GCM_INDEX_TYPE_16B, location);
+        return;
+    }
+    // The full invalidate (0x1710, then 0x1714 three times) as dev_draw, and the draw's own.
+    p = cmd_begin(cmd_draw_indexed_words(count));
+    if (p == NULL) {
+        return;
+    }
+    cmd_end(cmd_draw_indexed(p, prim, offset & ~DEV_LOCAL, count, location));
 }
 
 void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
@@ -827,7 +912,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     // No gcmSetWaitFlip: it would hold the GX draws until the vblank. A buffer with a flip pending is not drawn.
     gcmSetFlip(ctx, (u8) b);
     // The flip runs gcm's state reset.
-    attr_valid = false;
+    attribs.valid = false;
     flush();
     flips_queued++;
     if (flips_queued <= 4) {

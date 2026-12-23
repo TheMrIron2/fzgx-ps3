@@ -17,5 +17,7 @@ const PATCHES = [
   {"n": 14, "repo": "ps3toolchain", "title": "GCC: 4-byte long (-mlong32); submit after entry 6", "file": "ps3toolchain/gcc-13.2.0-mlong32.patch", "state": "sent", "ps3": "pass", "pr": "https://github.com/ps3dev/ps3toolchain/pull/159"},
   {"n": 15, "repo": "PSL1GHT", "title": "msgdialog sample has no OK button", "file": "psl1ght/msgdialog-ok-button.patch", "state": "merged", "ps3": "pass", "pr": "https://github.com/ps3dev/PSL1GHT/pull/204"},
   {"n": 16, "repo": "ps3dev", "title": "Release: pkg-config and libtool files name the build machine's folder", "file": "ps3dev/release-paths.patch", "state": "ready", "ps3": "na", "pr": ""},
-  {"n": 17, "repo": "PSL1GHT", "title": "sprxlinker accepts programs whose imports are lost", "file": "psl1ght/sprxlinker-stray-imports.patch", "state": "ready", "ps3": "na", "pr": ""}
+  {"n": 17, "repo": "PSL1GHT", "title": "sprxlinker accepts programs whose imports are lost", "file": "psl1ght/sprxlinker-stray-imports.patch", "state": "ready", "ps3": "na", "pr": ""},
+  {"n": 18, "repo": "PSL1GHT", "title": "No call for the vertex data base offset", "file": "", "state": "check", "ps3": "todo", "pr": ""},
+  {"n": 19, "repo": "PSL1GHT", "title": "Inline versions of the small state calls", "file": "", "state": "check", "ps3": "na", "pr": ""}
 ];

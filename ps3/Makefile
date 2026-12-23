@@ -36,7 +36,7 @@ CFLAGS := -std=gnu11 -O2 -mcpu=cell -ffunction-sections -fdata-sections -fno-str
           -Wall -Wno-unused -Wno-parentheses -Werror=implicit-function-declaration -Werror=int-conversion \
           $(DEFINES) $(SYS_INCS) $(EXTRA_CFLAGS)
 WIDE_SRCS := %_cell.c %_host.c gx_eboot.c tests/rsxdev_soft.c tests/rsx_interp.c
-layer_cc = $(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32 $(HOST_INCS) -include include/ptr32_libc.h)
+layer_cc = $(if $(filter tests/rsxcmd_test.c,$(1)),$(PPU_CC) -mhard-float $(HOST_INCS),$(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32 $(HOST_INCS) -include include/ptr32_libc.h))
 # The game's files. As with the original's compiler: pointers and long have 4 bytes, char is signed, signed integers
 # wrap, code may read past the end of a declared array, and a multiply and an add are fused within one expression.
 # Each variable has a section of its own, for tools/layout.py to put it back at its original place. That place can have
@@ -202,7 +202,7 @@ $(BUILD)/spu/%.elf:
 # The host tests. stdio_host.c goes into each one.
 objs = $(patsubst %.c,$(BUILD)/ps3/%.o,$(1))
 OS_OBJS := $(call objs,os/intr.c os/thread.c os/globals.c os/sync_host.c)
-TESTS := ax_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
+TESTS := ax_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test rsxcmd_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: $(BUILD)/decomp/src/dol/runtime/runtime.o
 # The mixer beside the DSP program that it replaces.
@@ -245,6 +245,13 @@ $(BUILD)/gx_game_test: $(GX_LAYER) $(GX_OBJS) $(addprefix $(BUILD)/decomp/src/do
 $(BUILD)/gx_game_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
 $(BUILD)/gx_scene_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
                         tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c gx/material.c,$(wildcard gx/*.c)))
+# Beside librsx's own code.
+$(BUILD)/ps3/tests/rsxcmd_test.o: CFLAGS += -idirafter $(PS3DEV)/ppu/include
+$(BUILD)/librsx_commands.o: $(PS3DEV)/ppu/lib/librsx.a
+	@mkdir -p $(@D)
+	$(PS3DEV)/ppu/bin/ppu-ar p $< commands.o > $@
+$(BUILD)/rsxcmd_test: $(BUILD)/ps3/tests/rsxcmd_test.o $(BUILD)/ps3/tests/stdio_host.o $(BUILD)/librsx_commands.o
+	$(CC) -static -Wl,--no-warn-mismatch -o $@ $^
 $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 	$(CC) -static -Wl,--no-warn-mismatch $(LINK_FLAGS) -o $@ $(filter %.o,$^) -lpthread -lm
 
