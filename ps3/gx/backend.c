@@ -12,6 +12,7 @@
 #include "../os/diag.h"
 #include "../os/mem.h"
 #include "../os/prof.h"
+#include "../os/sys.h"
 #include "../os/udplog.h"
 #include "cut.h"
 #include "fe.h"
@@ -2351,10 +2352,14 @@ static bool main_full;
 // Converts a texture to a form the RSX reads and sends it to local memory, or to main (GX_RSX_MAIN_TEXTURES).
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
+    const uint64_t t0 = ps3_prof_now();
     u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, &e->opaque, src, e->fmt, e->width, e->height, e->levels, tlut,
                            e->tlut_fmt, tlut_entries);
+    const uint64_t t1 = ps3_prof_now();
+    uint64_t t2, t3, t4;
 
     e->cut = !e->opaque && cut_map(e->cells, tex_temp, e->kind, e->pitch, e->width, e->height, e->levels);
+    t2 = t3 = ps3_prof_now();
     e->mem = (ways & GX_RSX_MAIN_TEXTURES) || local_full ? dev_texture_alloc(size, &e->offset) : NULL;
     e->main = e->mem != NULL;
     if (e->main) {
@@ -2364,6 +2369,7 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
         if (e->mem == NULL) {
             return false;
         }
+        t3 = ps3_prof_now();
         dev_write_local(e->mem, tex_temp, size);
         if ((ways & GX_RSX_MAIN_TEXTURES) && !main_full) {
             main_full = true;
@@ -2373,6 +2379,18 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
     }
     stats.texture_uploads++;
     ps3_prof.upload_bytes += size;
+    t4 = ps3_prof_now();
+    if (t4 - t0 > ps3_sys_timebase_freq() / 100) {
+        static u32 logged;
+        const u32 us = (u32) (ps3_sys_timebase_freq() / 1000000);
+
+        if (logged < 200) {
+            logged++;
+            ps3_log("backend: a slow texture, %ux%u, format %u, %u KB; us: converted in %u, clear parts %u, place %u, sent %u\n",
+                    e->width, e->height, e->fmt, size >> 10, (u32) (t1 - t0) / us, (u32) (t2 - t1) / us, (u32) (t3 - t2) / us,
+                    (u32) (t4 - t3) / us);
+        }
+    }
     return true;
 }
 
