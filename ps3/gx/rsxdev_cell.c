@@ -401,14 +401,14 @@ u32 dev_texture_used(void)
 // on the console.
 
 #define TILE_ALIGN 0x10000u
-#define TILES (SURFACES + 1) // the RSX has 15
+#define TILES (SURFACES + 3) // the surfaces, their depths and a target with two samples a pixel; the RSX has 15
 static struct {
-    u32 offset, size, pitch;
+    u32 offset, size, pitch, samples; // size 0: free
     bool depth, bound;
 } tiles[TILES];
 static u32 ntiles;
 static bool tiles_on = true, zcull_on = true;
-static u32 zc_offset, zc_w, zc_h;
+static u32 zc_offset, zc_w, zc_h, zc_samples;
 // ZCull has a region; it is on for the next draw; the depths it keeps are not those of the buffer any more.
 static bool zc_bound, zc_enabled, zc_dirty = true;
 // The depth state, as before_draw needs it.
@@ -420,9 +420,13 @@ static u32 d_func;
 static void tile_bind(u32 i)
 {
     // Colours and depths in different banks of the memory: a pixel's two then do not close each other's page.
-    s32 r = gcmSetTileInfo((u8) i, GCM_LOCATION_RSX, tiles[i].offset, tiles[i].size, tiles[i].pitch,
-                           tiles[i].depth ? GCM_COMPMODE_Z32_SEPSTENCIL_REGULAR : GCM_COMPMODE_DISABLED, 0,
-                           tiles[i].depth ? 2 : 0);
+    // What is compressed has a tag for each 64 KB, of 2048: the depths from 0, those with two samples from 256, their colours
+    // from 768.
+    const bool two = tiles[i].samples == 2;
+    const u8 mode = tiles[i].depth ? (two ? GCM_COMPMODE_Z32_SEPSTENCIL_DIAGONAL : GCM_COMPMODE_Z32_SEPSTENCIL_REGULAR)
+                                   : (two ? GCM_COMPMODE_C32_2X1 : GCM_COMPMODE_DISABLED);
+    s32 r = gcmSetTileInfo((u8) i, GCM_LOCATION_RSX, tiles[i].offset, tiles[i].size, tiles[i].pitch, mode,
+                           two ? (tiles[i].depth ? 256 : 768) : 0, tiles[i].depth ? 2 : 0);
 
     if (r == 0) {
         r = gcmBindTile((u8) i);
@@ -451,31 +455,62 @@ static void zcull_bind(void)
     if (!zcull_on || zc_w == 0) {
         return;
     }
-    r = gcmBindZcull(0, zc_offset, (zc_w + 63) & ~63u, (zc_h + 63) & ~63u, 0, GCM_ZCULL_Z24S8, GCM_SURFACE_CENTER_1,
-                     GCM_ZCULL_LESS, GCM_ZCULL_LONES, GCM_SCULL_SFUNC_ALWAYS, 0, 0);
+    r = gcmBindZcull(0, zc_offset, (zc_w + 63) & ~63u, (zc_h + 63) & ~63u, 0, GCM_ZCULL_Z24S8,
+                     zc_samples == 2 ? GCM_SURFACE_DIAGONAL_CENTERED_2 : GCM_SURFACE_CENTER_1, GCM_ZCULL_LESS, GCM_ZCULL_LONES, GCM_SCULL_SFUNC_ALWAYS, 0, 0);
     zc_bound = r == 0;
     ps3_log("rsxdev: ZCull at %08x, %ux%u: %s (%d)\n", zc_offset, zc_w, zc_h, zc_bound ? "bound" : "failed", r);
 }
 
-void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
+void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32 samples, u32* offset)
 {
     void* p;
+    u32 i;
 
     size = (size + TILE_ALIGN - 1) & ~(TILE_ALIGN - 1);
     p = dev_local_alloc(TILE_ALIGN, size, offset);
-    if (p == NULL || ntiles == TILES || gcmGetTiledPitchSize(pitch) != pitch) {
+    for (i = 0; i < ntiles && tiles[i].size != 0; i++) {
+    }
+    if (p == NULL || i == TILES || gcmGetTiledPitchSize(pitch) != pitch) {
         return p;
     }
-    tiles[ntiles].offset = *offset;
-    tiles[ntiles].size = size;
-    tiles[ntiles].pitch = pitch;
-    tiles[ntiles].depth = depth;
+    tiles[i].offset = *offset;
+    tiles[i].size = size;
+    tiles[i].pitch = pitch;
+    tiles[i].depth = depth;
+    tiles[i].samples = samples;
+    ntiles = i == ntiles ? i + 1 : ntiles;
     if (tiles_on) {
         dev_finish();
-        tile_bind(ntiles);
+        tile_bind(i);
     }
-    ntiles++;
     return p;
+}
+
+u32 dev_target_pitch(u32 bytes)
+{
+    const u32 pitch = gcmGetTiledPitchSize(bytes);
+
+    return pitch < bytes ? bytes : pitch;
+}
+
+void dev_target_free(void* ptr, u32 offset)
+{
+    u32 i;
+
+    if (ptr == NULL) {
+        return;
+    }
+    dev_finish();
+    for (i = 0; i < ntiles; i++) {
+        if (tiles[i].size != 0 && tiles[i].offset == offset) {
+            if (tiles[i].bound) {
+                gcmUnbindTile((u8) i);
+            }
+            tiles[i].bound = false;
+            tiles[i].size = 0;
+        }
+    }
+    dev_local_free(ptr);
 }
 
 static bool surface_add(void)
@@ -484,7 +519,7 @@ static bool surface_add(void)
     u32 offset;
 
     if (nsurfaces < SURFACES) {
-        p = dev_target_alloc(DEV_SURFACE_PITCH * DEV_SURFACE_LINES, DEV_SURFACE_PITCH, false, &offset);
+        p = dev_target_alloc(DEV_SURFACE_PITCH * DEV_SURFACE_LINES, DEV_SURFACE_PITCH, false, 1, &offset);
     }
     if (p == NULL) {
         return false;
@@ -583,12 +618,13 @@ void dev_surface_give(u32 offset)
     }
 }
 
-void dev_zcull(u32 offset, u32 w, u32 h)
+void dev_zcull(u32 offset, u32 w, u32 h, u32 samples)
 {
     dev_finish();
     zc_offset = offset;
     zc_w = w;
     zc_h = h;
+    zc_samples = samples;
     zcull_bind();
 }
 
@@ -616,7 +652,9 @@ void dev_memory_modes(bool tiled, bool zcull)
         tiles_on = tiled;
         tiles_unbind();
         for (i = 0; i < ntiles && tiled; i++) {
-            tile_bind(i);
+            if (tiles[i].size != 0) {
+                tile_bind(i);
+            }
         }
     }
     zcull_on = zcull;
@@ -729,8 +767,10 @@ void* dev_ring_alloc(u32 size, u32* io_offset)
     return p;
 }
 
+static bool two_samples; // the target has two in each pixel
+
 static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth_offset, u32 depth_pitch, u32 w,
-                        u32 h)
+                        u32 h, bool two)
 {
     gcmSurface sf;
     int i;
@@ -750,10 +790,14 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
     sf.depthOffset = depth_offset;
     sf.depthPitch = depth_pitch;
     sf.type = GCM_SURFACE_TYPE_LINEAR;
-    sf.antiAlias = GCM_SURFACE_CENTER_1;
+    sf.antiAlias = two ? GCM_SURFACE_DIAGONAL_CENTERED_2 : GCM_SURFACE_CENTER_1;
     sf.width = (u16) w;
     sf.height = (u16) h;
     rsxSetSurface(ctx, &sf);
+    if (two != two_samples) {
+        two_samples = two;
+        rsxSetAntialiasingControl(ctx, two ? GCM_TRUE : GCM_FALSE, GCM_FALSE, GCM_FALSE, 0xFFFF);
+    }
     for (i = 0; i < 8; i++) {
         rsxSetViewportClip(ctx, (u8) i, (u16) w, (u16) h);
     }
@@ -765,7 +809,7 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
 static void surface_black(u32 i)
 {
     set_surface(GCM_SURFACE_A8R8G8B8, surfaces[i].offset, DEV_SURFACE_PITCH, last_depth_offset,
-                last_depth_pitch != 0 ? last_depth_pitch : DEV_SURFACE_PITCH, disp_w, disp_h);
+                last_depth_pitch != 0 ? last_depth_pitch : DEV_SURFACE_PITCH, disp_w, disp_h, false);
     rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
     rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
     rsxSetClearColor(ctx, 0);
@@ -780,7 +824,7 @@ void dev_target(const DevTarget* t)
         last_depth_pitch = t->depth_pitch;
     }
     set_surface(GCM_SURFACE_A8R8G8B8, t->color_offset, t->color_pitch, last_depth_offset, last_depth_pitch, t->width,
-                t->height);
+                t->height, t->samples == 2);
     rsxSetShadeModel(ctx, GCM_SHADE_MODEL_SMOOTH);
     rsxSetZMinMaxControl(ctx, GCM_FALSE, GCM_TRUE, GCM_FALSE);
     rsxSetUserClipPlaneControl(ctx, GCM_USER_CLIP_PLANE_DISABLE, GCM_USER_CLIP_PLANE_DISABLE,
@@ -1454,7 +1498,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
         dev_surface_take(&dst);
     }
     b = (u32) surface_at(dst);
-    set_surface(GCM_SURFACE_A8R8G8B8, dst, DEV_SURFACE_PITCH, last_depth_offset, last_depth_pitch, disp_w, disp_h);
+    set_surface(GCM_SURFACE_A8R8G8B8, dst, DEV_SURFACE_PITCH, last_depth_offset, last_depth_pitch, disp_w, disp_h, false);
     rsxSetViewport(ctx, 0, 0, (u16) disp_w, (u16) disp_h, 0.0f, 1.0f, scale, offset);
     rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
     rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);

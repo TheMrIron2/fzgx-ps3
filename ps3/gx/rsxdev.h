@@ -45,6 +45,7 @@ typedef struct DevTarget {
     uint32_t color_offset, color_pitch;
     uint32_t depth_offset, depth_pitch; // depth_pitch 0: no depth buffer
     uint16_t width, height;
+    uint16_t samples; // 2: two in each pixel, side by side in the memory, so a line has twice the bytes; 0 or 1: one
 } DevTarget;
 
 // How the RSX keeps a texture: 32 bits a texel; DXT1 blocks; one byte, read as all four channels; a byte of alpha and
@@ -74,8 +75,12 @@ void dev_texture_free(void* ptr);
 uint32_t dev_texture_used(void);
 // Memory for a render target, or for the depth buffer, whose lines have this pitch: tiled where the RSX has that pitch,
 // so that a block of pixels is in one place of the memory, and depths compressed. The RSX reads and writes it as if its
-// lines were plain; the PPE must not. It stays until the program ends.
-void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t* offset);
+// lines were plain; the PPE must not. With samples 2 the two of a pixel are kept as one where they are the same; there may be one
+// such target for colours and one for depths. dev_target_free waits for the RSX.
+void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t samples, uint32_t* offset);
+void dev_target_free(void* ptr, uint32_t offset);
+// The smallest pitch of a tiled target whose lines have these bytes.
+uint32_t dev_target_pitch(uint32_t bytes);
 // The full-size pictures: what the game draws into, large textures it makes that way, its finished ones, and what the screen shows are all from one pool, so
 // that a finished picture goes to the screen as it is.
 #define DEV_SURFACE_PITCH 8192
@@ -91,7 +96,7 @@ bool dev_smooth(uint32_t offset, uint32_t w, uint32_t h);
 void dev_smooth_wait(void);
 // The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
 // of a draw's pixels away before the RSX shades them.
-void dev_zcull(uint32_t offset, uint32_t w, uint32_t h);
+void dev_zcull(uint32_t offset, uint32_t w, uint32_t h, uint32_t samples);
 // Turns the two on and off, to compare. Waits for the RSX; what the targets hold is lost when tiled changes.
 void dev_memory_modes(bool tiled, bool zcull);
 // The RSX's memory as the program found it, before the program ends.

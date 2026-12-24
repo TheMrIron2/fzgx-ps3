@@ -402,7 +402,7 @@ void* dev_ring_alloc(u32 size, u32* io_offset)
     return p;
 }
 
-void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
+void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32 samples, u32* offset)
 {
     return dev_local_alloc(128, size, offset);
 }
@@ -474,7 +474,17 @@ static void surface_check(u32 offset)
     }
 }
 
-void dev_zcull(u32 offset, u32 w, u32 h) {}
+u32 dev_target_pitch(u32 bytes)
+{
+    return bytes;
+}
+
+void dev_target_free(void* ptr, u32 offset)
+{
+    dev_local_free(ptr);
+}
+
+void dev_zcull(u32 offset, u32 w, u32 h, u32 samples) {}
 
 void dev_memory_modes(bool tiled, bool zcull) {}
 

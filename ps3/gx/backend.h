@@ -37,6 +37,7 @@ enum {
     GX_RSX_CUT = 128,          // quads without the parts where their texture is clear, if those change nothing (cut.h)
     GX_RSX_VEILS = 32,         // the draws of a veil (ps3_gx_veil) joined at a smaller size, then drawn once
     GX_RSX_SMOOTH = 256,       // antialiasing by SPUs, which shows the 3D a picture later (scene_end)
+    GX_RSX_MULTI = 512,        // antialiasing by the RSX: two samples in each pixel of the EFB
 };
 void gx_rsx_set_ways(unsigned ways);
 // Textures with smaller levels get at least this many samples along a slanted surface: 1 (the game's own numbers), 2, 4, 8,

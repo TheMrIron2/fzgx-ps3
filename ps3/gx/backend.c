@@ -380,6 +380,13 @@ static const EfbSize efb_sizes[] = {
     [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 3, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
     [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 4, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
 };
+// The EFB with two samples in each pixel (multi_change), and the depths of the other one.
+static struct {
+    bool on;
+    void *color, *depth;
+    u32 depth_offset;
+} multi;
+static u32 efb_depth_offset;
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
 static volatile bool wide_wanted;
@@ -4926,10 +4933,14 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
     dev_draw(DEV_PRIM_QUADS, 4);
 }
 
-// Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh).
+// Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh). Two
+// samples of a pixel are two texels side by side: the middle of the pixel is between them, and the filter gives their mean.
 static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, const FpEntry* fp, bool linear,
                       bool depth)
 {
+    const u32 samples = multi.on ? 2 : 1;
+    // Of two depths, the first.
+    const float left = multi.on && depth ? (float) sx - 0.25f : (float) sx;
     DevTexture t;
     int i;
 
@@ -4937,13 +4948,13 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     dev_time_kind(DEV_KIND_COPY);
     memset(&t, 0, sizeof(t));
     t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
-    t.pitch = EFB_PITCH;
-    t.width = efb->width;
+    t.pitch = efb_target.color_pitch;
+    t.width = (u16) (efb->width * samples);
     t.height = efb->height;
     t.levels = 1;
     t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
     // Depth bytes cannot be filtered.
-    t.min_filter = t.mag_filter = linear && !depth ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
+    t.min_filter = t.mag_filter = (linear || multi.on) && !depth ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
     // The EFB is read as a texture: the draws into it must be done.
     dev_barrier();
     copies_unread = false;
@@ -4954,7 +4965,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
         }
     }
     dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    pass_quad(dst, &t, (float) sx / efb->width, (float) sy / efb->height, (float) (sx + sw) / efb->width,
+    pass_quad(dst, &t, left / efb->width, (float) sy / efb->height, (left + (float) sw) / efb->width,
               (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
     efb_bound = false;
     copies_unread = true;
@@ -5026,11 +5037,13 @@ static void check_shadow(const TexEntry* e)
 static const volatile u32* peek_mem;
 static volatile u32 peek_left;
 static volatile bool peek_ready;
+static volatile bool peek_two; // two samples in each pixel: twice the bytes in half the lines
 static u32 peek_count, peek_range[2]; // for the log
 
 static void peek_copy(u32 lines)
 {
     const int rows = (int) lines;
+    const u32 step = multi.on ? efb->peek_step * 2u : efb->peek_step, bytes = efb->width * (multi.on ? 8u : 4u);
 
     stats.peeks = peek_count;
     stats.peek_min = peek_range[0];
@@ -5041,11 +5054,11 @@ static void peek_copy(u32 lines)
         return;
     }
     peek_left--;
-    lines = (lines + efb->peek_step - 1) / efb->peek_step;
-    lines = lines > PEEK_BYTES / (efb->width * 4u) ? PEEK_BYTES / (efb->width * 4u) : lines;
+    lines = (lines + step - 1) / step;
+    lines = lines > PEEK_BYTES / bytes ? PEEK_BYTES / bytes : lines;
     wipes_due(0, 0, efb->width, rows);
-    dev_read_local((void*) peek_mem, efb->width * 4u, efb_target.depth_offset, EFB_PITCH * efb->peek_step,
-                   efb->width * 4u, lines);
+    peek_two = multi.on;
+    dev_read_local((void*) peek_mem, bytes, efb_target.depth_offset, efb_target.depth_pitch * step, bytes, lines);
     peek_ready = true;
 }
 
@@ -5059,7 +5072,11 @@ u32 gx_rsx_peek_z(u32 x, u32 y)
     if (!peek_ready || x >= EFB_WIDTH || y >= EFB_HEIGHT) {
         return 0xFFFFFF;
     }
-    at = y * size->y_num / size->y_den / size->peek_step * size->width + x * size->x_num;
+    if (peek_two) {
+        at = (y * size->y_num / size->y_den / (size->peek_step * 2u) * size->width + x * size->x_num) * 2;
+    } else {
+        at = y * size->y_num / size->y_den / size->peek_step * size->width + x * size->x_num;
+    }
     if (at >= PEEK_BYTES / 4) {
         return 0xFFFFFF;
     }
@@ -5102,7 +5119,7 @@ static void scene_end(GpState* s)
     (void) s;
     batch_flush();
     // Nothing drawn: a flat picture has nothing to smooth, and need not come later.
-    if (!(ways & GX_RSX_SMOOTH) || veil.on || efb_box[2] <= efb_box[0]) {
+    if (!(ways & GX_RSX_SMOOTH) || multi.on || veil.on || efb_box[2] <= efb_box[0]) {
         scene_drop();
         return;
     }
@@ -5158,16 +5175,60 @@ static void scene_end(GpState* s)
     efb_touch(0, 0, efb->width, height);
 }
 
+// GX_RSX_MULTI: the EFB is memory of its own, with two samples in each pixel, colours and depths; every copy of it takes the
+// mean. All of the picture is drawn there, the flat part too: where both samples are the same, the mean is what was drawn.
+static void multi_change(bool on)
+{
+    const u32 pitch = dev_target_pitch(efb->width * 8u), bytes = pitch * efb->height;
+    u32 offset;
+    int tries;
+
+    scene_drop();
+    if (multi.on) {
+        dev_target_free(multi.color, efb_target.color_offset);
+        dev_target_free(multi.depth, efb_target.depth_offset);
+        multi.on = false;
+        efb_color = dev_surface_take(&efb_target.color_offset);
+        efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
+        efb_target.depth_offset = efb_depth_offset;
+        efb_target.samples = 1;
+    }
+    for (tries = 0; on && !multi.on && tries < 2; tries++) {
+        if (tries == 1) {
+            free_textures(true);
+            textures_bound = false;
+        }
+        multi.color = dev_target_alloc(bytes, pitch, false, 2, &offset);
+        multi.depth = multi.color != NULL ? dev_target_alloc(bytes, pitch, true, 2, &multi.depth_offset) : NULL;
+        if (multi.depth != NULL) {
+            dev_surface_give(efb_target.color_offset);
+            efb_color = multi.color;
+            efb_target.color_offset = offset;
+            efb_target.depth_offset = multi.depth_offset;
+            efb_target.color_pitch = efb_target.depth_pitch = pitch;
+            efb_target.samples = 2;
+            multi.on = true;
+        } else {
+            dev_target_free(multi.color, offset);
+        }
+    }
+    if (on) {
+        ps3_log("backend: two samples a pixel: %s, %u KB\n", multi.on ? "on" : "no memory", bytes >> 9);
+    }
+}
+
 // Between two pictures: a new size or other ways, with an EFB as gx_rsx_init leaves it.
 static void efb_change(void)
 {
     const unsigned w = ways_wanted;
+    const bool resized = efb != efb_wanted;
+    bool multi_new;
 
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;
     }
-    if (efb == efb_wanted && ways == w) {
+    if (!resized && ways == w) {
         return;
     }
     if ((ways ^ w) & GX_RSX_SHORT_PROGRAMS) {
@@ -5186,12 +5247,16 @@ static void efb_change(void)
         main_full = false;
         ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
     }
+    multi_new = ((ways ^ w) & GX_RSX_MULTI) || (resized && (w & GX_RSX_MULTI));
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);
-    if (efb != efb_wanted) {
-        dev_zcull(efb_target.depth_offset, efb_wanted->width, efb_wanted->height);
-    }
     efb = efb_wanted;
+    if (multi_new) {
+        multi_change((w & GX_RSX_MULTI) != 0);
+    }
+    if (resized || multi_new) {
+        dev_zcull(efb_target.depth_offset, efb->width, efb->height, efb_target.samples);
+    }
     peek_ready = false;
     efb_target.width = efb->width;
     efb_target.height = efb->height;
@@ -5284,7 +5349,7 @@ static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 c
     void* next;
     u32 offset;
 
-    if (cw * ch * 4 < (u32) efb->width * efb_line(448) || !((s->bp[0x41] >> 3) & 1) ||
+    if (multi.on || cw * ch * 4 < (u32) efb->width * efb_line(448) || !((s->bp[0x41] >> 3) & 1) ||
         (!((s->bp[0x41] >> 4) & 1) && efb_has_alpha(s)) || !efb_only_in(0, 0, cw, ch)) {
         return false;
     }
@@ -5438,7 +5503,7 @@ static void efb_copy(GpState* s)
             x->height = (u16) lines;
             x->wide = wide_wanted;
             // The whole EFB, cleared next: it becomes the picture itself, and another surface the EFB.
-            if (rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
+            if (!multi.on && rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
                 ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s))) {
                 wipes_due((int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh));
                 wipes[WIPE_COLOR].n = 0;
@@ -5786,7 +5851,8 @@ bool gx_rsx_init(void)
     vp_set_text(false);
     // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
     efb_color = dev_surface_take(&efb_target.color_offset);
-    efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, &off);
+    efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, 1, &off);
+    efb_depth_offset = off;
     tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
     if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL) {
         OSReport("GX RSX: no memory for the EFB and texture buffers\n");
@@ -5808,7 +5874,7 @@ bool gx_rsx_init(void)
     efb_target.depth_pitch = EFB_PITCH;
     efb_target.width = efb->width;
     efb_target.height = efb->height;
-    dev_zcull(off, efb->width, efb->height);
+    dev_zcull(off, efb->width, efb->height, 1);
     peek_mem = dev_main_alloc(PEEK_BYTES);
     // The copy pass program: position and texcoord 0 as they are.
     z = vp_t(0, NULL);
