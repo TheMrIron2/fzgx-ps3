@@ -19,6 +19,7 @@ static const char* const memories[] = { "RSX MEMORY", "MAIN MEMORY" };
 static const char* const unseen[] = { "DRAWN", "DROPPED", "MARKED" };
 static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
 static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
+static const char* const button_sets[] = { "AUTO", "GAMECUBE", "PLAYSTATION" };
 static const char* const off_on[] = { "OFF", "ON" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
@@ -46,6 +47,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                   { "AT 1920X1080, 2X DRAWS A TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 1 },
     [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
                     { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
+    [OPT_BUTTONS] = { "buttons", "BUTTONS",
+                      { "THE BUTTONS THAT TEXTS SHOW. AUTO:", "THOSE OF THE PAD USED LAST." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",

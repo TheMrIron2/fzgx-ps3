@@ -110,6 +110,14 @@ $(BUILD)/decomp/%.o: $(DECOMP)/%.c Makefile $(SDK_ADDRESSES)
 	@mkdir -p $(dir $@)
 	$(PPU_CC) $(GAME_CFLAGS) $(profile_flags) -MMD -MP -c $< -o $@
 
+# The buttons' pictures, in the order of pad/glyphs.h.
+GLYPHS := $(patsubst %,pad/glyphs/%.png,cross square circle triangle r1 l2 r2 start stick_l stick_r dpad)
+$(BUILD)/glyphs.bin: $(ROOT)/tools/glyphs.py $(GLYPHS)
+	@mkdir -p $(@D)
+	python3 $< $@ $(GLYPHS)
+$(BUILD)/ps3/pad/glyphs.o: $(BUILD)/glyphs.bin
+$(BUILD)/ps3/pad/glyphs.o: CFLAGS += -DGLYPHS_BIN='"$(BUILD)/glyphs.bin"'
+
 # The game's REL modules. Each has entry points of its own. tools/layout.py gives each one's variables sections of its own,
 # so that os/module.c can give them their first values each time that the game loads the module.
 MODULES := $(filter-out sample,$(notdir $(patsubst %/,%,$(wildcard $(DECOMP)/src/rel/*/))))

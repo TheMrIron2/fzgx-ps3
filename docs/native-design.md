@@ -143,16 +143,15 @@ The RSX draws only the pixels of the shape, one for one with the display's, with
 - The sizes across are no longer whole multiples of 640 (1.5, 2.25, about 1.33), so `EfbSize` needs a fraction for x as it has for y, and copies and scissors must round as the lines do.
 - In 4:3 the game does not squeeze sprite groups. A unit is then 2.25 pixels both ways at 1440x1080, so the 2x HUD works there too, but its groups must also shrink across without the 16:9 squeeze.
 
-## Later: button pictures for the pad in use
+## Button pictures for the pad in use
 
-Proposed by the maintainer, not built yet. The game's prompts keep the GameCube's buttons as one of two sets; the other shows the DualShock 3's.
+The game draws its button symbols as characters of its font (0x839F to 0x83B5), in the prompts at the foot of the menus and inside messages. For the DualShock 3 the PS3 build draws another picture in the same place; the GameCube's stay as the other set.
 
-- At the start the set is the DualShock 3's, unless a GameCube adapter with a pad on it is connected. The port already reads that adapter (`ps3/pad/gcadapter.h`).
-- After that, player 1's last input decides: a press on either kind of pad changes the set at once. A stick must move well past its rest, so that a worn one does not flicker the prompts.
-- Today's controls: A is cross, B square, X circle, Y triangle, Z R1, L and R the triggers, START is START. The set must be made from the table in `ps3/pad/pad.c`, not beside it, so that the two cannot disagree.
-- The prompts are of three kinds: sprites, such as the line at the foot of a menu (`fn_1_13ABA8`); characters of the font inside messages (0x839F for A, 0x83A0 for B); and plain words, "Press the A Button". The first two change by picture, where they are drawn. The words need text for each set.
-- Two pictures need thought: the Control Stick, which is the left stick here, and the controller setup screen, which shows a whole GameCube pad.
-- The pictures must be our own drawings, made for 1080 lines, not taken from Sony's SDK or another game.
+- `BUTTONS` in the port's menu is AUTO, GAMECUBE or PLAYSTATION. With AUTO, the pad that was used last decides, whoever holds it: a new press, or a stick moved well past its rest. Before the first input it is the GameCube's set if an adapter pad is connected, otherwise the DualShock 3's.
+- The set is made from the table in `ps3/pad/pad.c` that also translates the input, so the two cannot disagree. Today A is cross, B square, X circle, Y triangle, Z R1, L and R are L2 and R2, the C stick is the right stick.
+- The pictures are Kenney's Input Prompts (CC0, `ps3/pad/glyphs`). `tools/glyphs.py` gives them a dark backing, as the game's own have, and packs them during the build as 64x64 textures with smaller levels, for a size of 48 pixels at 1080 lines.
+- Texts that spelled "the A Button" out, all in the controller options, now have the symbol, as the Japanese and European texts do.
+- Open: the controller options still show a GameCube pad behind the list, and say "Control Stick" and "Control Pad".
 
 ## The order of the work
 

@@ -1,5 +1,6 @@
 // The SDK's PAD calls over DS3 pads and the Wii U GameCube adapter: Cross, Square, Circle, Triangle are A, B, X, Y;
 // R1 Z, L2/R2 analog L/R, right stick C. Adapter port N is channel N; DS3 pads take the free channels in order.
+#include <stdlib.h>
 #include <string.h>
 
 #include <ps3_dolphin.h>
@@ -9,6 +10,7 @@
 #include "../os/options.h"
 #include "../os/thread.h"
 #include "gcadapter.h"
+#include "glyphs.h"
 #include "menu.h"
 #include "pad_cell.h"
 
@@ -18,11 +20,26 @@
 static const struct {
     unsigned ps3;
     u16 gc;
+    s8 glyph;
 } buttons[] = {
-    { PS3_PAD_LEFT, PAD_BUTTON_LEFT },   { PS3_PAD_RIGHT, PAD_BUTTON_RIGHT }, { PS3_PAD_DOWN, PAD_BUTTON_DOWN },
-    { PS3_PAD_UP, PAD_BUTTON_UP },       { PS3_PAD_R1, PAD_TRIGGER_Z },       { PS3_PAD_CROSS, PAD_BUTTON_A },
-    { PS3_PAD_SQUARE, PAD_BUTTON_B },    { PS3_PAD_CIRCLE, PAD_BUTTON_X },    { PS3_PAD_TRIANGLE, PAD_BUTTON_Y },
-    { PS3_PAD_START, PAD_BUTTON_START },
+    { PS3_PAD_LEFT, PAD_BUTTON_LEFT, GLYPH_DPAD },
+    { PS3_PAD_RIGHT, PAD_BUTTON_RIGHT, GLYPH_DPAD },
+    { PS3_PAD_DOWN, PAD_BUTTON_DOWN, GLYPH_DPAD },
+    { PS3_PAD_UP, PAD_BUTTON_UP, GLYPH_DPAD },
+    { PS3_PAD_R1, PAD_TRIGGER_Z, GLYPH_R1 },
+    { PS3_PAD_CROSS, PAD_BUTTON_A, GLYPH_CROSS },
+    { PS3_PAD_SQUARE, PAD_BUTTON_B, GLYPH_SQUARE },
+    { PS3_PAD_CIRCLE, PAD_BUTTON_X, GLYPH_CIRCLE },
+    { PS3_PAD_TRIANGLE, PAD_BUTTON_Y, GLYPH_TRIANGLE },
+    { PS3_PAD_START, PAD_BUTTON_START, GLYPH_START },
+};
+
+// The characters of the game's font that are pictures of the GameCube's buttons.
+static const struct {
+    u16 code, gc;
+} glyph_codes[] = {
+    { 0x839F, PAD_BUTTON_A }, { 0x83A0, PAD_BUTTON_B }, { 0x83B4, PAD_BUTTON_X },     { 0x83B2, PAD_BUTTON_Y },
+    { 0x83A4, PAD_TRIGGER_Z }, { 0x83B0, PAD_BUTTON_START }, { 0x83B5, PAD_BUTTON_UP },
 };
 
 static const struct {
@@ -50,6 +67,56 @@ static u32 present;
 void ps3_vi_show_again(void);
 // The motors as the game wants them.
 static u32 motor[PAD_MAX_CONTROLLERS];
+
+// Whether the last input came from a GameCube pad; before the first, whether one is connected.
+static bool gc_in_use;
+
+// Notes which kind of pad was used last, by what a channel has now and had not at the last read.
+static void note_input(int chan, bool gc, const PADStatus* s)
+{
+    static u32 held[PAD_MAX_CONTROLLERS];
+    static bool any;
+    // Far enough that a worn stick at rest does not count.
+    u32 now = s->button | (u32) (abs(s->stickX) > 48 || abs(s->stickY) > 48) << 16 |
+              (u32) (abs(s->substickX) > 48 || abs(s->substickY) > 48) << 17;
+
+    if (now & ~held[chan]) {
+        any = true;
+        if (gc_in_use != gc) {
+            gc_in_use = gc;
+            OSReport("pad: a %s pad is in use\n", gc ? "GameCube" : "DS3");
+        }
+    } else if (!any && gc) {
+        gc_in_use = true;
+    }
+    held[chan] = now;
+}
+
+// For font.c: the texture to draw for a character that is a button's picture, or the game's own.
+void* ps3_button_texture(u16 code, void* own)
+{
+    const int choice = ps3_option(OPT_BUTTONS);
+    size_t i, k;
+
+    if (code < 0x839F || code > 0x83B5 || choice == 1 || (choice == 0 && gc_in_use)) {
+        return own;
+    }
+    // As read_ds3 gives them, not by a table.
+    switch (code) {
+    case 0x83AD: return ps3_glyph_texture(GLYPH_STICK_L);
+    case 0x83A6: return ps3_glyph_texture(GLYPH_STICK_R);
+    case 0x83A1: return ps3_glyph_texture(GLYPH_L2);
+    case 0x83AF: return ps3_glyph_texture(GLYPH_R2);
+    }
+    for (i = 0; i < sizeof(glyph_codes) / sizeof(glyph_codes[0]); i++) {
+        for (k = 0; glyph_codes[i].code == code && k < sizeof(buttons) / sizeof(buttons[0]); k++) {
+            if (buttons[k].gc == glyph_codes[i].gc) {
+                return ps3_glyph_texture(buttons[k].glyph);
+            }
+        }
+    }
+    return own;
+}
 
 static s8 axis(unsigned char v, bool flip)
 {
@@ -188,6 +255,7 @@ static u32 read_pads(PADStatus* status, bool* select)
             s->err = PAD_ERR_NO_CONTROLLER;
             continue;
         }
+        note_input(chan, gc[chan].connected, s);
         s->err = PAD_ERR_NONE;
         connected |= PAD_CHAN0_BIT >> chan;
     }

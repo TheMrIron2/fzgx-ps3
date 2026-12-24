@@ -361,6 +361,10 @@ s32 lbl_1_bss_3F60C[FONT_SLOT_COUNT];
 s32 lbl_1_bss_40BB8;
 s32 lbl_1_bss_40BBC[0x2C];
 GXTexObj lbl_1_bss_40C6C[FONT_SLOT_COUNT];
+#ifdef TARGET_PS3 /* the character in each slot; ps3/pad/pad.c shows the PS3's buttons for the GameCube's */
+static u16 ps3_slot_code[FONT_SLOT_COUNT];
+extern void *ps3_button_texture(u16 code, void *own);
+#endif
 FontState lbl_1_bss_4B9CC;
 s32 lbl_1_bss_4BA28[2];
 FontToggle lbl_1_bss_4BA30;
@@ -744,6 +748,9 @@ int fn_1_48A0C(int ch, s32 idx, FontInfo *font, int noLoad) {
     }
     GXInitTexObj(&lbl_1_bss_40C6C[tex], (void *)lbl_1_bss_3E060[tex], font->width, font->height, fmt, 0, 0, 0);
     font->kana_image[ch] = tex;
+#ifdef TARGET_PS3
+    ps3_slot_code[tex] = code;
+#endif
     if (noLoad) {
         lbl_1_bss_3F60C[tex] = -1;
     } else {
@@ -932,8 +939,15 @@ void fn_1_48D80(const fn_1_48D80_Sprite *sprite) {
         v2 = v[2];
         v3 = v[3];
     }
-    fn_80073778(ps3_hud_texture(sprite->flags, sprite->offsetX, sprite->scaleX, sprite->scaleY, sprite->rot != 0,
-                                &lbl_1_bss_40C6C[texId]), 0);
+    {
+        void *own = &lbl_1_bss_40C6C[texId];
+        void *shown = ps3_button_texture(ps3_slot_code[texId], own);
+
+        if (shown == own) {
+            shown = ps3_hud_texture(sprite->flags, sprite->offsetX, sprite->scaleX, sprite->scaleY, sprite->rot != 0, own);
+        }
+        fn_80073778(shown, 0);
+    }
 #else
     fn_80073778(&lbl_1_bss_40C6C[texId], 0);
 #endif
