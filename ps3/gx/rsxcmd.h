@@ -71,13 +71,13 @@ static inline CmdPtr cmd_blend_color(CmdPtr p, u32 color0, u32 color1)
     return cmd_1(p, NV40TCL_BLEND_COLOR2, color1);
 }
 
-// rsxLoadTexture, without its four constant fields: a 2D texture in local memory, of depth 1.
+// rsxLoadTexture, without its four constant fields: a 2D texture of depth 1. location: GCM_LOCATION_*.
 #define CMD_TEXTURE_WORDS 9
-static inline CmdPtr cmd_texture(CmdPtr p, u32 unit, u32 offset, u32 format, u32 levels, u32 remap, u32 width, u32 height,
-                                 u32 pitch)
+static inline CmdPtr cmd_texture(CmdPtr p, u32 unit, u32 offset, u32 location, u32 format, u32 levels, u32 remap,
+                                 u32 width, u32 height, u32 pitch)
 {
     p = cmd_2(p, NV40TCL_TEX_OFFSET(unit), offset,
-              (GCM_LOCATION_RSX + 1) | GCM_TEXTURE_DIMS_2D << NV40TCL_TEX_FORMAT_DIMS_SHIFT |
+              (location + 1) | GCM_TEXTURE_DIMS_2D << NV40TCL_TEX_FORMAT_DIMS_SHIFT |
                   format << NV40TCL_TEX_FORMAT_FORMAT_SHIFT | levels << NV40TCL_TEX_FORMAT_MIPMAP_COUNT_SHIFT |
                   NV40TCL_TEX_FORMAT_NO_BORDER | 0x8000);
     p = cmd_1(p, NV40TCL_TEX_SWIZZLE(unit), remap);

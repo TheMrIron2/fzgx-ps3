@@ -1,8 +1,10 @@
 // The device layer in software for the host tests: draws run at once on the ucode interpreters. Big-endian hosts
 // only (qemu-ppc64): vertex and texel data are read as the RSX reads them.
+#include "../gx/pool.h"
 #include "../gx/rsxdev.h"
 #include "../gx/texdec.h"
 
+#include <malloc.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -21,6 +23,7 @@
 #define MAX_BLOCKS 8192
 
 static u8* local;
+static Pool texture_pool;
 // The live allocations by offset; the game's caches free and allocate all the time.
 static struct {
     u32 offset, size;
@@ -97,7 +100,8 @@ u32 soft_also[2];
 
 static bool dropping(void)
 {
-    return soft_drop && !(presents >= soft_also[0] && presents < soft_also[1]) &&
+    // Small pictures are always drawn: a shadow's is made once and used for many of the game's.
+    return soft_drop && (sc_w > 128 || sc_h > 128) && !(presents >= soft_also[0] && presents < soft_also[1]) &&
            !(dump_prefix[0] != 0 && presents + soft_ahead >= soft_dump_from && dump_every - presents % dump_every <= soft_ahead);
 }
 
@@ -117,6 +121,41 @@ static u32 fill_efb;
 static __thread u32 row_shaded, row_hidden, row_same, row_clear, row_full;
 static u32 draw_shaded, draw_hidden, draw_same, draw_clear, draw_full;
 FILE* soft_trace; // a line for each draw that is drawn: what it costs and how it is drawn
+
+// For the trace: the draw that last gave each pixel of the game's picture a solid colour. When another one covers it, the
+// first one's work on that pixel was for nothing: a line "lost <picture> <draw> <pixels>" for each such draw, at the end of
+// the picture. Written by one thread a row.
+#define OWNED_W 1920
+#define OWNED_H 1296
+#define OWNERS 0x10000
+static u32 owner[OWNED_W * OWNED_H], lost[OWNERS];
+
+static inline void own(int px, int py, bool solid)
+{
+    u32* o = &owner[py * OWNED_W + px];
+
+    if (soft_trace == NULL || target.width < 640 || px >= OWNED_W || py >= OWNED_H || !solid) {
+        return;
+    }
+    if (*o != 0) {
+        __atomic_fetch_add(&lost[*o % OWNERS], 1, __ATOMIC_RELAXED);
+    }
+    *o = soft_draws;
+}
+
+static void own_report(void)
+{
+    u32 i;
+
+    for (i = 0; i < OWNERS; i++) {
+        if (lost[i] != 0) {
+            fprintf(soft_trace, "lost %u %u %u\n", presents, (soft_draws & ~(OWNERS - 1)) + i -
+                    (i > soft_draws % OWNERS ? OWNERS : 0), lost[i]);
+        }
+    }
+    memset(lost, 0, sizeof(lost));
+    memset(owner, 0, sizeof(owner));
+}
 
 static void trace_draw(u32 count)
 {
@@ -281,6 +320,28 @@ void dev_local_free(void* ptr)
     }
     fprintf(stderr, "rsxdev_soft: free of %p, which is no allocation\n", ptr);
     abort();
+}
+
+void* dev_texture_alloc(u32 size, u32* offset)
+{
+    u32 at;
+
+    if (texture_pool.mem == NULL) {
+        pool_init(&texture_pool, memalign(128, DEV_TEXTURE_POOL), DEV_TEXTURE_POOL);
+    }
+    at = pool_take(&texture_pool, size);
+    *offset = at;
+    return at != POOL_NONE ? texture_pool.mem + at : NULL;
+}
+
+void dev_texture_free(void* ptr)
+{
+    pool_give(&texture_pool, (u32) ((u8*) ptr - texture_pool.mem));
+}
+
+u32 dev_texture_used(void)
+{
+    return texture_pool.used;
 }
 
 void dev_write_local(void* dst, const void* src, u32 size)
@@ -676,7 +737,7 @@ static u32 dxt1(const u8* p, u32 i)
 static u32 read_texel(const DevTexture* t, u32 x, u32 y)
 {
     static const u8 bytes[TEX_KINDS] = { 4, 0, 1, 2, 2, 2 };
-    const u8* p = local + t->offset;
+    const u8* p = (t->main ? texture_pool.mem : local) + t->offset;
     u32 at, v;
 
     if (t->kind == TEX_DXT1) {
@@ -775,6 +836,7 @@ typedef struct Vert {
 static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float b1, float b2, int px, int py)
 {
     float in[16][4], col[4], dst[4], z, iw;
+    bool covers; // blended, but nothing of what was there stays
     u32 old;
     u32* cp = (u32*) (local + target.color_offset + (u32) py * target.color_pitch + (u32) px * 4);
     u32* zp = target.depth_pitch ? (u32*) (local + target.depth_offset + (u32) py * target.depth_pitch + (u32) px * 4)
@@ -836,6 +898,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     }
     row_clear += col[3] * 255.0f < 0.5f;
     row_full += col[3] * 255.0f >= 254.5f;
+    covers = col[3] * 255.0f >= 254.5f && blend_src == DEV_SRC_ALPHA && blend_dst == DEV_ONE_MINUS_SRC_ALPHA;
     old = *cp;
     dst[0] = (float) ((*cp >> 16) & 0xFF) / 255.0f;
     dst[1] = (float) ((*cp >> 8) & 0xFF) / 255.0f;
@@ -862,6 +925,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     *cp = (u32) (col[3] * 255.0f + 0.5f) << 24 | (u32) (col[0] * 255.0f + 0.5f) << 16 |
           (u32) (col[1] * 255.0f + 0.5f) << 8 | (u32) (col[2] * 255.0f + 0.5f);
     row_same += *cp == old;
+    own(px, py, mask_rgb && (!blend_on || covers));
     if (zp != NULL && depth_test && depth_write) {
         *zp = (u32) (z * 16777215.0f) << 8 | (*zp & 0xFF);
     }
@@ -1228,6 +1292,9 @@ void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
         for (x = sc_x; x < sc_x + sc_w && x < target.width; x++) {
             u32* cp = (u32*) (local + target.color_offset + y * target.color_pitch + x * 4);
 
+            if (color && x < OWNED_W && y < OWNED_H && target.width >= 640) {
+                owner[y * OWNED_W + x] = 0;
+            }
             if (color) {
                 *cp = (*cp & 0xFF000000) | (argb & 0xFFFFFF);
             }
@@ -1294,6 +1361,9 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
         if (surfaces[i].offset == src_offset && surfaces[i].mem != NULL) {
             surfaces[i].shown = surface_shown;
         }
+    }
+    if (soft_trace != NULL) {
+        own_report();
     }
     presents++;
     soft_width = w;

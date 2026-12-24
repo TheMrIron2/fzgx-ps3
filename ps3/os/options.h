@@ -16,6 +16,7 @@ enum {
     OPT_LAYERS,        // GX_RSX_COVER
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
     OPT_ANISO,         // gx_rsx_set_aniso
+    OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES, a trial
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };

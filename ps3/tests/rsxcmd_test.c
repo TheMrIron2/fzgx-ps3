@@ -72,7 +72,7 @@ int main(void)
         g.width = (u16) (1 + d % 4096);
         g.height = (u16) (1 + (d >> 16) % 4096);
         g.depth = 1;
-        g.location = GCM_LOCATION_RSX;
+        g.location = (c >> 31) ? GCM_LOCATION_CELL : GCM_LOCATION_RSX;
         g.pitch = (a >> 8) & 0xFFFF;
         g.offset = b & 0x0FFFFF80;
         rsxLoadTexture(ctx, (u8) unit, &g);
@@ -81,7 +81,7 @@ int main(void)
                          GCM_TEXTURE_CONVOLUTION_QUINCUNX);
         rsxTextureWrapMode(ctx, (u8) unit, (u8) (1 + a % 3), (u8) (1 + b % 3), GCM_TEXTURE_CLAMP_TO_EDGE, 0,
                            GCM_TEXTURE_ZFUNC_LESS, 0);
-        p = cmd_texture(own, unit, g.offset, g.format, g.mipmap, g.remap, g.width, g.height, g.pitch);
+        p = cmd_texture(own, unit, g.offset, g.location, g.format, g.mipmap, g.remap, g.width, g.height, g.pitch);
         p = cmd_texture_control(p, unit, a & 1, b & 0xFFF, c & 0xFFF, d >> 29);
         p = cmd_texture_filter(p, unit, d & 0x1FFF, 1 + a % 6, 1 + b % 2);
         p = cmd_texture_wrap(p, unit, 1 + a % 3, 1 + b % 3);

@@ -3,6 +3,7 @@
 #include <malloc.h>
 #include <pthread.h>
 
+#include "../gx/pool.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
 #include "../os/intr.h"
@@ -464,6 +465,51 @@ static void test_stream(void)
     check_eq("bad addresses", st.bad_addresses, 0);
 }
 
+// Random blocks: each keeps its bytes until it is freed, and when all are freed the pool is one block again.
+static void test_pool(void)
+{
+    enum { SIZE = 1 << 20, LIVE = 500 };
+    struct {
+        u32 at, size;
+    } live[LIVE] = { { 0, 0 } };
+    Pool p;
+    u32 seed = 1, i, k, taken = 0, full = 0, bad = 0;
+
+    pool_init(&p, memalign(128, SIZE), SIZE);
+    for (k = 0; k < 100000; k++) {
+        seed = seed * 1664525u + 1013904223u;
+        i = (seed >> 8) % LIVE;
+        if (live[i].size != 0) {
+            for (u32 n = 0; n < live[i].size; n++) {
+                bad += p.mem[live[i].at + n] != (u8) i;
+            }
+            pool_give(&p, live[i].at);
+            live[i].size = 0;
+            continue;
+        }
+        live[i].size = 1 + (seed >> 16) % ((seed & 0x40) ? 0x4000 : 0x200);
+        live[i].at = pool_take(&p, live[i].size);
+        if (live[i].at == POOL_NONE) {
+            live[i].size = 0;
+            full++;
+            continue;
+        }
+        taken++;
+        bad += live[i].at % POOL_ALIGN != 0 || live[i].at + live[i].size > SIZE;
+        memset(p.mem + live[i].at, (int) i, live[i].size);
+    }
+    for (i = 0; i < LIVE; i++) {
+        if (live[i].size != 0) {
+            pool_give(&p, live[i].at);
+        }
+    }
+    check_eq("pool: wrong bytes", bad, 0);
+    check_eq("pool: bytes left", p.used, 0);
+    check_eq("pool: one free block", pool_at(&p, p.first_free)->size, SIZE);
+    check_eq("pool: it was full at times", full != 0 && taken > 10000, true);
+    free(p.mem);
+}
+
 int main(void)
 {
     pthread_t dog;
@@ -494,6 +540,7 @@ int main(void)
     test_textures_copies();
     test_sync();
     test_stream();
+    test_pool();
     gp_get_stats(&st);
     printf("GP: %u commands, %u draws, %u vertices, %u display lists\n", st.commands, st.draws, st.vertices,
            st.display_lists);

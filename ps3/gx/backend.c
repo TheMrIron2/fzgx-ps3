@@ -87,6 +87,7 @@ typedef struct TexEntry {
     void* mem;
     u32 offset, pitch, kind;
     bool opaque; // every texel of every level has an alpha of 1
+    bool main;   // in main memory (dev_texture_alloc)
     u32 frame;
 } TexEntry;
 
@@ -2005,6 +2006,8 @@ static void tex_free(TexEntry* e)
     if (e->surface) {
         dev_surface_give(e->offset);
         tex_surfaces--;
+    } else if (e->main) {
+        dev_texture_free(e->mem);
     } else {
         dev_local_free(e->mem);
     }
@@ -2208,17 +2211,30 @@ static u32 tex_levels_size(u32 image0, u32 levels)
     return known[k].size;
 }
 
-// Converts a texture to a form the RSX reads and sends it to local memory.
+static bool main_full;
+
+// Converts a texture to a form the RSX reads and sends it to local memory, or to main (GX_RSX_MAIN_TEXTURES).
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
     u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, &e->opaque, src, e->fmt, e->width, e->height, e->levels, tlut,
                            e->tlut_fmt, tlut_entries);
 
-    e->mem = tex_alloc(size, &e->offset);
-    if (e->mem == NULL) {
-        return false;
+    e->mem = (ways & GX_RSX_MAIN_TEXTURES) ? dev_texture_alloc(size, &e->offset) : NULL;
+    e->main = e->mem != NULL;
+    if (e->main) {
+        memcpy(e->mem, tex_temp, size);
+    } else {
+        e->mem = tex_alloc(size, &e->offset);
+        if (e->mem == NULL) {
+            return false;
+        }
+        dev_write_local(e->mem, tex_temp, size);
+        if ((ways & GX_RSX_MAIN_TEXTURES) && !main_full) {
+            main_full = true;
+            ps3_log("backend: the main memory for textures is full at %u KB; the rest go to the RSX's\n",
+                    dev_texture_used() >> 10);
+        }
     }
-    dev_write_local(e->mem, tex_temp, size);
     stats.texture_uploads++;
     ps3_prof.upload_bytes += size;
     return true;
@@ -2371,6 +2387,7 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
     d->height = e->efb ? e->copy_h : (u16) e->height;
     d->levels = (u8) e->levels;
     d->swizzled = e->pitch == 0;
+    d->main = e->main;
     d->kind = (u8) e->kind;
     d->wrap_s = wrap[mode0 & 3];
     d->wrap_t = wrap[(mode0 >> 2) & 3];
@@ -4353,6 +4370,13 @@ static void efb_change(void)
         fp_set_peephole(on);
         fp_set_compaction(on);
         clear_fp_cache();
+    }
+    if ((ways ^ w) & GX_RSX_MAIN_TEXTURES) {
+        // Each goes to the other memory when it is next drawn with.
+        free_textures(true);
+        textures_bound = false;
+        main_full = false;
+        ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
     }
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);

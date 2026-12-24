@@ -4,6 +4,7 @@
 
 #include <malloc.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -15,6 +16,7 @@
 #include "../os/prof.h"
 #include "../os/sys.h"
 #include "../os/udplog.h"
+#include "pool.h"
 #include "rsxcmd.h"
 
 // Main memory mapped for the RSX: the command buffer, the vertex ring, then what the RSX writes for the PPE. The samples'
@@ -40,6 +42,7 @@ static u32 sync_value;
 static u32 target_w, target_h;
 static u32 last_depth_offset, last_depth_pitch;
 static bool cull_cw_on, cull_ccw_on;
+static bool tex_dirty = true; // the RSX's texture cache may hold old data
 
 static u32 disp_w, disp_h, disp_aspect;
 static volatile u32 flips_done;
@@ -330,6 +333,47 @@ void dev_local_free(void* ptr)
     }
 }
 
+static Pool texture_pool;
+static u32 texture_pool_off;
+
+void* dev_texture_alloc(u32 size, u32* offset)
+{
+    static bool tried;
+    u32 at;
+
+    if (!tried) {
+        void* mem = memalign(1 << 20, DEV_TEXTURE_POOL);
+        s32 r = mem != NULL ? gcmMapMainMemory(mem, DEV_TEXTURE_POOL, &texture_pool_off) : -1;
+
+        tried = true;
+        ps3_log("rsxdev: %u MB of main memory for textures at %p, IO offset %08x (%d)\n", DEV_TEXTURE_POOL >> 20, mem,
+                texture_pool_off, r);
+        if (r == 0) {
+            pool_init(&texture_pool, mem, DEV_TEXTURE_POOL);
+        } else {
+            free(mem);
+        }
+    }
+    at = texture_pool.mem != NULL ? pool_take(&texture_pool, size) : POOL_NONE;
+    if (at == POOL_NONE) {
+        return NULL;
+    }
+    // A texture may have been at this place before.
+    tex_dirty = true;
+    *offset = texture_pool_off + at;
+    return texture_pool.mem + at;
+}
+
+void dev_texture_free(void* ptr)
+{
+    pool_give(&texture_pool, (u32) ((u8*) ptr - texture_pool.mem));
+}
+
+u32 dev_texture_used(void)
+{
+    return texture_pool.used;
+}
+
 // ---- Tiled memory, ZCull and the texture cache. The ways they are set up are those of Dusklight PS3, which runs with them
 // on the console.
 
@@ -349,7 +393,6 @@ static bool d_test, d_write, d_export;
 static u32 d_func;
 // Texture memory changed, or a target that may be sampled next: the next draw clears the texture cache first. It was
 // cleared for each texture bound, so most draws began with an empty cache.
-static bool tex_dirty = true;
 
 static void tile_bind(u32 i)
 {
@@ -960,7 +1003,8 @@ void dev_texture(int unit, const DevTexture* t)
             : t->aniso >= 2 ? GCM_TEXTURE_MAX_ANISO_2
                             : GCM_TEXTURE_MAX_ANISO_1;
     // A level count, not a flag.
-    p = cmd_texture(p, u, t->offset, kinds[t->kind].format | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN),
+    p = cmd_texture(p, u, t->offset, t->main ? GCM_LOCATION_CELL : GCM_LOCATION_RSX,
+                    kinds[t->kind].format | (t->swizzled ? GCM_TEXTURE_FORMAT_SWZ : GCM_TEXTURE_FORMAT_LIN),
                     t->levels ? t->levels : 1, kinds[t->kind].remap, t->width, t->height, t->swizzled ? 0 : t->pitch);
     // LODs in 4.8 fixed point. One level keeps DolphinPS3's 0 to 12, proven on hardware: max_lod 0 can show nothing.
     p = t->levels <= 1 ? cmd_texture_control(p, u, GCM_TRUE, 0, 12 << 8, aniso)

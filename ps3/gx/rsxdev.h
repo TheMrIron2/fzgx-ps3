@@ -51,12 +51,12 @@ typedef struct DevTarget {
 // one read as the three colours; 16 bits, opaque.
 enum { TEX_ARGB8, TEX_DXT1, TEX_I8, TEX_AI8, TEX_RGB565, TEX_RGB555, TEX_KINDS };
 
-// A texture in local memory: linear (pitch bytes per row, one level) or swizzled (power-of-two sides, the levels one
+// A texture in local memory, or with main in main memory: linear (pitch bytes per row, one level) or swizzled (power-of-two sides, the levels one
 // after the other).
 typedef struct DevTexture {
     uint32_t offset, pitch;
     uint16_t width, height;
-    uint8_t levels, swizzled, kind;
+    uint8_t levels, swizzled, kind, main;
     uint8_t wrap_s, wrap_t, min_filter, mag_filter;
     uint16_t min_lod, max_lod; // 4.8 fixed point
     int16_t lod_bias;         // 4.8 fixed point, signed
@@ -66,6 +66,12 @@ typedef struct DevTexture {
 bool dev_init(void);
 void* dev_local_alloc(uint32_t align, uint32_t size, uint32_t* offset);
 void dev_local_free(void* ptr);
+// Main memory that the RSX reads textures from, 128-byte aligned; its offset is for DevTexture with main. NULL when the
+// DEV_TEXTURE_POOL bytes, taken at the first call, are full or not to be had. The PPE writes it as any memory.
+#define DEV_TEXTURE_POOL (64u << 20)
+void* dev_texture_alloc(uint32_t size, uint32_t* offset);
+void dev_texture_free(void* ptr);
+uint32_t dev_texture_used(void);
 // Memory for a render target, or for the depth buffer, whose lines have this pitch: tiled where the RSX has that pitch,
 // so that a block of pixels is in one place of the memory, and depths compressed. The RSX reads and writes it as if its
 // lines were plain; the PPE must not. It stays until the program ends.
