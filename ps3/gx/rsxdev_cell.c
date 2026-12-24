@@ -100,6 +100,7 @@ static void time_begin(void)
 // Without room for the command, the piece goes on into the next.
 static void time_end(void)
 {
+    static u64 last; // the end of the piece before
     const volatile gcmReportData* report;
 
     if (!time_open || ctx->current + 2 > ctx->end) {
@@ -114,7 +115,9 @@ static void time_end(void)
         // Nanoseconds.
         u64 from = report[0].timer, to = report[1].timer;
 
-        if (from < to && to - from < 1000000000) {
+        // The pieces follow each other. One from before the last one's end has the start of an older piece in its place.
+        if (from < to && from >= last && to - from < 1000000000) {
+            last = to;
             to = (to - from) * ps3_sys_timebase_freq() / 1000000000;
             ps3_prof.ticks[PROF_RSX] += to;
             ps3_prof.rsx_kinds[piece_kind[time_read % TIMED]] += to;
