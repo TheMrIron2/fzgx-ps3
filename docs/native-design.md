@@ -35,7 +35,7 @@ So sound and vertices now share an SPE: the audio program converts vertices whil
 Dust, haze and the heat shimmer are drawn by the RSX, with its own programs, blending and textures. No processor touches their pixels. The dust is large clear sheets; the shimmer is one copy of part of the picture at a smaller size and one draw. Two parts were not native:
 
 - Each sheet was drawn twice, for a GameCube feature the RSX lacks. HAZE AND GLASS: NATIVE draws it once.
-- The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`), about 10 a picture in a race. Every picture sent 1.2 MB of depths to main memory for that, with the slower of the RSX's two copies: nearly all of the 1.07 ms that a race without antialiasing has as "copies". Now a scaling blit takes one depth for each GameCube pixel, 0.35 MB. A PS3 game would let the RSX count the visible pixels of a small shape. To do.
+- The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`), about 10 a picture in a race. Every picture sent 1.2 MB of depths to main memory for that, with the slower of the RSX's two copies. Now a scaling blit takes one depth for each GameCube pixel, 0.35 MB: 0.14 ms instead of 0.41 in the test on the PS3. What the rest of the 1.07 ms is that a race without antialiasing has as "copies" is not known. A PS3 game would let the RSX count the visible pixels of a small shape. To do.
 
 ### Sand Ocean's dust
 
