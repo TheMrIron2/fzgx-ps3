@@ -13,6 +13,8 @@
 #include "../os/mem.h"
 #include "../os/prof.h"
 #include "../os/udplog.h"
+#include "fe.h"
+#include "fe_unseen.h"
 #include "fpgen.h"
 #include "rsxdev.h"
 #include "tevgen.h"
@@ -2912,6 +2914,7 @@ static void ring_copy(u8* dst, const void* src, u32 size)
 // Sends the open batch. Each backend call that sends other RSX commands, or waits for the RSX, calls it first.
 static void batch_flush(void)
 {
+    const bool marked = gp_list_unseen;
     u32 at;
 
     if (!batch.open) {
@@ -2926,8 +2929,11 @@ static void batch_flush(void)
     ring_copy(batch.base + at, batch_idx, batch.nidx * 2);
     dev_ring_commit(at + batch.nidx * 2);
     bind_attribs(batch.l, batch.io);
+    // These came before the list that the mark is for.
+    gp_list_unseen = false;
     issue(true, batch.family, batch.io + at, batch.nidx);
     after_rsx_draw(false);
+    gp_list_unseen = marked;
 }
 
 static bool batch_open(const GpState* s, const VtxLayout* l, int vat, u32 count, u32 family, u32 nidx)
@@ -3764,6 +3770,59 @@ static u32 colours_one(const VtxLayout* l, const u8* verts, u32 count)
     return one[0] | one[1] << 1;
 }
 
+// The box of e's positions, for the command reader: with it, a list with nothing in the picture does not come here.
+static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, const u8* verts)
+{
+    const u32 count = l->attr[VA_POS].count, type = l->attr[VA_POS].type;
+    float lo[3] = { 0 }, hi[3] = { 0 };
+    FeBox b = { e->paddr, e->size };
+    u32 i, k;
+
+    // Lines and points are wider than their positions.
+    if (e->family != DEV_PRIM_TRIANGLES || (type != VTX_F32 && type != VTX_S16)) {
+        return;
+    }
+    for (i = 0; i < e->nverts; i++, verts += l->out_size) {
+        const u8* at = verts + l->attr[VA_POS].offset;
+
+        for (k = 0; k < 3 && k < (l->pos3 ? 3u : 2u) && k < count; k++) {
+            float v = (type == VTX_F32 ? ((const float*) at)[k] : (float) ((const s16*) at)[k]) * l->dq[0];
+
+            lo[k] = i == 0 || v < lo[k] ? v : lo[k];
+            hi[k] = i == 0 || v > hi[k] ? v : hi[k];
+        }
+        if (s->vcd_lo & 1) {
+            u32 row = verts[l->attr[VA_MIDX_A].offset] & 0x3F;
+
+            if (row % 3 != 0) {
+                return;
+            }
+            b.matrices |= 1u << (row / 3);
+        }
+    }
+    if (!(s->vcd_lo & 1)) {
+        b.matrices = FE_BOX_ANY_MATRIX;
+    }
+    for (k = 0; k < 3; k++) {
+        b.center[k] = (lo[k] + hi[k]) * 0.5f;
+        // A little more than the rounding of the two.
+        b.half[k] = (hi[k] - lo[k]) * 0.500001f + fabsf(b.center[k]) * 1e-6f;
+    }
+    b.format = fe_format(s->vcd_lo, s->vcd_hi, s->vat_a[e->vat], s->vat_b[e->vat], s->vat_c[e->vat]);
+    b.stride_vat = e->vat;
+    if (e->arrays & 1) {
+        if (e->base[0] == 0) {
+            return;
+        }
+        b.base = e->base[0];
+        b.stride_vat |= s->array_stride[0] << 3;
+        b.read_at = e->read_at[0];
+        b.read_size = e->read_len[0];
+    }
+    b.stamp = e->stamp;
+    fe_put_box(&b);
+}
+
 // A new entry for the list: cached when it holds only draws of one VAT and family that fit; NULL when its arrays
 // map to nothing or no slot is free.
 static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
@@ -3844,6 +3903,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
     e->ndraws = n;
     e->nverts = nverts;
     vc_order[(vc_order_first + vc_order_count++) % VC_ENTRIES] = (s32) (e - vc_entries);
+    vc_put_box(s, l, e, vc_stage);
     return e;
 }
 

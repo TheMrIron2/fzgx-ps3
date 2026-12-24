@@ -8,6 +8,7 @@
 #include <ps3_dolphin.h>
 
 #include "../gx/backend.h"
+#include "../gx/fe.h"
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
 #include "../os/diag.h"
@@ -166,6 +167,18 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
             OSReport("heartbeat %u: RSX, us a picture: solid %u, haze %u, clear %u, shimmer %u, flat %u, copies %u, "
                      "show %u\n", n, kinds[DEV_KIND_SOLID], kinds[DEV_KIND_HAZE], kinds[DEV_KIND_CLEAR],
                      kinds[DEV_KIND_SHIMMER], kinds[DEV_KIND_FLAT], kinds[DEV_KIND_COPY], kinds[DEV_KIND_SHOW]);
+        }
+    }
+    if (rs->presents != last_presents) {
+        static u32 last_lists, last_unseen;
+        u32 lists, unseen;
+
+        if (fe_lists(&lists, &unseen)) {
+            OSReport("heartbeat %u: lists, a picture: %u called, %u of them with nothing in the picture\n", n,
+                     (lists - last_lists) / (rs->presents - last_presents),
+                     (unseen - last_unseen) / (rs->presents - last_presents));
+            last_lists = lists;
+            last_unseen = unseen;
         }
     }
     last_tev_setups = ps3_prof.tev_setups;

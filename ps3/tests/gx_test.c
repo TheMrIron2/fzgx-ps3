@@ -3,6 +3,7 @@
 #include <malloc.h>
 #include <pthread.h>
 
+#include "../gx/fe_unseen.h"
 #include "../gx/pool.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
@@ -510,6 +511,79 @@ static void test_pool(void)
     free(p.mem);
 }
 
+static float rndf(u32* seed, float from, float to)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return from + (to - from) * (float) ((*seed ^ *seed >> 15) & 0xFFFFFF) / 16777216.0f;
+}
+
+// Random boxes and views: no point of a box that is called unseen may be in the scissor's pixels, worked out in doubles.
+static void test_unseen(void)
+{
+    u32 seed = 7, k, i, j, n, unseen = 0, visible = 0, wrong = 0;
+
+    for (k = 0; k < 200000; k++) {
+        u32 xf[0x58] = { 0 }, m[12], c0, c1, out;
+        const bool ortho = rndf(&seed, 0, 1) < 0.3f;
+        const float far = rndf(&seed, 0, 1) < 0.5f ? 30.0f : 3000.0f;
+        const int x0 = 342 + (int) rndf(&seed, 0, 600), y0 = 342 + (int) rndf(&seed, 0, 400);
+        const int x1 = x0 + (int) rndf(&seed, 0, 640), y1 = y0 + (int) rndf(&seed, 0, 448);
+        float center[3], half[3];
+        double mf[12], p[6];
+        bool in = false;
+        FeView v;
+
+        for (i = 0; i < 12; i++) {
+            float f = i % 4 == 3 ? rndf(&seed, -far, far) : rndf(&seed, -2, 2);
+
+            m[i] = f2u(f);
+            mf[i] = f;
+        }
+        for (i = 0; i < 3; i++) {
+            center[i] = rndf(&seed, -far, far) * 0.3f;
+            half[i] = rndf(&seed, 0, far * 0.2f);
+        }
+        xf[0x1A] = f2u(rndf(&seed, 10, 400));
+        xf[0x1B] = f2u(-rndf(&seed, 10, 300));
+        xf[0x1D] = f2u(rndf(&seed, 342, 1100));
+        xf[0x1E] = f2u(rndf(&seed, 342, 900));
+        for (i = 0; i < 4; i++) {
+            xf[0x20 + i] = f2u(ortho ? (i & 1 ? rndf(&seed, -1, 1) : 1.0f / rndf(&seed, 3, far)) :
+                                       (i & 1 ? rndf(&seed, -0.2f, 0.2f) : rndf(&seed, 0.5f, 4)));
+            p[i] = fe_float(xf[0x20 + i]);
+        }
+        xf[0x26] = ortho;
+        c0 = (u32) x0 << 12 | (u32) y0;
+        c1 = (u32) x1 << 12 | (u32) y1;
+        fe_view(&v, xf, c0, c1);
+        out = fe_outside(&v, center, half, m);
+        for (n = 0; n < 64 && !in; n++) {
+            double at[3], eye[3], w, x, y;
+
+            for (j = 0; j < 3; j++) {
+                at[j] = center[j] + half[j] * (n < 8 ? ((n >> j) & 1 ? 1.0 : -1.0) : (double) rndf(&seed, -1, 1));
+            }
+            for (i = 0; i < 3; i++) {
+                eye[i] = mf[4 * i] * at[0] + mf[4 * i + 1] * at[1] + mf[4 * i + 2] * at[2] + mf[4 * i + 3];
+            }
+            w = ortho ? 1.0 : -eye[2];
+            x = p[0] * eye[0] + p[1] * (ortho ? 1.0 : eye[2]);
+            y = p[2] * eye[1] + p[3] * (ortho ? 1.0 : eye[2]);
+            if (w > 0) {
+                x = x / w * fe_float(xf[0x1A]) + fe_float(xf[0x1D]);
+                y = y / w * fe_float(xf[0x1B]) + fe_float(xf[0x1E]);
+                in = x >= x0 && x <= x1 + 1 && y >= y0 && y <= y1 + 1;
+            }
+        }
+        unseen += out != 0;
+        visible += in;
+        wrong += out != 0 && in;
+    }
+    printf("unseen: of 200000 boxes %u unseen, %u with a point in the picture\n", unseen, visible);
+    check_eq("boxes called unseen that are in the picture", wrong, 0);
+    check_eq("both kinds of boxes", unseen > 10000 && visible > 10000, true);
+}
+
 int main(void)
 {
     pthread_t dog;
@@ -541,6 +615,7 @@ int main(void)
     test_sync();
     test_stream();
     test_pool();
+    test_unseen();
     gp_get_stats(&st);
     printf("GP: %u commands, %u draws, %u vertices, %u display lists\n", st.commands, st.draws, st.vertices,
            st.display_lists);

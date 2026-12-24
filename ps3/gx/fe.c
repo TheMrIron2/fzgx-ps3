@@ -6,12 +6,14 @@
 #include <string.h>
 
 #include "../os/mem.h"
+#include "fe_unseen.h"
 #include "../os/udplog.h"
 
 // The reader's window on the ring, twice (fespu.c's WIN).
 #define SMALLEST_RING (32u << 10)
 
 static FeShared* shared;
+static FeBox* boxes; // two to a line
 
 FeShared* fe_get(u8* ring, u32 size)
 {
@@ -37,6 +39,13 @@ FeShared* fe_get(u8* ring, u32 size)
     s->out_ea = (u32) (uintptr_t) out;
     s->in_size = s->out_size = size;
     s->regions_ea = (u32) (uintptr_t) ps3_mem_regions();
+    boxes = memalign(128, 128u << FE_BOX_LINE_BITS);
+    if (boxes != NULL) {
+        memset(boxes, 0, 128u << FE_BOX_LINE_BITS);
+        s->boxes_ea = (u32) (uintptr_t) boxes;
+        s->pages_ea = (u32) (uintptr_t) ps3_mem_page_writes();
+    }
+    s->unseen = FE_UNSEEN_DROP;
     // Even: it rests. Its answer to this first turn says that it runs.
     s->turn = 2;
     if (!fe_start(s)) {
@@ -56,4 +65,43 @@ bool fe_counts(u32* read, u32* kept, u32* idle_us)
     *kept = __atomic_load_n(&shared->kept, __ATOMIC_RELAXED);
     *idle_us = __atomic_load_n(&shared->idle_us, __ATOMIC_RELAXED);
     return true;
+}
+
+bool fe_lists(u32* called, u32* unseen)
+{
+    if (shared == NULL || !(shared->turn & 1)) {
+        return false;
+    }
+    *called = __atomic_load_n(&shared->lists, __ATOMIC_RELAXED);
+    *unseen = __atomic_load_n(&shared->unseen_lists, __ATOMIC_RELAXED);
+    return true;
+}
+
+void fe_set_unseen(u32 what)
+{
+    if (shared != NULL) {
+        shared->unseen = what;
+    }
+}
+
+void fe_put_box(const FeBox* box)
+{
+    FeBox* b;
+    FeBox full = *box;
+
+    if (boxes == NULL) {
+        return;
+    }
+    b = &boxes[2 * fe_box_slot(box->paddr, box->size)];
+    // The list's old box, else the second place, whose own goes to the first: the older of the two is lost.
+    if (b->paddr != box->paddr || b->size != box->size) {
+        if (b[1].paddr != box->paddr || b[1].size != box->size) {
+            b[0] = b[1];
+            __atomic_thread_fence(__ATOMIC_RELEASE);
+        }
+        b++;
+    }
+    full.check = fe_box_check(&full);
+    // Half written, its check is wrong.
+    *b = full;
 }

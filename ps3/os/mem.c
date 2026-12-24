@@ -65,9 +65,14 @@ volatile u16* ps3_mmio16(u32 paddr)
 #define PAGE_SHIFT 12
 
 // The number of the last write to each physical page. A write raises its pages, then counts itself done.
-static u32 page_write[PS3_PHYS_LIMIT >> PAGE_SHIFT];
+static u32 page_write[PS3_PHYS_LIMIT >> PAGE_SHIFT] __attribute__((aligned(128)));
 static u32 writes_started, writes_done;
 static u32 safe_stamp;
+
+const u32* ps3_mem_page_writes(void)
+{
+    return page_write;
+}
 
 void ps3_mem_written(const void* p, u32 size)
 {

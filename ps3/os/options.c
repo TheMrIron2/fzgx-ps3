@@ -8,6 +8,7 @@
 #include <dolphin/os.h>
 
 #include "../gx/backend.h"
+#include "../gx/fe.h"
 #include "../gx/gp.h"
 #include "../include/gx_pipe.h"
 #include "sys.h"
@@ -15,6 +16,7 @@
 static const char* const resolutions[] = { "640X448", "1280X720", "1920X1080" };
 static const char* const original_native[] = { "ORIGINAL", "NATIVE" };
 static const char* const memories[] = { "RSX MEMORY", "MAIN MEMORY" };
+static const char* const unseen[] = { "DRAWN", "DROPPED", "MARKED" };
 static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
 static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
 static const char* const off_on[] = { "OFF", "ON" };
@@ -34,14 +36,16 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                     { "NO BLENDING WHERE THE PICTURE IS", "THE SAME WITHOUT IT. FASTER." }, off_on, 2, 1 },
     [OPT_VEILS] = { "veils", "JOINED DUST",
                     { "CLOUDS OVER THE WHOLE PICTURE ARE", "ADDED UP FIRST. FASTER." }, off_on, 2, 1 },
+    [OPT_UNSEEN] = { "unseen", "UNSEEN PARTS",
+                     { "AN SPE DROPS WHAT IS OUTSIDE THE", "PICTURE. FASTER." }, unseen, 3, 1 },
     [OPT_LAYERS] = { "layers", "HAZE AND GLASS",
                      { "ORIGINAL DRAWS THEM TWICE, AS THE", "GAMECUBE'S RESULT NEEDS HERE." }, original_native, 2, 1 },
     [OPT_HUD] = { "hud", "RACE DISPLAY",
                   { "AT 1920X1080, 2X DRAWS A TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 0 },
     [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
                     { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
-    [OPT_TEXTURES] = { "textures", "TEXTURES IN",
-                       { "A TRIAL: THE SAME PICTURE. COMPARE", "THE RSX TIME IN ONE PLACE." }, memories, 2, 0 },
+    [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
+                       { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
     [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
                           { "SHOW THE FRAME RATE AND HOW LONG", "THE GAME, DRAWING AND RSX TAKE." }, off_on, 2, 0 },
 };
@@ -145,6 +149,7 @@ void ps3_options_apply(void)
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
+    fe_set_unseen((u32) ps3_option(OPT_UNSEEN));
 }
 
 // For avframe.c, which reads the option itself.

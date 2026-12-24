@@ -116,6 +116,8 @@ u32 gp_post_copy(void* dst, const void* src, u32 size);
 bool gp_use_reader(bool on);
 // Not on the GP thread: waits until the GP thread has made copy n, so its source may be written again.
 void gp_wait_copy(u32 n);
+// While the GP thread runs a list that the reader has marked (FE_UNSEEN_MARK).
+extern bool gp_list_unseen;
 // The registers, for tests and logs: read them only while the GP thread is idle (after gp_fifo_sync).
 GpState* gp_get_state(void);
 

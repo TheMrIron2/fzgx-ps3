@@ -13,10 +13,11 @@ enum {
     OPT_ZCULL,
     OPT_SOLID,
     OPT_VEILS,
+    OPT_UNSEEN,        // FE_UNSEEN_*: what an SPU does with models' parts outside the picture (fespu.c); not in the menu
     OPT_LAYERS,        // GX_RSX_COVER
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
     OPT_ANISO,         // gx_rsx_set_aniso
-    OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES, a trial
+    OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };

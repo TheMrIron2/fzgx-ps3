@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fe_shared.h"
+#include "fe_unseen.h"
 #include "gx_regs.h"
 #include "vxspu_io.h"
 
@@ -53,6 +54,9 @@ static uint32_t xf_dirty[XF_GROUPS / 32 + 1];
 static uint32_t any_dirty;
 static uint16_t vtx_size[8];
 static uint32_t vtx_known;
+static uint32_t format[8], format_known;
+static FeView view;
+static uint32_t view_known;
 
 _Static_assert(XF_WORDS % 4 == 0, "the XF registers end with a group");
 
@@ -276,6 +280,7 @@ static void bp_write(uint32_t v)
     if (reg - BP_TEV_REGISTER < 8) {
         slot = 256 + 8 * (value >> 23) + (reg - BP_TEV_REGISTER);
     }
+    view_known &= reg != BP_SCISSOR_0 && reg != BP_SCISSOR_1;
     bp_want[slot] = value;
     set_bit(bp_dirty, slot);
     any_dirty = 1;
@@ -294,7 +299,7 @@ static void cp_write(uint32_t addr, uint32_t v)
     case CP_VCD_LO:
     case CP_VCD_HI:
         addr = kind;
-        vtx_known = 0;
+        vtx_known = format_known = 0;
         break;
     case CP_VAT_A:
     case CP_VAT_B:
@@ -302,7 +307,7 @@ static void cp_write(uint32_t addr, uint32_t v)
         if (addr & 8) {
             return;
         }
-        vtx_known = 0;
+        vtx_known = format_known = 0;
         break;
     case CP_ARRAY_BASE:
         break;
@@ -321,6 +326,7 @@ static void xf_words(uint32_t first, const uint8_t* p, uint32_t n)
 {
     uint32_t g;
 
+    view_known &= first + n <= XF_MEM_SIZE;
     memcpy(&xf_want[first], p, 4 * n);
     for (g = first >> 2; g <= (first + n - 1) >> 2; g++) {
         set_bit(xf_dirty, g);
@@ -407,7 +413,7 @@ static void turn(Src* s)
         memcpy(xf_want, given.xf, sizeof(xf_want));
         memcpy(xf_sent, given.xf, sizeof(xf_sent));
         bp_mask = given.bp_mask;
-        vtx_known = 0;
+        vtx_known = format_known = view_known = 0;
         copy_open = 0;
         s->pos = s->start = s->end = ppu.in_head;
         out_base = out_pos = out_sent = 0;
@@ -526,6 +532,67 @@ static int only_draws(uint32_t ea, uint32_t size)
     return 1;
 }
 
+// Whether something was written to physical [paddr, paddr + size) after stamp, as far as one look can say.
+static int written_since(uint32_t paddr, uint32_t size, uint32_t stamp)
+{
+    static uint32_t page[LINE / 4 + 4] __attribute__((aligned(128)));
+    uint32_t first = paddr >> 12, n = ((paddr + size - 1) >> 12) - first + 1, skip = first & 3, i;
+
+    if (n > LINE / 4) {
+        return 1;
+    }
+    vxio_get(page, ppu.pages_ea + 4 * (first - skip), (4 * (skip + n) + 15) & ~15u);
+    for (i = skip; i < skip + n; i++) {
+        if ((int32_t) (page[i] - stamp) > 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Whether the list has nothing in the picture. Without a box made from what is in memory now: no.
+static int unseen(uint32_t paddr, uint32_t size)
+{
+    static FeBox line[2] __attribute__((aligned(128)));
+    const FeBox* b = line;
+    uint32_t vat, array, left, out = (1u << FE_SIDES) - 1;
+
+    if (ppu.boxes_ea == 0 || size == 0) {
+        return 0;
+    }
+    vxio_get(line, ppu.boxes_ea + fe_box_slot(paddr, size) * LINE, LINE);
+    if (b->paddr != paddr || b->size != size) {
+        b++;
+        if (b->paddr != paddr || b->size != size) {
+            return 0;
+        }
+    }
+    vat = b->stride_vat & 7;
+    if (!((format_known >> vat) & 1)) {
+        format[vat] = fe_format(cp_want[CP_VCD_LO], cp_want[CP_VCD_HI], cp_want[CP_VAT_A + vat], cp_want[CP_VAT_B + vat],
+                                cp_want[CP_VAT_C + vat]);
+        format_known |= 1u << vat;
+    }
+    array = b->base != 0;
+    if (b->format != format[vat] || (array && (b->base != cp_want[CP_ARRAY_BASE] ||
+                                               b->stride_vat >> 3 != cp_want[CP_ARRAY_STRIDE]))) {
+        return 0;
+    }
+    if (!view_known) {
+        fe_view(&view, &xf_want[XF_MEM_SIZE], bp_want[BP_SCISSOR_0], bp_want[BP_SCISSOR_1]);
+        view_known = 1;
+    }
+    for (left = b->matrices; left != 0 && out != 0; left &= left - 1) {
+        uint32_t bit = 31 - __builtin_clz(left & -left);
+        uint32_t row = bit == 31 ? xf_want[XF_MEM_SIZE + 0x18] & 0x3F : 3 * bit;
+
+        out &= fe_outside(&view, b->center, b->half, &xf_want[4 * row]);
+    }
+    // The rest only for one that is to go. The game says that it wrote before it writes the call.
+    return out != 0 && b->matrices != 0 && b->check == fe_box_check(b) && !written_since(paddr, size, b->stamp) &&
+           !(array && written_since(b->read_at, b->read_size, b->stamp));
+}
+
 static void run(Src* s);
 
 static void call_list(const uint8_t* command)
@@ -539,6 +606,15 @@ static void call_list(const uint8_t* command)
         return;
     }
     wait_copies();
+    spu.lists++;
+    if (ppu.unseen != FE_UNSEEN_DRAW && unseen(be32(command + 1), size)) {
+        spu.unseen_lists++;
+        if (ppu.unseen == FE_UNSEEN_DROP) {
+            return;
+        }
+        send_registers();
+        put("\x79", 1);
+    }
     if (only_draws(ea, size)) {
         send_registers();
         put(c, 9);

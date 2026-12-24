@@ -157,6 +157,23 @@ static void own_report(void)
     memset(owner, 0, sizeof(owner));
 }
 
+// The lists that the command reader marks as having nothing in the picture (gp.h, the option unseen=2) are drawn anyway:
+// none may have a pixel.
+extern bool gp_list_unseen __attribute__((weak));
+static u32 unseen_draws, unseen_wrong;
+
+static void check_unseen(u32 count)
+{
+    if (&gp_list_unseen == NULL || !gp_list_unseen) {
+        return;
+    }
+    unseen_draws++;
+    if (draw_shaded + draw_hidden != 0 && unseen_wrong++ < 50) {
+        fprintf(stderr, "unseen: picture %u draw %u, %u vertices: %u pixels, %u hidden\n", presents, soft_draws, count,
+                draw_shaded, draw_hidden);
+    }
+}
+
 static void trace_draw(u32 count)
 {
     fprintf(soft_trace, "%u %u %u %u %u same %u clear %u full %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
@@ -1235,6 +1252,7 @@ void dev_draw(u32 prim, u32 count)
         break;
     }
     free(v);
+    check_unseen(count);
     if (soft_trace != NULL) {
         trace_draw(count);
     }
@@ -1276,6 +1294,7 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     }
 #undef IDX
     free(v);
+    check_unseen(count);
     if (soft_trace != NULL) {
         trace_draw(count);
     }
@@ -1371,6 +1390,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     if (soft_fill && nfills != 0) {
         if (dump_prefix[0] != 0 && presents % dump_every == 0 && presents >= soft_dump_from) {
             fill_report();
+            fprintf(stderr, "unseen: %u draws marked so far, %u with pixels\n", unseen_draws, unseen_wrong);
             nfills = fill_copies = 0;
         }
     }

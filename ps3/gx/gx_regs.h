@@ -36,6 +36,8 @@
 #define XF_REG_COUNT 0x58
 
 // BP registers with side effects.
+#define BP_SCISSOR_0 0x20 // the upper left corner; none of these two has one
+#define BP_SCISSOR_1 0x21
 #define BP_PE_DONE 0x45
 #define BP_PE_TOKEN 0x47
 #define BP_PE_TOKEN_INT 0x48

@@ -14,6 +14,8 @@
 bool ps3_mem_add_region(void* base, u32 size);
 // The table of the regions, FE_REGIONS entries in one 128-byte line, for the SPU (gx/fespu.c).
 const struct FeRegion* ps3_mem_regions(void);
+// The number of the last write to each 4 KB of physical memory (ps3_mem_written), for the same program.
+const u32* ps3_mem_page_writes(void);
 // The flipper's MMIO registers (CP, PE, PI, MEM) as plain memory, by GameCube physical address.
 volatile u16* ps3_mmio16(u32 paddr);
 
