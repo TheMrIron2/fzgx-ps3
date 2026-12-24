@@ -28,13 +28,17 @@
 SYS_PROCESS_PARAM(1001, 0x100000);
 
 enum { MOST = 5, REPEATS = 20, SIZE = PITCH * HEIGHT, IO = 48 << 20, LABEL = 100, NEVER = 255 };
+enum { ROWS_SIZE = (DOWN + 2) * BLOCK, COLUMNS_SIZE = (DOWN + 4) * BLOCK };
 
-extern const u8 aa_spu_elf[];
+extern const u8 aa_spu_elf[], quad_vpo[], quad_fpo[];
 static gcmContextData* context;
 static videoResolution screen;
 static u32 *buffers[2], offsets[2], local, frame, label;
-static u32 *scene, *half_done, *done;
+static void* local_picture;
+static u32 *scene, *copied, *done;
+static u8 *rows, *columns;
 static Job jobs[MOST];
+static Shared shared[REPEATS];
 static sysSpuImage image;
 static FILE* file;
 static int sock = -1;
@@ -78,25 +82,28 @@ static double milliseconds(u64 ticks)
     return ticks * 1000.0 / sysGetTimebaseFrequency();
 }
 
-// One direction, with n SPUs. The milliseconds for a picture, by the slowest SPU.
-static double pass(const u32* from, u32* to, int columns, int n, int threshold, double* waits, u32* runs)
+// The scene with n SPUs, the changed pixels to a picture that holds the scene already. The milliseconds for a picture.
+static double run(u32* to, int n, int threshold, char* parts, size_t size)
 {
     sysSpuThreadGroupAttribute group_attr = { 0 };
     sys_spu_group_t group;
     sys_spu_thread_t thread;
-    u32 cause, status, slowest = 0, waited = 0;
+    u32 cause, status, slowest = 0;
+    Job sum = { 0 };
+    double scale;
     int i;
     s32 r;
 
+    memset(shared, 0, sizeof(shared));
     sysSpuThreadGroupAttributeInitialize(group_attr);
     sysSpuThreadGroupAttributeName(group_attr, "aa");
     r = sysSpuThreadGroupCreate(&group, n, 100, &group_attr);
-    *runs = 0;
     for (i = 0; i < n && r == 0; i++) {
         sysSpuThreadAttribute attr = { 0 };
         sysSpuThreadArgument arg = { 0 };
 
-        jobs[i] = (Job) { (u32) (uintptr_t) from, (u32) (uintptr_t) to, columns, i, n, threshold, REPEATS };
+        jobs[i] = (Job) { (u32) (uintptr_t) scene, (u32) (uintptr_t) to, (u32) (uintptr_t) (rows + BLOCK),
+                          (u32) (uintptr_t) (columns + 2 * BLOCK), (u32) (uintptr_t) shared, threshold, REPEATS };
         sysSpuThreadAttributeInitialize(attr);
         sysSpuThreadAttributeName(attr, "aa");
         sysSpuThreadArgumentInitialize(arg);
@@ -113,11 +120,17 @@ static double pass(const u32* from, u32* to, int columns, int n, int threshold, 
     sysSpuThreadGroupDestroy(group);
     for (i = 0; i < n; i++) {
         slowest = jobs[i].ticks > slowest ? jobs[i].ticks : slowest;
-        waited += jobs[i].wait;
-        *runs += jobs[i].runs;
+        sum.edges += jobs[i].edges;
+        sum.tiles += jobs[i].tiles;
+        sum.wait += jobs[i].wait;
+        sum.read += jobs[i].read;
+        sum.written += jobs[i].written;
+        sum.runs += jobs[i].runs;
     }
-    *waits = milliseconds(waited) / n / REPEATS;
-    return milliseconds(slowest) / REPEATS;
+    scale = milliseconds(1000000) / 1000000 / REPEATS;
+    snprintf(parts, size, "work of all: edges %.2f ms, tiles %.2f ms, DMA waits in them %.2f ms; tiles read %u of %u, written %u KB, runs %u",
+             sum.edges * scale, sum.tiles * scale, sum.wait * scale, sum.read, ACROSS * DOWN, sum.written / 4, sum.runs);
+    return slowest * scale;
 }
 
 static u32 noise(void)
@@ -193,7 +206,86 @@ static void finish(void)
     }
 }
 
-// The RSX's copy of a picture, in milliseconds.
+// A picture drawn as a texture on a quad.
+static void draw_copy(u8 to_location, u32 to, u8 from_location, u32 from, u32 width, u32 height, u32 to_pitch)
+{
+    static const f32 corners[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } };
+    static u32 fp_offset;
+    const f32 scale[4] = { width / 2.0f, height / -2.0f, 0.5f, 0 }, offset[4] = { width / 2.0f, height / 2.0f, 0.5f, 0 };
+    const rsxVertexProgram* vp = (const rsxVertexProgram*) quad_vpo;
+    const rsxFragmentProgram* fp = (const rsxFragmentProgram*) quad_fpo;
+    gcmSurface sf = { 0 };
+    gcmTexture t = { 0 };
+    void* ucode;
+    u32 size, i;
+
+    if (fp_offset == 0) {
+        void* p;
+
+        rsxFragmentProgramGetUCode(fp, &ucode, &size);
+        p = rsxMemalign(64, size);
+        memcpy(p, ucode, size);
+        rsxAddressToOffset(p, &fp_offset);
+    }
+    sf.colorFormat = GCM_SURFACE_X8R8G8B8;
+    sf.colorTarget = GCM_SURFACE_TARGET_0;
+    sf.colorLocation[0] = to_location;
+    sf.colorOffset[0] = to;
+    sf.colorPitch[0] = to_pitch;
+    for (i = 1; i < 4; i++) {
+        sf.colorLocation[i] = GCM_LOCATION_RSX;
+        sf.colorPitch[i] = 64;
+    }
+    sf.depthFormat = GCM_SURFACE_ZETA_Z24S8;
+    sf.depthLocation = GCM_LOCATION_RSX;
+    sf.depthPitch = PITCH;
+    sf.type = GCM_SURFACE_TYPE_LINEAR;
+    sf.antiAlias = GCM_SURFACE_CENTER_1;
+    sf.width = width;
+    sf.height = height;
+    rsxSetSurface(context, &sf);
+    rsxSetViewport(context, 0, 0, width, height, 0.0f, 1.0f, scale, offset);
+    rsxSetScissor(context, 0, 0, width, height);
+    for (i = 0; i < 8; i++) {
+        rsxSetViewportClip(context, i, width, height);
+    }
+    rsxSetDepthTestEnable(context, GCM_FALSE);
+    rsxSetDepthWriteEnable(context, GCM_FALSE);
+    rsxSetCullFaceEnable(context, GCM_FALSE);
+    rsxSetColorMask(context, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
+    t.format = GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_LIN;
+    t.mipmap = 1;
+    t.dimension = GCM_TEXTURE_DIMS_2D;
+    t.cubemap = GCM_FALSE;
+    t.remap = 0xAAE4;
+    t.width = width;
+    t.height = height;
+    t.depth = 1;
+    t.location = from_location;
+    t.pitch = PITCH;
+    t.offset = from;
+    rsxInvalidateTextureCache(context, GCM_INVALIDATE_TEXTURE);
+    rsxLoadTexture(context, 0, &t);
+    rsxTextureControl(context, 0, GCM_TRUE, 0, 12 << 8, GCM_TEXTURE_MAX_ANISO_1);
+    rsxTextureFilter(context, 0, 0, GCM_TEXTURE_NEAREST, GCM_TEXTURE_NEAREST, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    rsxTextureWrapMode(context, 0, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0,
+                       GCM_TEXTURE_ZFUNC_LESS, 0);
+    rsxVertexProgramGetUCode(vp, &ucode, &size);
+    rsxLoadVertexProgram(context, vp, ucode);
+    rsxLoadFragmentProgramLocation(context, fp, fp_offset, GCM_LOCATION_RSX);
+    rsxDrawVertexBegin(context, GCM_TYPE_QUADS);
+    for (i = 0; i < 4; i++) {
+        const f32 place[2] = { corners[i][0] * 0.5f + 0.5f, 0.5f - corners[i][1] * 0.5f };
+        const f32 position[4] = { corners[i][0], corners[i][1], 0.5f, 1.0f };
+
+        rsxDrawVertex2f(context, rsxVertexProgramGetAttribIndex(vp, "place"), place);
+        rsxDrawVertex4f(context, rsxVertexProgramGetAttribIndex(vp, "position"), position);
+    }
+    rsxDrawVertexEnd(context);
+}
+
+// The RSX's copy of a picture, in milliseconds; mode DRAWN: from local memory to main memory, by drawing it.
+enum { DRAWN = 100 };
 static double copy_time(int mode, u32 to, u32 from)
 {
     const volatile gcmReportData* r = gcmGetReportDataAddress(0);
@@ -202,7 +294,11 @@ static double copy_time(int mode, u32 to, u32 from)
     finish();
     rsxSetTimeStamp(context, 0);
     for (i = 0; i < REPEATS; i++) {
-        rsxSetTransferData(context, mode, to, PITCH, from, PITCH, PITCH, HEIGHT);
+        if (mode == DRAWN) {
+            draw_copy(GCM_LOCATION_CELL, to, GCM_LOCATION_RSX, from, WIDTH, HEIGHT, PITCH);
+        } else {
+            rsxSetTransferData(context, mode, to, PITCH, from, PITCH, PITCH, HEIGHT);
+        }
     }
     rsxSetWaitForIdle(context);
     rsxSetTimeStamp(context, 1);
@@ -252,26 +348,46 @@ static void init_screen(void* io)
         rsxAddressToOffset(buffers[i], &offsets[i]);
         gcmSetDisplayBuffer(i, offsets[i], config.pitch, screen.width, screen.height);
     }
-    rsxAddressToOffset(rsxMemalign(4096, SIZE), &local);
+    local_picture = rsxMemalign(4096, SIZE);
+    rsxAddressToOffset(local_picture, &local);
 }
 
-static void measure(const char* name, int full)
+// The scene to where the RSX finds it, and the SPUs' changes on top: done in main memory, or the picture in local memory.
+static void hand_over(u32* to)
 {
+    u32 a, b;
+
+    rsxAddressToOffset(scene, &a);
+    if (to == done) {
+        rsxAddressToOffset(done, &b);
+        rsxSetTransferData(context, GCM_TRANSFER_MAIN_TO_MAIN, b, PITCH, a, PITCH, PITCH, HEIGHT);
+    } else {
+        rsxSetTransferData(context, GCM_TRANSFER_MAIN_TO_LOCAL, local, PITCH, a, PITCH, PITCH, HEIGHT);
+    }
+    finish();
+}
+
+static void measure(const char* name)
+{
+    char parts[256];
     int n;
 
-    for (n = full ? 1 : MOST; n <= MOST; n++) {
-        double w0, w1, e0 = 0, e1 = 0, a, b;
-        u32 r0, r1;
+    hand_over(done);
+    note(0, "aa: %s, 1 SPU, no edges: %.2f ms; %s", name, run(done, 1, NEVER, parts, sizeof(parts)), parts);
+    for (n = 1; n <= MOST; n++) {
+        const double ms = run(done, n, 24, parts, sizeof(parts));
 
-        if (n == 1) {
-            e0 = pass(scene, half_done, 0, n, NEVER, &w0, &r0);
-            e1 = pass(half_done, done, 1, n, NEVER, &w1, &r1);
-            note(0, "aa: %s, 1 SPU, finding edges only: rows %.2f ms (DMA %.2f), columns %.2f ms (DMA %.2f)", name, e0, w0, e1, w1);
-        }
-        a = pass(scene, half_done, 0, n, 24, &w0, &r0);
-        b = pass(half_done, done, 1, n, 24, &w1, &r1);
-        note(n != 2 && n != 4, "%s, %d SPU%s: %.1f ms", name, n, n > 1 ? "s" : "", a + b);
-        note(0, "aa: rows %.2f ms (DMA %.2f, %u edges), columns %.2f ms (DMA %.2f, %u edges)", a, w0, r0, b, w1, r1);
+        note(n != 2 && n != 4, "%s, %d SPU%s: %.1f ms", name, n, n > 1 ? "s" : "", ms);
+        note(0, "aa: %.2f ms; %s", ms, parts);
+        sysUtilCheckCallback();
+    }
+    for (n = 1; n <= MOST; n += 2) {
+        double ms;
+
+        hand_over(local_picture);
+        ms = run(local_picture, n, 24, parts, sizeof(parts));
+        note(n == 3, "%s, %d SPU%s, to video memory: %.1f ms", name, n, n > 1 ? "s" : "", ms);
+        note(0, "aa: %.2f ms; %s", ms, parts);
         sysUtilCheckCallback();
     }
 }
@@ -282,7 +398,7 @@ int main(int argc, char** argv)
     char path[256];
     FILE* f;
     s32 r;
-    u32 in;
+    u32 in, i;
 
     sysModuleLoad(SYSMODULE_NET);
     netInitialize();
@@ -299,13 +415,25 @@ int main(int argc, char** argv)
     init_screen(io);
     // Behind the command buffer. The program may read a little before the first picture.
     scene = (u32*) ((char*) io + (2 << 20));
-    half_done = (u32*) ((char*) scene + (10 << 20));
-    done = (u32*) ((char*) half_done + (10 << 20));
+    copied = (u32*) ((char*) scene + (10 << 20));
+    done = (u32*) ((char*) copied + (10 << 20));
+    rows = memalign(128, ROWS_SIZE);
+    columns = memalign(128, COLUMNS_SIZE);
+    memset(rows, 0, ROWS_SIZE);
+    memset(columns, 0, COLUMNS_SIZE);
     note(0, "aa: test of antialiasing on SPUs, 1920x1080, %d pictures each", REPEATS);
 
-    rsxAddressToOffset(scene, &in);
+    rsxAddressToOffset(copied, &in);
+    draw_scene(300, 0);
+    hand_over(local_picture);
     note(1, "RSX copy to main memory: %.2f ms", copy_time(GCM_TRANSFER_LOCAL_TO_MAIN, in, local));
-    note(1, "RSX copy back: %.2f ms", copy_time(GCM_TRANSFER_MAIN_TO_LOCAL, local, in));
+    note(0, "aa: the copy is %s", memcmp(copied, scene, SIZE) == 0 ? "the same" : "NOT the same");
+    memset(copied, 0, SIZE);
+    note(1, "The same, drawn: %.2f ms", copy_time(DRAWN, in, local));
+    for (r = 0, i = 0; i < WIDTH * HEIGHT; i++) {
+        r += (copied[i] ^ scene[i]) << 8 != 0;
+    }
+    note(0, "aa: drawn, %d pixels differ", r);
 
     r = sysSpuInitialize(6, 0);
     r = sysSpuImageImport(&image, aa_spu_elf, SPU_IMAGE_PROTECT);
@@ -313,16 +441,16 @@ int main(int argc, char** argv)
         note(1, "The SPU program was not loaded: %08x", (u32) r);
     }
     draw_scene(1500, 60);
-    measure("Hard scene", 1);
+    measure("Hard scene");
     draw_scene(300, 0);
-    measure("Like a race", 1);
+    measure("Like a race");
     // A picture of the game, if there is one beside the program: 1920x1080, X8R8G8B8.
     snprintf(path, sizeof(path), "%s", argc > 0 && argv != NULL ? argv[0] : "");
     if (strrchr(path, '/') != NULL) {
         strcpy(strrchr(path, '/') + 1, "in.raw");
         f = fopen(path, "rb");
         if (f != NULL && fread(scene, 1, SIZE, f) == SIZE) {
-            measure("Game", 1);
+            measure("Game");
             fclose(f);
             strcpy(strrchr(path, '/') + 1, "out.raw");
             f = fopen(path, "wb");

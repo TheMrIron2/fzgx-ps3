@@ -15,10 +15,18 @@ $(BUILD)/aa_spu.elf: spu.c mlaa.h
 	$(PS3DEV)/spu/bin/spu-size $@
 $(BUILD)/aa_spu.o: $(BUILD)/aa_spu.elf
 	echo '.section .spu_image,"a"; .balign 128; .globl aa_spu_elf; aa_spu_elf: .incbin "$<"' | $(GCC) -x assembler -c - -o $@
+$(BUILD)/%.vpo: %.vcg
+	@mkdir -p $(BUILD)
+	$(PS3DEV)/bin/rsx-cgc -quiet -bin -profile rsx_vp -o $@ $<
+$(BUILD)/%.fpo: %.fcg
+	@mkdir -p $(BUILD)
+	$(PS3DEV)/bin/rsx-cgc -quiet -bin -profile rsx_fp -o $@ $<
+$(BUILD)/quad.o: $(BUILD)/quad.vpo $(BUILD)/quad.fpo
+	echo '.data; .balign 64; .globl quad_vpo, quad_fpo; quad_vpo: .incbin "$(BUILD)/quad.vpo"; .balign 64; quad_fpo: .incbin "$(BUILD)/quad.fpo"' | $(GCC) -x assembler -c - -o $@
 $(BUILD)/main.o: main.c mlaa.h
 	@mkdir -p $(BUILD)
 	$(GCC) -O2 -Wall $(LIBPSL1GHT_INC) $(if $(LOG_IP),-DLOG_IP='"$(LOG_IP)"') -c $< -o $@
-$(BUILD)/aa-test.elf: $(BUILD)/main.o $(BUILD)/aa_spu.o
+$(BUILD)/aa-test.elf: $(BUILD)/main.o $(BUILD)/quad.o $(BUILD)/aa_spu.o
 	$(GCC) $^ $(LIBPSL1GHT_LIB) -lrsx -lgcm_sys -lsysutil -lnet -lsysmodule -lrt -llv2 -lm -o $@
 $(BUILD)/aa-test.pkg: $(BUILD)/aa-test.elf
 	rm -rf $(PKG)

@@ -1,9 +1,12 @@
-// Morphological antialiasing (Reshetov 2009) on an SPU, to learn what it costs at 1920x1080.
+// Morphological antialiasing (Reshetov 2009) on SPUs, to learn what it costs at 1920x1080.
 //
 // An edge is where two neighbours differ by more than the threshold in a colour channel. Along each line between two rows,
 // a run of edge pixels ends where edges cross it. An end that turns to one side puts the real outline half a pixel to that
 // side there, falling to none at the middle of the run; the area between gives how much of the other row each pixel takes.
-// Columns are done as rows of the turned picture. A thread takes strips of the picture in turn with the others.
+// Columns are the same with the bits turned.
+//
+// Edges come first, for the whole picture, as bits. Then tiles of 64x64: from the bits, how much each pixel takes of its four
+// neighbours; only a tile where that is anything is read, and only its changed rows are written.
 #include <spu_intrinsics.h>
 #include <spu_mfcio.h>
 #include <sys/spu_thread.h>
@@ -13,28 +16,36 @@
 typedef vec_uchar16 V;
 
 enum {
-    ROWS = 16,                    // of a strip along rows
-    COLUMNS = 32, SIDE = 4,       // of a strip along columns, and what is read on each side of it
-    TURNED = 1088,                // the length of a column, a multiple of 32
-    LONGEST = 128                 // a longer run is taken as one this long at each end
+    CHUNK = 8,                    // rows read at once for edges
+    LONGEST = 128,                // a longer run is taken as one this long at each end
+    HALF_ROW = ACROSS / 2,        // tiles of a unit of work
+    WORK = DOWN * 2,
+    SPAN = HALF_ROW * TILE + 4,   // columns of bits for it, from 2 before the first
+    IN = TILE / 4 + 2             // vectors of a row of a tile with a neighbour at each side
 };
 
-static V store[(ROWS + 2) * WIDTH / 4 > (COLUMNS + 2 * SIDE) * TURNED / 4 ? (ROWS + 2) * WIDTH / 4
-                                                                          : (COLUMNS + 2 * SIDE) * TURNED / 4] __attribute__((aligned(128)));
-// Columns come and go in slices of 16 rows, some on their way while others are turned.
-enum { SLICES = 4, WIDE = (COLUMNS + 2 * SIDE) / 4 };
-static V slice[SLICES][16 * WIDE] __attribute__((aligned(128)));
-static mfc_list_element_t list[SLICES][16] __attribute__((aligned(16)));
-static V last_row[WIDTH / 4];
-// The blend weights of a row, in 256ths, towards the row above and the one below, from vector ROOM on: what a run adds may
-// begin before the row and end behind it.
-enum { ROOM = LONGEST / 2 / 16, WEIGHTS = WIDTH / 16 + 2 * ROOM + 1 };
-static V weights[3][WEIGHTS];
-static uint32_t across[WIDTH / 32 + 1], turns[2][WIDTH / 32 + 2];
+// The two stages use the same memory.
+static union {
+    struct {
+        V pixels[2][CHUNK * WIDTH / 4];
+        V rows[TILE][2][16];
+        V columns[2][COLUMN_BYTES / 16];
+        V planes[3][WIDTH / 16];
+    } e;
+    struct {
+        V zero;
+        V rows[TILE + 2][2][16];
+        uint64_t columns[5][2][SPAN];
+        V in[TILE + 2][IN];
+        V out[2][TILE][TILE / 4];
+        V down[TILE + 1][4], up[TILE + 1][4], right[TILE + 1][4], left[TILE + 1][4], turned[2][TILE][4];
+    } t;
+} m __attribute__((aligned(128)));
+static mfc_list_element_t get_list[TILE + 2] __attribute__((aligned(16))), put_list[2][TILE] __attribute__((aligned(16)));
 static uint8_t table[LONGEST + 1][LONGEST / 2] __attribute__((aligned(16)));
 static uint8_t mirror[LONGEST + 1][LONGEST / 2] __attribute__((aligned(16)));
+static uint32_t atom[32] __attribute__((aligned(128)));
 static Job job;
-static uint32_t runs, waited;
 
 static void wait(uint32_t tags)
 {
@@ -42,10 +53,53 @@ static void wait(uint32_t tags)
 
     mfc_write_tag_mask(tags);
     mfc_read_tag_status_all();
-    waited += from - spu_read_decrementer();
+    job.wait += from - spu_read_decrementer();
 }
 
-// table[n]: the weights of the first half of a run of n pixels whose end turns.
+static void get(void* ls, uint32_t ea, int size, int tag)
+{
+    int at;
+
+    for (at = 0; at < size; at += 16384) {
+        mfc_get((uint8_t*) ls + at, ea + at, size - at < 16384 ? size - at : 16384, tag, 0, 0);
+    }
+}
+
+static void put(void* ls, uint32_t ea, int size, int tag)
+{
+    int at;
+
+    for (at = 0; at < size; at += 16384) {
+        mfc_put((uint8_t*) ls + at, ea + at, size - at < 16384 ? size - at : 16384, tag, 0, 0);
+    }
+}
+
+// Adds to word i of a Shared; its value before.
+static uint32_t take(uint32_t ea, int i)
+{
+    uint32_t v;
+
+    do {
+        mfc_getllar(atom, ea, 0, 0);
+        mfc_read_atomic_status();
+        v = atom[i];
+        atom[i] = v + 1;
+        spu_dsync();
+        mfc_putllc(atom, ea, 0, 0);
+    } while (mfc_read_atomic_status() & MFC_PUTLLC_STATUS);
+    return v;
+}
+
+static void until(uint32_t ea, int i, uint32_t value)
+{
+    do {
+        mfc_getllar(atom, ea, 0, 0);
+        mfc_read_atomic_status();
+        spu_dsync();
+    } while (*(volatile uint32_t*) &atom[i] != value);
+}
+
+// table[n]: the weights of the first half of a run of n pixels whose end turns, in 256ths.
 static void make_table(void)
 {
     int n, i;
@@ -63,51 +117,175 @@ static void make_table(void)
     }
 }
 
-// A bit for each pixel that differs from the one of the other row, the first pixel in the top bit.
-static inline void edges(const V* a, const V* b, uint32_t* bits, int words, V threshold)
+// --- edges ---
+
+static inline V differ(V r, V g, V b, V r1, V g1, V b1, V threshold)
 {
-    const vec_uint4 rgb = spu_splats(0x00FFFFFFu), none = spu_splats(0u);
-    int w, i;
+    return spu_or(spu_or(spu_cmpgt(spu_absd(r, r1), threshold), spu_cmpgt(spu_absd(g, g1), threshold)),
+                  spu_cmpgt(spu_absd(b, b1), threshold));
+}
 
-    for (w = 0; w < words; w++, a += 8, b += 8) {
-        vec_uint4 r[8], x;
+// A row's bits, against the one before it (kept in planes) and against the pixel before; the first pixel in the top bit.
+static void row_edges(const V* p, V* above, V* before, V threshold)
+{
+    const V red_green = { 1, 5, 9, 13, 17, 21, 25, 29, 2, 6, 10, 14, 18, 22, 26, 30 };
+    const V blue = { 3, 7, 11, 15, 19, 23, 27, 31, 3, 7, 11, 15, 19, 23, 27, 31 };
+    const V firsts = { 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23 };
+    const V seconds = { 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31 };
+    const V shifted = { 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30 };
+    const V more = { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19 };
+    V *pr = m.e.planes[0], *pg = m.e.planes[1], *pb = m.e.planes[2];
+    V lr = spu_splats(spu_extract(p[0], 1)), lg = spu_splats(spu_extract(p[0], 2)), lb = spu_splats(spu_extract(p[0], 3));
+    int i, k;
 
-        for (i = 0; i < 8; i++) {
-            r[i] = spu_gather(spu_cmpeq(spu_and((vec_uint4) spu_cmpgt(spu_absd(a[i], b[i]), threshold), rgb), none));
+    for (i = 0; i < WIDTH / 128; i++) {
+        V a = spu_splats((uint8_t) 0), b = a;
+
+        // Four groups of 16 pixels at a time, so that they overlap in the pipeline.
+        for (k = 0; k < 2; k++, p += 16, pr += 4, pg += 4, pb += 4) {
+#define LOAD(n)                                                                                                                  \
+    const V q##n = spu_shuffle(p[n * 4], p[n * 4 + 1], red_green), s##n = spu_shuffle(p[n * 4 + 2], p[n * 4 + 3], red_green);   \
+    const V r##n = spu_shuffle(q##n, s##n, firsts), g##n = spu_shuffle(q##n, s##n, seconds);                                     \
+    const V b##n = spu_shuffle(spu_shuffle(p[n * 4], p[n * 4 + 1], blue), spu_shuffle(p[n * 4 + 2], p[n * 4 + 3], blue), firsts); \
+    const vec_uint4 h##n = spu_gather(differ(r##n, g##n, b##n, pr[n], pg[n], pb[n], threshold));
+#define BEFORE(n, red, green, blues) \
+    const vec_uint4 v##n = spu_gather(differ(r##n, g##n, b##n, spu_shuffle(red, r##n, shifted), spu_shuffle(green, g##n, shifted),     \
+                                             spu_shuffle(blues, b##n, shifted), threshold));
+#define KEEP(n) pr[n] = r##n, pg[n] = g##n, pb[n] = b##n, a = spu_shuffle(a, (V) h##n, more), b = spu_shuffle(b, (V) v##n, more)
+            LOAD(0) LOAD(1) LOAD(2) LOAD(3)
+            BEFORE(0, lr, lg, lb) BEFORE(1, r0, g0, b0) BEFORE(2, r1, g1, b1) BEFORE(3, r2, g2, b2)
+            KEEP(0);
+            KEEP(1);
+            KEEP(2);
+            KEEP(3);
+            lr = r3, lg = g3, lb = b3;
         }
-        x = spu_or(spu_or(spu_or(spu_sl(r[0], 28), spu_sl(r[1], 24)), spu_or(spu_sl(r[2], 20), spu_sl(r[3], 16))),
-                   spu_or(spu_or(spu_sl(r[4], 12), spu_sl(r[5], 8)), spu_or(spu_sl(r[6], 4), r[7])));
-        bits[w] = ~spu_extract(x, 0);
+        above[i] = a;
+        before[i] = b;
+    }
+    above[i] = before[i] = spu_splats((uint8_t) 0);
+}
+
+// 16x16 bytes, rows step vectors apart; to columns one after another.
+static inline void turn_bytes(const V* from, int step, V* to, int to_step)
+{
+    const V high = { 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23 };
+    const V low = { 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31 };
+    V a[16], b[16];
+    int i;
+
+#pragma GCC unroll 8
+    for (i = 0; i < 8; i++) {
+        a[2 * i] = spu_shuffle(from[i * step], from[(i + 8) * step], high);
+        a[2 * i + 1] = spu_shuffle(from[i * step], from[(i + 8) * step], low);
+    }
+#pragma GCC unroll 8
+    for (i = 0; i < 8; i++) {
+        b[2 * i] = spu_shuffle(a[i], a[i + 8], high);
+        b[2 * i + 1] = spu_shuffle(a[i], a[i + 8], low);
+    }
+#pragma GCC unroll 8
+    for (i = 0; i < 8; i++) {
+        a[2 * i] = spu_shuffle(b[i], b[i + 8], high);
+        a[2 * i + 1] = spu_shuffle(b[i], b[i + 8], low);
+    }
+#pragma GCC unroll 8
+    for (i = 0; i < 8; i++) {
+        to[2 * i * to_step] = spu_shuffle(a[i], a[i + 8], high);
+        to[(2 * i + 1) * to_step] = spu_shuffle(a[i], a[i + 8], low);
     }
 }
 
-// The same for each pixel and the one before it.
-static inline void turns_of(const V* a, uint32_t* bits, int words, V threshold)
+// 128 columns of the 64 rows' bits, to 8 bytes for each column.
+static void turn_bits(const V* rows, V* to)
 {
-    const vec_uint4 rgb = spu_splats(0x00FFFFFFu), none = spu_splats(0u);
-    const V before = { 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 };
-    V last = spu_shuffle(a[0], a[0], ((V) { 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3 }));
-    int w, i;
+    const V halves = { 2, 3, 18, 19, 2, 3, 18, 19, 2, 3, 18, 19, 2, 3, 18, 19 };
+    const V words = { 0, 1, 2, 3, 16, 17, 18, 19, 0, 1, 2, 3, 16, 17, 18, 19 };
+    const V doubles = { 0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23 };
+    V part[4][16], any = spu_splats((uint8_t) 0);
+    int g, b, i;
 
-    for (w = 0; w < words; w++, a += 8) {
-        vec_uint4 r[8], x;
-
-        for (i = 0; i < 8; i++) {
-            const V p = spu_shuffle(last, a[i], before);
-
-            r[i] = spu_gather(spu_cmpeq(spu_and((vec_uint4) spu_cmpgt(spu_absd(a[i], p), threshold), rgb), none));
-            last = a[i];
-        }
-        x = spu_or(spu_or(spu_or(spu_sl(r[0], 28), spu_sl(r[1], 24)), spu_or(spu_sl(r[2], 20), spu_sl(r[3], 16))),
-                   spu_or(spu_or(spu_sl(r[4], 12), spu_sl(r[5], 8)), spu_or(spu_sl(r[6], 4), r[7])));
-        bits[w] = ~spu_extract(x, 0);
+    for (i = 0; i < TILE; i += 4) {
+        any = spu_or(spu_or(any, spu_or(rows[i * 32], rows[(i + 1) * 32])), spu_or(rows[(i + 2) * 32], rows[(i + 3) * 32]));
     }
-    bits[words] = 0;
+    if (spu_extract(spu_orx((vec_uint4) any), 0) == 0) {
+        for (i = 0; i < 64; i++) {
+            to[i] = any;
+        }
+        return;
+    }
+    for (g = 0; g < 4; g++) {
+        turn_bytes(rows + g * 16 * 32, 32, part[g], 1);
+    }
+    for (b = 0; b < 16; b++) {
+        const vec_ushort8 p0 = (vec_ushort8) part[0][b], p1 = (vec_ushort8) part[1][b];
+        const vec_ushort8 p2 = (vec_ushort8) part[2][b], p3 = (vec_ushort8) part[3][b];
+
+#define COLUMN(k)                                                                                                                \
+    spu_shuffle(spu_shuffle((V) spu_gather((V) spu_rlmask(p0, (k) - 7)), (V) spu_gather((V) spu_rlmask(p1, (k) - 7)), halves),   \
+                spu_shuffle((V) spu_gather((V) spu_rlmask(p2, (k) - 7)), (V) spu_gather((V) spu_rlmask(p3, (k) - 7)), halves), words)
+        *to++ = spu_shuffle(COLUMN(0), COLUMN(1), doubles);
+        *to++ = spu_shuffle(COLUMN(2), COLUMN(3), doubles);
+        *to++ = spu_shuffle(COLUMN(4), COLUMN(5), doubles);
+        *to++ = spu_shuffle(COLUMN(6), COLUMN(7), doubles);
+    }
 }
+
+static void edges(int t, V threshold)
+{
+    const V none = spu_splats((uint8_t) 0);
+    const int rows = HEIGHT - t * TILE < TILE ? HEIGHT - t * TILE : TILE;
+    const uint32_t from = job.from + t * TILE * PITCH;
+    int c, r, i, d;
+
+    get(m.e.pixels[0], from, CHUNK * PITCH, 0);
+    if (t > 0) {
+        get(m.e.pixels[1], from - PITCH, PITCH, 1);
+        wait(1 << 1);
+        row_edges(m.e.pixels[1], m.e.rows[0][0], m.e.rows[0][1], threshold);
+    }
+    for (c = 0; c < rows / CHUNK; c++) {
+        if ((c + 1) * CHUNK < rows) {
+            get(m.e.pixels[~c & 1], from + (c + 1) * CHUNK * PITCH, CHUNK * PITCH, ~c & 1);
+        }
+        wait(1 << (c & 1));
+        for (r = 0; r < CHUNK; r++) {
+            row_edges(m.e.pixels[c & 1] + r * (WIDTH / 4), m.e.rows[c * CHUNK + r][0], m.e.rows[c * CHUNK + r][1], threshold);
+        }
+    }
+    if (t == 0) {
+        for (i = 0; i < 16; i++) {
+            m.e.rows[0][0][i] = none;
+        }
+    }
+    for (r = rows; r < TILE; r++) {
+        for (i = 0; i < 16; i++) {
+            m.e.rows[r][0][i] = m.e.rows[r][1][i] = none;
+        }
+    }
+    put(m.e.rows, job.rows + t * BLOCK, BLOCK, 2);
+    for (d = 0; d < 2; d++) {
+        for (i = 0; i < 32; i++) {
+            m.e.columns[d][i] = m.e.columns[d][32 + WIDTH / 2 + i] = none;
+        }
+        for (i = 0; i < WIDTH / 128; i++) {
+            turn_bits(&m.e.rows[0][d][i], &m.e.columns[d][32 + i * 64]);
+        }
+    }
+    put(m.e.columns, job.columns + t * BLOCK, BLOCK, 2);
+    wait(1 << 2);
+}
+
+// --- tiles ---
 
 static inline int bit(const uint32_t* bits, int x)
 {
     return bits[x >> 5] >> (31 - (x & 31)) & 1;
+}
+
+static inline int leading(uint32_t v)
+{
+    return (int) spu_extract(spu_cntlz(spu_promote(v, 0)), 0);
 }
 
 // Adds n bytes, whole vectors, at any address.
@@ -130,42 +308,74 @@ static inline void add(uint8_t* to, const uint8_t* from, int n)
     *p = (V) spu_add((vec_uint4) *p, (vec_uint4) spu_shuffle(rest, none, order));
 }
 
-// The runs of the line between two rows: down gets the upper row's weights, up the lower one's.
-static void line(const uint32_t* above, const uint32_t* below, uint8_t* down, uint8_t* up, int length)
+// The line between two rows, for the 64 pixels from bit x on: down gets the upper row's weights, up the lower one's. A zero
+// bit has to be somewhere before x and behind it. 0 when there is nothing.
+static int line(const uint32_t* across, const uint32_t* above, const uint32_t* below, int x, V* down, V* up)
 {
-    int x = 0;
+    // Half a run may begin up to 64 pixels before, or end as many behind.
+    V sum[2][TILE * 3 / 16 + 1];
+    const V none = spu_splats((uint8_t) 0);
+    const int stop = x + TILE;
+    int w = x >> 5, from, end, n, size, i, any = 0;
+    uint32_t v = across[w];
 
-    for (;;) {
-        int w = x >> 5, from, n, end, size;
-        uint32_t v = across[w] << (x & 31) >> (x & 31);
-
+    if ((v | across[w + 1]) == 0) {
+        down[0] = down[1] = down[2] = down[3] = none;
+        up[0] = up[1] = up[2] = up[3] = none;
+        return 0;
+    }
+    for (i = 0; i < TILE * 3 / 16 + 1; i++) {
+        sum[0][i] = sum[1][i] = none;
+    }
+    if (v >> 31) {
+        do {
+            v = ~across[--w];
+        } while (v == 0);
+        from = w * 32 + 32 - (31 - leading(v & -v));
+    } else {
         while (v == 0) {
-            if (++w >= length >> 5) {
-                return;
-            }
-            v = across[w];
+            v = across[++w];
         }
-        from = w * 32 + (int) spu_extract(spu_cntlz(spu_promote(v, 0)), 0);
+        from = w * 32 + leading(v);
+    }
+    for (;;) {
+        w = from >> 5;
         v = ~across[w] & (0xFFFFFFFFu >> (from & 31));
         while (v == 0) {
-            v = ++w < length >> 5 ? ~across[w] : 0x80000000u;
+            v = ~across[++w];
         }
-        x = w * 32 + (int) spu_extract(spu_cntlz(spu_promote(v, 0)), 0);
-        runs++;
-        n = x - from > LONGEST ? LONGEST : x - from;
+        end = w * 32 + leading(v);
+        job.runs++;
+        n = end - from > LONGEST ? LONGEST : end - from;
         size = ((n + 1) / 2 + 15) & ~15;
-        end = bit(above, from) - bit(below, from);
-        if (end != 0) {
-            add((end > 0 ? down : up) + from, table[n], size);
+        i = bit(above, from) - bit(below, from);
+        if (i != 0 && from >= x - TILE) {
+            add((uint8_t*) sum[i < 0] + from - x + TILE, table[n], size);
+            any = 1;
         }
-        end = bit(above, x) - bit(below, x);
-        if (end != 0) {
-            add((end > 0 ? down : up) + x - size, mirror[n] + LONGEST / 2 - size, size);
+        i = bit(above, end) - bit(below, end);
+        if (i != 0 && end < stop + TILE) {
+            add((uint8_t*) sum[i < 0] + end - size - x + TILE, mirror[n] + LONGEST / 2 - size, size);
+            any = 1;
         }
-        if (x >= length) {
-            return;
+        if (end >= stop) {
+            break;
         }
+        w = end >> 5;
+        v = across[w] & (0xFFFFFFFFu >> (end & 31));
+        while (v == 0 && (w + 1) * 32 < stop) {
+            v = across[++w];
+        }
+        if (v == 0) {
+            break;
+        }
+        from = w * 32 + leading(v);
     }
+    for (i = 0; i < 4; i++) {
+        down[i] = sum[0][4 + i];
+        up[i] = sum[1][4 + i];
+    }
+    return any;
 }
 
 // The low halves of a product.
@@ -176,238 +386,234 @@ static inline vec_short8 times(vec_short8 a, vec_short8 b)
     return (vec_short8) spu_shuffle((V) spu_mule(a, b), (V) spu_mulo(a, b), low);
 }
 
-static inline vec_ushort8 mixed(V c, V u, V d, V wu, V wd, V half, V weight)
+// What the pixels c take of a and of b, by the weights wa and wb of the bytes that weight picks, added to sum. Whatever
+// overflows on the way, the end is between 0 and 255 * 256.
+static inline vec_short8 taken(vec_short8 sum, V c, V a, V b, V wa, V wb, V half, V weight)
 {
     const V none = spu_splats((uint8_t) 0);
     const vec_short8 c16 = (vec_short8) spu_shuffle(c, none, half);
-    const vec_short8 a = times(spu_sub((vec_short8) spu_shuffle(u, none, half), c16), (vec_short8) spu_shuffle(wu, none, weight));
-    const vec_short8 b = times(spu_sub((vec_short8) spu_shuffle(d, none, half), c16), (vec_short8) spu_shuffle(wd, none, weight));
 
-    // Between 0 and 255 * 256 in the end, whatever overflows on the way.
-    return (vec_ushort8) spu_add(spu_add(spu_sl(c16, 8), spu_splats((int16_t) 128)), spu_add(a, b));
+    sum = spu_add(sum, times(spu_sub((vec_short8) spu_shuffle(a, none, half), c16), (vec_short8) spu_shuffle(wa, none, weight)));
+    return spu_add(sum, times(spu_sub((vec_short8) spu_shuffle(b, none, half), c16), (vec_short8) spu_shuffle(wb, none, weight)));
 }
 
-static inline V blend(V c, V u, V d, V wu, V wd, V first)
+static inline uint32_t word_of(V v)
+{
+    return spu_extract(spu_orx((vec_uint4) v), 0);
+}
+
+// Row r of the tile, blended.
+static inline void blend(const V* in, V* out, const V* down, const V* up, const V* right, const V* left)
 {
     const V high = { 16, 0, 16, 1, 16, 2, 16, 3, 16, 4, 16, 5, 16, 6, 16, 7 };
     const V low = { 16, 8, 16, 9, 16, 10, 16, 11, 16, 12, 16, 13, 16, 14, 16, 15 };
     const V tops = { 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30 };
-
-    return spu_shuffle((V) mixed(c, u, d, wu, wd, high, first),
-                       (V) mixed(c, u, d, wu, wd, low, (V) spu_add((vec_ushort8) first, spu_splats((uint16_t) 2))), tops);
-}
-
-// Row c in place, between u and d as they were.
-static void blend_row(V* c, const V* u, const V* d, const V* up, const V* down, int length)
-{
-    // Both pixels of a half vector: a weight for each of the eight channels, 16 for the high byte.
     const V first = { 16, 0, 16, 0, 16, 0, 16, 0, 16, 1, 16, 1, 16, 1, 16, 1 };
-    int i, k;
+    const V before = { 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 };
+    const V behind = { 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 };
+    int k, i;
 
-    for (i = 0; i < length / 16; i++, c += 4, u += 4, d += 4) {
-        const V wu = up[i], wd = down[i];
-        V order = first;
+    for (k = 0; k < 4; k++, in += 4, out += 4) {
+        V wd = down[k], wu = up[k], wr = right[k], wl = left[k];
+        const V rows = spu_or(wd, wu), columns = spu_or(wr, wl), any = spu_or(rows, columns);
+        V much;
+        uint32_t left_over;
+        int in_rows, in_columns;
 
-        if (spu_extract(spu_orx((vec_uint4) spu_or(wu, wd)), 0) == 0) {
+        out[0] = in[0], out[1] = in[1], out[2] = in[2], out[3] = in[3];
+        if (word_of(any) == 0) {
             continue;
         }
+        // Together at most a whole pixel.
+        much = spu_cmpgt(spu_avg(spu_avg(wd, wu), spu_avg(wr, wl)), 62);
+        if (__builtin_expect(word_of(much) != 0, 0)) {
+            const V halved = spu_splats((uint8_t) 0x7F);
+
+#define HALVE(w) w = spu_sel(w, spu_and((V) spu_rlmask((vec_ushort8) w, -1), halved), much)
+            HALVE(wd);
+            HALVE(wu);
+            HALVE(wr);
+            HALVE(wl);
+        }
+        in_rows = word_of(rows) != 0;
+        in_columns = word_of(columns) != 0;
+        // A bit for each vector of four pixels with anything to do.
+        left_over = ~spu_extract(spu_gather(spu_cmpeq((vec_uint4) any, 0)), 0) & 15;
+        while (left_over != 0) {
+            V c, w0, w1;
+            vec_short8 a, b;
+
+            i = leading(left_over) - 28;
+            left_over &= ~(8u >> i);
+            c = in[i];
+            w0 = (V) spu_add((vec_ushort8) first, spu_splats((uint16_t) (i * 4)));
+            w1 = (V) spu_add((vec_ushort8) w0, spu_splats((uint16_t) 2));
+            a = spu_add(spu_sl((vec_short8) spu_shuffle(c, spu_splats((uint8_t) 0), high), 8), spu_splats((int16_t) 128));
+            b = spu_add(spu_sl((vec_short8) spu_shuffle(c, spu_splats((uint8_t) 0), low), 8), spu_splats((int16_t) 128));
+            if (in_rows) {
+                a = taken(a, c, in[i + IN], in[i - IN], wd, wu, high, w0);
+                b = taken(b, c, in[i + IN], in[i - IN], wd, wu, low, w1);
+            }
+            if (in_columns) {
+                const V n = spu_shuffle(c, in[i + 1], behind), p = spu_shuffle(in[i - 1], c, before);
+
+                a = taken(a, c, n, p, wr, wl, high, w0);
+                b = taken(b, c, n, p, wr, wl, low, w1);
+            }
+            out[i] = spu_shuffle((V) a, (V) b, tops);
+        }
+    }
+}
+
+static void tiles(int unit)
+{
+    const V none = spu_splats((uint8_t) 0);
+    const int t = unit >> 1, x0 = (unit & 1) * HALF_ROW * TILE;
+    int i, k, r, c, n, at = 0;
+
+    m.t.zero = none;
+    get(m.t.rows, job.rows + t * BLOCK - ROW_BYTES, sizeof(m.t.rows), 0);
+    for (i = 0; i < 5; i++) {
+        for (k = 0; k < 2; k++) {
+            get(m.t.columns[i][k], job.columns + (t + i - 2) * BLOCK + k * COLUMN_BYTES + (TILE + x0 - 2) * 8,
+                sizeof(m.t.columns[i][k]), 0);
+        }
+    }
+    wait(1 << 0);
+    for (n = 0; n < HALF_ROW; n++) {
+        const int x = x0 + n * TILE;
+        const uint64_t(*bits)[SPAN] = m.t.columns[2];
+        uint64_t group[4] = { 0, 0, 0, 0 };
+        uint64_t some = 0;
+        int in_rows = 0, in_columns = 0;
+
+        for (r = 0; r <= TILE; r++) {
+            some |= *(const uint64_t*) ((const uint8_t*) m.t.rows[r + 1][0] + x / 8);
+        }
+        if (some != 0) {
+            for (r = 0; r <= TILE; r++) {
+                in_rows |= line((const uint32_t*) m.t.rows[r + 1][0], (const uint32_t*) m.t.rows[r][1],
+                                (const uint32_t*) m.t.rows[r + 1][1], x, r > 0 ? m.t.down[r - 1] : m.t.down[TILE], m.t.up[r]);
+            }
+        }
+        for (c = 0; c <= TILE; c++) {
+            const int j = n * TILE + 2 + c;
+
+            if (bits[1][j] != 0) {
+                // The bits of this row of tiles from 192 on, two rows of tiles before and behind it, and zeros around.
+                uint64_t w[3][7] __attribute__((aligned(16)));
+
+                for (i = 0; i < 5; i++) {
+                    w[0][i + 1] = m.t.columns[i][1][j];
+                    w[1][i + 1] = m.t.columns[i][0][j - 1];
+                    w[2][i + 1] = m.t.columns[i][0][j];
+                }
+                w[0][0] = w[0][6] = w[1][0] = w[1][6] = w[2][0] = w[2][6] = 0;
+                if (line((const uint32_t*) w[0], (const uint32_t*) w[1], (const uint32_t*) w[2], 192,
+                         c > 0 ? m.t.right[c - 1] : m.t.right[TILE], m.t.left[c])) {
+                    in_columns = 1;
+                    group[c > 0 ? (c - 1) >> 4 : 0] = 1;
+                    group[c < TILE ? c >> 4 : 3] = 1;
+                }
+            } else {
+                V* p = c > 0 ? m.t.right[c - 1] : m.t.right[TILE];
+
+                p[0] = p[1] = p[2] = p[3] = none;
+                p = m.t.left[c];
+                p[0] = p[1] = p[2] = p[3] = none;
+            }
+        }
+        if (!in_rows && !in_columns) {
+            continue;
+        }
+        for (i = 0; i < TILE + 2; i++) {
+            get_list[i].notify = 0;
+            get_list[i].reserved = 0;
+            get_list[i].size = IN * 16;
+            get_list[i].eal = job.from + (t * TILE - 1 + i) * PITCH + (x - 4) * 4;
+        }
+        mfc_getl(m.t.in, 0, get_list, sizeof(get_list), 0, 0, 0);
+        job.read++;
+        if (!in_rows) {
+            for (r = 0; r < TILE; r++) {
+                for (i = 0; i < 4; i++) {
+                    m.t.down[r][i] = m.t.up[r][i] = none;
+                }
+            }
+        }
         for (k = 0; k < 4; k++) {
-            c[k] = blend(c[k], u[k], d[k], wu, wd, order);
-            // The next four pixels: 4 more in the odd bytes.
-            order = (V) spu_add((vec_ushort8) order, spu_splats((uint16_t) 4));
-        }
-    }
-}
-
-static inline void copy(V* to, const V* from, int n)
-{
-    int i;
-
-    for (i = 0; i < n; i += 4) {
-        const V a = from[i], b = from[i + 1], c = from[i + 2], d = from[i + 3];
-
-        to[i] = a;
-        to[i + 1] = b;
-        to[i + 2] = c;
-        to[i + 3] = d;
-    }
-}
-
-static inline void clear(V* to)
-{
-    int i;
-
-    for (i = 0; i < WEIGHTS; i++) {
-        to[i] = spu_splats((uint8_t) 0);
-    }
-}
-
-// Rows 1 to n of the strip, of length pixels, between rows 0 and n + 1.
-static void filter(V* rows, int n, int length, V threshold)
-{
-    const int stride = length / 4;
-    V *up = weights[0], *down = weights[1], *next = weights[2], *t;
-    int r;
-
-    clear(up);
-    turns_of(rows, turns[0], length / 32, threshold);
-    for (r = 0; r <= n; r++) {
-        V *row = rows + r * stride;
-
-        clear(down);
-        clear(next);
-        turns_of(row + stride, turns[(r + 1) & 1], length / 32, threshold);
-        edges(row, row + stride, across, length / 32, threshold);
-        line(turns[r & 1], turns[(r + 1) & 1], (uint8_t*) (down + ROOM), (uint8_t*) (next + ROOM), length);
-        if (r > 0) {
-            static V now[WIDTH / 4];
-
-            copy(now, row, stride);
-            blend_row(row, last_row, row + stride, up + ROOM, down + ROOM, length);
-            copy(last_row, now, stride);
-        } else {
-            copy(last_row, row, stride);
-        }
-        t = up;
-        up = next;
-        next = t;
-    }
-}
-
-static void rows_strip(int y, V threshold)
-{
-    enum { SIZE = 16384 };
-    const int n = HEIGHT - y < ROWS ? HEIGHT - y : ROWS;
-    const int first = y > 0 ? y - 1 : 0, last = y + n < HEIGHT ? y + n : HEIGHT - 1;
-    uint8_t* to = (uint8_t*) (store + (first - (y - 1)) * (WIDTH / 4));
-    int at, left = (last - first + 1) * PITCH;
-
-    for (at = 0; at < left; at += SIZE) {
-        mfc_get(to + at, job.from + first * PITCH + at, left - at < SIZE ? left - at : SIZE, 1, 0, 0);
-    }
-    wait(1 << 1);
-    if (y == 0) {
-        copy(store, store + WIDTH / 4, WIDTH / 4);
-    }
-    if (y + n == HEIGHT) {
-        copy(store + (n + 1) * (WIDTH / 4), store + n * (WIDTH / 4), WIDTH / 4);
-    }
-    filter(store, n, WIDTH, threshold);
-    left = n * PITCH;
-    for (at = 0; at < left; at += SIZE) {
-        mfc_put((uint8_t*) store + PITCH + at, job.to + y * PITCH + at, left - at < SIZE ? left - at : SIZE, 1, 0, 0);
-    }
-    wait(1 << 1);
-}
-
-static inline void turn(const V* a, int from, V* to, int step)
-{
-    const V one = { 0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23 };
-    const V two = { 8, 9, 10, 11, 24, 25, 26, 27, 12, 13, 14, 15, 28, 29, 30, 31 };
-    const V p = spu_shuffle(a[0], a[2 * from], one), q = spu_shuffle(a[from], a[3 * from], one);
-    const V r = spu_shuffle(a[0], a[2 * from], two), s = spu_shuffle(a[from], a[3 * from], two);
-
-    to[0] = spu_shuffle(p, q, one);
-    to[step] = spu_shuffle(p, q, two);
-    to[2 * step] = spu_shuffle(r, s, one);
-    to[3 * step] = spu_shuffle(r, s, two);
-}
-
-// Slice k of the rows, of size bytes each from column x.
-static void move(int k, int x, int size, uint32_t ea, int put)
-{
-    const int b = k % SLICES, y = k * 16, n = HEIGHT - y < 16 ? HEIGHT - y : 16;
-    int i;
-
-    for (i = 0; i < n; i++) {
-        list[b][i].notify = 0;
-        list[b][i].reserved = 0;
-        list[b][i].size = size;
-        list[b][i].eal = ea + (y + i) * PITCH + x * 4;
-    }
-    if (put) {
-        mfc_putl(slice[b], 0, list[b], n * sizeof(list[b][0]), b + 1, 0, 0);
-    } else {
-        mfc_getl(slice[b], 0, list[b], n * sizeof(list[b][0]), b + 1, 0, 0);
-    }
-}
-
-static void columns_strip(int x, V threshold)
-{
-    enum { ALL = (HEIGHT + 15) / 16, STEP = TURNED / 4 };
-    int k, i, j;
-
-    for (k = 0; k < SLICES; k++) {
-        move(k, x - SIDE, WIDE * 16, job.from, 0);
-    }
-    for (k = 0; k < ALL; k++) {
-        const V* a = slice[k % SLICES];
-
-        wait(1 << (k % SLICES + 1));
-        for (j = 0; j < 4; j++) {
-            for (i = 0; i < WIDE; i++) {
-                turn(a + j * 4 * WIDE + i, WIDE, store + i * 4 * STEP + k * 4 + j, STEP);
+            for (i = 0; i < 4; i++) {
+                if (group[k]) {
+                    turn_bytes(&m.t.right[k * 16][i], 4, &m.t.turned[0][i * 16][k], 4);
+                    turn_bytes(&m.t.left[k * 16][i], 4, &m.t.turned[1][i * 16][k], 4);
+                } else {
+                    for (r = 0; r < 16; r++) {
+                        m.t.turned[0][i * 16 + r][k] = m.t.turned[1][i * 16 + r][k] = none;
+                    }
+                }
             }
         }
-        if (k + SLICES < ALL) {
-            move(k + SLICES, x - SIDE, WIDE * 16, job.from, 0);
-        }
-    }
-    // Behind the last row, and beside the picture: the same pixels again, so no edge.
-    for (i = 0; i < WIDE * 4; i++) {
-        V* end = store + i * STEP + HEIGHT / 4;
+        wait(1 << 0 | 1 << (at + 1));
+        for (r = 0, k = 0; r < TILE; r++) {
+            const V *d = m.t.down[r], *u = m.t.up[r], *o = m.t.turned[0][r], *l = m.t.turned[1][r];
+            V any = spu_or(spu_or(spu_or(d[0], d[1]), spu_or(d[2], d[3])), spu_or(spu_or(u[0], u[1]), spu_or(u[2], u[3])));
 
-        end[0] = end[1] = spu_shuffle(end[-1], end[-1], ((V) { 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15, 12, 13, 14, 15 }));
-    }
-    if (x == 0) {
-        copy(store + (SIDE - 1) * STEP, store + SIDE * STEP, STEP);
-    }
-    if (x + COLUMNS == WIDTH) {
-        copy(store + (SIDE + COLUMNS) * STEP, store + (SIDE + COLUMNS - 1) * STEP, STEP);
-    }
-    filter(store + (SIDE - 1) * STEP, COLUMNS, TURNED, threshold);
-    for (k = 0; k < ALL; k++) {
-        V* a = slice[k % SLICES];
-
-        if (k >= SLICES) {
-            wait(1 << (k % SLICES + 1));
-        }
-        for (j = 0; j < 4; j++) {
-            for (i = 0; i < COLUMNS / 4; i++) {
-                turn(store + (SIDE + i * 4) * STEP + k * 4 + j, STEP, a + j * 4 * (COLUMNS / 4) + i, COLUMNS / 4);
+            any = spu_or(any, spu_or(spu_or(spu_or(o[0], o[1]), spu_or(o[2], o[3])), spu_or(spu_or(l[0], l[1]), spu_or(l[2], l[3]))));
+            if (word_of(any) != 0) {
+                blend(&m.t.in[r + 1][1], m.t.out[at][k], d, u, o, l);
+                put_list[at][k].notify = 0;
+                put_list[at][k].reserved = 0;
+                put_list[at][k].size = TILE * 4;
+                put_list[at][k].eal = job.to + (t * TILE + r) * PITCH + x * 4;
+                k++;
             }
         }
-        move(k, x, COLUMNS * 4, job.to, 1);
+        if (k > 0) {
+            mfc_putl(m.t.out[at], 0, put_list[at], k * sizeof(put_list[0][0]), at + 1, 0, 0);
+            job.written += k;
+            at ^= 1;
+        }
     }
-    wait(((1 << SLICES) - 1) << 1);
+    wait(1 << 1 | 1 << 2);
 }
 
 int main(uint64_t arg)
 {
-    uint32_t start, i, n;
+    uint32_t start, a, b, u, n;
     V threshold;
 
     spu_write_decrementer(0xFFFFFFFF);
-    start = spu_read_decrementer();
     mfc_get(&job, (uint32_t) arg, sizeof(job), 1, 0, 0);
-    wait(1 << 1);
+    mfc_write_tag_mask(1 << 1);
+    mfc_read_tag_status_all();
     make_table();
     threshold = spu_splats((uint8_t) job.threshold);
+    job.wait = 0;
+    start = spu_read_decrementer();
     for (n = 0; n < job.repeats; n++) {
-        runs = 0;
-        for (i = job.index; i < (job.columns ? WIDTH / COLUMNS : (HEIGHT + ROWS - 1) / ROWS); i += job.count) {
-            if (job.columns) {
-                columns_strip(i * COLUMNS, threshold);
-            } else {
-                rows_strip(i * ROWS, threshold);
-            }
+        const uint32_t shared = job.shared + n * sizeof(Shared);
+
+        job.read = job.written = job.runs = 0;
+        a = spu_read_decrementer();
+        while ((u = take(shared, 0)) < DOWN) {
+            edges(u, threshold);
+            take(shared, 1);
         }
+        b = spu_read_decrementer();
+        job.edges += a - b;
+        until(shared, 1, DOWN);
+        a = spu_read_decrementer();
+        while ((u = take(shared, 2)) < WORK) {
+            tiles(u);
+            take(shared, 3);
+        }
+        job.tiles += a - spu_read_decrementer();
+        until(shared, 3, WORK);
     }
-    job.runs = runs;
-    job.wait = waited;
     job.ticks = start - spu_read_decrementer();
     mfc_put(&job, (uint32_t) arg, sizeof(job), 1, 0, 0);
-    wait(1 << 1);
+    mfc_write_tag_mask(1 << 1);
+    mfc_read_tag_status_all();
     spu_thread_exit(0);
     return 0;
 }

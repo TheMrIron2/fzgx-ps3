@@ -1,0 +1,5 @@
+void main(float4 position : POSITION, float2 place : TEXCOORD0, out float4 oPosition : POSITION, out float2 oPlace : TEXCOORD0)
+{
+    oPosition = position;
+    oPlace = place;
+}
