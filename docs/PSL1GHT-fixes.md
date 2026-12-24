@@ -279,7 +279,7 @@ calling convention does not change, because arguments are extended to 64 bits. A
 returns (1); the type with an OK button is `MSG_DIALOG_BTN_TYPE_OK` (32). The two names differ by one word, so other
 programs may have copied the mistake.
 
-**Patch:** [msgdialog-ok-button.patch](../upstream/psl1ght/msgdialog-ok-button.patch). The sample is its own test.
+**Patch:** Fixed in https://github.com/ps3dev/PSL1GHT/commit/9ae346e12fd7547fb4e3aef0726e58f8280290d6.
 
 ### 16. Paths in the ps3dev releases
 
