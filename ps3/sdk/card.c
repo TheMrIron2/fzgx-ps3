@@ -719,13 +719,32 @@ s32 CARDSetAttributesAsync(s32 chan, s32 fileNo, u8 attr, CARDCallback callback)
     return finish(chan, save(&files[fileNo], 0, 0, false) ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
 }
 
-// The number that a format gives a card, by which the game knows it again. This card is always the same one.
+// The number that a format gives a card, by which the game knows it again: its own save only loads from the card that
+// it was made on. So with a save here this is the number in it, and one from another card or from Dolphin loads too.
 s32 CARDGetSerialNo(s32 chan, u64* serialNo)
 {
+    static const u32 at[4] = { 0x2066, 0x2060, 0x7580, 0x2200 }; // the highest 16 bits first (memcard.c)
+    int i, k;
+
     if (chan != 0 || !mounted) {
         return CARD_RESULT_NOCARD;
     }
     *serialNo = 0x465A475843617264ull;
+    for (i = 0; i < CARD_MAX_FILE; i++) {
+        const File* f = &files[i];
+
+        if (f->used && memcmp(f->dir.gameName, "GFZE", 4) == 0 &&
+            strncmp((const char*) f->dir.fileName, "f_zero.dat", CARD_FILENAME_MAX) == 0 && f->dir.length * SECTOR >= 0x8000)
+        {
+            u64 serial = 0;
+
+            for (k = 0; k < 4; k++) {
+                serial = serial << 16 | (u64) f->data[at[k]] << 8 | f->data[at[k] + 1];
+            }
+            *serialNo = serial != 0 ? serial : *serialNo;
+            break;
+        }
+    }
     return CARD_RESULT_READY;
 }
 
