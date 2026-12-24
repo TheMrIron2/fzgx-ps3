@@ -37,6 +37,10 @@ void fn_80005B10(void *arg0);
 /* Read from the user's disc in fn_80005A08, so that the program holds no picture. The game reuses this memory later. */
 u8 lbl_80095EC0[0x8C000] __attribute__((aligned(32)));
 extern int ps3_dvd_read_dol(u32 address, void *dst, u32 size);
+/* ps3/os/options.c */
+extern void ps3_options_apply(void);
+extern int ps3_widescreen(void);
+extern int ps3_hud_size(void);
 #else
 u8 lbl_80095EC0[0x8C000] __attribute__((aligned(32))) = {
 #include "assets/lbl_80095EC0.inc"
@@ -56,6 +60,8 @@ void fn_80005A08(void) {
 
 #ifdef TARGET_PS3
     ps3_dvd_read_dol(0x80095EC0, lbl_80095EC0, sizeof(lbl_80095EC0));
+    /* Before the first picture, so that it has the size and shape of those that follow. */
+    ps3_options_apply();
 #endif
     temp_r29 = OSGetArenaLo();
     temp_r28 = OSGetArenaHi();
@@ -144,6 +150,18 @@ void fn_80005B10(void *arg0) {
     r = 320.0 + cx;
     t = cy - 240.0;
     b = 240.0 + cy;
+#ifdef TARGET_PS3
+    {
+        /* The title module's logos follow in the same places: narrower in 16:9, and 8/9 of the size when they are 2X. */
+        f64 size = ps3_hud_size() != 0 ? 8.0 / 9.0 : 1.0;
+        f64 width = ps3_widescreen() ? size * 0.75 : size;
+
+        l = cx - 320.0 * width;
+        r = cx + 320.0 * width;
+        t = cy - 240.0 * size;
+        b = cy + 240.0 * size;
+    }
+#endif
 
     GX_WRITE_F32(l);
     GX_WRITE_F32(t);
