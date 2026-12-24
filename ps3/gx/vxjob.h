@@ -10,6 +10,7 @@
 bool vx_init(void);
 // True while the SPU converts: ring outputs then start 16-byte aligned (vx_align).
 bool vx_running(void);
+bool vx_load(SpuLoad* out);
 // Queues the conversion of count vertices into out (the vertex ring, 16-byte aligned). False when the caller
 // converts on the PPE: the SPU is off or the draw is too large.
 bool vx_submit(const VtxLayout* l, const GpState* s, const u8* in, u32 count, u8* out);

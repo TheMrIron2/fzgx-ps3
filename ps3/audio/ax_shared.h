@@ -4,6 +4,8 @@
 // Shared by the PPU and the audio SPU program, which plays the GameCube DSP and AI. Both are big-endian.
 #include <stdint.h>
 
+#include "../gx/spu_load.h"
+
 #define AX_ARAM_SIZE 0x1000000
 #define AX_FRAME_SAMPLES 160 // 5 ms at 32 kHz, one AX frame
 #define AX_OUT_FRAMES 240    // the same 5 ms at the port's 48 kHz
@@ -40,7 +42,8 @@ typedef struct AxShared {
     uint32_t bad_commands;  // command lists cut short by an unknown command
     uint32_t buffer_waits;  // AI periods that were due before AIInitDMA named their buffer
     uint32_t overtaken;     // times the port played past the written frames
-    uint32_t spu_pad[10];
+    SpuLoad load;
+    uint32_t spu_pad[8];
 } __attribute__((aligned(128))) AxShared;
 
 #endif

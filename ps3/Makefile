@@ -205,15 +205,15 @@ abicheck:
 SPU_CC := $(PS3DEV)/spu/bin/spu-gcc
 SPU_CFLAGS := -O2 -Wall -ffunction-sections -fdata-sections -I$(PS3DEV)/spu/include
 spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/jpeg_spu.elf $(BUILD)/spu/smooth_spu.elf
-$(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c $(wildcard audio/*.h)
-$(BUILD)/spu/vx_spu.elf: gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
-$(BUILD)/spu/fe_spu.elf: gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
+$(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c gx/spu_load.h $(wildcard audio/*.h)
+$(BUILD)/spu/vx_spu.elf: gx/spu_load.h gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
+$(BUILD)/spu/fe_spu.elf: gx/spu_load.h gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
 # The game's decoder, as it is; the antialiasing program has it too, for the time between two pictures.
 JPEG_SPU_SRCS := gx/jpegspu.c gx/vxspu_cell.c gx/jpeg_shared.h gx/vxspu_io.h $(addprefix $(DECOMP)/src/dol/thp/,THPDec.c THPDec_draw.c THPBits.c)
 $(BUILD)/spu/jpeg_spu.elf: $(JPEG_SPU_SRCS)
 # Only the filter is worth -O3: with all of it the two do not fit into an SPU's 256 KB.
 $(BUILD)/spu/smooth_spu.elf: $(BUILD)/spu/smoothspu.o $(JPEG_SPU_SRCS)
-$(BUILD)/spu/smoothspu.o: gx/smoothspu.c gx/smooth_shared.h gx/jpeg_shared.h
+$(BUILD)/spu/smoothspu.o: gx/smoothspu.c gx/spu_load.h gx/smooth_shared.h gx/jpeg_shared.h
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -O3 -c $< -o $@
 $(BUILD)/spu/jpeg_spu.elf $(BUILD)/spu/smooth_spu.elf: SPU_CFLAGS += -I$(DECOMP)/include -DTARGET_PS3 -fno-strict-aliasing -fwrapv -Wno-unused-variable -Wno-unused-but-set-variable

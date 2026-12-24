@@ -100,6 +100,15 @@ bool vx_running(void)
     return running;
 }
 
+bool vx_load(SpuLoad* out)
+{
+    if (!running) {
+        return false;
+    }
+    *out = sh->load;
+    return true;
+}
+
 // Waits until at most left bytes of the queue are unfinished. False when the SPU stopped.
 static bool wait_queue(u32 left)
 {

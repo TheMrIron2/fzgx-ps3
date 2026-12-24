@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#include "spu_load.h"
+
 // The edges as bits, for each row of 64x64 tiles. As rows: 64 of SMOOTH_ROW_BYTES, half of it for edges against the row above,
 // half for those against the pixel before. As columns: the same two turned, each SMOOTH_COLUMN_BYTES: 8 bytes a column, from
 // column -64 on.
@@ -41,10 +43,11 @@ typedef struct SmoothShared {
     uint32_t done, ticks, most;   // the time of all pictures, and of the longest since most was read
     uint32_t done_pad[29];
 
-    // Each worker: the units of tiles it left, and its ticks at work.
+    // Each worker: the units of tiles it left, and its time at work, the video's pictures too.
     struct {
-        uint32_t left, busy;
-        uint32_t pad[30];
+        uint32_t left;
+        SpuLoad load;
+        uint32_t pad[29];
     } worker[SMOOTH_WORKERS];
 } __attribute__((aligned(128))) SmoothShared;
 

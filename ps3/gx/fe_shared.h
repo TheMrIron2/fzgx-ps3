@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "gx_regs.h"
+#include "spu_load.h"
 
 // The port's own commands, opcodes the GameCube does not have: the reader starts or stops (gp_use_reader), a copy into
 // game memory (gp_post_copy), a memory range the CPU rewrote (gp_post_mem_changed), and the start and end of a group of
@@ -47,7 +48,8 @@ typedef struct FeShared {
     uint32_t bad;            // commands dropped: an address that maps to nothing, or a size no command has
     uint32_t done;           // the turn that the SPU has taken up
     uint32_t lists, unseen_lists; // lists called, and those with nothing in the picture
-    uint32_t spu_pad[23];
+    SpuLoad load;
+    uint32_t spu_pad[21];
 } __attribute__((aligned(128))) FeShared;
 
 typedef struct FeRegion {

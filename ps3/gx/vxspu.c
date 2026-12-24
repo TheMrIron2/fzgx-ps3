@@ -112,6 +112,7 @@ void vx_spu_main(uint32_t shared_ea)
             vxio_wait_us(2);
             continue;
         }
+        load_begin();
         off = tail % VX_RING_SIZE;
         n = head - tail;
         n = n < VX_RING_SIZE - off ? n : VX_RING_SIZE - off;
@@ -145,6 +146,7 @@ void vx_spu_main(uint32_t shared_ea)
         sh_out.tail = tail;
         sh_out.done = done;
         sh_out.errors = errors;
+        load_end(&sh_out.load);
         // After the vertices: each transfer above is done before the next one starts.
         vxio_put(&sh_out.tail, shared_ea + 128, 128);
     }

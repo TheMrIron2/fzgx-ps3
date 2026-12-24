@@ -11,6 +11,8 @@
 #include "../gx/fe.h"
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
+#include "../gx/smooth_shared.h"
+#include "../gx/vxjob.h"
 #include "../os/diag.h"
 #include "../os/intr.h"
 #include "../os/late.h"
@@ -221,6 +223,42 @@ void ps3_audio_stats(u32 out[6]);
 // decomp/src/dol/adx/adx_tlk.c, where a program links it.
 void ps3_adxt_state(s32 index, s32 out[5]) __attribute__((weak));
 
+void ps3_audio_load(SpuLoad* out);
+
+// Each SPU's time at work since the last heartbeat, and its longest piece of work of the last second.
+static void log_spus(u32 n)
+{
+    static const char* const names[] = { "sound", "vertices", "commands", "smooth 0", "smooth 1", "smooth 2" };
+    enum { SPUS = 3 + SMOOTH_WORKERS };
+    static u32 last[SPUS];
+    static uint64_t last_time;
+    const uint64_t time = ps3_prof_now(), ticks = time - last_time;
+    char line[256];
+    int len = 0;
+    u32 i;
+
+    for (i = 0; i < SPUS; i++) {
+        SpuLoad l = { 0, 0 };
+        bool runs = true;
+
+        if (i == 0) {
+            ps3_audio_load(&l);
+        } else {
+            runs = i == 1 ? vx_load(&l) : i == 2 ? fe_load(&l) : dev_smooth_load(i - 3, &l);
+        }
+        if (runs && ticks != 0) {
+            len += snprintf(line + len, sizeof(line) - len, "%s %s %u (%u)", len != 0 ? "," : "", names[i],
+                            (u32) ((uint64_t) (l.busy - last[i]) * 1000 / ticks),
+                            (u32) ((uint64_t) l.most * 1000000 / ps3_sys_timebase_freq()));
+        }
+        last[i] = l.busy;
+    }
+    if (last_time != 0) {
+        OSReport("heartbeat %u: SPUs, per mille at work (longest us):%s\n", n, line);
+    }
+    last_time = time;
+}
+
 static void log_audio(u32 n)
 {
     static u32 last[6];
@@ -337,6 +375,7 @@ static void heartbeat_main(void* arg)
                      q == NULL ? "nothing" : q == &retrace_queue ? "the retrace queue" : "the queue at", q);
         }
         log_audio(n);
+        log_spus(n);
         // The scheduler switches threads only where the running one calls the OS (os/thread.c).
         OSReport("heartbeat %u: the longest wait for a thread switch so far: %u us\n", n,
                  (u32) (ps3_diag.switch_late_max * 1000000 / ps3_sys_timebase_freq()));

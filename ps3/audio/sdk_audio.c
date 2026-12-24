@@ -145,6 +145,11 @@ static void start(void)
     }
 }
 
+void ps3_audio_load(SpuLoad* out)
+{
+    *out = shared.load;
+}
+
 // The AX statistics the audio program keeps, for the log.
 void ps3_audio_stats(u32 out[6])
 {

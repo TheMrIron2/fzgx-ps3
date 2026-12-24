@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+#include "spu_load.h"
 #include "vtx_step.h"
 
 // The entry ring; positions count bytes over its laps. An entry never crosses the ring end.
@@ -54,7 +55,8 @@ typedef struct VxShared {
     uint32_t tail;   // bytes the SPU has finished
     uint32_t done;   // entries it has finished
     uint32_t errors; // entries it skipped: bad sizes
-    uint32_t spu_pad[29];
+    SpuLoad load;
+    uint32_t spu_pad[27];
 } __attribute__((aligned(128))) VxShared;
 
 #endif

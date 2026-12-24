@@ -16,6 +16,7 @@ bool fe_counts(u32* read, u32* kept, u32* idle_us);
 
 // The lists called so far, and those of them that had nothing in the picture.
 bool fe_lists(u32* called, u32* unseen);
+bool fe_load(SpuLoad* out);
 // FE_UNSEEN_*. Any thread; the reader sees it soon.
 void fe_set_unseen(u32 what);
 // The GP thread: the box of a list it has read, for the reader. check is filled in here.

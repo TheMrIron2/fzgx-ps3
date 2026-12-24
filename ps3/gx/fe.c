@@ -67,6 +67,15 @@ bool fe_counts(u32* read, u32* kept, u32* idle_us)
     return true;
 }
 
+bool fe_load(SpuLoad* out)
+{
+    if (shared == NULL) {
+        return false;
+    }
+    *out = shared->load;
+    return true;
+}
+
 bool fe_lists(u32* called, u32* unseen)
 {
     if (shared == NULL || !(shared->turn & 1)) {

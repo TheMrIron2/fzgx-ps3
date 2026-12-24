@@ -83,6 +83,7 @@ static inline uint32_t least(uint32_t a, uint32_t b)
 // Each look at the shared lines takes them from the PPU's cache: not all the time.
 static void idle(void)
 {
+    load_end(&spu.load);
     vxio_wait_us(2);
     spu.idle_us += 2;
 }
@@ -105,6 +106,7 @@ static void publish_output(void)
                 idle();
             }
         }
+        load_begin();
         vxio_put(out_buf + (from - out_base), ppu.out_ea + (from & (ppu.out_size - 1)), to - from);
         out_sent = out_pos;
     }
@@ -398,6 +400,7 @@ static void wait_copies(void)
     for (read_shared(); ppu.out_tail != out_pos; read_shared()) {
         idle();
     }
+    load_begin();
 }
 
 // The PPU starts the reader, or stops it. It has read every command, so all of its state is new at a start.
@@ -434,9 +437,12 @@ static void read_stream(Src* s)
         // Nothing more: the GP thread gets all there is meanwhile.
         send_registers();
         publish();
+        // The sum goes out with the next output.
+        load_end(&spu.load);
         for (;;) {
             read_shared();
             if (ppu.turn != spu.done) {
+                load_begin();
                 // Again: what the PPU wrote before the turn is there now, which one look at both does not promise.
                 read_shared();
                 turn(s);
@@ -451,6 +457,7 @@ static void read_stream(Src* s)
             }
             idle();
         }
+        load_begin();
         waited = 1;
     }
     if (!waited) {
@@ -800,5 +807,6 @@ void fe_spu_main(uint32_t shared_ea)
 {
     shared_at = shared_ea;
     read_shared();
+    load_begin();
     run(&in);
 }

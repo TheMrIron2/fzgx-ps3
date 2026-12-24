@@ -94,6 +94,9 @@ void dev_surface_give(uint32_t offset);
 // worked on, and after limit_us the rest stays as it is: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.
 bool dev_smooth(uint32_t offset, uint32_t w, uint32_t h, uint32_t limit_us);
 void dev_smooth_wait(void);
+// The load of its SPU i; false when there is none.
+struct SpuLoad;
+bool dev_smooth_load(uint32_t i, struct SpuLoad* out);
 // The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
 // of a draw's pixels away before the RSX shades them.
 void dev_zcull(uint32_t offset, uint32_t w, uint32_t h, uint32_t samples);

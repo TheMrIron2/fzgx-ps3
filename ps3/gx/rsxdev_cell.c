@@ -1236,6 +1236,15 @@ static void smooth_log(void)
     left = now;
 }
 
+bool dev_smooth_load(u32 i, SpuLoad* out)
+{
+    if (smooth == NULL || i >= smooth->workers) {
+        return false;
+    }
+    *out = smooth->worker[i].load;
+    return true;
+}
+
 void dev_smooth_wait(void)
 {
     if (smooth != NULL && smooth_asked != 0) {

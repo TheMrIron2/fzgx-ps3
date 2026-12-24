@@ -428,6 +428,12 @@ bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
     return true;
 }
 
+struct SpuLoad;
+bool dev_smooth_load(u32 i, struct SpuLoad* out)
+{
+    return false;
+}
+
 void dev_smooth_wait(void)
 {
 }

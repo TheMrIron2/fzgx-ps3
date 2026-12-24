@@ -720,6 +720,7 @@ static void ai_tick(int running)
     static float out[AX_OUT_FRAMES * 2] __attribute__((aligned(16)));
     uint32_t m;
 
+    load_begin();
     if (running && shared.ai_addr != 0 && shared.ai_length >= sizeof(in)) {
         get_any(in, shared.ai_addr, sizeof(in));
     } else {
@@ -740,6 +741,7 @@ static void ai_tick(int running)
     ai_last[1] = in[2 * (AX_FRAME_SAMPLES - 1)];
     write_port(out);
     shared.ticks++;
+    load_end(&shared.load);
 }
 
 static void refresh_control(void)
@@ -755,17 +757,20 @@ static int handle_mail(void)
     if (io_mail_count() == 0) {
         return 0;
     }
+    load_begin();
     mail = io_mail_read();
     if (mail == AX_MAIL_QUIT) {
         return -1;
     }
     if ((mail & 0xFFFF0000) == MAIL_CMDLIST) {
         run_cmdlist(io_mail_read(), mail & 0xFFFF);
+        load_end(&shared.load);
         put_stats();
         io_event(AX_EV_DSP);
         return 1;
     }
     // Task mails (0xCDD1xxxx) need no answer from this program.
+    load_end(&shared.load);
     return 0;
 }
 

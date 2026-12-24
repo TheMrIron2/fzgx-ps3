@@ -864,6 +864,13 @@ static void smooth(int worker, uint32_t start)
     }
 }
 
+static void put_load(uint32_t worker)
+{
+    load_end(&sh.worker[worker].load);
+    put(&sh.worker[worker], shared_at + AT_WORKER + worker * 128, 128, 3);
+    wait(1 << 3);
+}
+
 // arg: the SmoothShared; the worker's number in the upper half.
 int main(uint64_t arg)
 {
@@ -886,7 +893,11 @@ int main(uint64_t arg)
         if (sh.asked == picture) {
             // The last of the workers has the video too: it needs a few ms of some pictures, before a race.
             if (sh.jpeg != 0 && worker == sh.workers - 1) {
-                jpeg_spu_step(sh.jpeg, (uint8_t*) &m);
+                load_begin();
+                if (jpeg_spu_step(sh.jpeg, (uint8_t*) &m)) {
+                    put_load(worker);
+                }
+                load_clock.on = 0;
             }
             while (start - spu_read_decrementer() < 20 * 80) { // 20 us
             }
@@ -894,12 +905,11 @@ int main(uint64_t arg)
         }
         // What the RSX's thread wrote for it is older than the number.
         picture = sh.asked;
+        load_begin();
         get(&sh.from, shared_at + 128, 128, 3);
         wait(1 << 3);
         smooth((int) worker, start);
-        sh.worker[worker].busy += start - spu_read_decrementer();
-        put(&sh.worker[worker], shared_at + AT_WORKER + worker * 128, 128, 3);
-        wait(1 << 3);
+        put_load(worker);
     }
     spu_thread_exit(0);
     return 0;
