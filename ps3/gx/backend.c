@@ -4792,7 +4792,8 @@ static float window_depth(const GpState* s, float eye)
                     16777215.0);
 }
 
-// Whether the layers can be joined: they add to the picture (its alpha too, but not a fixed one), write no depth, and their depth test, if any, is "nearer".
+// Whether the layers can be joined: they add to the picture (its alpha too, but not a fixed one) and write no depth, and
+// their depth test, if any, is "nearer".
 static bool glow_joins(const GpState* s, const float bounds[6])
 {
     const u32 *x = s->xf_regs, zmode = s->bp[0x40], cm0 = s->bp[0x41], func = (zmode >> 1) & 7, src = (cm0 >> 8) & 7;

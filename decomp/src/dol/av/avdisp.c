@@ -400,6 +400,11 @@ void fn_80077E7C(AvModel *model) {
     EndModel(model);
 }
 
+#ifdef TARGET_PS3
+/* A bit for each material of the next models that fn_80077F8C leaves out. */
+u32 ps3_av_skip;
+#endif
+
 void fn_80077F8C(AvModel *model) {
     AvMaterial *material = (AvMaterial *)((u8 *)model + model->materialOffset);
     AvTexture *textures = (AvTexture *)(model + 1);
@@ -413,6 +418,12 @@ void fn_80077F8C(AvModel *model) {
         fn_800786B0(model, (AvSkinList *)material, textures);
     } else {
         for (i = 0; i < model->opaqueCount + model->translucentCount; i++) {
+#ifdef TARGET_PS3
+            if (ps3_av_skip != 0 && i < 32 && ((ps3_av_skip >> i) & 1)) {
+                material = NextMaterial(material);
+                continue;
+            }
+#endif
             material = fn_800789D8(model, material, textures);
         }
     }

@@ -40,7 +40,7 @@ They have three properties that the GameCube had no use for and the RSX has:
 
 So the game draws them as one group, a veil (`ps3_gx_veil`). The RSX joins them in a 480 pixel wide picture and draws that once over the screen. It is not a choice in the menu, because the picture is the same to within the rounding of 8 bits. `veils=0` in options.txt turns it off to measure it.
 
-What still remains is other true overdraw, for example the glow of engines, which does test depth. Half resolution would need a smaller copy of the depth buffer, and edges need care.
+The glow of engines does test depth, so it needs one step more (`ps3_gx_glow`). A flame is up to 21 sprites that face the camera, each a little farther, and only adds light. They are joined in the same small picture without depth. That picture is then laid over the screen in one draw at the depth of the farthest sprite, so it covers just what is behind the whole flame. Where the scene is between the nearest and the farthest sprite, they are drawn as before. The depth bounds test of the RSX, which the GameCube does not have, limits them to those pixels. No smaller depth buffer is needed, and edges stay as sharp as they were. This is done only when the sprites together cover more than 1.5 screens.
 
 ## The design
 

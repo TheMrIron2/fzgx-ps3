@@ -125,6 +125,8 @@ int main(void)
         rsxSetDepthTestEnable(ctx, a & 1);
         rsxSetDepthFunc(ctx, c);
         rsxSetDepthWriteEnable(ctx, b & 1);
+        rsxSetDepthBounds(ctx, (f32) (a & 0xFFFF) / 65536.0f, (f32) (b & 0xFFFF) / 65536.0f);
+        rsxSetDepthBoundsTestEnable(ctx, d & 1);
         rsxSetBlendEnable(ctx, c & 1);
         rsxSetBlendFunc(ctx, (u16) a, (u16) b, (u16) c, (u16) d);
         rsxSetBlendEquation(ctx, (u16) d, (u16) a);
@@ -135,6 +137,7 @@ int main(void)
         p = cmd_1(own, NV40TCL_TEX_CACHE_CTL, GCM_INVALIDATE_TEXTURE);
         p = cmd_scissor(p, a & 0xFFFF, a >> 16, b & 0xFFFF, b >> 16);
         p = cmd_depth(p, a & 1, c, b & 1);
+        p = cmd_depth_bounds(p, d & 1, (f32) (a & 0xFFFF) / 65536.0f, (f32) (b & 0xFFFF) / 65536.0f);
         p = cmd_1(p, NV40TCL_BLEND_ENABLE, c & 1);
         p = cmd_blend_func(p, a & 0xFFFF, b & 0xFFFF, c & 0xFFFF, d & 0xFFFF);
         p = cmd_blend_equation(p, d & 0xFFFF, a & 0xFFFF);

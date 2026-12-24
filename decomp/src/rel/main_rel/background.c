@@ -1896,6 +1896,25 @@ extern s32 fn_1_15578(void *, fn_1_11544_LiveCamVec *, void *, void *, u32, void
 #define STATE (*state)
 #define BURNER_MAX(a, b) ((a) > (b) ? (a) : (b))
 
+#ifdef TARGET_PS3
+/* Big Blue has two skies in the same place, one for the camera above the water and one for below. Near the start both are
+ * shown, the second over the first: the same dome twice. It is drawn first here, once, and the first sky's dome only where
+ * it is nearer. The rest of the two skies, which blends, is drawn as before. */
+extern u32 ps3_av_skip;
+#define SKY_DOME 2 /* the bit of the dome's material */
+
+static void *sky_under(const fn_1_9AF80_Obj *obj, u32 mask) {
+    const fn_1_9AF80_Obj *under = obj + 1;
+
+    if (fn_1_7B054() != 14 || (obj->unk_4 & mask) == 0 || (under->unk_4 & mask) == 0 || obj->flags != under->flags ||
+        memcmp(&obj->pos, &under->pos, 12) != 0 || memcmp(obj->rot, under->rot, sizeof(obj->rot)) != 0 ||
+        memcmp(&obj->scale, &under->scale, 12) != 0 || under->alpha != 0.0f) {
+        return NULL;
+    }
+    return (void *)under->model->sub->unk_8;
+}
+#endif
+
 void fn_1_9BBE4(void *arg0, u32 arg1, u32 arg2, Fn183D28Vec3 *arg3) {
     static BackgroundFxKey keys_a[4] = {
         {0, lbl_1_data_2C86C, 0, 240.0f},
@@ -1951,6 +1970,9 @@ void fn_1_9BBE4(void *arg0, u32 arg1, u32 arg2, Fn183D28Vec3 *arg3) {
     GXColor loc_10;
     s32 loc_54;
     u32 *light;
+#ifdef TARGET_PS3
+    s32 under_drawn = FALSE;
+#endif
 
     previous = 0;
     texture_active = 0;
@@ -2180,7 +2202,33 @@ void fn_1_9BBE4(void *arg0, u32 arg1, u32 arg2, Fn183D28Vec3 *arg3) {
                 fn_1_9D3E8((void *)v31, *(void **)(v35 + 4), (void *)lbl_1_data_2C830[*(u32 *)v35].indices);
                 previous = 0;
             } else if ((OBJ->flags & 0x200000) != 0) {
+#ifdef TARGET_PS3
+                /* The skies are the first two objects. */
+                if (v15 == 0 && arg3 == 0 && lbl_1_data_2A7E0.unk_0 == 4) {
+                    void *under = sky_under(OBJ, STATE.unk_50);
+
+                    under_drawn = under != NULL;
+                    if (under != NULL) {
+                        ps3_av_skip = ~SKY_DOME;
+                        fn_1_556B8(under);
+                        ps3_av_skip = 0;
+                        fn_1_55FC4(v20);
+                        fn_1_55FF0(loc_2C);
+                        fn_1_56000(1, 1, 1);
+                        fn_1_556B8((void *)v31);
+                        fn_1_56000(1, 3, 1);
+                        previous = 0;
+                        goto next;
+                    }
+                } else if (v15 == 1 && under_drawn) {
+                    ps3_av_skip = SKY_DOME;
+                    under_drawn = FALSE;
+                }
+#endif
                 fn_1_556B8((void *)v31);
+#ifdef TARGET_PS3
+                ps3_av_skip = 0;
+#endif
                 previous = 0;
             } else if ((*(u32 *)OBJ->model & 0x20) != 0) {
                 fn_80077E7C((void *)v31);
