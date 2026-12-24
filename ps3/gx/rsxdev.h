@@ -242,6 +242,10 @@ enum {
     DEV_KINDS
 };
 void dev_time_kind(int kind);
+// As dev_time_kind, for one draw: its time also goes to dev_draw_ns[draw], some pictures later. While the time is measured.
+#define DEV_TIMED_DRAWS 256
+extern uint32_t dev_draw_ns[DEV_TIMED_DRAWS];
+void dev_time_draw(int kind, uint32_t draw);
 // Flips that the RSX was told to make and that no retrace has shown yet. Any thread.
 uint32_t dev_flips_pending(void);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).

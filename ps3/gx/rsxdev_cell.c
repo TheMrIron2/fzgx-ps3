@@ -92,6 +92,10 @@ static u32 time_piece, time_read;
 static int time_kind;
 static u8 piece_kind[TIMED];
 static u32 piece_picture[TIMED];
+// Of dev_time_draw: the draw + 1, or 0.
+static u32 time_draw;
+static u16 piece_draw[TIMED];
+u32 dev_draw_ns[DEV_TIMED_DRAWS];
 
 void dev_time(bool on)
 {
@@ -104,6 +108,7 @@ static void time_begin(void)
         time_open = true;
         piece_kind[time_piece % TIMED] = (u8) time_kind;
         piece_picture[time_piece % TIMED] = flips_queued;
+        piece_draw[time_piece % TIMED] = (u16) time_draw;
         rsxSetTimeStamp(ctx, time_piece % TIMED * 2);
     }
 }
@@ -130,6 +135,9 @@ static void time_end(void)
         // The pieces follow each other. One from before the last one's end has the start of an older piece in its place.
         if (from < to && from >= last && to - from < 1000000000) {
             last = to;
+            if (piece_draw[time_read % TIMED] != 0) {
+                dev_draw_ns[piece_draw[time_read % TIMED] - 1] += (u32) (to - from);
+            }
             to = (to - from) * ps3_sys_timebase_freq() / 1000000000;
             ps3_prof.ticks[PROF_RSX] += to;
             ps3_prof.rsx_kinds[piece_kind[time_read % TIMED]] += to;
@@ -224,12 +232,13 @@ static inline void cmd_end(CmdPtr p)
     ctx->current = (u32*) p;
 }
 
-void dev_time_kind(int kind)
+static void time_split(int kind, u32 draw)
 {
-    if (kind == time_kind) {
+    if (kind == time_kind && draw == time_draw) {
         return;
     }
     time_kind = kind;
+    time_draw = draw;
     // Room for both times first: a new segment ends the piece by itself.
     if (time_open && cmd_begin(8) != NULL) {
         time_end();
@@ -237,6 +246,16 @@ void dev_time_kind(int kind)
             time_begin();
         }
     }
+}
+
+void dev_time_kind(int kind)
+{
+    time_split(kind, 0);
+}
+
+void dev_time_draw(int kind, u32 draw)
+{
+    time_split(kind, draw + 1);
 }
 
 void dev_set_flush_hook(void (*fn)(void))

@@ -3020,6 +3020,95 @@ static int draw_kind(void)
            memo.dst_mode == DST_TWO_PASSES ? DEV_KIND_HAZE : DEV_KIND_CLEAR;
 }
 
+// When the clear draws of a picture took the RSX long: the time of each in a later one, then in one without the anisotropic
+// filter. The dearest go to the log. While the times are measured (dev_time).
+enum { DEAR_US = 7000, DEAR_LATE = 8, DEAR_SHOWN = 8, DEAR_MOST = 40 };
+static struct {
+    enum { DEAR_IDLE, DEAR_TIMED, DEAR_WAIT } step;
+    bool plain;
+    int aniso; // to give back
+    u32 n, left, reports;
+    uint64_t before;
+    struct {
+        u16 src, dst, w[2], h[2];
+        u8 kind, units, samples, write;
+        u32 count, addr;
+    } d[DEV_TIMED_DRAWS];
+} dear;
+
+// At each present.
+static void dear_step(void)
+{
+    const uint64_t now = ps3_prof.rsx_kinds[DEV_KIND_CLEAR];
+    u32 i, k, sum = 0;
+
+    if (dear.step == DEAR_IDLE) {
+        if (dear.reports < DEAR_MOST && (now - dear.before) * 1000000 / ps3_sys_timebase_freq() > DEAR_US && dear.before != 0) {
+            dear.step = DEAR_TIMED;
+            dear.n = 0;
+            memset(dev_draw_ns, 0, sizeof(dev_draw_ns));
+            dear.aniso = aniso;
+            if (dear.plain) {
+                aniso = 1;
+                textures_bound = false;
+            }
+        }
+    } else if (dear.step == DEAR_TIMED) {
+        dear.step = DEAR_WAIT;
+        dear.left = DEAR_LATE;
+        if (dear.plain) {
+            aniso = dear.aniso;
+            textures_bound = false;
+        }
+    } else if (--dear.left == 0) {
+        for (i = 0; i < dear.n; i++) {
+            sum += dev_draw_ns[i] / 1000;
+        }
+        ps3_log("backend: picture %u%s: %u clear draws, %u us\n", stats.presents, dear.plain ? " without anisotropy" : "", dear.n,
+                sum);
+        for (k = 0; k < DEAR_SHOWN && k < dear.n; k++) {
+            u32 best = 0;
+
+            for (i = 1; i < dear.n; i++) {
+                best = dev_draw_ns[i] > dev_draw_ns[best] ? i : best;
+            }
+            ps3_log("backend: draw %u: %u us, kind %u, blend %x %x, depth write %u, %u vertices, %ux, textures %02x: %ux%u at %x, "
+                    "%ux%u\n", best, dev_draw_ns[best] / 1000, dear.d[best].kind, dear.d[best].src, dear.d[best].dst,
+                    dear.d[best].write, dear.d[best].count, dear.d[best].samples, dear.d[best].units, dear.d[best].w[0],
+                    dear.d[best].h[0], dear.d[best].addr, dear.d[best].w[1], dear.d[best].h[1]);
+            dev_draw_ns[best] = 0;
+        }
+        dear.step = DEAR_IDLE;
+        dear.plain = !dear.plain;
+        dear.reports++;
+    }
+    dear.before = now;
+}
+
+static void dear_draw(int kind, u32 count)
+{
+    int i, k = 0;
+
+    memset(&dear.d[dear.n], 0, sizeof(dear.d[0]));
+    dear.d[dear.n].kind = (u8) kind;
+    dear.d[dear.n].src = memo.blend_src;
+    dear.d[dear.n].dst = memo.blend_dst;
+    dear.d[dear.n].write = memo.depth_write;
+    dear.d[dear.n].count = count;
+    dear.d[dear.n].units = (u8) memo.tex_used;
+    // The largest that the program samples come last in most materials: the first two of them all.
+    for (i = 0; i < 8 && k < 2; i++) {
+        if (((memo.tex_used >> i) & 1) && bound[i] != NULL && bound[i]->width * bound[i]->height > 64) {
+            dear.d[dear.n].w[k] = (u16) bound[i]->width;
+            dear.d[dear.n].h[k] = (u16) bound[i]->height;
+            dear.d[dear.n].addr = k == 0 ? bound[i]->addr : dear.d[dear.n].addr;
+            dear.d[dear.n].samples = bound_aniso[i];
+            k++;
+        }
+    }
+    dev_time_draw(kind, dear.n++);
+}
+
 // One RSX draw of a GX draw under the state of draw_setup, or two for a constant destination alpha: first the alpha
 // alone, against the depths the draw itself finds, then the colours. One will do where the program's alpha is always 1.
 static void issue(bool indexed, u32 prim, u32 at, u32 count)
@@ -3030,7 +3119,11 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         return;
     }
 #endif
-    dev_time_kind(draw_kind());
+    if (dear.step == DEAR_TIMED && !veil.on && dear.n < DEV_TIMED_DRAWS && draw_kind() == DEV_KIND_CLEAR) {
+        dear_draw(DEV_KIND_CLEAR, count);
+    } else {
+        dev_time_kind(draw_kind());
+    }
     before_rsx_draw();
     if (memo.dst_mode == DST_TWO_PASSES && (memo.dst_one || memo.dst_cover)) {
         // The program's own alpha of 1 is the constant 255: no blend at all.
@@ -6054,6 +6147,7 @@ void gx_rsx_present(u32 xfb)
                 dev_finish();
             }
             stats.presents++;
+            dear_step();
             // The present pass leaves its own state, and the console's flip runs gcm's state reset (all texture units
             // off). The present can come mid-frame, so every binding goes; A/B: the old way, which drew those black.
             efb_bound = false;
