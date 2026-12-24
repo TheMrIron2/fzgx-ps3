@@ -69,6 +69,7 @@ int main(void)
     ARQRequest req;
     time_t start = time(NULL);
     u32 aram, i, first, breaks = 0, stats[6];
+    BOOL interrupts;
     int ok;
 
     for (i = 0; i < SAMPLES; i++) {
@@ -86,6 +87,9 @@ int main(void)
     ARQPostRequest(&req, 0, 0, 1, (u32) (uintptr_t) pcm16, aram, sizeof(pcm16), NULL);
     aram /= 2;
 
+    // As the game does: AX's interrupt copies the fields that sync names and then clears it. It is a thread here, and
+    // one that came between would lose a field.
+    interrupts = OSDisableInterrupts();
     voice = AXAcquireVoice(15, NULL, 0);
     addr.loopFlag = 1;
     addr.format = 0x0A;
@@ -101,6 +105,7 @@ int main(void)
     voice->pb.mixerCtrl = 1; // left only
     voice->pb.ve.currentVolume = 0x7FFF;
     voice->sync |= AX_SYNC_FLAG_COPYAXPBMIX | AX_SYNC_FLAG_COPYMXRCTRL | AX_SYNC_FLAG_COPYVOL;
+    OSRestoreInterrupts(interrupts);
     AXRegisterCallback(on_frame);
 
     while (host_captured < PLAY_FRAMES + 48000) {
