@@ -759,6 +759,10 @@ static void run(Src* s)
             }
             p = pass(s, n);
             break;
+        case OP_PS3_WIPE:
+            n = 5;
+            p = pass(s, n);
+            break;
         case OP_PS3_VEIL:
             n = 2;
             p = pass(s, n);

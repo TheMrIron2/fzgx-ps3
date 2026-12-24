@@ -281,6 +281,16 @@ void fn_80008204(GXColor *color) {
         break;
     }
 
+#ifdef TARGET_PS3
+    /* The RSX clears faster than it draws, and not at all where this is cleared again before a draw. The state
+     * above stays for what follows. */
+    {
+        extern void ps3_gx_wipe(u32 argb);
+
+        ps3_gx_wipe((u32)c.a << 24 | (u32)c.r << 16 | (u32)c.g << 8 | c.b);
+        return;
+    }
+#endif
     lbl_8006DAEC();
     lbl_8006D758();
     GXLoadPosMtxImm(lbl_801A6D00->mtxA, 0);

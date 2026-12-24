@@ -118,8 +118,8 @@ static struct {
 static u32 nfills, fill_at, fill_copies; // display copies, or changes of the EFB's memory: each is a picture drawn
 static u32 fill_efb;
 // Same: shaded, but the colour in memory stays as it was. Clear: the program's alpha is 0.
-static __thread u32 row_shaded, row_hidden, row_same, row_clear, row_full;
-static u32 draw_shaded, draw_hidden, draw_same, draw_clear, draw_full;
+static __thread u32 row_shaded, row_hidden, row_same, row_clear, row_full, row_killed;
+static u32 draw_shaded, draw_hidden, draw_same, draw_clear, draw_full, draw_killed;
 FILE* soft_trace; // a line for each draw that is drawn: what it costs and how it is drawn
 
 // For the trace: the draw that last gave each pixel of the game's picture a solid colour. When another one covers it, the
@@ -185,7 +185,7 @@ static void trace_draw(u32 count)
             fprintf(soft_trace, " tex%u %x %ux%u", i, tex[i].offset, tex[i].width, tex[i].height);
         }
     }
-    fputc('\n', soft_trace);
+    fprintf(soft_trace, " killed %u\n", draw_killed);
 }
 
 static void fill_program(void)
@@ -911,6 +911,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
         col[i] = clamp01(col[i]);
     }
     if (alpha_on && !compare(alpha_func, floorf(col[3] * 255.0f + 0.5f), (float) alpha_ref)) {
+        row_killed++;
         return 0;
     }
     row_clear += col[3] * 255.0f < 0.5f;
@@ -967,7 +968,7 @@ static u32 rows(int first, int step)
     u32 pixels = 0;
     int x, y;
 
-    row_shaded = row_hidden = row_same = row_clear = row_full = 0;
+    row_shaded = row_hidden = row_same = row_clear = row_full = row_killed = 0;
     for (y = job.y0 + first; y < job.y1; y += step) {
         bool inside = false;
 
@@ -993,6 +994,7 @@ static u32 rows(int first, int step)
         __atomic_fetch_add(&draw_same, row_same, __ATOMIC_RELAXED);
         __atomic_fetch_add(&draw_clear, row_clear, __ATOMIC_RELAXED);
         __atomic_fetch_add(&draw_full, row_full, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&draw_killed, row_killed, __ATOMIC_RELAXED);
     }
     return pixels;
 }
@@ -1214,7 +1216,7 @@ void dev_draw(u32 prim, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
-        draw_shaded = draw_hidden = draw_same = draw_clear = draw_full = 0;
+        draw_shaded = draw_hidden = draw_same = draw_clear = draw_full = draw_killed = 0;
     }
     for (i = 0; i < count; i++) {
         transform(i, &v[i]);
@@ -1271,7 +1273,7 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
-        draw_shaded = draw_hidden = draw_same = draw_clear = draw_full = 0;
+        draw_shaded = draw_hidden = draw_same = draw_clear = draw_full = draw_killed = 0;
     }
     for (i = 0; i < count; i++) {
         u32 k = (u32) (p[2 * i] << 8 | p[2 * i + 1]);
@@ -1306,6 +1308,10 @@ void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
 
     if (dropping()) {
         return;
+    }
+    if (soft_trace != NULL) {
+        fprintf(soft_trace, "wipe %u %u,%u %ux%u color %d%d depth %d %08x of %x\n", presents, sc_x, sc_y, sc_w, sc_h, color,
+                alpha, depth, argb, target.color_offset);
     }
     for (y = sc_y; y < sc_y + sc_h && y < target.height; y++) {
         for (x = sc_x; x < sc_x + sc_w && x < target.width; x++) {

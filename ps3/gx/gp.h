@@ -73,6 +73,8 @@ typedef struct GpBackend {
     void (*veil)(GpState* s, bool on);
     // ps3_gx_glow. May be NULL.
     void (*glow)(GpState* s, u32 step, const float bounds[6]);
+    // ps3_gx_wipe.
+    void (*wipe)(GpState* s, u32 argb);
 } GpBackend;
 
 // One draw of a display list (gp_list_draws).
@@ -100,6 +102,9 @@ void gp_post_mem_changed(const void* p, u32 size);
 // depth, and each blends as 1 - (1 - picture) * (1 - draw), so their order does not count: Sand Ocean's clouds of dust.
 // Their textures are far larger on the screen than in memory, so the backend may join them at a smaller size first.
 void ps3_gx_veil(int on);
+// The game thread only, not in a display list: a rectangle of one colour at the far plane over the whole viewport, as far as
+// the scissor goes, written as the colour and depth modes say but whatever the depth test. Without a draw.
+void ps3_gx_wipe(u32 argb);
 // Additive layers close behind each other, as an engine's flame, for the RSX to add up at a smaller size. The game draws the
 // same layers twice: after GLOW_JOIN and again after GLOW_REST, then GLOW_END. The first are added up, and laid over
 // the picture in one draw where it is behind all of them; the second only count where it is between them, so that every

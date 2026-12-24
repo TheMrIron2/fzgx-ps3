@@ -179,6 +179,105 @@ static void efb_cleared(u32 x, u32 y, u32 w, u32 h, u32 argb, bool all)
 }
 static const TexEntry* bound[8];
 
+// Clears of the EFB that wait: the colour's and the depth's. The game clears the same pixels two or three times before it
+// draws on them (a copy's clear, then a wipe), and clears some that it never draws on; the RSX writes its memory each
+// time. So a clear takes its part out of those that wait, and runs when something is about to be drawn or read there.
+typedef struct Wipe {
+    int x0, y0, x1, y1;
+    u32 value; // ARGB, or a 24-bit depth
+} Wipe;
+#define WIPES 16
+enum { WIPE_COLOR, WIPE_DEPTH };
+static struct {
+    Wipe r[WIPES];
+    int n;
+} wipes[2];
+
+static void wipe_run(int kind, int i)
+{
+    const Wipe w = wipes[kind].r[i];
+    bool color = kind == WIPE_COLOR, depth = !color;
+    u32 argb = color ? w.value : 0, z = depth ? w.value : 0;
+    int k;
+
+    wipes[kind].r[i] = wipes[kind].r[--wipes[kind].n];
+    for (k = 0; k < wipes[!kind].n; k++) {
+        const Wipe* o = &wipes[!kind].r[k];
+
+        // The same pixels of both: the RSX does them at once.
+        if (o->x0 == w.x0 && o->y0 == w.y0 && o->x1 == w.x1 && o->y1 == w.y1) {
+            *(color ? &z : &argb) = o->value;
+            color = depth = true;
+            wipes[!kind].r[k] = wipes[!kind].r[--wipes[!kind].n];
+            break;
+        }
+    }
+    if (!efb_bound) {
+        dev_target(&efb_target);
+        efb_bound = true;
+    }
+    dev_time_kind(DEV_KIND_COPY);
+    dev_scissor((u32) w.x0, (u32) w.y0, (u32) (w.x1 - w.x0), (u32) (w.y1 - w.y0));
+    dev_color_mask(true, true);
+    dev_clear(color, color, depth, argb, z);
+}
+
+// Runs those that touch the rectangle. The scissor and the colour mask are the caller's to set again.
+static void wipes_due(int x0, int y0, int x1, int y1)
+{
+    int kind, i;
+
+    for (kind = 0; kind < 2; kind++) {
+        for (i = wipes[kind].n - 1; i >= 0; i--) {
+            // Running one can take another of the other kind only, which this loop has not begun or has done.
+            const Wipe* w = &wipes[kind].r[i];
+
+            if (w->x0 < x1 && x0 < w->x1 && w->y0 < y1 && y0 < w->y1) {
+                wipe_run(kind, i);
+            }
+        }
+    }
+}
+
+static void wipe_add(int kind, int x0, int y0, int x1, int y1, u32 value)
+{
+    Wipe* r = wipes[kind].r;
+    int i, n;
+
+    if (x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    // Each that is cut leaves at most four.
+    if (wipes[kind].n > (WIPES - 1) / 4) {
+        wipes_due(0, 0, DEV_SURFACE_PITCH, DEV_SURFACE_PITCH);
+    }
+    n = wipes[kind].n;
+    for (i = n - 1; i >= 0; i--) {
+        const Wipe w = r[i];
+
+        if (w.x0 >= x1 || x0 >= w.x1 || w.y0 >= y1 || y0 >= w.y1) {
+            continue;
+        }
+        if (w.value == value && w.x0 <= x0 && w.y0 <= y0 && w.x1 >= x1 && w.y1 >= y1) {
+            return;
+        }
+        r[i] = r[--wipes[kind].n];
+        if (w.y0 < y0) {
+            r[wipes[kind].n++] = (Wipe) { w.x0, w.y0, w.x1, y0, w.value };
+        }
+        if (w.y1 > y1) {
+            r[wipes[kind].n++] = (Wipe) { w.x0, y1, w.x1, w.y1, w.value };
+        }
+        if (w.x0 < x0) {
+            r[wipes[kind].n++] = (Wipe) { w.x0, w.y0 > y0 ? w.y0 : y0, x0, w.y1 < y1 ? w.y1 : y1, w.value };
+        }
+        if (w.x1 > x1) {
+            r[wipes[kind].n++] = (Wipe) { x1, w.y0 > y0 ? w.y0 : y0, w.x1, w.y1 < y1 ? w.y1 : y1, w.value };
+        }
+    }
+    r[wipes[kind].n++] = (Wipe) { x0, y0, x1, y1, value };
+}
+
 // The constants as the RSX has them (float bits), and the rows changed since the last upload.
 static float vc[C_COUNT][4];
 static u32 vc_changed[(C_COUNT + 31) / 32];
@@ -1698,6 +1797,7 @@ static bool apply_state(const GpState* s)
         y1 = y1 > veil.to.height ? veil.to.height : y1;
     } else {
         efb_touch(x0, y0, x1, y1);
+        wipes_due(x0, y0, x1, y1);
     }
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
     if ((zmode & 1) && !veil.on) {
@@ -4275,6 +4375,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     DevTexture t;
     int i;
 
+    wipes_due((int) sx, (int) sy, (int) (sx + sw), (int) (sy + sh));
     dev_time_kind(DEV_KIND_COPY);
     memset(&t, 0, sizeof(t));
     t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
@@ -4371,6 +4472,8 @@ static u32 peek_count, peek_range[2]; // for the log
 
 static void peek_copy(u32 lines)
 {
+    const int rows = (int) lines;
+
     stats.peeks = peek_count;
     stats.peek_min = peek_range[0];
     stats.peek_max = peek_range[1];
@@ -4382,6 +4485,7 @@ static void peek_copy(u32 lines)
     peek_left--;
     lines = (lines + efb->peek_step - 1) / efb->peek_step;
     lines = lines > PEEK_BYTES / (efb->width * 4u) ? PEEK_BYTES / (efb->width * 4u) : lines;
+    wipes_due(0, 0, efb->width, rows);
     dev_read_local((void*) peek_mem, efb->width * 4u, efb_target.depth_offset, EFB_PITCH * efb->peek_step,
                    efb->width * 4u, lines);
     peek_ready = true;
@@ -4447,6 +4551,7 @@ static void efb_change(void)
     peek_ready = false;
     efb_target.width = efb->width;
     efb_target.height = efb->height;
+    wipes[WIPE_COLOR].n = wipes[WIPE_DEPTH].n = 0;
     dev_target(&efb_target);
     efb_bound = true;
     dev_scissor(0, 0, efb->width, efb->height);
@@ -4561,6 +4666,10 @@ static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 c
         tex_gen_now++;
         tex_surfaces++;
     }
+    // What waits elsewhere is of no use to the texture. surface_settle may have bound another target.
+    efb_bound = false;
+    wipes_due(0, 0, (int) cw, (int) ch);
+    wipes[WIPE_COLOR].n = 0;
     next = dev_surface_take(&offset);
     e->copy_w = (u16) cw;
     e->copy_h = (u16) ch;
@@ -4574,12 +4683,66 @@ static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 c
     copies_unread = false;
     dev_target(&efb_target);
     efb_bound = true;
-    dev_time_kind(DEV_KIND_COPY);
-    dev_scissor(0, 0, efb->width, efb->height);
-    dev_color_mask(true, true);
-    dev_clear(true, true, false, efb_base, 0);
+    wipe_add(WIPE_COLOR, 0, 0, efb->width, efb->height, efb_base);
+    efb_box[2] = efb_box[0];
     stats.copy_swaps++;
     return true;
+}
+
+// Clears a rectangle of the EFB as the modes of the colour, the alpha and the depth say.
+static void efb_clear(const GpState* s, int x0, int y0, int x1, int y1, u32 argb, u32 z)
+{
+    const u32 cm0 = s->bp[0x41];
+    const bool rgb = (cm0 >> 3) & 1, alpha = ((cm0 >> 4) & 1) || !efb_has_alpha(s);
+
+    if ((s->bp[0x40] >> 4) & 1) {
+        wipe_add(WIPE_DEPTH, x0, y0, x1, y1, z);
+    }
+    if (rgb && alpha) {
+        wipe_add(WIPE_COLOR, x0, y0, x1, y1, argb);
+        efb_cleared((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0), argb,
+                    x0 == 0 && y0 == 0 && x1 == efb->width && y1 >= (int) efb_line(448));
+    } else if (rgb || ((cm0 >> 4) & 1)) {
+        // One without the other cannot wait with those that have both.
+        wipes_due(x0, y0, x1, y1);
+        dev_target(&efb_target);
+        efb_bound = true;
+        dev_time_kind(DEV_KIND_COPY);
+        dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
+        dev_color_mask(true, true);
+        dev_clear(rgb, !rgb, false, argb, 0);
+        efb_touch(x0, y0, x1, y1);
+    }
+}
+
+static void wipe(GpState* s, u32 argb)
+{
+    const u32 *x = s->xf_regs, dst = s->bp[0x42];
+    const float at[4] = { u2f(x[0x1D]) - fabsf(u2f(x[0x1A])), u2f(x[0x1E]) - fabsf(u2f(x[0x1B])),
+                          u2f(x[0x1D]) + fabsf(u2f(x[0x1A])), u2f(x[0x1E]) + fabsf(u2f(x[0x1B])) };
+    int off[2], box[4], i;
+
+    batch_flush();
+    scissor_offset(s, &off[0], &off[1]);
+    for (i = 0; i < 4; i++) {
+        const u32 corner = s->bp[0x20 + i / 2];
+        const int edge = (int) ((i & 1 ? corner : corner >> 12) & 0x7FF) + i / 2, view = (int) floorf(at[i] + 0.5f);
+        const int most = i & 1 ? EFB_HEIGHT : EFB_WIDTH;
+
+        box[i] = (i < 2 ? (edge > view ? edge : view) : (edge < view ? edge : view)) - off[i & 1];
+        box[i] = box[i] < 0 ? 0 : box[i] > most ? most : box[i];
+    }
+    if (box[2] <= box[0] || box[3] <= box[1]) {
+        return;
+    }
+    if (!efb_has_alpha(s)) {
+        argb |= 0xFF000000;
+    } else if ((dst >> 8) & 1) {
+        argb = (argb & 0xFFFFFF) | (dst & 0xFF) << 24;
+    }
+    efb_clear(s, box[0] * efb->x_num, (int) efb_line((u32) box[1]), box[2] * efb->x_num, (int) efb_line((u32) box[3]), argb,
+              0xFFFFFF);
+    memo.state_ok = false;
 }
 
 static void efb_copy(GpState* s)
@@ -4633,6 +4796,8 @@ static void efb_copy(GpState* s)
             // The whole EFB, cleared next: it becomes the picture itself, and another surface the EFB.
             if (rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
                 ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s))) {
+                wipes_due((int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh));
+                wipes[WIPE_COLOR].n = 0;
                 x->mem = efb_color;
                 x->offset = efb_target.color_offset;
                 efb_color = next;
@@ -4714,21 +4879,9 @@ static void efb_copy(GpState* s)
         if (!efb_has_alpha(s)) {
             argb |= 0xFF000000;
         }
-        dev_target(&efb_target);
-        efb_bound = true;
-        dev_scissor(rx, ry, rw, rh);
-        if (fresh) {
-            // An EFB without alpha reads as 1, whatever this memory had.
-            dev_color_mask(true, true);
-        }
-        dev_time_kind(DEV_KIND_COPY);
-        dev_clear((cm0 >> 3) & 1, fresh || (((cm0 >> 4) & 1) && efb_has_alpha(s)), (s->bp[0x40] >> 4) & 1, argb,
-                  s->bp[0x51] & 0xFFFFFF);
-        if (((cm0 >> 3) & 1) && (((cm0 >> 4) & 1) || !efb_has_alpha(s))) {
-            efb_cleared(rx, ry, rw, rh, argb, rx == 0 && ry == 0 && rw == efb->width && rh >= efb_line(448));
-        } else {
-            efb_touch((int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh));
-        }
+        efb_bound = false;
+        // An EFB without alpha reads as 1, whatever this memory had.
+        efb_clear(s, (int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh), argb, s->bp[0x51] & 0xFFFFFF);
     }
     if ((v >> 14) & 1) {
         efb_change();
@@ -4835,6 +4988,7 @@ static void veil_lay(const int box[4], u16 src, u32 func, float z)
         t.levels = 1;
         t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
         t.min_filter = t.mag_filter = DEV_FILTER_LINEAR;
+        wipes_due(box[0], box[1], box[2], box[3]);
         dev_barrier();
         copies_unread = false;
         // Where a draw wrote no alpha the veil's is 0, which leaves the EFB's.
@@ -4966,7 +5120,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown, veil_set, glow_step };
+                                   call_list, dev_shutdown, veil_set, glow_step, wipe };
 
 const GpBackend* gx_rsx_backend(void)
 {

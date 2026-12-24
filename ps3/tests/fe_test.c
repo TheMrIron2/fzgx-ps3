@@ -147,7 +147,10 @@ static void random_command(bool in_list)
             w8(seed + i);
         }
     } else if (k < 98) {
-        if (rnd(2)) {
+        if (rnd(3) == 0) {
+            w8(OP_PS3_WIPE);
+            w32(seed);
+        } else if (rnd(2)) {
             w8(OP_PS3_VEIL);
             w8(rnd(2));
         } else {
