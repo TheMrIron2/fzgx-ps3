@@ -1,4 +1,5 @@
 #include "game/machine_record.h"
+#include "ps3_popup.h"
 #include "rel/main_rel/course_background.h"
 #include "game/save_data.h"
 #include "game/pad_state.h"
@@ -3811,6 +3812,7 @@ u32 SelComDisp(u32 arg0, f32 arg1) {
     u32 v1;
     f32 v2;
     u32 t5, t6;
+    POPUP_BEGIN()
     fn_1_49410();
     fn_1_495B0(0x80000000);
     fn_1_495C8((u32)(9));
@@ -3830,6 +3832,7 @@ u32 SelComDisp(u32 arg0, f32 arg1) {
     t6 = fn_1_53C9C(v1, (u32)"Now receiving players' data.", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t6;
     }
+    POPUP_END()
     return v1;
 }
 /* fzgx:end SelComDisp */
@@ -3840,6 +3843,7 @@ u32 SelSinglecheckDisp(u32 arg0, f32 arg1) {
     u32 v1;
     f32 v2;
     u32 t5, t6;
+    POPUP_BEGIN()
     fn_1_49410();
     fn_1_495B0(0x80000000);
     fn_1_495C8((u32)(9));
@@ -3859,6 +3863,7 @@ u32 SelSinglecheckDisp(u32 arg0, f32 arg1) {
     t6 = fn_1_53C9C(v1, (u32)"Wait a Moment...", v2, (2.4e+02f), (0.1f), (2e+01f), (1.25f));
     v1 = t6;
     }
+    POPUP_END()
     return v1;
 }
 /* fzgx:end SelSinglecheckDisp */
@@ -7877,6 +7882,7 @@ void fn_10_1FEF4(s32 arg0, s32 arg1, s32 arg2) {
          * frame, as fn_1_53C9C and fn_1_53E40 (font.c) do with their z parameter. */
         f32 z = 0.005f;
 
+        POPUP_BEGIN()
         fn_1_49410();
         fn_1_495B0(0x80000000);
         fn_1_496FC((3.2e+02f), (204.0f));
@@ -7888,6 +7894,7 @@ void fn_10_1FEF4(s32 arg0, s32 arg1, s32 arg2) {
         fn_1_53B14(0, (3.2e+02f), (204.0f),
             (5e+02f), (37.5f) + fn_1_4B090((const char *)(value)),
             z);
+        POPUP_END()
     }
 }
 /* fzgx:end fn_10_1FEF4 */
@@ -8282,6 +8289,7 @@ void fn_10_21DA8(void) {
         value = (*(u32 (*)[2])&lbl_10_data_5E24)[1];
     }
 
+    POPUP_BEGIN()
     fn_1_49410();
     fn_1_495B0(-2147483648);
     fn_1_53C9C(0, value,
@@ -8290,6 +8298,7 @@ void fn_10_21DA8(void) {
         (0.1f),
         (16.0f),
         (1.0f));
+    POPUP_END()
 }
 /* fzgx:end fn_10_21DA8 */
 

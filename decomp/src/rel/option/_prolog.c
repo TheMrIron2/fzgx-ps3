@@ -1,5 +1,6 @@
 /* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
 #include "types.h"
+#include "ps3_popup.h"
 #include "game/game_progress.h"
 #include "game/save_data.h"
 #include "game/rel_module.h"
@@ -1170,6 +1171,7 @@ static void fn_4_2D4(u32 arg0, char *arg1) {
     FontDrawPacket packet;
     f32 height;
 
+    POPUP_BEGIN()
     fn_1_49410();
     fn_1_495C8(9);
     fn_1_4954C(0.005f);
@@ -1200,6 +1202,7 @@ static void fn_4_2D4(u32 arg0, char *arg1) {
     option_draw_cursor(320.0 + span * (arg0 == 0 ? -0.5 : 0.5), 264.0f, 0.015f, right, 0.0f, 1.0f);
     height = 72.0f;
     fn_1_53BD8(0, 320.0f, 240.0f, 96.0 + width, 48.0 + height, 0.025f);
+    POPUP_END()
 }
 
 void _prolog(void) {
@@ -4869,7 +4872,11 @@ static void option_card_yes_no_input(u8 *no) {
 }
 
 /* Runs the controller-setup save screen: checks the memory card and saves the option data. */
+#ifdef TARGET_PS3
+static void fn_4_8E38_box(void) {
+#else
 void fn_4_8E38(void) {
+#endif
     struct fn_4_9C14_Request request;
     char comment[0x20];
     Sig_fn_1_B7F58_Result card;
@@ -5056,6 +5063,14 @@ void fn_4_8E38(void) {
     }
 }
 
+#ifdef TARGET_PS3
+void fn_4_8E38(void) {
+    POPUP_BEGIN()
+    fn_4_8E38_box();
+    POPUP_END()
+}
+#endif
+
 // Finalizes the pending option callback and clears its handle.
 
 void fn_4_9A78(void) {
@@ -5104,7 +5119,11 @@ void fn_4_9B20(void) {
 }
 
 /* Runs the save-wait screen: asks to overwrite or create the save file, then writes the option data. */
+#ifdef TARGET_PS3
+static void fn_4_9C14_box(void) {
+#else
 void fn_4_9C14(void) {
+#endif
     struct fn_4_9C14_Request request;
     char comment[0x20];
     Sig_fn_1_B7F58_Result card;
@@ -5241,6 +5260,14 @@ void fn_4_9C14(void) {
         fn_1_4A00(0, 15, lbl_4_bss_8);
     }
 }
+
+#ifdef TARGET_PS3
+void fn_4_9C14(void) {
+    POPUP_BEGIN()
+    fn_4_9C14_box();
+    POPUP_END()
+}
+#endif
 
 // Finalizes the pending option callback and clears its handle.
 

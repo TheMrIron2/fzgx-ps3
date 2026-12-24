@@ -122,6 +122,12 @@ int ps3_hud_size(void)
     return resolution == GX_RSX_1920X1080 ? ps3_option(OPT_HUD) : 0;
 }
 
+// The same for message boxes, which have it whatever the option says.
+int ps3_popup_size(void)
+{
+    return resolution == GX_RSX_1920X1080;
+}
+
 static void apply_resolution(void)
 {
     static bool wide;

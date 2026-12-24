@@ -1,4 +1,5 @@
 #include "game/light.h"
+#include "ps3_popup.h"
 #include "game/machine_parameters.h"
 #include "rel/main_rel/course_background.h"
 #include "game/game_progress.h"
@@ -4107,6 +4108,7 @@ void game_menu_disp(void) {
         }
     }
 
+    POPUP_BEGIN()
     fn_1_49410();
     fn_1_495FC();
     fn_1_4954C(0.0006f);
@@ -4257,6 +4259,7 @@ void game_menu_disp(void) {
         fn_1_49514(&white);
     }
     fn_1_49614();
+    POPUP_END()
 }
 /* fzgx:end game_menu_disp */
 
@@ -10320,7 +10323,9 @@ void GameMenuWidgetDisp(Fn40710Object *obj) {
         height = obj->unk_1C * scale;
         break;
     case 2:
+        POPUP_BEGIN()
         fn_1_403D4(obj);
+        POPUP_END()
         width = obj->unk_18;
         height = obj->unk_1C * scale;
         break;
@@ -10342,7 +10347,9 @@ void GameMenuWidgetDisp(Fn40710Object *obj) {
     if (frameHeight > 45 || height > 45) {
         frameHeight = 45;
     }
+    POPUP_BEGIN()
     fn_1_50A90(&packet, frameWidth, frameHeight, width, height);
+    POPUP_END()
     {
         GXColor color = {0xFF, 0xFF, 0xFF, 0x00};
 

@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ps3_popup.h"
 #include "game/save_data.h"
 #include "game/pad_state.h"
 #include "game/movie_display.h"
@@ -5553,6 +5554,7 @@ void fn_8_2660(void) {
         fn_1_5428C(1.0f);
     }
     memset(&request, 0, sizeof(request));
+    POPUP_BEGIN()
     switch (lbl_8_bss_250[0]) {
     case 0:
         lbl_8_bss_252 = 0;
@@ -6115,6 +6117,7 @@ void fn_8_2660(void) {
         start_demo();
         break;
     }
+    POPUP_END()
     fn_1_54278(0, 0);
     fn_1_5428C(1.0f);
 }

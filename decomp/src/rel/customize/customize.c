@@ -1,4 +1,5 @@
 #include "game/customize_view.h"
+#include "ps3_popup.h"
 #include "game/machine_record.h"
 #include "types.h"
 #include "game/game_progress.h"
@@ -1678,6 +1679,7 @@ void fn_3_15A0(void) {
         fn_1_54278(0, 0);
         fn_1_5428C(1.0f);
     }
+    POPUP_BEGIN()
     switch (save_state) {
     case 0:
         save_error = 0;
@@ -1994,6 +1996,7 @@ void fn_3_15A0(void) {
         }
         break;
     }
+    POPUP_END()
     fn_1_54278(0, 0);
     fn_1_5428C(1.0f);
 }
@@ -2848,9 +2851,11 @@ static inline void dialog_input(s16 ctrl) {
 /* draws the confirm dialog: the question with the current save slot name, and the yes and no under it */
 #define DIALOG_DRAW(MSGTBL)                                  \
     do {                                                     \
+        POPUP_BEGIN() \
         CUSTOMIZE_CONFIRM_PANEL();                           \
         customize_save_text((MSGTBL)[lbl_801A66B4], 220.0f); \
         fn_3_E64(&lbl_3_bss_6DD74);                          \
+        POPUP_END() \
     } while (0)
 
 /* the shared exit of results 1 to 5: next mode, then fn_1_FDFF4 and fn_1_4A00 */
@@ -4486,9 +4491,11 @@ s32 fn_3_9CA8(void) {
 /* Draws the dialog text MSG with the current save slot name. */
 #define DIALOG_DRAW(MSGTBL)                             \
     do {                                                \
+        POPUP_BEGIN() \
         CUSTOMIZE_CONFIRM_PANEL();                                    \
         customize_save_text((MSGTBL)[lbl_801A66B4], 220.0f); \
         fn_3_E64(&lbl_3_bss_6DD74);                     \
+        POPUP_END() \
     } while (0)
 
 void fn_3_A12C(void) {

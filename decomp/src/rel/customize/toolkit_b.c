@@ -1,5 +1,6 @@
 /* Built with -fp_contract off (TU-wide build setting, MWCC's default; SMB1's game code from the same engine builds this way). */
 #include "game/machine_parameters.h"
+#include "ps3_popup.h"
 #include "game/machine_record.h"
 #include "types.h"
 #include "game/customize_view.h"
@@ -4445,6 +4446,7 @@ void CD_ItemShopDisp(void) {
             fn_1_54278(0, 0);
         }
         fn_1_5428C(alpha);
+        POPUP_BEGIN()
         {
             GXColor white = {0xFF, 0xFF, 0xFF, 0xFF};
 
@@ -4460,6 +4462,7 @@ void CD_ItemShopDisp(void) {
         fn_1_495A0(alpha);
         fn_1_4955C(0.75f, 0.75f);
         fn_1_4AE0C(fn_3_2B750(TOOLKIT_B_MSG(50), lbl_3_bss_F0.language));
+        POPUP_END()
         fn_1_54278(0, 0);
     }
 }

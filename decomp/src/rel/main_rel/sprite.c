@@ -513,11 +513,14 @@ void fn_1_4E060(void) {
 /* The race's HUD at two pixels a texel (GRAPHICS, HUD SIZE). At 1920x1080 a unit of the 640x480 screen is 2.25 pixels, in a
  * group that 16:9 squeezes also across, so 8/9 of the size is exactly 2. A group shrinks towards its pivot across and
  * towards its line down, a multiple of 4 units: then whole units are whole pixels. The line travels with the pivot, as
- * (line / 4 + 1) * 1024; groups without one keep their size. */
+ * (line / 4 + 1) * 1024; groups without one keep their size. A message box is such a group too, with HUD_POPUP in the
+ * pivot: it has this size whatever the option says. */
 #define HUD_PIVOT(pivot) ((s32)(pivot) & 1023)
-#define HUD_LINE(pivot) ((s32)(pivot) >> 10)
+#define HUD_LINE(pivot) ((s32)(pivot) >> 10 & 127)
+#define HUD_POPUP (1 << 17)
 enum { HUD_ORIGINAL, HUD_SMOOTH, HUD_SHARP };
 extern int ps3_hud_size(void);
+extern int ps3_popup_size(void);
 
 void ps3_hud_line(s32 y) {
     if (lbl_1_bss_4E6A8 != 0) {
@@ -525,10 +528,31 @@ void ps3_hud_line(s32 y) {
     }
 }
 
+static s32 popup_depth;
+static u32 popup_group, popup_pivot;
+
+void ps3_popup_begin(void) {
+    if (popup_depth++ == 0) {
+        popup_group = lbl_1_bss_4E6A8;
+        popup_pivot = lbl_1_bss_4E6AC;
+        if (ps3_popup_size()) {
+            lbl_1_bss_4E6A8 = 1;
+            lbl_1_bss_4E6AC = 320 | (240 / 4 + 1) << 10 | HUD_POPUP;
+        }
+    }
+}
+
+void ps3_popup_end(void) {
+    if (--popup_depth == 0) {
+        lbl_1_bss_4E6A8 = popup_group;
+        lbl_1_bss_4E6AC = popup_pivot;
+    }
+}
+
 void ps3_hud_scale(u32 flags, f32 pivot, Vec3 *v) {
     s32 i;
 
-    if ((flags & 0x8000000) && HUD_LINE(pivot) != 0 && ps3_hud_size() != HUD_ORIGINAL) {
+    if ((flags & 0x8000000) && HUD_LINE(pivot) != 0 && (((s32)pivot & HUD_POPUP) || ps3_hud_size() != HUD_ORIGINAL)) {
         f32 x = HUD_PIVOT(pivot), y = (HUD_LINE(pivot) - 1) * 4;
 
         for (i = 0; i < 4; i++) {

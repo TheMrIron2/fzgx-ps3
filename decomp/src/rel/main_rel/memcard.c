@@ -19,6 +19,7 @@
 #define lbl_1_data_3D11C hdr_data_3D11C
 #define lbl_1_data_3D124 hdr_data_3D124
 #include "rel/main_rel/course_background.h"
+#include "ps3_popup.h"
 #include "game/save_data.h"
 #include "rel/main_rel/load_api.h"
 #include "rel/main_rel/bitmap_api.h"
@@ -10629,7 +10630,11 @@ static inline s32 memcard_ready(fn_1_AAB98_Entry *cards) {
     if (avail & 2) { if (lbl_1_bss_716C8[1].unk_2 == 2) { if (!(cards[1].unk_2A & 8) && !(cards[1].unk_2A & 4)) { ready |= 1; } } else if (!(cards[1].unk_2A & 4)) { ready |= 1; } }
     return ready;
 }
+#ifdef TARGET_PS3
+static void fn_1_B6B28_box(void) {
+#else
 void fn_1_B6B28(void) {
+#endif
 static const Color white_0 = {0xFF, 0xFF, 0xFF, 0x00}; /* .rodata 4E70 */
 static const Color white_1 = {0xFF, 0xFF, 0xFF, 0x00}; /* .rodata 4E74 */
 static const Color white_2 = {0xFF, 0xFF, 0xFF, 0x00}; /* .rodata 4E78 */
@@ -10914,6 +10919,14 @@ fn_1_4AEB4(0.0f );
 fn_1_54278(0, 0);
 fn_1_5428C(1.0f );
 }
+
+#ifdef TARGET_PS3
+void fn_1_B6B28(void) {
+    POPUP_BEGIN()
+    fn_1_B6B28_box();
+    POPUP_END()
+}
+#endif
 
 u8 fn_1_B7C00(void) {
     u8 result = 0;
@@ -11365,6 +11378,7 @@ slide = (320.0f * (1.0f - alpha));
 } else {
 slide = (320.0f * -(1.0f - alpha));
 }
+POPUP_BEGIN()
 fn_1_4D0A0();
 fn_1_4AEC0(1);
 fn_1_4AEB4(1.5f );
@@ -11539,6 +11553,7 @@ fade = ((0x3d8)==0x3d4 ? color_header[0] : color_fade[0]) ;
 fn_1_4D274(*(Color *)&fade, 40.0f );
 fn_1_4AEC0(0);
 fn_1_4AEB4(0.0f );
+POPUP_END()
 if (lbl_1_bss_77338) {
 old = (*(s32 *)(&lbl_1_bss_77334)) ;
 (*(s32 *)(&lbl_1_bss_77334)) = old + 1;
@@ -12609,11 +12624,13 @@ void fn_1_BC310(McMenu *menu) {
         return;
     }
     if (state == 7) {
+        POPUP_BEGIN()
         {
             Color white = {0xFF, 0xFF, 0xFF, 0xFF};
             fn_1_53BD8(&white, 320.0f, 240.0f, 300.0f, 200.0f, 0.021f);
         }
         draw_confirm(0.0204999987f);
+        POPUP_END()
     }
 
     /* re-sort both cards' listings by time when the sort mode changes */
@@ -14828,6 +14845,7 @@ s32 fn_1_C24A4(void) {
 
     if (lbl_1_bss_7ABCC[0] != 0) return 0;
     if (lbl_1_bss_7ABC4 != 0) {
+        POPUP_BEGIN()
         fn_1_4AEC0(1);
         fn_1_4AEB4(1.5f);
         fn_1_4D0A0();
@@ -14853,6 +14871,7 @@ s32 fn_1_C24A4(void) {
         }
         fn_1_4AEC0(0);
         fn_1_4AEB4(0.0f);
+        POPUP_END()
         if (lbl_1_bss_716C8[0].unk_1 != -3 && ((lbl_1_bss_9F8[0].pressed.buttons >> 8) & 1)) {
             lbl_1_bss_7ABC4 = 0;
         } else if ((lbl_1_bss_9F8[0].pressed.buttons >> 9) & 1) {

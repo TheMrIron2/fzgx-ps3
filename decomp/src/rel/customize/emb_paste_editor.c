@@ -1,4 +1,5 @@
 #include "types.h"
+#include "ps3_popup.h"
 #include "game/card_file.h"
 #include "game/machine_record.h"
 #include "game/pad_state.h"
@@ -1904,6 +1905,7 @@ void fn_3_113AC(void) {
                 lbl_3_bss_7EDD6 = 0;
             }
         } else {
+            POPUP_BEGIN()
             fn_3_12D4();
             fn_3_14C4(&lbl_3_bss_9F6B4);
             if (lbl_3_bss_7EDD6 == 1) {
@@ -1913,6 +1915,7 @@ void fn_3_113AC(void) {
             } else if (lbl_3_bss_7EDD6 == 3) {
                 fn_3_131C(0xDC, lbl_3_data_1C4C[lbl_801A66B4]);
             }
+            POPUP_END()
         }
     } else if (lbl_3_bss_7EDD4 == 0) {
         fn_80008BA8(&lbl_3_bss_87040, &lbl_3_bss_7EDC0[lbl_3_bss_7EDD8.unk_46], SLOT_SIZE);
