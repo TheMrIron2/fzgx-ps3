@@ -650,6 +650,12 @@ static inline void ADXT_Stop_inline(ADXTHandle *handle) {
         ADXERR_CallErrFunc1("E02080813 ADXT_Stop: parameter error");
         return;
     }
+#ifdef TARGET_PS3
+    /* The original stops the stream before it takes the lock. The server thread, let in by the stream's own unlock, could
+     * then make a start that was still waiting: the rest of this call stopped its decoder but not its stream, and the next
+     * start waited for that stream for good. */
+    ADXCRS_Lock();
+#endif
     if (handle->stream != 0) {
         ADXSTM_ReleaseFileNw(handle->stream);
     }
@@ -677,6 +683,9 @@ static inline void ADXT_Stop_inline(ADXTHandle *handle) {
     handle->pending_stream_start = 0;
     ADXCRS_Unlock();
     ADXCRS_Unlock();
+#ifdef TARGET_PS3
+    ADXCRS_Unlock();
+#endif
 }
 
 void ADXT_Stop(ADXTHandle *handle) {
