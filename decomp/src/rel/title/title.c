@@ -408,6 +408,7 @@ static void draw_press_start_image(void) {
 
 static void draw_press_start(void) {
     fn_1_52070(320);
+    GROUP_LINE(372)
     if (PRESS_START_LIT) {
         draw_press_start_image();
     }
@@ -530,6 +531,7 @@ void fn_8_0(const FontDrawPacket *packet, FontVertex *vertices) {
 static void draw_logo(f32 alpha) {
     FontDrawPacket packet;
     fn_1_52070(320);
+    GROUP_LINE(180)
     packet = lbl_1_rodata_26F8;
     packet.image = 0x300;
     packet.x = 320.0f;
@@ -556,6 +558,7 @@ static void draw_logo(f32 alpha) {
 static void draw_copyright(void) {
     FontDrawPacket packet;
     fn_1_52070(96);
+    GROUP_LINE(464)
     packet = lbl_1_rodata_26F8;
     packet.image = 0x100;
     packet.x = 16.0f;
@@ -4980,6 +4983,7 @@ void fn_8_EC4(void) {
     FontDrawPacket packet;
 
     fn_1_52070(320);
+    GROUP_LINE(240)
     fn_80005E0C();
     fn_80005E0C();
     if (lbl_8_bss_23E != 0) {

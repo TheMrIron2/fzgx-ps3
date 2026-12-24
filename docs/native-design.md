@@ -117,11 +117,12 @@ The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA,
 - The choices are NONE, ORIGINAL, 2X, 4X, 8X and 16X. ORIGINAL is the default, as the memory is the limit at 1080p; the PS3 has to say what the others cost. 720p and 640x448 have more room for 16X.
 - Only textures with smaller levels take part, so the 2D costs nothing more.
 
-**Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
+**Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race, the title screen and the company logos before it, 2X SMOOTH by default. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
 
 - Nearly all sprites pass through one queue (`sprite.c`, `fn_1_4F734`), so one place can scale them. Three other places set up a 2D view of their own.
 - Each group keeps its place on the screen. The game already groups the race's sprites around a point across, for its own 16:9; `HUD_LINE` in `enemy_ctrl_b.c` adds the height. With whole units and a height that is a multiple of 4, every texel is exactly 2x2 pixels.
 - 2X SMOOTH keeps the game's filter, 2X SHARP takes the nearest texel.
+- Message boxes are always at 2x at 1920x1080 (`POPUP_BEGIN` in `ps3_popup.h`).
 - Menus, the course's name and messages such as the countdown keep their size: the menus mix sprites with windows of 3D and with cut-out rectangles, which must shrink together.
 - Backgrounds and fades that cover the screen stay as they are.
 - A sprite that the game itself draws larger or smaller than its texture is not sharp by this alone.
@@ -141,6 +142,17 @@ The RSX draws only the pixels of the shape, one for one with the display's, with
 - 4:3 in HD has a quarter fewer pixels to draw and is not rescaled across.
 - The sizes across are no longer whole multiples of 640 (1.5, 2.25, about 1.33), so `EfbSize` needs a fraction for x as it has for y, and copies and scissors must round as the lines do.
 - In 4:3 the game does not squeeze sprite groups. A unit is then 2.25 pixels both ways at 1440x1080, so the 2x HUD works there too, but its groups must also shrink across without the 16:9 squeeze.
+
+## Later: button pictures for the pad in use
+
+Proposed by the maintainer, not built yet. The game's prompts keep the GameCube's buttons as one of two sets; the other shows the DualShock 3's.
+
+- At the start the set is the DualShock 3's, unless a GameCube adapter with a pad on it is connected. The port already reads that adapter (`ps3/pad/gcadapter.h`).
+- After that, player 1's last input decides: a press on either kind of pad changes the set at once. A stick must move well past its rest, so that a worn one does not flicker the prompts.
+- Today's controls: A is cross, B square, X circle, Y triangle, Z R1, L and R the triggers, START is START. The set must be made from the table in `ps3/pad/pad.c`, not beside it, so that the two cannot disagree.
+- The prompts are of three kinds: sprites, such as the line at the foot of a menu (`fn_1_13ABA8`); characters of the font inside messages (0x839F for A, 0x83A0 for B); and plain words, "Press the A Button". The first two change by picture, where they are drawn. The words need text for each set.
+- Two pictures need thought: the Control Stick, which is the left stick here, and the controller setup screen, which shows a whole GameCube pad.
+- The pictures must be our own drawings, made for 1080 lines, not taken from Sony's SDK or another game.
 
 ## The order of the work
 

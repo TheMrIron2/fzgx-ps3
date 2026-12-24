@@ -807,7 +807,16 @@ s32 fn_1_4EC74(const FontDrawPacket *packet) {
         u32 width = packet->width, height = packet->height;
         GXInitTexObj(&lbl_1_bss_4E6B0, packet->pixels, width, height, packet->format, 0, 0, 0);
     }
+#ifdef TARGET_PS3
+    {
+        const DrawFields *p = (const DrawFields *)packet;
+        s32 sharp = (p->flags & 0x8000000) && HUD_LINE(p->pivot) != 0 && ps3_hud_size() == HUD_SHARP;
+
+        GXInitTexObjLOD(&lbl_1_bss_4E6B0, !sharp, !sharp, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+    }
+#else
     GXInitTexObjLOD(&lbl_1_bss_4E6B0, 0, 0, 0.0f, 0.0f, 0.0f, 0, 0, 0);
+#endif
     fn_80073778(&lbl_1_bss_4E6B0, 0);
     fn_1_4EDAC((FontDrawPacket *)packet, packet->width, packet->height);
     return 1;
