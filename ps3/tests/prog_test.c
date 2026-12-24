@@ -91,10 +91,8 @@ static void xf_case(int n)
             nconst++;
         }
     }
-    if ((key.tev_consts & 0x300) == 0x300 && (n & 2)) {
-        // Both of fog in one output.
-        key.tev_consts |= XF_FOG_LINE;
-        nconst--;
+    if ((key.tev_consts & XF_TEV_FOG) && (n & 2)) {
+        key.tev_consts |= XF_FOG_RATIO;
     }
     for (i = 0; i < C_COUNT; i++) {
         for (k = 0; k < 4; k++) {
@@ -308,13 +306,14 @@ static void tev_case(int n)
         }
         cfg.fog_pin = cfg.fog_cin = -1;
         if (!cfg.fog_ortho && slot < 7 && rnd() % 3 == 0) {
-            // The vertex program's fog. Its depth comes below.
-            cfg.fog_line = 1;
+            // The vertex program's fog, from the depth below.
+            cfg.fog_ratio = 1;
+            cfg.fog_pin = (s8) (FIN_TC0 + slot++);
         } else if ((rnd() & 1) && slot < 7) {
             cfg.fog_pin = (s8) (FIN_TC0 + slot);
             memcpy(in[FIN_TC0 + slot++], cfg.fog_param, 16);
         }
-        if ((cfg.fog_line || (rnd() & 1)) && slot < 7) {
+        if ((rnd() & 1) && slot < 7) {
             cfg.fog_cin = (s8) (FIN_TC0 + slot);
             memcpy(in[FIN_TC0 + slot++], cfg.fog_color, 16);
         }
@@ -333,8 +332,11 @@ static void tev_case(int n)
     }
     depth = frand(0.0f, 0.9f);
     in[FIN_WPOS][2] = depth;
-    if (cfg.fog_line) {
-        in[cfg.fog_cin][3] = cfg.fog_param[0] / (cfg.fog_param[1] - depth * 16777216.0f * cfg.fog_param[2]) - cfg.fog_param[3];
+    if (cfg.fog_ratio) {
+        float div = cfg.fog_param[1] - depth * 16777216.0f * cfg.fog_param[2];
+
+        in[cfg.fog_pin][0] = (cfg.fog_param[0] - cfg.fog_param[3] * div) / 1e7f;
+        in[cfg.fog_pin][1] = div / 1e7f;
         in[FIN_WPOS][2] = 0.0f;
     }
     if (cfg.dst_on && rnd() & 1) {

@@ -660,8 +660,7 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
     bool rev = cfg->fog == FOG_REV_EXP || cfg->fog == FOG_REV_EXP2;
     bool sq = cfg->fog == FOG_EXP2 || cfg->fog == FOG_REV_EXP2;
 
-    if (cfg->fog_line) {
-    } else if (cfg->fog_pin >= 0) {
+    if (cfg->fog_pin >= 0) {
         prm = fp_in(cfg->fog_pin, NULL);
     } else {
         prm = fp_c(fp_const(p, cfg->fog_param[0], cfg->fog_param[1], cfg->fog_param[2], cfg->fog_param[3]), NULL);
@@ -672,12 +671,12 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
         col = fp_c(fp_const(p, cfg->fog_color[0], cfg->fog_color[1], cfg->fog_color[2], 0.0f), NULL);
     }
     // zs: the window depth as a 24-bit value.
-    if (cfg->fog_line) {
-        fp_op(p, FOP_MOV, RT_F, 1, true, fp_in(cfg->fog_cin, "w"), z, z);
-    } else {
+    if (!cfg->fog_ratio) {
         fp_op(p, FOP_MUL, RT_F, 1, false, depth, fp_c(fp_const(p, 16777216.0f, 0.0f, 0.0f, 0.0f), "x"), z);
     }
-    if (cfg->fog_line) {
+    if (cfg->fog_ratio) {
+        fp_op(p, FOP_RCP, RT_F, 1, false, fp_in(cfg->fog_pin, "yyyy"), z, z);
+        fp_op(p, FOP_MUL, RT_F, 1, true, f, fp_in(cfg->fog_pin, "xxxx"), z);
     } else if (cfg->fog_ortho) {
         fp_op(p, FOP_MAD, RT_F, 1, true, f, replicated(prm, 0), fp_neg(replicated(prm, 3)));
     } else {

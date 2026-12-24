@@ -192,8 +192,6 @@ static const FpEntry* fp_current;
 // then those of indirect texturing (ind_words) and of the values in the program's code, if any (tev_key_code).
 #define IND_WORDS (4 + 16 + 8 + 8)
 #define TEV_KEY_WORDS (54 + IND_WORDS + 21 + 9)
-// Of the fog's eye depth, relative.
-#define FOG_LINE_ERROR (1.0 / 1024.0)
 #define TEV_KEY_BITS 10
 #define TEV_KEYS (1 << TEV_KEY_BITS)
 
@@ -319,7 +317,7 @@ static struct {
     u32 word;
 } dst_programs[DST_PROGRAMS];
 
-// The XF registers the fog's line needs (fog_xf).
+// The XF registers the fog's ratio needs (fog_xf).
 #define FOG_XF 5
 
 // What the last draw derived from the registers, valid while the GpState generations it read stay.
@@ -739,33 +737,34 @@ static void fog_xf(const GpState* s, u32 x[FOG_XF])
 }
 
 // The GameCube takes the fog from the depth: a / (b - zs * c) - d, with the 24-bit zs = far + range * z / w and z = p * -w + q
-// of a perspective projection. With the projection's own planes, as the games give them, w goes out of the divisor and the
-// fog is a line in w, the eye depth, that the vertex program can give: line[0] * w + line[1]. False when it is not, by more
-// than a small part of a colour step where the fog is full.
-static bool fog_line(const GpState* s, float line[4])
+// of a perspective projection. That is (r[0] * w + r[1]) / (r[2] * w + r[3]) with w, the eye depth: both sides are lines
+// that the vertex program can give, and the pixel only divides. False for an orthographic view, and for a texture's depth.
+static bool fog_ratio(const GpState* s, float r[4])
 {
     float param[4], color[4];
     u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3;
     double k, l;
     bool ortho;
 
-    if (zop == ZT_ADD || zop == ZT_REPLACE) {
+    fog_xf(s, x);
+    if ((x[4] & 1) || zop == ZT_ADD || zop == ZT_REPLACE) {
         return false;
     }
     fog_values(s, param, color, &ortho);
-    fog_xf(s, x);
-    if (ortho || (x[4] & 1) || param[0] <= 0.0f) {
+    if (ortho) {
         return false;
     }
     // a * w / (k * w + l) - d
     k = (double) param[1] - (double) param[2] * ((double) u2f(x[1]) - (double) u2f(x[0]) * (double) u2f(x[2]));
     l = -(double) param[2] * (double) u2f(x[0]) * (double) u2f(x[3]);
-    if (!(l > 0.0) || fabs(k) * (1.0 + (double) param[3]) > (double) param[0] * FOG_LINE_ERROR) {
+    if (!(l > 0.0)) {
         return false;
     }
-    line[0] = (float) ((double) param[0] / l);
-    line[1] = -param[3];
-    line[2] = line[3] = 0.0f;
+    // Over l: near 1, so that no size of the registers' floats is lost.
+    r[0] = (float) (((double) param[0] - (double) param[3] * k) / l);
+    r[1] = -param[3];
+    r[2] = (float) (k / l);
+    r[3] = 1.0f;
     return true;
 }
 
@@ -1016,12 +1015,10 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
     if (cfg->fog != FOG_NONE) {
         fog_values(s, fog_param, fog_color, &ortho);
         cfg->fog_ortho = ortho;
-        if (slot < 8 && fog_line(s, vals[8])) {
-            cfg->fog_ortho = false;
-            cfg->fog_line = true;
-            cfg->fog_cin = (s8) (FIN_TC0 + slot++);
-            memcpy(vals[9], fog_color, 16);
-            *mask |= XF_TEV_FOG | XF_TEV_FOG_COLOR | XF_FOG_LINE;
+        if (slot < 8 && fog_ratio(s, vals[8])) {
+            cfg->fog_ratio = true;
+            cfg->fog_pin = (s8) (FIN_TC0 + slot++);
+            *mask |= XF_TEV_FOG | XF_FOG_RATIO;
         } else if (slot < 8) {
             cfg->fog_pin = (s8) (FIN_TC0 + slot++);
             memcpy(vals[8], fog_param, 16);
@@ -1030,9 +1027,7 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
             memcpy(cfg->fog_param, fog_param, 16);
             code |= 1u << 8;
         }
-        if (cfg->fog_line) {
-            // Both are out.
-        } else if (slot < 8) {
+        if (slot < 8) {
             cfg->fog_cin = (s8) (FIN_TC0 + slot++);
             memcpy(vals[9], fog_color, 16);
             *mask |= XF_TEV_FOG_COLOR;
@@ -1104,9 +1099,9 @@ static u32 tev_key(const GpState* s, u32 numtexgens, u32 tco, u32 key[TEV_KEY_WO
     key[4] = tco;
     key[5] = key[2] != 0 ? s->bp[0x43] & 0x40 : 0;
     if (((s->bp[0xF1] >> 21) & 7) != 0) {
-        float line[4];
+        float r[4];
 
-        key[5] |= fog_line(s, line);
+        key[5] |= fog_ratio(s, r);
     }
     return n + ind_words(s, key + n);
 }
@@ -1204,14 +1199,14 @@ static void tev_values(const GpState* s, u32 mask)
 
         fog_xf(s, x);
         if (!(memo.tev_raw_ok & 0x100) || memcmp(raw, &s->bp[0xEE], sizeof(memo.fog_raw)) != 0 ||
-            ((mask & XF_FOG_LINE) && memcmp(x, memo.fog_xf, sizeof(x)) != 0)) {
+            ((mask & XF_FOG_RATIO) && memcmp(x, memo.fog_xf, sizeof(x)) != 0)) {
             float param[4], color[4];
             bool ortho;
 
             memcpy(raw, &s->bp[0xEE], sizeof(memo.fog_raw));
             fog_values(s, param, color, &ortho);
-            if (mask & XF_FOG_LINE) {
-                fog_line(s, memo.tev[8]);
+            if (mask & XF_FOG_RATIO) {
+                fog_ratio(s, memo.tev[8]);
             } else if (mask & 0x100) {
                 memcpy(memo.tev[8], param, 16);
             }
@@ -1254,9 +1249,6 @@ static void tev_check(const GpState* s, u32 numtexgens, u32 tco)
         int i, slot = FIN_TC0 + (int) numtexgens;
 
         for (i = 0; i < 16; i++) {
-            if (i == 8 && (mask & XF_FOG_LINE)) {
-                continue;
-            }
             if ((mask >> i) & 1) {
                 int pin = i < 4 ? cfg.kin[i] : i < 8 ? cfg.rin[i - 4] : i == 8 ? cfg.fog_pin : i == 9 ? cfg.fog_cin :
                           cfg.min[(i - 10) / 2][(i - 10) & 1];
@@ -1722,6 +1714,13 @@ static bool apply_state(const GpState* s)
         return false;
     }
     apply_dst_alpha(s);
+    // A pixel with an alpha of 0 changes nothing, but the RSX would still read and write it: the test drops it. Not where the
+    // depth is written: that counts, and the RSX's early depth test goes with it.
+    if (!memo.alpha.on && memo.dst_mode == DST_OFF && memo.blend_on && !memo.depth_write && memo.blend_src == DEV_SRC_ALPHA &&
+        memo.blend_eq == DEV_EQ_ADD && (memo.blend_dst == DEV_ONE || memo.blend_dst == DEV_ONE_MINUS_SRC_ALPHA) &&
+        (ways & GX_RSX_SOLID)) {
+        set_alpha_test(true, DEV_FUNC_NEVER + 4, 0);
+    }
     return true;
 }
 

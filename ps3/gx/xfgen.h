@@ -38,9 +38,8 @@ enum {
 #define XF_TEV_CONSTS 16
 #define XF_TEV_FOG 0x100
 #define XF_TEV_FOG_COLOR 0x200
-// In the mask of the rows, with both of fog: the parameters are (a, b), and a times the eye depth (clip w) plus b goes out as
-// the colour's w. They take one output then.
-#define XF_FOG_LINE 0x10000u
+// In the mask of the rows, with the fog's parameters (a, b, c, d): (a * w + b, c * w + d) goes out, w the eye depth (clip w).
+#define XF_FOG_RATIO 0x10000u
 
 typedef struct XfKey {
     u16 attrs; // bit n: RSX attribute n present
@@ -51,7 +50,7 @@ typedef struct XfKey {
     // First texcoord output of the TEV constants. The RSX has texcoord outputs 0-7 only: tev_first plus the
     // number of TEV constants must stay within 8.
     u8 tev_first;
-    u32 tev_consts; // bit n: TEV constant n goes out, in order from tev_first; XF_FOG_LINE
+    u32 tev_consts; // bit n: TEV constant n goes out, in order from tev_first; XF_FOG_RATIO
     u32 chan[4];    // XF colour 0, colour 1, alpha 0, alpha 1 control
     u32 texinfo[8], postinfo[8];
 } XfKey;

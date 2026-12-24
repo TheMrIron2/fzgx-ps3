@@ -72,7 +72,7 @@ typedef struct TevConfig {
     s8 rin[4];    // FP input of the start value of PREV, REG0, REG1, REG2
     s8 fog_pin;   // FP input of (A * 2^24, B magnitude, 2^-B shift, C), or of (A / 2^24, 0, 0, C) when orthographic
     s8 fog_cin;   // FP input of the fog colour
-    u8 fog_line;  // fog_cin has in w what fog_pin gives with the depth: the fog before its curve, from the vertex program
+    u8 fog_ratio; // fog_pin is (n, d) from the vertex program, n / d the fog before its curve: no use of the depth
     s8 min[3][2]; // FP input of the rows of each indirect matrix, in texels
     u8 ztex_op;   // ZT_*
     u8 ztex_type; // ZTT_*

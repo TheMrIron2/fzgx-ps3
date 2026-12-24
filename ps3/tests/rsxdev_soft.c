@@ -114,14 +114,14 @@ static struct {
 static u32 nfills, fill_at, fill_copies; // display copies, or changes of the EFB's memory: each is a picture drawn
 static u32 fill_efb;
 // Same: shaded, but the colour in memory stays as it was. Clear: the program's alpha is 0.
-static __thread u32 row_shaded, row_hidden, row_same, row_clear;
-static u32 draw_shaded, draw_hidden, draw_same, draw_clear;
+static __thread u32 row_shaded, row_hidden, row_same, row_clear, row_full;
+static u32 draw_shaded, draw_hidden, draw_same, draw_clear, draw_full;
 FILE* soft_trace; // a line for each draw that is drawn: what it costs and how it is drawn
 
 static void trace_draw(u32 count)
 {
-    fprintf(soft_trace, "%u %u %u %u %u same %u clear %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
-            presents, soft_draws, count, draw_shaded, draw_hidden, draw_same, draw_clear, blend_on, blend_src, blend_dst, blend_eq,
+    fprintf(soft_trace, "%u %u %u %u %u same %u clear %u full %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
+            presents, soft_draws, count, draw_shaded, draw_hidden, draw_same, draw_clear, draw_full, blend_on, blend_src, blend_dst, blend_eq,
             depth_test, depth_func, depth_write, alpha_on, mask_rgb, mask_alpha, fp_offset, fills[fill_at].instr,
             fills[fill_at].texels, target.color_offset, sc_w, sc_h);
     for (u32 i = 0; i < 8; i++) {
@@ -817,6 +817,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
         return 0;
     }
     row_clear += col[3] * 255.0f < 0.5f;
+    row_full += col[3] * 255.0f >= 254.5f;
     old = *cp;
     dst[0] = (float) ((*cp >> 16) & 0xFF) / 255.0f;
     dst[1] = (float) ((*cp >> 8) & 0xFF) / 255.0f;
@@ -867,7 +868,7 @@ static u32 rows(int first, int step)
     u32 pixels = 0;
     int x, y;
 
-    row_shaded = row_hidden = row_same = row_clear = 0;
+    row_shaded = row_hidden = row_same = row_clear = row_full = 0;
     for (y = job.y0 + first; y < job.y1; y += step) {
         bool inside = false;
 
@@ -892,6 +893,7 @@ static u32 rows(int first, int step)
         __atomic_fetch_add(&draw_hidden, row_hidden, __ATOMIC_RELAXED);
         __atomic_fetch_add(&draw_same, row_same, __ATOMIC_RELAXED);
         __atomic_fetch_add(&draw_clear, row_clear, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&draw_full, row_full, __ATOMIC_RELAXED);
     }
     return pixels;
 }
@@ -1113,7 +1115,7 @@ void dev_draw(u32 prim, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
-        draw_shaded = draw_hidden = draw_same = draw_clear = 0;
+        draw_shaded = draw_hidden = draw_same = draw_clear = draw_full = 0;
     }
     for (i = 0; i < count; i++) {
         transform(i, &v[i]);
@@ -1169,7 +1171,7 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
-        draw_shaded = draw_hidden = draw_same = draw_clear = 0;
+        draw_shaded = draw_hidden = draw_same = draw_clear = draw_full = 0;
     }
     for (i = 0; i < count; i++) {
         u32 k = (u32) (p[2 * i] << 8 | p[2 * i + 1]);
