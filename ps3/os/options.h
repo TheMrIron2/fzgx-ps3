@@ -14,6 +14,7 @@ enum {
     OPT_SOLID,
     OPT_VEILS,
     OPT_UNSEEN,        // FE_UNSEEN_*: what an SPU does with models' parts outside the picture (fespu.c); not in the menu
+    OPT_CUT,           // GX_RSX_CUT; not in the menu
     OPT_LAYERS,        // GX_RSX_COVER
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
     OPT_ANISO,         // gx_rsx_set_aniso

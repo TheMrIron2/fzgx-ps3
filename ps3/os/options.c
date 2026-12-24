@@ -38,6 +38,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                     { "CLOUDS OVER THE WHOLE PICTURE ARE", "ADDED UP FIRST. FASTER." }, off_on, 2, 1 },
     [OPT_UNSEEN] = { "unseen", "UNSEEN PARTS",
                      { "AN SPE DROPS WHAT IS OUTSIDE THE", "PICTURE. FASTER." }, unseen, 3, 1 },
+    [OPT_CUT] = { "cut", "CLEAR PARTS",
+                  { "PICTURES ARE DRAWN WITHOUT THEIR", "CLEAR PARTS. FASTER." }, off_on, 2, 1 },
     [OPT_LAYERS] = { "layers", "HAZE AND GLASS",
                      { "ORIGINAL DRAWS THEM TWICE, AS THE", "GAMECUBE'S RESULT NEEDS HERE." }, original_native, 2, 1 },
     [OPT_HUD] = { "hud", "RACE DISPLAY",
@@ -144,7 +146,7 @@ void ps3_options_apply(void)
     apply_resolution();
     gx_rsx_set_ways((ps3_option(OPT_SHADERS) ? GX_RSX_SHORT_PROGRAMS : 0) | (ps3_option(OPT_TILES) ? GX_RSX_TILED : 0) |
                     (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0) | (ps3_option(OPT_SOLID) ? GX_RSX_SOLID : 0) |
-                    (ps3_option(OPT_LAYERS) ? GX_RSX_COVER : 0) |
+                    (ps3_option(OPT_LAYERS) ? GX_RSX_COVER : 0) | (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) |
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0));
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.

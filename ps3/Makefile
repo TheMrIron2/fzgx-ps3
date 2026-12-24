@@ -220,7 +220,7 @@ $(BUILD)/audio_test: $(OS_OBJS) $(call objs,audio/sdk_audio.c audio/ax_spu.c os/
 $(BUILD)/thread_test: $(OS_OBJS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp/src/dol/os/heap.o
 $(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c os/mem.c)
-$(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
+$(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
 MSL_MATH_OBJS := $(addprefix $(BUILD)/decomp/src/dol/mtx/,mtx.o mtx44.o) $(patsubst %,$(BUILD)/decomp/src/dol/runtime/%.test.o,e_acos e_log \
                  e_pow e_rem_pio2 k_cos k_rem_pio2 k_sin k_tan float s_copysign s_cos s_floor s_frexp s_ldexp s_modf s_sin s_tan \
                  w_acos w_log w_pow math_ppc)

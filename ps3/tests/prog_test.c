@@ -5,7 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../gx/cut.h"
+#include "../gx/rsxdev.h"
 #include "../gx/tevgen.h"
+#include "../gx/texdec.h"
 #include "../gx/xfgen.h"
 #include "rsx_interp.h"
 
@@ -375,16 +378,17 @@ static void tev_case(int n)
 }
 
 #define ONE_CASES 100000
-static int ones, ones_fail;
+static int ones, ones_fail, zeros, zeros_fail;
 
-// tev_alpha_one: where it says 1, the reference gives at least 1 for any texel and any varying colour. Whole numbers are
+// tev_alpha_one: where it says 1, the reference gives at least 1 for any texel and any varying colour, and where
+// tev_alpha_zero says 0, at most 0 with the clear textures' alpha at 0. Whole numbers are
 // frequent, as with the game's opaque materials.
 static void alpha_one_case(int n)
 {
     static const float whole[4] = { 1.0f, 1.0f, 0.0f, 0.5f };
     TevConfig cfg;
     float known[2], ras[2][4], tex[8][4], reg[4], ref[4];
-    u32 opaque = rnd() & 1 ? rnd() & 0xFF : 0;
+    u32 opaque = rnd() & 1 ? rnd() & 0xFF : 0, clear = rnd() & 0xFF & ~opaque;
     int i, k, tries;
 
     memset(&cfg, 0, sizeof(cfg));
@@ -421,6 +425,28 @@ static void alpha_one_case(int n)
         }
         st->kasel = (u8) (rnd() % 0x20);
     }
+    if (tev_alpha_zero(&cfg, (const float(*)[4]) cfg.kval, reg, known, opaque, clear)) {
+        zeros++;
+        for (tries = 0; tries < 20; tries++) {
+            for (i = 0; i < 8; i++) {
+                for (k = 0; k < 4; k++) {
+                    tex[i][k] = k != 3 ? frand(0.0f, 1.0f) : (opaque >> i) & 1 ? 1.0f : (clear >> i) & 1 ? 0.0f : frand(0.0f, 1.0f);
+                }
+            }
+            for (i = 0; i < 2; i++) {
+                for (k = 0; k < 4; k++) {
+                    ras[i][k] = k == 3 && known[i] != TEV_VARIES ? known[i] : frand(0.0f, 1.0f);
+                }
+            }
+            tev_ref(&cfg, (const float(*)[4]) ras, (const float(*)[4]) tex, 0.5f, ref);
+            if (ref[3] > 0.0f) {
+                if (zeros_fail++ < 5) {
+                    printf("alpha zero case %d: the reference gives %g\n", n, ref[3]);
+                }
+                break;
+            }
+        }
+    }
     if (!tev_alpha_one(&cfg, (const float(*)[4]) cfg.kval, reg, known, opaque)) {
         return;
     }
@@ -440,6 +466,130 @@ static void alpha_one_case(int n)
         if (ref[3] < 1.0f) {
             if (ones_fail++ < 5) {
                 printf("alpha one case %d: the reference gives %g\n", n, ref[3]);
+            }
+            return;
+        }
+    }
+}
+
+#define CUT_CASES 3000
+static int cuts, meshes, cuts_fail;
+
+// The parts that cut_quad gives of a quad hold every point where a filter reads a texel with an alpha, none is in two, and
+// each point's texcoord stays the one of the whole quad.
+static void cut_case(int n)
+{
+    static u32 texels[256 * 256];
+    static const u32 kinds[3] = { TEX_ARGB8, TEX_AI8, TEX_I8 };
+    const u32 w = 4u << rnd() % 7, h = 4u << rnd() % 7, kind = kinds[rnd() % 3], 
+              unit = kind == TEX_ARGB8 ? 4 : kind == TEX_AI8 ? 2 : 1;
+    const bool swizzled = rnd() & 1;
+    const u32 pitch = swizzled ? 0 : (w * unit + 63) & ~63u;
+    const u8 wrap[2] = { (u8) (1 + rnd() % 3), (u8) (1 + rnd() % 3) };
+    float c[2][2], share, sum = 0;
+    u16 cells[CUT_CELLS];
+    CutRect r[CUT_RECTS];
+    u32 i, k, blobs = rnd() % 4;
+    int rects, j, tries;
+    static CutMesh m;
+    static u8 set[256][256];
+
+    memset(texels, 0, sizeof(texels));
+    memset(set, 0, sizeof(set));
+    for (i = 0; i < blobs; i++) {
+        const u32 bx = rnd() % w, by = rnd() % h, bw = 1 + rnd() % (w / 3), bh = 1 + rnd() % (h / 3);
+        u32 x, y;
+
+        for (y = by; y < by + bh && y < h; y++) {
+            for (x = bx; x < bx + bw && x < w; x++) {
+                set[y][x] = 1;
+            }
+        }
+    }
+    for (i = 0; i < h; i++) {
+        for (k = 0; k < w; k++) {
+            const u32 lw = (u32) __builtin_ctz(w), lh = (u32) __builtin_ctz(h);
+            const u32 at = swizzled ? tex_swizzle(k, i, lw, lh) : i * (pitch / unit) + k;
+
+            if (kind == TEX_ARGB8) {
+                texels[at] = set[i][k] ? 0x01000000 : 0x00FFFFFF;
+            } else if (kind == TEX_AI8) {
+                ((u16*) texels)[at] = set[i][k] ? 0x0100 : 0x00FF;
+            } else {
+                ((u8*) texels)[at] = set[i][k];
+            }
+        }
+    }
+    if (!cut_map(cells, texels, kind, pitch, w, h, 1)) {
+        return;
+    }
+    for (k = 0; k < 2; k++) {
+        c[k][0] = rnd() % 3 ? (float) (rnd() % 3) - 1.0f : frand(-1.5f, 1.5f);
+        c[k][1] = rnd() % 3 ? (float) (rnd() % 3) - 1.0f : frand(-1.5f, 1.5f);
+    }
+    rects = cut_quad(cells, wrap, c[0], c[1], frand(0.0f, 1.0f) * frand(0.0f, 1.0f) * 1e6f, r, &share);
+    if (rects < 0) {
+        return;
+    }
+    if (cut_mesh(r, rects, true, &m)) {
+        // The triangles make up the parts, all turn alike, and none has another's corner inside a side.
+        float area = 0;
+
+        for (i = 0; i < m.nidx; i++) {
+            const u32 t = i / 3 * 3;
+            const float *a = m.at[m.idx[i]], *b = m.at[m.idx[t + (i + 1) % 3]], *o = m.at[m.idx[t + (i + 2) % 3]];
+
+            if (i % 3 == 0) {
+                const float two = (b[0] - a[0]) * (o[1] - a[1]) - (o[0] - a[0]) * (b[1] - a[1]);
+
+                area += two < 0 ? 2.0f : two * 0.5f;
+            }
+            for (k = 0; k < m.nverts && a[1] == b[1]; k++) {
+                area += m.at[k][1] == a[1] && (m.at[k][0] - a[0]) * (m.at[k][0] - b[0]) < 0 ? 2.0f : 0.0f;
+            }
+        }
+        meshes++;
+        if (fabsf(area - share) > 1e-3f && cuts_fail++ < 5) {
+            printf("cut case %d: triangles of %g for %g\n", n, area, share);
+        }
+    }
+    cuts++;
+    for (j = 0; j < rects; j++) {
+        sum += (r[j].x1 - r[j].x0) * (r[j].y1 - r[j].y0);
+    }
+    for (tries = 0; tries < 300; tries++) {
+        const float f[2] = { frand(0.0f, 0.9999f), frand(0.0f, 0.9999f) };
+        int in = 0, a[2], x, y;
+        bool seen = false;
+
+        for (j = 0; j < rects; j++) {
+            in += f[0] >= r[j].x0 && f[0] < r[j].x1 && f[1] >= r[j].y0 && f[1] < r[j].y1;
+        }
+        for (k = 0; k < 2; k++) {
+            a[k] = (int) floorf((c[k][0] + f[k] * (c[k][1] - c[k][0])) * (float) (k ? h : w) - 0.5f);
+        }
+        for (y = a[1]; y <= a[1] + 1; y++) {
+            for (x = a[0]; x <= a[0] + 1; x++) {
+                int at[2] = { x, y };
+
+                for (k = 0; k < 2; k++) {
+                    const int size = (int) (k ? h : w);
+
+                    if (wrap[k] == DEV_WRAP_CLAMP) {
+                        at[k] = at[k] < 0 ? 0 : at[k] >= size ? size - 1 : at[k];
+                    } else if (wrap[k] == DEV_WRAP_REPEAT) {
+                        at[k] &= size - 1;
+                    } else {
+                        at[k] &= 2 * size - 1;
+                        at[k] = at[k] < size ? at[k] : 2 * size - 1 - at[k];
+                    }
+                }
+                seen = seen || set[at[1]][at[0]];
+            }
+        }
+        if (in > 1 || (seen && in == 0) || fabsf(sum - share) > 1e-4f || sum > 1.0001f) {
+            if (cuts_fail++ < 5) {
+                printf("cut case %d: %ux%u, a point in %d parts, seen %d, share %g\n", n, w, h, in, seen, share);
             }
             return;
         }
@@ -723,6 +873,9 @@ int main(void)
     for (i = 0; i < ONE_CASES; i++) {
         alpha_one_case(i);
     }
+    for (i = 0; i < CUT_CASES; i++) {
+        cut_case(i);
+    }
     for (i = 0; i < ZTEX_CASES; i++) {
         ztex_case(i);
     }
@@ -734,5 +887,7 @@ int main(void)
     printf("Z textures: %d of %d cases match\n", ZTEX_CASES - ztex_fail, ZTEX_CASES);
     printf("Indirect textures: %d of %d cases match\n", IND_CASES - ind_fail, IND_CASES);
     printf("Alpha 1: %d of %d cases, %d wrong\n", ones, ONE_CASES, ones_fail);
-    return ones_fail || ones == 0 || xf_fail || tev_fail || ztex_fail || ind_fail;
+    printf("Alpha 0: %d of %d cases, %d wrong\n", zeros, ONE_CASES, zeros_fail);
+    printf("Quads cut: %d of %d cases, %d as triangles, %d wrong\n", cuts, CUT_CASES, meshes, cuts_fail);
+    return ones_fail || ones == 0 || zeros_fail || zeros < 1000 || cuts_fail || meshes < 1000 || xf_fail || tev_fail || ztex_fail || ind_fail;
 }

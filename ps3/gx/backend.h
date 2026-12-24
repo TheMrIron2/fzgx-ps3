@@ -34,6 +34,7 @@ enum {
                                // draw writes is mixed in by the draw's own alpha, in its one pass (DST_TWO_PASSES)
     GX_RSX_SOLID = 8,          // no blend where the program's alpha is 1 at every pixel (solid_blend)
     GX_RSX_MAIN_TEXTURES = 64, // the game's textures in main memory, so that the RSX's own is for the picture
+    GX_RSX_CUT = 128,          // quads without the parts where their texture is clear, if those change nothing (cut.h)
     GX_RSX_VEILS = 32,         // the draws of a veil (ps3_gx_veil) joined at a smaller size, then drawn once
 };
 void gx_rsx_set_ways(unsigned ways);
@@ -60,6 +61,7 @@ typedef struct GxRsxStats {
     u32 copy_swaps; // texture copies without a copy (copy_by_swap)
     u32 dst_cover_draws; // those of GX_RSX_COVER
     u32 dst_one_draws; // the draws that write one in the same pass as their blended colour
+    u32 cut_quads; // the quads of GX_RSX_CUT
     u32 hidden_draws; // draws and lists that show nothing: an empty scissor box, both faces culled
     u32 vertex_programs, fragment_programs, vp_loads;
     u32 textures, texture_uploads, efb_copies, xfb_copies, presents;

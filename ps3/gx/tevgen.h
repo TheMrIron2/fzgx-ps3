@@ -104,6 +104,9 @@ u32 tev_konst_read(const TevConfig* cfg);
 #define TEV_VARIES (-1e9f)
 bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2],
                    u32 tex_opaque);
+// Whether it is 0 at every pixel where the textures of tex_clear have an alpha of 0.
+bool tev_alpha_zero(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2], u32 tex_opaque,
+                    u32 tex_clear);
 // Whether tev_gen writes the shortest form of each stage (at first), or all stages alike.
 void tev_set_simplify(bool on);
 // Builds the fragment program; returns its slot count, or -1.

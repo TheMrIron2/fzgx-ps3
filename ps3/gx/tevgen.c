@@ -1096,7 +1096,9 @@ static float sat(float x)
     return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x;
 }
 
-bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2], u32 tex_opaque)
+// The program's alpha, TEV_VARIES where it is not known: with the textures of tex_opaque giving 1, and those of tex_clear 0.
+static float alpha_known(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2],
+                         u32 tex_opaque, u32 tex_clear)
 {
     float R[4];
     int i, k;
@@ -1116,7 +1118,8 @@ bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float re
                 v = R[sel[k] - CA_APREV];
                 break;
             case CA_TEXA:
-                v = st->tex < 0 || (((tex_opaque >> st->tex) & 1) && st->tex_swap[3] == 3) ? 1.0f : TEV_VARIES;
+                v = st->tex < 0 || (((tex_opaque >> st->tex) & 1) && st->tex_swap[3] == 3) ? 1.0f
+                    : ((tex_clear >> st->tex) & 1) && st->tex_swap[3] == 3 ? 0.0f : TEV_VARIES;
                 break;
             case CA_RASA:
                 v = st->ras == RAS_ZERO ? 0.0f : st->ras_swap[3] == 3 ? ras[st->ras] : TEV_VARIES;
@@ -1130,7 +1133,7 @@ bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float re
             }
             in[k] = v == TEV_VARIES || k == 3 ? v : sat(v);
         }
-        t = in[2] == 0.0f || (in[0] == in[1] && in[2] != TEV_VARIES) ? in[0] : in[2] == 1.0f ? in[1]
+        t = in[2] == 0.0f || in[0] == in[1] ? in[0] : in[2] == 1.0f ? in[1]
             : in[0] != TEV_VARIES && in[1] != TEV_VARIES && in[2] != TEV_VARIES ? in[0] + (in[1] - in[0]) * in[2]
             : TEV_VARIES;
         if (t != TEV_VARIES && in[3] != TEV_VARIES && cb->op < TO_GT) {
@@ -1139,7 +1142,20 @@ bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float re
         }
         R[cb->dest] = r;
     }
-    return R[0] >= 1.0f;
+    return R[0];
+}
+
+bool tev_alpha_one(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2], u32 tex_opaque)
+{
+    return alpha_known(cfg, konst, reg, ras, tex_opaque, 0) >= 1.0f;
+}
+
+bool tev_alpha_zero(const TevConfig* cfg, const float konst[4][4], const float reg[4], const float ras[2], u32 tex_opaque,
+                    u32 tex_clear)
+{
+    const float alpha = alpha_known(cfg, konst, reg, ras, tex_opaque, tex_clear);
+
+    return alpha != TEV_VARIES && alpha <= 0.0f;
 }
 
 static float ref_konst(const TevConfig* cfg, int sel, int ch, bool alpha)

@@ -307,8 +307,8 @@ static void heartbeat_main(void* arg)
         gp_get_stats(&gs);
         gx_rsx_get_stats(&rs);
         OSReport("heartbeat %u: %u retraces; GP %u commands, %u draws; %u presents, %u dropped draws, "
-                 "%u hidden\n", n,
-                 retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws, rs.hidden_draws);
+                 "%u hidden, %u cut\n", n,
+                 retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws, rs.hidden_draws, rs.cut_quads);
         if (rs.peeks != 0) {
             OSReport("heartbeat %u: %u depths read back, %06x to %06x\n", n, rs.peeks, rs.peek_min, rs.peek_max);
         }
