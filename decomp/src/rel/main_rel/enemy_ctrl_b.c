@@ -792,8 +792,11 @@ extern void fn_1_52070(u32 value);
 #ifdef TARGET_PS3 /* sprite.c: the height that the group's next sprites shrink towards */
 extern void ps3_hud_line(s32 y);
 #define HUD_LINE(y) ps3_hud_line(y);
+extern void ps3_hud_line_always(s32 y);
+#define HUD_LINE_ALWAYS(y) ps3_hud_line_always(y);
 #else
 #define HUD_LINE(y)
+#define HUD_LINE_ALWAYS(y)
 #endif
 extern void fn_1_52088(void);
 extern void fn_1_520A0(void);
@@ -3907,10 +3910,12 @@ void fn_1_D0428(void) {
         alpha = 1.0f;
     }
     fn_1_52070(0x60);
+    HUD_LINE_ALWAYS(208)
     fn_1_CFB28(now, alpha);
     /* the f64 step keeps retail's separate fmul and fadd */
     fn_1_D0428_course_name(alpha);
     fn_1_52070(0x220);
+    HUD_LINE_ALWAYS(400)
     fn_1_CFF94(flag, value, alpha);
     if (setup.unk_5 == 2) {
         fn_1_D01B0(flag, b, alpha);

@@ -528,6 +528,14 @@ void ps3_hud_line(s32 y) {
     }
 }
 
+/* The same for a group that is at two pixels a unit whatever RACE DISPLAY says, as message boxes. */
+void ps3_hud_line_always(s32 y) {
+    if (ps3_popup_size()) {
+        ps3_hud_line(y);
+        lbl_1_bss_4E6AC |= HUD_POPUP;
+    }
+}
+
 static s32 popup_depth;
 static u32 popup_group, popup_pivot;
 
