@@ -14,7 +14,7 @@ enum {
     SMOOTH_TILE = 64, SMOOTH_WIDTH = 1920, SMOOTH_HEIGHT = 1088, // the largest picture
     SMOOTH_ROW_BYTES = 512, SMOOTH_COLUMN_BYTES = 16384, SMOOTH_BLOCK = 32768,
     SMOOTH_DOWN = SMOOTH_HEIGHT / SMOOTH_TILE,
-    SMOOTH_WORKERS = 3
+    SMOOTH_WORKERS = 4
 };
 
 // Each 128-byte line has one side that writes it, but for the counters.

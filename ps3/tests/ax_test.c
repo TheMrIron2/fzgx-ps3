@@ -63,6 +63,8 @@ void io_put(const void* ls, uint64_t ea, uint32_t size)
 int io_mail_count(void) { return 0; }
 uint32_t io_mail_read(void) { return 0; }
 void io_event(uint32_t code) {}
+void io_other(uint32_t ea) {}
+
 void io_wait_us(uint32_t us) {}
 
 static uint32_t at(const void* p)

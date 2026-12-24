@@ -19,7 +19,16 @@ A run of the Ruby Cup at 1920x1080, 23 December 2026, before HAZE AND GLASS and 
 
 Limit: 16.7 ms. In the heaviest corner of Sand Ocean the RSX needs 17.2 ms, and turning tiled memory off makes that 40 ms. So at 1080p **the RSX's memory traffic is the limit, not the processors.**
 
-Four of the six SPEs have a program: sound, vertices, command reader, video. Two of these exist only because the game speaks GameCube. The video SPE works only at the start line. How busy each one is has not been measured on the console.
+A game has six SPEs. How busy each was in 82 s of a Big Blue race on the PS3, at 1920x1080 with MLAA:
+
+| Program | At work | Longest piece |
+|---|---|---|
+| Sound | 11% | 0.65 ms |
+| Vertices | 3% | 0.01 ms |
+| Command reader | 45% | 7.8 ms |
+| MLAA, each of three | 15% | 3.1 ms |
+
+So sound and vertices now share an SPE: the audio program converts vertices while it waits and between two voices, at most four windows of the queue at a time. It does not share with the command reader, whose pieces are longer than the 5 ms that sound has. The SPE this frees is a fourth one for MLAA. The last MLAA worker also decodes the start line's video. The vertices and the command reader exist only because the game speaks GameCube.
 
 ## What the RSX draws is already hardware
 
@@ -66,7 +75,7 @@ Menus, text, trails and particles use the GX interface directly. They get a smal
 |---|---|
 | PPE thread 1 | The game's simulation, and packets for what it draws |
 | PPE thread 2 | Starts the frame's jobs, hands the finished commands to the RSX, reads files |
-| SPE 1 | Sound, alone |
+| SPE 1 | Sound, and vertices while GX is there |
 | SPE 2 to 6 | One libspumars queue of short jobs |
 | RSX | All pixels |
 
@@ -80,7 +89,7 @@ Jobs of the queue, by frame order:
 
 Why this shape:
 
-- **Sound stays alone.** nucleus-ps3 tried its mixer in the shared queue and it missed its time, because long jobs hold their SPEs.
+- **Sound stays out of the queue.** It shares its SPE only with the vertices, whose pieces are some 10 us. nucleus-ps3 tried its mixer in the shared queue and it missed its time, because long jobs hold their SPEs.
 - **Short jobs share the rest.** An SPE is free as soon as its job ends, and libspumars loads the next job while one runs.
 - **The simulation stays on the PPE.** An SPE rounds single precision numbers another way than the GameCube and the PPE, so races, ghosts and replays could come out different. Only work whose result is the same bit for bit may move.
 - **SPEs do not draw pixels.** Nucleus lights whole pictures on SPEs, which suits a deferred renderer with many lights. This game has little lighting for each pixel. Its cost is blending, and that is the RSX's own job.
@@ -108,7 +117,7 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA, which it refines; both stay only if they differ in look or time. The lower resolutions make the heavy ways possible: 1280x720 with SSAA 2x has 1.84 million pixels and 640x448 with SSAA 4x 1.15 million, against 2.07 million for plain 1920x1080. A way that does not fit in memory is not offered; one that is slower than 60 Hz is, and its help says so.
 
 - **Built, and at 60 on the PS3:** OFF, MLAA and MSAA 2X. In a Sand Ocean replay at 1920x1080 with 16X, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2X 2.3 ms.
-- MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and three SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.8 ms on three SPEs, a hard one 7.4 ms; after 13 ms the rest stays as it was. MLAA NOW has no delay: the RSX waits for the SPEs, 6 ms at the most, which costs about 3 ms more of each picture.
+- MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and four SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.8 ms on three SPEs, a hard one 7.4 ms; after 13 ms the rest stays as it was. MLAA NOW has no delay: the RSX waits for the SPEs, 6 ms at the most, which costs about 3 ms more of each picture.
 - The RSX clears whole blocks of lines, so a clear can write past the end of a target with two samples: here over the copies' fragment program. Such a target has a multiple of 64 lines of memory. RPCS3 does not show this.
 - MSAA 2X: the EFB has two samples in each pixel, and every copy of it, for shimmer, glow, shadows and the screen, takes the mean with one filtered read. The HUD is drawn there too: its two samples are the same, so it stays as sharp. The EFB's memory cannot become the picture on the screen, as it does without MSAA, so there is one copy more in each picture.
 - Post antialiasing runs before the HUD too, so text stays sharp.

@@ -405,6 +405,9 @@ static void process_pb_list(uint32_t addr)
         }
         io_put(window, addr - lead, size);
         addr = HILO(pb->next_pb);
+        load_end(&shared.load);
+        io_other(shared.vertices_ea);
+        load_begin();
     }
 }
 
@@ -747,6 +750,7 @@ static void ai_tick(int running)
 static void refresh_control(void)
 {
     io_get(&shared, shared_ea, 64);
+    io_other(shared.vertices_ea);
 }
 
 // Returns -1 for the quit mail, 1 after a command list ran, 0 otherwise.

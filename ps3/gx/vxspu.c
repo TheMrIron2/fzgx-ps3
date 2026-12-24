@@ -98,56 +98,61 @@ static int run_entry(const VxEntry* e)
     return 1;
 }
 
-void vx_spu_main(uint32_t shared_ea)
+int vx_spu_step(uint32_t shared_ea)
 {
-    uint32_t tail = 0, done = 0, errors = 0;
+    static uint32_t tail, done, errors;
+    uint32_t head, off, n, used = 0;
 
     vxio_get(&sh_in, shared_ea, 128);
-    for (;;) {
-        uint32_t head, off, n, used = 0;
+    head = sh_in.head;
+    if (head == tail) {
+        return 0;
+    }
+    load_begin();
+    off = tail % VX_RING_SIZE;
+    n = head - tail;
+    n = n < VX_RING_SIZE - off ? n : VX_RING_SIZE - off;
+    n = n < sizeof(win) ? n : sizeof(win);
+    vxio_get(win, sh_in.ring_ea + off, n);
+    while (used + sizeof(VxEntry) <= n) {
+        const VxEntry* e = (const VxEntry*) (win + used);
 
-        vxio_get(&sh_in, shared_ea, 128);
-        head = sh_in.head;
-        if (head == tail) {
-            vxio_wait_us(2);
-            continue;
-        }
-        load_begin();
-        off = tail % VX_RING_SIZE;
-        n = head - tail;
-        n = n < VX_RING_SIZE - off ? n : VX_RING_SIZE - off;
-        n = n < sizeof(win) ? n : sizeof(win);
-        vxio_get(win, sh_in.ring_ea + off, n);
-        while (used + sizeof(VxEntry) <= n) {
-            const VxEntry* e = (const VxEntry*) (win + used);
-
-            if (e->flags & VX_WRAP) {
-                // The last entry in the ring: its bytes need not be read.
-                used += e->size;
-                done++;
-                break;
-            }
-            if (e->size < sizeof(VxEntry) || e->size % VX_ENTRY_ALIGN != 0 || e->size > VX_MAX_ENTRY) {
-                // The queue is lost: everything queued so far is skipped.
-                used = head - tail;
-                errors++;
-                break;
-            }
-            if (e->size > n - used) {
-                break;
-            }
-            if (!run_entry(e)) {
-                errors++;
-            }
+        if (e->flags & VX_WRAP) {
+            // The last entry in the ring: its bytes need not be read.
             used += e->size;
             done++;
+            break;
         }
-        tail += used;
-        sh_out.tail = tail;
-        sh_out.done = done;
-        sh_out.errors = errors;
-        load_end(&sh_out.load);
-        // After the vertices: each transfer above is done before the next one starts.
-        vxio_put(&sh_out.tail, shared_ea + 128, 128);
+        if (e->size < sizeof(VxEntry) || e->size % VX_ENTRY_ALIGN != 0 || e->size > VX_MAX_ENTRY) {
+            // The queue is lost: everything queued so far is skipped.
+            used = head - tail;
+            errors++;
+            break;
+        }
+        if (e->size > n - used) {
+            break;
+        }
+        if (!run_entry(e)) {
+            errors++;
+        }
+        used += e->size;
+        done++;
+    }
+    tail += used;
+    sh_out.tail = tail;
+    sh_out.done = done;
+    sh_out.errors = errors;
+    load_end(&sh_out.load);
+    // After the vertices: each transfer above is done before the next one starts.
+    vxio_put(&sh_out.tail, shared_ea + 128, 128);
+    return 1;
+}
+
+void vx_spu_main(uint32_t shared_ea)
+{
+    for (;;) {
+        if (!vx_spu_step(shared_ea)) {
+            vxio_wait_us(2);
+        }
     }
 }

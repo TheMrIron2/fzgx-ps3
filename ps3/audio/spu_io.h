@@ -11,6 +11,8 @@ int io_mail_count(void);
 uint32_t io_mail_read(void);
 void io_event(uint32_t code);
 void io_wait_us(uint32_t us);
+// The SPU's other work, vertices for the VxShared at ea (0: none), if some waits: a few us. io_wait_us does it too from then on.
+void io_other(uint32_t ea);
 
 // The program; arg is the effective address of the AxShared block.
 int ax_spu_main(uint64_t arg);

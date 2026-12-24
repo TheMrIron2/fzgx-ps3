@@ -34,7 +34,8 @@ typedef struct AxShared {
     uint32_t ai_addr; // AIInitDMA: the buffer the AI plays next
     uint32_t ai_length;
     uint32_t ai_inits; // counts the AIInitDMA calls, after their address and length
-    uint32_t ppu_pad[5];
+    uint32_t vertices_ea; // the VxShared of the vertex conversion, which this SPU does between its own work; 0: none
+    uint32_t ppu_pad[4];
 
     uint32_t frames;        // command lists run
     uint32_t ticks;         // AI periods output

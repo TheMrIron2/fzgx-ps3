@@ -78,6 +78,8 @@ void io_event(uint32_t code)
     ps3_audio_spu_event(code);
 }
 
+void io_other(uint32_t ea) {}
+
 void io_wait_us(uint32_t us)
 {
     usleep(us);

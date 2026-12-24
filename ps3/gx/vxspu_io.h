@@ -20,6 +20,8 @@ void vxio_wait_us(uint32_t us);
 
 // The program; shared_ea is the VxShared block's address.
 void vx_spu_main(uint32_t shared_ea);
+// What waits in its queue, up to a window of it; 0 when nothing did. The audio program calls this.
+int vx_spu_step(uint32_t shared_ea);
 // The same for the FeShared block.
 void fe_spu_main(uint32_t shared_ea);
 // And for the JpegShared block.

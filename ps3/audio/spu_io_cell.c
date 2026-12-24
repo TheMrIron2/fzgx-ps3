@@ -4,6 +4,7 @@
 #include <sys/spu_event.h>
 #include <sys/spu_thread.h>
 
+#include "../gx/vxspu_io.h"
 #include "ax_shared.h"
 #include "spu_io.h"
 
@@ -56,11 +57,27 @@ void io_event(uint32_t code)
     spu_thread_send_event(AX_EVENT_PORT, code, 0);
 }
 
+static uint32_t vertices;
+
+void io_other(uint32_t ea)
+{
+    int i;
+
+    vertices = ea;
+    // Not until none waits: sound has a time to keep.
+    for (i = 0; ea != 0 && i < 4 && vx_spu_step(ea); i++) {
+    }
+}
+
 void io_wait_us(uint32_t us)
 {
     uint32_t start = spu_read_decrementer();
 
     while (start - spu_read_decrementer() < us * TICKS_PER_US) {
+        // Each look at the queue takes its line from the PPU's cache: not all the time.
+        if (vertices == 0 || !vx_spu_step(vertices)) {
+            vxio_wait_us(2);
+        }
     }
 }
 

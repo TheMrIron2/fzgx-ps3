@@ -205,7 +205,7 @@ abicheck:
 SPU_CC := $(PS3DEV)/spu/bin/spu-gcc
 SPU_CFLAGS := -O2 -Wall -ffunction-sections -fdata-sections -I$(PS3DEV)/spu/include
 spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/jpeg_spu.elf $(BUILD)/spu/smooth_spu.elf
-$(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c gx/spu_load.h $(wildcard audio/*.h)
+$(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c gx/spu_load.h $(wildcard audio/*.h) gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
 $(BUILD)/spu/vx_spu.elf: gx/spu_load.h gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
 $(BUILD)/spu/fe_spu.elf: gx/spu_load.h gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
 # The game's decoder, as it is; the antialiasing program has it too, for the time between two pictures.

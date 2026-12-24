@@ -59,10 +59,16 @@ static bool start(Program* p, const char* name, const u8* elf, void* shared, u32
     return true;
 }
 
+bool ps3_audio_vertices(u32 ea);
+
 bool vx_start(VxShared* shared)
 {
     static Program p;
 
+    // It is little work, and most of the audio program's time is waiting. Alone only when there is no sound.
+    if (ps3_audio_vertices((u32) (uintptr_t) shared)) {
+        return true;
+    }
     return start(&p, "vx_spu", vx_spu_elf, shared, 0);
 }
 
@@ -73,7 +79,7 @@ bool fe_start(FeShared* shared)
     return start(&p, "fe_spu", fe_spu_elf, shared, 0);
 }
 
-// A game has six SPUs: sound, vertices and commands have one each, and antialiasing the other three. The start line's video
+// A game has six SPUs: sound and vertices share one, commands have one, and antialiasing the other four. The start line's video
 // has one of those until antialiasing begins; from then on its last worker decodes the video's pictures too.
 static Program jpeg_program, smooth_programs[SMOOTH_WORKERS];
 static JpegShared* jpeg_shared;

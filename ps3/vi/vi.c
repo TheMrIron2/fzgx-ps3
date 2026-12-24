@@ -225,11 +225,12 @@ void ps3_adxt_state(s32 index, s32 out[5]) __attribute__((weak));
 
 void ps3_audio_load(SpuLoad* out);
 
-// Each SPU's time at work since the last heartbeat, and its longest piece of work of the last second.
+// Each SPU program's time at work since the last heartbeat, and its longest piece of work of the last second. Sound and
+// vertices share an SPU; neither counts the other.
 static void log_spus(u32 n)
 {
-    static const char* const names[] = { "sound", "vertices", "commands", "smooth 0", "smooth 1", "smooth 2" };
-    enum { SPUS = 3 + SMOOTH_WORKERS };
+    static const char* const names[] = { "sound", "vertices", "commands", "smooth 0", "smooth 1", "smooth 2", "smooth 3" };
+    enum { SPUS = sizeof(names) / sizeof(names[0]) };
     static u32 last[SPUS];
     static uint64_t last_time;
     const uint64_t time = ps3_prof_now(), ticks = time - last_time;

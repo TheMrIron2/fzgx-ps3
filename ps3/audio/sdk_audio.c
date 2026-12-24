@@ -18,7 +18,7 @@
 
 static AxShared shared __attribute__((aligned(128)));
 static u8* aram;
-static bool started;
+static bool started, runs;
 static bool spu_ready;
 
 // Set on the backend's thread, taken by the interrupt handlers.
@@ -140,9 +140,18 @@ static void start(void)
     ps3_intr_set_handler(PS3_INTR_ARAM, aram_interrupt);
     ps3_intr_set_handler(PS3_INTR_DSP, dsp_interrupt);
     ps3_intr_set_handler(PS3_INTR_AI, ai_interrupt);
-    if (!ps3_audio_backend_start(&shared)) {
+    runs = ps3_audio_backend_start(&shared);
+    if (!runs) {
         OSReport("audio: no audio program, so no sound\n");
     }
+}
+
+// Vertex conversion on the audio program's SPU (vxjob_cell.c); it starts here if AX has not begun. False: no such program.
+bool ps3_audio_vertices(u32 ea)
+{
+    start();
+    __atomic_store_n(&shared.vertices_ea, ea, __ATOMIC_RELEASE);
+    return runs;
 }
 
 void ps3_audio_load(SpuLoad* out)
