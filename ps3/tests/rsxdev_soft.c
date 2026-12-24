@@ -113,14 +113,15 @@ static struct {
 } fills[FILLS];
 static u32 nfills, fill_at, fill_copies; // display copies, or changes of the EFB's memory: each is a picture drawn
 static u32 fill_efb;
-static __thread u32 row_shaded, row_hidden;
-static u32 draw_shaded, draw_hidden;
+// Same: shaded, but the colour in memory stays as it was. Clear: the program's alpha is 0.
+static __thread u32 row_shaded, row_hidden, row_same, row_clear;
+static u32 draw_shaded, draw_hidden, draw_same, draw_clear;
 FILE* soft_trace; // a line for each draw that is drawn: what it costs and how it is drawn
 
 static void trace_draw(u32 count)
 {
-    fprintf(soft_trace, "%u %u %u %u %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
-            presents, soft_draws, count, draw_shaded, draw_hidden, blend_on, blend_src, blend_dst, blend_eq,
+    fprintf(soft_trace, "%u %u %u %u %u same %u clear %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
+            presents, soft_draws, count, draw_shaded, draw_hidden, draw_same, draw_clear, blend_on, blend_src, blend_dst, blend_eq,
             depth_test, depth_func, depth_write, alpha_on, mask_rgb, mask_alpha, fp_offset, fills[fill_at].instr,
             fills[fill_at].texels, target.color_offset, sc_w, sc_h);
     for (u32 i = 0; i < 8; i++) {
@@ -763,6 +764,7 @@ typedef struct Vert {
 static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float b1, float b2, int px, int py)
 {
     float in[16][4], col[4], dst[4], z, iw;
+    u32 old;
     u32* cp = (u32*) (local + target.color_offset + (u32) py * target.color_pitch + (u32) px * 4);
     u32* zp = target.depth_pitch ? (u32*) (local + target.depth_offset + (u32) py * target.depth_pitch + (u32) px * 4)
                                  : NULL;
@@ -813,6 +815,8 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     if (alpha_on && !compare(alpha_func, floorf(col[3] * 255.0f + 0.5f), (float) alpha_ref)) {
         return 0;
     }
+    row_clear += col[3] * 255.0f < 0.5f;
+    old = *cp;
     dst[0] = (float) ((*cp >> 16) & 0xFF) / 255.0f;
     dst[1] = (float) ((*cp >> 8) & 0xFF) / 255.0f;
     dst[2] = (float) (*cp & 0xFF) / 255.0f;
@@ -837,6 +841,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     }
     *cp = (u32) (col[3] * 255.0f + 0.5f) << 24 | (u32) (col[0] * 255.0f + 0.5f) << 16 |
           (u32) (col[1] * 255.0f + 0.5f) << 8 | (u32) (col[2] * 255.0f + 0.5f);
+    row_same += *cp == old;
     if (zp != NULL && depth_test && depth_write) {
         *zp = (u32) (z * 16777215.0f) << 8 | (*zp & 0xFF);
     }
@@ -861,7 +866,7 @@ static u32 rows(int first, int step)
     u32 pixels = 0;
     int x, y;
 
-    row_shaded = row_hidden = 0;
+    row_shaded = row_hidden = row_same = row_clear = 0;
     for (y = job.y0 + first; y < job.y1; y += step) {
         bool inside = false;
 
@@ -884,6 +889,8 @@ static u32 rows(int first, int step)
         __atomic_fetch_add(&fills[fill_at].hidden, row_hidden, __ATOMIC_RELAXED);
         __atomic_fetch_add(&draw_shaded, row_shaded, __ATOMIC_RELAXED);
         __atomic_fetch_add(&draw_hidden, row_hidden, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&draw_same, row_same, __ATOMIC_RELAXED);
+        __atomic_fetch_add(&draw_clear, row_clear, __ATOMIC_RELAXED);
     }
     return pixels;
 }
@@ -1105,7 +1112,7 @@ void dev_draw(u32 prim, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
-        draw_shaded = draw_hidden = 0;
+        draw_shaded = draw_hidden = draw_same = draw_clear = 0;
     }
     for (i = 0; i < count; i++) {
         transform(i, &v[i]);
@@ -1161,7 +1168,7 @@ void dev_draw_indexed(u32 prim, u32 offset, u32 count)
     run_flush_hook();
     if (soft_fill) {
         fill_program();
-        draw_shaded = draw_hidden = 0;
+        draw_shaded = draw_hidden = draw_same = draw_clear = 0;
     }
     for (i = 0; i < count; i++) {
         u32 k = (u32) (p[2 * i] << 8 | p[2 * i + 1]);

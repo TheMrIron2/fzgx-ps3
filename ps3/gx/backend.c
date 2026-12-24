@@ -111,6 +111,20 @@ static void* efb_depth;
 static DevTarget efb_target;
 // The RSX state matches the last GX draw; a copy pass clears these.
 static bool efb_bound, textures_bound;
+// The veil being drawn (ps3_gx_veil): its draws go into a small picture of their own, which starts black. Then one draw
+// lays that over the EFB, with the blend that each of them has. On the GameCube, which blends in its chip, each could cover
+// the picture for little; the RSX reads and writes its memory for every one.
+static struct {
+    DevTarget to;     // color_pitch 0: no memory for it
+    bool on;
+    u32 step;         // the EFB's pixels, across and down, for one of its own
+    u32 draws;        // stats.rsx_draws at the start
+    int box[4];       // the part of the EFB its draws may touch: left, top, right, bottom
+} veil;
+#define VEIL_WIDTH 480
+#define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
+#define VEIL_PITCH 2048
+static FpEntry plain; // the texel as it is
 static const TexEntry* bound[8];
 
 // The constants as the RSX has them (float bits), and the rows changed since the last upload.
@@ -203,18 +217,18 @@ static Xfb xfbs[XFBS];
 // The RSX's EFB has x_num pixels for each of the game's across, and y_num / y_den down. Lines and points, which have one
 // size for both, take their mean.
 typedef struct EfbSize {
-    u16 width, height, x_num, y_num, y_den, peek_step;
+    u16 width, height, x_num, y_num, y_den, peek_step, veil_step;
     float x, y, line;
 } EfbSize;
 static const EfbSize efb_sizes[] = {
-    [GX_RSX_640X448] = { EFB_WIDTH, EFB_HEIGHT, 1, 1, 1, 2, 1.0f, 1.0f, 1.0f },
-    [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
-    [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
+    [GX_RSX_640X448] = { EFB_WIDTH, EFB_HEIGHT, 1, 1, 1, 2, 2, 1.0f, 1.0f, 1.0f },
+    [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 3, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
+    [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 4, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
 };
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
 static volatile bool wide_wanted;
-#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER)
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS)
 static unsigned ways = WAYS_ALL; // in effect
 static volatile unsigned ways_wanted = WAYS_ALL;
 static int aniso = 1; // gx_rsx_set_aniso, in effect
@@ -1491,11 +1505,11 @@ static bool apply_state(const GpState* s)
     const u32 *x = s->xf_regs, *m = memo.state_src;
     u32 zmode = s->bp[0x40], cm0 = s->bp[0x41], cull = (s->bp[0x00] >> 14) & 3;
     float scale[4], offset[4];
-    int ox, oy, x0, y0, x1, y1;
+    int ox, oy, x0, y0, x1, y1, i;
     bool efb_alpha = efb_has_alpha(s);
 
     if (!efb_bound) {
-        dev_target(&efb_target);
+        dev_target(veil.on ? &veil.to : &efb_target);
         efb_bound = true;
     }
     scissor_offset(s, &ox, &oy);
@@ -1512,6 +1526,12 @@ static bool apply_state(const GpState* s)
         offset[1] = (u2f(x[0x1E]) - (float) oy) * efb->y - 1.0f / 12.0f;
         offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
         offset[3] = 0.0f;
+        if (veil.on) {
+            for (i = 0; i < 2; i++) {
+                scale[i] /= (float) veil.step;
+                offset[i] /= (float) veil.step;
+            }
+        }
         dev_viewport(scale, offset);
     }
     if (!memo.state_ok || m[2] != s->bp[0x22]) {
@@ -1529,9 +1549,27 @@ static bool apply_state(const GpState* s)
     if (x1 <= x0 || y1 <= y0) {
         return false;
     }
-    dev_scissor((u32) x0 * efb->x_num, efb_line((u32) y0), (u32) (x1 - x0) * efb->x_num,
-                efb_line((u32) y1) - efb_line((u32) y0));
-    if (zmode & 1) {
+    x0 *= efb->x_num;
+    x1 *= efb->x_num;
+    y0 = (int) efb_line((u32) y0);
+    y1 = (int) efb_line((u32) y1);
+    if (veil.on) {
+        const int n = (int) veil.step;
+
+        veil.box[0] = x0 < veil.box[0] ? x0 : veil.box[0];
+        veil.box[1] = y0 < veil.box[1] ? y0 : veil.box[1];
+        veil.box[2] = x1 > veil.box[2] ? x1 : veil.box[2];
+        veil.box[3] = y1 > veil.box[3] ? y1 : veil.box[3];
+        // One pixel more on each side: the EFB's pixels at the edge are a mix with it.
+        x0 = x0 / n - (x0 >= n);
+        y0 = y0 / n - (y0 >= n);
+        x1 = (x1 + n - 1) / n + 1;
+        y1 = (y1 + n - 1) / n + 1;
+        x1 = x1 > veil.to.width ? veil.to.width : x1;
+        y1 = y1 > veil.to.height ? veil.to.height : y1;
+    }
+    dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
+    if ((zmode & 1) && !veil.on) {
         set_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
     } else {
         // As Dolphin: no depth writes without the depth test.
@@ -2600,6 +2638,7 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
 static int draw_kind(void)
 {
     return memo.nind != 0 ? DEV_KIND_SHIMMER :
+           veil.on ? DEV_KIND_CLEAR :
            !memo.depth_test ? DEV_KIND_FLAT :
            !memo.blend_on || memo.blend_off || (memo.dst_mode == DST_TWO_PASSES && memo.dst_one) ? DEV_KIND_SOLID :
            memo.dst_mode == DST_TWO_PASSES ? DEV_KIND_HAZE : DEV_KIND_CLEAR;
@@ -3927,22 +3966,19 @@ static const FpEntry* copy_program(const float colmat[28], bool depth)
     return &cache[i].e;
 }
 
-// Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh).
-static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, const FpEntry* fp, bool linear,
-                      bool depth)
+// Draws a rectangle of the linear picture src, from (u0, v0) to (u1, v1), over the whole of dst, with the blend that is set.
+// Only the box at (x, y) of w x h changes.
+static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, float v0, float u1, float v1, const FpEntry* fp,
+                      u32 x, u32 y, u32 w, u32 h)
 {
     static const float clip[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } };
     float scale[4] = { dst->width * 0.5f, dst->height * -0.5f, 0.5f, 0.0f };
     float offset[4] = { dst->width * 0.5f, dst->height * 0.5f, 0.5f, 0.0f };
-    float u0 = (float) sx / efb->width, u1 = (float) (sx + sw) / efb->width;
-    float v0 = (float) sy / efb->height, v1 = (float) (sy + sh) / efb->height;
     const float tc[4][2] = { { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 } };
     CopyVertex* q;
-    DevTexture t;
     u32 io;
     int i;
 
-    dev_time_kind(DEV_KIND_COPY);
     q = dev_ring_alloc(4 * sizeof(CopyVertex), &io);
     if (q == NULL) {
         return;
@@ -3955,33 +3991,14 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
         q[i].tc[0] = tc[i][0];
         q[i].tc[1] = tc[i][1];
     }
-    // The EFB is read as a texture: the draws into it must be done.
-    dev_barrier();
-    // A/B: no texture unit holds the destination while the copy renders into it, as Dolphin's PR 1689 (D3D).
-    if (ps3_diag.gx_ab & 65536) {
-        for (i = 1; i < 8; i++) {
-            dev_texture(i, NULL);
-        }
-    }
     dev_target(dst);
-    efb_bound = false;
     dev_viewport(scale, offset);
-    dev_scissor(0, 0, dst->width, dst->height);
+    dev_scissor(x, y, w, h);
     dev_depth(false, DEV_FUNC_NEVER + 7, false);
-    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
     dev_alpha_test(false, 0, 0);
     dev_color_mask(true, true);
     dev_cull(false, false);
-    memset(&t, 0, sizeof(t));
-    t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
-    t.pitch = EFB_PITCH;
-    t.width = efb->width;
-    t.height = efb->height;
-    t.levels = 1;
-    t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
-    // Depth bytes cannot be filtered.
-    t.min_filter = t.mag_filter = linear && !depth ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
-    dev_texture(0, &t);
+    dev_texture(0, src);
     tex_bind(0, NULL);
     use_vp(&copy_vp);
     use_fp(fp);
@@ -3992,6 +4009,37 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     dev_attrib(VA_TEX0, io + 16, sizeof(CopyVertex), 2, VTX_F32);
     bound_layout = NULL;
     dev_draw(DEV_PRIM_QUADS, 4);
+}
+
+// Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh).
+static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, const FpEntry* fp, bool linear,
+                      bool depth)
+{
+    DevTexture t;
+    int i;
+
+    dev_time_kind(DEV_KIND_COPY);
+    memset(&t, 0, sizeof(t));
+    t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
+    t.pitch = EFB_PITCH;
+    t.width = efb->width;
+    t.height = efb->height;
+    t.levels = 1;
+    t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
+    // Depth bytes cannot be filtered.
+    t.min_filter = t.mag_filter = linear && !depth ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
+    // The EFB is read as a texture: the draws into it must be done.
+    dev_barrier();
+    // A/B: no texture unit holds the destination while the copy renders into it, as Dolphin's PR 1689 (D3D).
+    if (ps3_diag.gx_ab & 65536) {
+        for (i = 1; i < 8; i++) {
+            dev_texture(i, NULL);
+        }
+    }
+    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    pass_quad(dst, &t, (float) sx / efb->width, (float) sy / efb->height, (float) (sx + sw) / efb->width,
+              (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height);
+    efb_bound = false;
     // Later draws may sample dst.
     dev_barrier();
 }
@@ -4361,6 +4409,58 @@ static void mem_changed(GpState* s, u32 addr, u32 size)
     }
 }
 
+static void veil_set(GpState* s, bool on)
+{
+    (void) s;
+    batch_flush();
+    if (on == veil.on || (on && (veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS)))) {
+        return;
+    }
+    veil.on = on;
+    if (on) {
+        veil.step = efb->veil_step;
+        veil.to.width = (u16) ((efb->width + veil.step - 1) / veil.step);
+        veil.to.height = (u16) ((efb->height + veil.step - 1) / veil.step);
+        veil.draws = stats.rsx_draws;
+        veil.box[0] = efb->width;
+        veil.box[1] = efb->height;
+        veil.box[2] = veil.box[3] = 0;
+        dev_time_kind(DEV_KIND_CLEAR);
+        dev_target(&veil.to);
+        dev_scissor(0, 0, veil.to.width, veil.to.height);
+        dev_color_mask(true, true);
+        dev_clear(true, true, false, 0, 0);
+        efb_bound = true;
+    } else {
+        efb_bound = false;
+        if (stats.rsx_draws != veil.draws) {
+            const float w = (float) (veil.to.width * veil.step), h = (float) (veil.to.height * veil.step);
+            DevTexture t;
+
+            memset(&t, 0, sizeof(t));
+            t.offset = veil.to.color_offset;
+            t.pitch = VEIL_PITCH;
+            t.width = veil.to.width;
+            t.height = veil.to.height;
+            t.levels = 1;
+            t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
+            t.min_filter = t.mag_filter = DEV_FILTER_LINEAR;
+            dev_barrier();
+            // Where a draw wrote no alpha the veil's is 0, which leaves the EFB's.
+            dev_blend(true, DEV_ONE_MINUS_DST_COLOR, DEV_ONE, DEV_EQ_ADD);
+            pass_quad(&efb_target, &t, 0.0f, 0.0f, (float) efb->width / w, (float) efb->height / h, &plain,
+                      (u32) veil.box[0], (u32) veil.box[1], (u32) (veil.box[2] - veil.box[0]),
+                      (u32) (veil.box[3] - veil.box[1]));
+            efb_bound = true;
+            stats.rsx_draws++;
+            stats.veils++;
+            fp_current = NULL;
+            tex_forget();
+        }
+    }
+    memo.state_ok = false;
+}
+
 static void finish(GpState* s)
 {
     (void) s;
@@ -4381,7 +4481,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown };
+                                   call_list, dev_shutdown, veil_set };
 
 const GpBackend* gx_rsx_backend(void)
 {
@@ -4441,13 +4541,14 @@ bool gx_rsx_init(void)
     copy_vp.inputs = vp_scratch.input_mask;
     copy_vp.outputs = vp_scratch.output_mask;
     {
-        static FpEntry plain;
-
         if (fp_build(&plain, plain_gen(&fp_scratch)) == NULL) {
             return false;
         }
         dev_set_present_programs((const u32(*)[4]) copy_vp.ucode, copy_vp.n, copy_vp.inputs, copy_vp.outputs,
                                  plain.offset, plain.regs, plain.texcoords, plain.half);
+    }
+    if (dev_local_alloc(128, VEIL_PITCH * VEIL_HEIGHT, &veil.to.color_offset) != NULL) {
+        veil.to.color_pitch = VEIL_PITCH;
     }
     // A black EFB with the far depth, alpha 1, as an RGB8 EFB reads.
     dev_target(&efb_target);

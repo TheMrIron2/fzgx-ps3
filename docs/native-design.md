@@ -28,7 +28,19 @@ Dust, haze and the heat shimmer are drawn by the RSX, with its own programs, ble
 - Each sheet was drawn twice, for a GameCube feature the RSX lacks. HAZE AND GLASS: NATIVE draws it once.
 - The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`). A PS3 game would let the RSX count the visible pixels of a small shape. To do.
 
-What remains is true overdraw. Half resolution makes that a quarter, but adds a pass over the screen to put the result back, and edges need care. It is worth a NATIVE choice if the dust still costs more than that pass once it is drawn once. That needs the RSX's time for each group of draws, which is the first task below.
+### Sand Ocean's dust
+
+Measured per draw, the heavy corner is not many small effects but one: up to 15 clouds of dust that drift just in front of the camera, each often larger than the screen. In one picture they were 9 of the 11 screens of pixels.
+
+They have three properties that the GameCube had no use for and the RSX has:
+
+- They ignore depth and come one after the other.
+- Their blend is 1 - (1 - picture) * (1 - cloud). So the clouds can be joined with each other first, in any order, and the result laid over the picture.
+- Their texture is 64x32 texels, so one texel covers some 30 pixels at 1920x1080. A quarter of the size, across and down, loses nothing of it.
+
+So the game draws them as one group, a veil (`ps3_gx_veil`). The RSX joins them in a 480 pixel wide picture and draws that once over the screen. It is not a choice in the menu, because the picture is the same to within the rounding of 8 bits. `veils=0` in options.txt turns it off to measure it.
+
+What still remains is other true overdraw, for example the glow of engines, which does test depth. Half resolution would need a smaller copy of the depth buffer, and edges need care.
 
 ## The design
 

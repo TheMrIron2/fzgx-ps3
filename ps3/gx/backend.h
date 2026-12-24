@@ -33,6 +33,7 @@ enum {
     GX_RSX_COVER = 16,         // the look, not the GameCube's exact result: a constant destination alpha that a clear
                                // draw writes is mixed in by the draw's own alpha, in its one pass (DST_TWO_PASSES)
     GX_RSX_SOLID = 8,          // no blend where the program's alpha is 1 at every pixel (solid_blend)
+    GX_RSX_VEILS = 32,         // the draws of a veil (ps3_gx_veil) joined at a smaller size, then drawn once
 };
 void gx_rsx_set_ways(unsigned ways);
 // Textures with smaller levels get at least this many samples along a slanted surface: 1 (the game's own numbers), 2, 4, 8,
@@ -54,6 +55,7 @@ typedef struct GxRsxStats {
     u32 draws, vertices, dropped_draws, rsx_draws;
     u32 dst_alpha_draws; // the RSX draws only for a constant destination alpha
     u32 solid_draws; // the draws of a blend that changes nothing, drawn without it
+    u32 veils; // GX_RSX_VEILS
     u32 dst_cover_draws; // those of GX_RSX_COVER
     u32 dst_one_draws; // the draws that write one in the same pass as their blended colour
     u32 hidden_draws; // draws and lists that show nothing: an empty scissor box, both faces culled

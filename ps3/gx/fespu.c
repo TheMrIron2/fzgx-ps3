@@ -674,6 +674,10 @@ static void run(Src* s)
             }
             p = pass(s, n);
             break;
+        case OP_PS3_VEIL:
+            n = 2;
+            p = pass(s, n);
+            break;
         case OP_PS3_MEM_CHANGED:
             n = 9;
             p = pass(s, n);

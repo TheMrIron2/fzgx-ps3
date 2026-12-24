@@ -69,6 +69,8 @@ typedef struct GpBackend {
     bool (*call_list)(GpState* s, u32 paddr, const u8* list, u32 size, u32* draws, u32* vertices);
     // After the last finish, before the program ends. May be NULL.
     void (*stop)(void);
+    // The draws from here on, up to the call with false, are one veil (ps3_gx_veil). May be NULL.
+    void (*veil)(GpState* s, bool on);
 } GpBackend;
 
 // One draw of a display list (gp_list_draws).
@@ -92,6 +94,10 @@ void gp_post_present(u32 xfb);
 void gp_stop(void);
 // The GX thread only: tells the backend, in stream order, that the CPU rewrote memory a texture may come from.
 void gp_post_mem_changed(const void* p, u32 size);
+// The game thread only, not in a display list. The draws between the two calls lie over the whole picture, whatever their
+// depth, and each blends as 1 - (1 - picture) * (1 - draw), so their order does not count: Sand Ocean's clouds of dust.
+// Their textures are far larger on the screen than in memory, so the backend may join them at a smaller size first.
+void ps3_gx_veil(int on);
 // The GX thread only: in stream order the GP thread copies size bytes of src (the port's memory) to dst, then tells
 // the backend dst changed. Returns the copy's number for gp_wait_copy.
 u32 gp_post_copy(void* dst, const void* src, u32 size);

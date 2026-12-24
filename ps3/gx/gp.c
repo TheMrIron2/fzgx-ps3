@@ -655,6 +655,15 @@ static bool run_command(Src* s, bool in_list)
         }
         run_reader(p[0] != 0);
         break;
+    case OP_PS3_VEIL:
+        if ((p = take(s, 1)) == NULL) {
+            return false;
+        }
+        if (backend->veil != NULL) {
+            ps3_diag_at.gp_site = "veil";
+            backend->veil(&state, p[0] != 0);
+        }
+        break;
     case OP_PS3_MEM_CHANGED:
         if ((p = take(s, 8)) == NULL) {
             return false;
@@ -775,6 +784,12 @@ void gp_post_mem_changed(const void* p, u32 size)
     __GXPipe_u8(OP_PS3_MEM_CHANGED);
     __GXPipe_u32(paddr);
     __GXPipe_u32(size);
+}
+
+void ps3_gx_veil(int on)
+{
+    __GXPipe_u8(OP_PS3_VEIL);
+    __GXPipe_u8((u8) on);
 }
 
 u32 gp_post_copy(void* dst, const void* src, u32 size)

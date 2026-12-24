@@ -753,6 +753,34 @@ typedef struct {
     f32 scale;
 } fn_1_D8784_LigEntry;
 
+#ifdef TARGET_PS3
+// The clouds of dust near the camera: up to 15, each often larger than the screen. They come one after the other in any
+// case, so one callback draws them all, and the RSX joins them at a smaller size (ps3/gx/gp.h).
+#define DUST_CLOUDS 0xf
+extern void ps3_gx_veil(int on);
+
+typedef struct {
+    LigCallbackObject node; /* data: the first cloud */
+    u32 visible;            /* a bit for each */
+} DustNode;
+
+static void dust_draw(struct LigSource *arg) {
+    DustNode *dust = (DustNode *)arg;
+    LigCallbackObject cloud;
+    s32 i;
+
+    ps3_gx_veil(TRUE);
+    /* the order of the table: the last one queued comes first */
+    for (i = DUST_CLOUDS - 1; i >= 0; i--) {
+        if ((dust->visible >> i) & 1) {
+            cloud.data = (u8 *)dust->node.data + i * 0x30;
+            fn_1_D8878((struct LigSource *)&cloud);
+        }
+    }
+    ps3_gx_veil(FALSE);
+}
+#endif
+
 // Queues callbacks for eligible lig entries.
 void fn_1_D8784(fn_1_D8784_LigObject *obj) {
     void *callback_data;
@@ -760,6 +788,9 @@ void fn_1_D8784(fn_1_D8784_LigObject *obj) {
     u8 i;
     f32 factor;
     fn_1_D8784_LigEntry *entry;
+#ifdef TARGET_PS3
+    u32 visible = 0;
+#endif
 
     if ((u32)fn_1_58C4() >= 2) {
         return;
@@ -775,6 +806,9 @@ void fn_1_D8784(fn_1_D8784_LigObject *obj) {
         entry = (fn_1_D8784_LigEntry *)((u8 *)obj + (i * 0x30));
         callback_data = entry->callback_data;
         if (test_sphere_in_frustum(callback_data, factor * entry->scale) != 0) {
+#ifdef TARGET_PS3
+            visible |= 1u << i;
+#else
             owner = ord_tbl_get_entry(0);
             {
                 LigCallbackObject *callback = (LigCallbackObject *)ord_tbl_alloc_node(0xc);
@@ -784,8 +818,23 @@ void fn_1_D8784(fn_1_D8784_LigObject *obj) {
                     ord_tbl_insert_node(owner, callback);
                 }
             }
+#endif
         }
     }
+#ifdef TARGET_PS3
+    if (visible != 0) {
+        DustNode *dust;
+
+        owner = ord_tbl_get_entry(0);
+        dust = (DustNode *)ord_tbl_alloc_node(sizeof(DustNode));
+        if (dust != 0) {
+            dust->node.callback = dust_draw;
+            dust->node.data = ((fn_1_D8784_LigEntry *)obj)->callback_data;
+            dust->visible = visible;
+            ord_tbl_insert_node(owner, dust);
+        }
+    }
+#endif
 }
 
 #include "rel/main_rel/background.h"
