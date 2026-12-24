@@ -4,3 +4,4 @@
 *.patch text eol=lf
 Dockerfile text eol=lf
 ps3/pad/glyphs/*.png binary
+ps3/pad/ds3/*.png binary

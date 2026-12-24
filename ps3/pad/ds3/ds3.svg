@@ -1,0 +1,71 @@
+<!-- The DualShock 3 behind the game's list of controls, in millimetres from between the d-pad and the face buttons.
+     tools/pad_picture.py render draws it: once whole, once the controls alone in light grey, to be lit. -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="896" height="576" viewBox="-83.74 -41.5 167.48 107.66">
+  <defs>
+    <linearGradient id="shell" x1="0" y1="-26" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5c6478"/><stop offset=".22" stop-color="#434a5c"/><stop offset=".6" stop-color="#303543"/><stop offset="1" stop-color="#1f222d"/>
+    </linearGradient>
+    <linearGradient id="key" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8790a6"/><stop offset=".45" stop-color="#5a6277"/><stop offset="1" stop-color="#3c4254"/>
+    </linearGradient>
+    <radialGradient id="cap" cx=".42" cy=".34" r=".72">
+      <stop offset="0" stop-color="#7f889e"/><stop offset=".55" stop-color="#4c5367"/><stop offset="1" stop-color="#2b2f3c"/>
+    </radialGradient>
+    <radialGradient id="face" cx=".4" cy=".3" r=".8">
+      <stop offset="0" stop-color="#4b5266"/><stop offset=".6" stop-color="#272b38"/><stop offset="1" stop-color="#161821"/>
+    </radialGradient>
+    <path id="half" d="M0,-17 L25,-17 C31,-17 33,-24 43,-25.2 C56,-26.6 69,-24 73.5,-12 C78,1 80.6,24 80.6,43 C80.6,57 77,64.2 69.5,64.2 C62,64.2 58,58 54,49.5 C50.5,42 47,37 42.5,33.6 C38.5,41.6 21,43.5 14.6,33.4 C12.5,30.6 10.5,30 7,30 L0,30"/>
+    <g id="stick">
+      <circle r="14.6" fill="#1a1c25"/>
+      <circle r="14.6" fill="none" stroke="#6c758b" stroke-width=".7" opacity=".7"/>
+    </g>
+    <g id="cap-top">
+      <circle r="11" fill="url(#cap)" stroke="#08090d" stroke-width="1.1"/>
+      <circle r="7.9" fill="#3d4355" stroke="#262a36" stroke-width=".8"/>
+      <path d="M-6.3,-3.9 A7.4,7.4 0 0 1 4,-6.2 A9,9 0 0 0 -6.3,-3.9" fill="#a9b2c8" opacity=".55"/>
+    </g>
+    <path id="arrow" d="M-4,-14.6 Q-4,-15.8 -2.8,-15.8 L2.8,-15.8 Q4,-15.8 4,-14.6 L4,-7.6 L0,-3.2 L-4,-7.6 Z"/>
+  </defs>
+  <g id="body">
+    <g stroke="#08090d" stroke-width="3" stroke-linejoin="round" fill="#08090d">
+      <use xlink:href="#half"/><use xlink:href="#half" transform="scale(-1,1)"/>
+    </g>
+  </g>
+  <g id="shoulders">
+    <g id="l2" class="control"><path d="M-66,-29 L-64.5,-35 Q-63,-39.5 -57,-39.8 L-51,-39.8 Q-45.5,-39.5 -44.6,-35 L-43.6,-29 Z" fill="url(#key)" stroke="#08090d" stroke-width="1.4" stroke-linejoin="round"/></g>
+    <g id="r2" class="control"><path d="M66,-29 L64.5,-35 Q63,-39.5 57,-39.8 L51,-39.8 Q45.5,-39.5 44.6,-35 L43.6,-29 Z" fill="url(#key)" stroke="#08090d" stroke-width="1.4" stroke-linejoin="round"/></g>
+    <g id="l1"><path d="M-68.5,-21 L-68.2,-26 Q-67.5,-30 -62,-30.4 L-47,-30.4 Q-41.6,-30 -41,-26 L-40.7,-21 Z" fill="url(#key)" stroke="#08090d" stroke-width="1.4" stroke-linejoin="round"/></g>
+    <g id="r1" class="control"><path d="M68.5,-21 L68.2,-26 Q67.5,-30 62,-30.4 L47,-30.4 Q41.6,-30 41,-26 L40.7,-21 Z" fill="url(#key)" stroke="#08090d" stroke-width="1.4" stroke-linejoin="round"/></g>
+  </g>
+  <g id="front">
+    <g fill="url(#shell)"><use xlink:href="#half"/><use xlink:href="#half" transform="scale(-1,1)"/><rect x="-1" y="-17" width="2" height="47"/></g>
+    <!-- light along the upper edge, and on the grips -->
+    <g fill="none" stroke="#9aa4bb" stroke-linecap="round">
+      <g id="shine"><path d="M43.5,-22.8 C55,-24 66.5,-21.6 70.6,-11.2" stroke-width="1.3" opacity=".75"/><path d="M75.4,14 C77,24 77.7,34 77.6,44" stroke-width="1.1" opacity=".4"/></g>
+      <use xlink:href="#shine" transform="scale(-1,1)"/>
+      <path d="M-24,-15 L24,-15" stroke-width=".9" opacity=".5"/>
+    </g>
+    <!-- the round fields of the d-pad and the face buttons -->
+    <g fill="#262a36" stroke="#737d94" stroke-width=".6"><circle cx="-52" cy="0" r="21.6" fill-opacity=".55" stroke-opacity=".5"/><circle cx="52" cy="0" r="21.6" fill-opacity=".55" stroke-opacity=".5"/></g>
+    <use xlink:href="#stick" x="-27.5" y="23"/><use xlink:href="#stick" x="27.5" y="23"/>
+    <g fill="#3c4254" stroke="#08090d" stroke-width=".8"><rect x="-17" y="-2.6" width="8.4" height="4.2" rx="1"/></g>
+    <circle cy="10.5" r="5.2" fill="url(#cap)" stroke="#08090d" stroke-width="1"/>
+    <g fill="#c8434d"><rect x="-10" y="-11.6" width="2.6" height="1.3" rx=".4"/></g>
+    <g fill="#1a1c25"><rect x="-4.6" y="-11.6" width="2.6" height="1.3" rx=".4"/><rect x=".8" y="-11.6" width="2.6" height="1.3" rx=".4"/><rect x="6.2" y="-11.6" width="2.6" height="1.3" rx=".4"/></g>
+  </g>
+  <g id="controls">
+    <g id="start" class="control"><path d="M8.8,-3 L17,-.5 L8.8,2 Z" fill="#3c4254" stroke="#08090d" stroke-width=".8" stroke-linejoin="round"/></g>
+    <g id="dpad" class="control" transform="translate(-52,0)">
+      <g fill="url(#key)" stroke="#08090d" stroke-width="1.2" stroke-linejoin="round"><use xlink:href="#arrow"/><use xlink:href="#arrow" transform="rotate(90)"/><use xlink:href="#arrow" transform="rotate(180)"/><use xlink:href="#arrow" transform="rotate(270)"/></g>
+      <g fill="#20232e"><path id="tip" d="M0,-13.6 L2,-10.4 L-2,-10.4 Z"/><use xlink:href="#tip" transform="rotate(90)"/><use xlink:href="#tip" transform="rotate(180)"/><use xlink:href="#tip" transform="rotate(270)"/></g>
+    </g>
+    <g id="stick_l" class="control"><use xlink:href="#cap-top" x="-27.5" y="23"/></g>
+    <g id="stick_r" class="control"><use xlink:href="#cap-top" x="27.5" y="23"/></g>
+    <g fill="none" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+      <g id="triangle" class="control" transform="translate(52,-13)"><circle r="6.1" fill="url(#face)" stroke="#08090d"/><path d="M0,-3.5 L3.2,2.1 L-3.2,2.1 Z" stroke="#3fd0a8"/></g>
+      <g id="circle" class="control" transform="translate(65,0)"><circle r="6.1" fill="url(#face)" stroke="#08090d"/><circle r="3.1" stroke="#ff6470"/></g>
+      <g id="cross" class="control" transform="translate(52,13)"><circle r="6.1" fill="url(#face)" stroke="#08090d"/><path d="M-2.6,-2.6 L2.6,2.6 M2.6,-2.6 L-2.6,2.6" stroke="#8a9cff"/></g>
+      <g id="square" class="control" transform="translate(39,0)"><circle r="6.1" fill="url(#face)" stroke="#08090d"/><rect x="-2.7" y="-2.7" width="5.4" height="5.4" stroke="#f08ce0"/></g>
+    </g>
+  </g>
+</svg>

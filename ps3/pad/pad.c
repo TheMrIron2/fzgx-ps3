@@ -92,30 +92,39 @@ static void note_input(int chan, bool gc, const PADStatus* s)
     held[chan] = now;
 }
 
-// For font.c: the texture to draw for a character that is a button's picture, or the game's own.
-void* ps3_button_texture(u16 code, void* own)
+// The glyph for a character that is a button's picture, or -1 for the game's own: the GameCube's buttons are shown, or
+// the DS3 has no such button.
+int ps3_button_glyph(u16 code)
 {
     const int choice = ps3_option(OPT_BUTTONS);
     size_t i, k;
 
     if (code < 0x839F || code > 0x83B5 || choice == 1 || (choice == 0 && gc_in_use)) {
-        return own;
+        return -1;
     }
     // As read_ds3 gives them, not by a table.
     switch (code) {
-    case 0x83AD: return ps3_glyph_texture(GLYPH_STICK_L);
-    case 0x83A6: return ps3_glyph_texture(GLYPH_STICK_R);
-    case 0x83A1: return ps3_glyph_texture(GLYPH_L2);
-    case 0x83AF: return ps3_glyph_texture(GLYPH_R2);
+    case 0x83AD: return GLYPH_STICK_L;
+    case 0x83A6: return GLYPH_STICK_R;
+    case 0x83A1: return GLYPH_L2;
+    case 0x83AF: return GLYPH_R2;
     }
     for (i = 0; i < sizeof(glyph_codes) / sizeof(glyph_codes[0]); i++) {
         for (k = 0; glyph_codes[i].code == code && k < sizeof(buttons) / sizeof(buttons[0]); k++) {
             if (buttons[k].gc == glyph_codes[i].gc) {
-                return ps3_glyph_texture(buttons[k].glyph);
+                return buttons[k].glyph;
             }
         }
     }
-    return own;
+    return -1;
+}
+
+// For font.c: the texture to draw for a character, given the game's own.
+void* ps3_button_texture(u16 code, void* own)
+{
+    const int glyph = ps3_button_glyph(code);
+
+    return glyph < 0 ? own : ps3_glyph_texture(glyph);
 }
 
 static s8 axis(unsigned char v, bool flip)

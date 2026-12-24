@@ -3421,6 +3421,77 @@ static u32 option_blink_color(GXColor from, GXColor to, f32 t) {
     return fn_80007F70(&from, &to, lbl_4_bss_2, t);
 }
 
+#ifdef TARGET_PS3
+/* The DualShock 3 in place of the GameCube pad, while the texts show its buttons (ps3/pad/ds3.c). */
+extern s32 ps3_button_glyph(u16 code);
+extern void *ps3_pad_picture(s32 glyph, f32 *x, f32 *y, f32 *scale, u32 *format, u16 *width, u16 *height);
+
+/* The English names of the sticks and the d-pad as this pad has them. The other languages show their pictures only. */
+static char *ps3_control_name(char *name) {
+    static const char *const names[3][2] = {{"\203\255 Control Stick", "\203\255 Left Stick"},
+                                            {"\203\246 C Stick", "\203\246 Right Stick"},
+                                            {"\203\265 Control Pad", "\203\265 D-Pad"}};
+    static char text[64];
+    s32 i;
+
+    for (i = 0; i < 3 && ps3_button_glyph(0x839F) >= 0; i++) {
+        size_t n = strlen(names[i][0]);
+
+        if (strncmp(name, names[i][0], n) == 0) {
+            sprintf(text, "%s%s", names[i][1], name + n);
+            return text;
+        }
+    }
+    return name;
+}
+
+extern f32 fn_1_54298(void);
+extern f32 fn_1_542A8(void);
+extern f32 fn_1_542B8(void);
+extern s32 fn_1_4FC50(const FontDrawPacket *obj, u32 format, u16 width, u16 height, void *pixels);
+
+static void ps3_draw_pad_part(FontDrawPacket *p, s32 glyph) {
+    u32 format;
+    u16 width, height;
+    void *pixels = ps3_pad_picture(glyph, &p->x, &p->y, &p->scale_x, &format, &width, &height);
+
+    p->image = 0;
+    p->scale_y = p->scale_x;
+    /* What fn_1_4F734 adds for a menu that slides or fades. */
+    p->x += fn_1_54298();
+    p->y += fn_1_542A8();
+    fn_1_4FC50(p, format, width, height, pixels);
+}
+
+static s32 ps3_draw_pad(FontDrawPacket *p, s32 pair, u32 bit) {
+    /* The control that each bit of a button or of a pair stands for, as the game's font has them. */
+    static const u16 single[22] = {0x83B5, 0x83B5, 0x83B5, 0x83B5, 0x83A4, 0, 0, 0, 0x839F, 0x83A0, 0x83B4,
+                                   0x83B2, 0x83AD, 0x83AD, 0x83AD, 0x83AD, 0x83A6, 0x83A6, 0x83A6, 0x83A6, 0x83A1, 0x83AF};
+    static const u16 both[9][2] = {{0x83B5}, {0x83B5}, {0x839F, 0x83A0}, {0x83B4, 0x83B2}, {0x83AD},
+                                   {0x83AD}, {0x83A6}, {0x83A6}, {0x83A1, 0x83AF}};
+    static const GXColor from = {0x00, 0xFF, 0xFF, 0x00};
+    static const GXColor to = {0x00, 0x80, 0x80, 0x00};
+    s32 i;
+
+    if (ps3_button_glyph(0x839F) < 0) {
+        return 0;
+    }
+    p->alpha *= fn_1_542B8();
+    p->z = 0.35f;
+    ps3_draw_pad_part(p, -1);
+    p->z = 0.3f;
+    *(u32 *)&p->color = option_blink_color(from, to, 1.0f);
+    for (i = 0; i < 2; i++) {
+        u16 code = pair ? (bit < 9 ? both[bit][i] : 0) : (bit < 22 && i == 0 ? single[bit] : 0);
+
+        if (code != 0) {
+            ps3_draw_pad_part(p, ps3_button_glyph(code));
+        }
+    }
+    return 1;
+}
+#endif
+
 void fn_4_4DF8(void) {
     u32 i;
     u32 kind;
@@ -3508,6 +3579,9 @@ void fn_4_4DF8(void) {
             } else {
                 name = OPTION_ROW_TEXT(lbl_4_data_2504[bit]);
             }
+#ifdef TARGET_PS3
+            name = ps3_control_name(name);
+#endif
             if (lbl_4_bss_11B == 3 && lbl_4_bss_11A == i) {
                 fn_1_49748(3.0f);
                 {
@@ -3657,6 +3731,11 @@ void fn_4_4DF8(void) {
     switch (kind) {
     case 1:
     default:
+#ifdef TARGET_PS3
+        if (ps3_draw_pad(&p, lbl_4_bss_11A < 4, bit)) {
+            break;
+        }
+#endif
         p.image = 0x9000;
         p.x = 140.0f;
         p.y = 144.0f;

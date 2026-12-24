@@ -117,6 +117,12 @@ $(BUILD)/glyphs.bin: $(ROOT)/tools/glyphs.py $(GLYPHS)
 	python3 $< $@ $(GLYPHS)
 $(BUILD)/ps3/pad/glyphs.o: $(BUILD)/glyphs.bin
 $(BUILD)/ps3/pad/glyphs.o: CFLAGS += -DGLYPHS_BIN='"$(BUILD)/glyphs.bin"'
+# The pad behind the list of controls.
+$(BUILD)/ds3.bin: $(ROOT)/tools/pad_picture.py pad/ds3/pad.png pad/ds3/lit.png
+	@mkdir -p $(@D)
+	python3 $< pack $@ $(filter %.png,$^)
+$(BUILD)/ps3/pad/ds3.o: $(BUILD)/ds3.bin
+$(BUILD)/ps3/pad/ds3.o: CFLAGS += -DDS3_BIN='"$(BUILD)/ds3.bin"'
 
 # The game's REL modules. Each has entry points of its own. tools/layout.py gives each one's variables sections of its own,
 # so that os/module.c can give them their first values each time that the game loads the module.
