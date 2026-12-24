@@ -686,6 +686,13 @@ typedef struct fn_1_7926C_Entry {
 
 
 
+#ifdef TARGET_PS3
+extern int ps3_hud_size(void);
+extern void ps3_hud_line(s32 y);
+extern void fn_1_52070(u32 value);
+extern void fn_1_52088(void);
+#endif
+
 void fn_1_7926C(s32 arg0) {
     FontDrawPacket packet;
     FontDrawPacket packet2;
@@ -720,10 +727,19 @@ void fn_1_7926C(s32 arg0) {
         fn_1_4F734(&packet);
     }
 
+#ifdef TARGET_PS3
+    /* The map belongs to the race display's right side, and has its size. The game leaves it out of the groups. */
+    if (arg0 == 0 && ps3_hud_size() != 0) {
+        fn_1_52070(0x220);
+        ps3_hud_line(444);
+    }
+#endif
     if (s_bss_6D778->unk_18 > 1) {
         GXGetTexObjAll((const Sig_fn_80036070_Fn80036070Data *)(s_bss_6D778->unk_24 + 0x20),
                     &texture2, &width, &height, &format, &unused14, &unused10, &flag);
+#ifndef TARGET_PS3 /* the port gives an address that can be read */
         texture2 += 0x80000000;
+#endif
         packet2 = lbl_1_rodata_26F8;
         packet2.x = 0.0f;
         packet2.y = 0.0f;
@@ -737,7 +753,9 @@ void fn_1_7926C(s32 arg0) {
 
     GXGetTexObjAll((const Sig_fn_80036070_Fn80036070Data *)s_bss_6D778->unk_24,
                 &texture, &width, &height, &format, &unused14, &unused10, &flag);
+#ifndef TARGET_PS3
     texture += 0x80000000;
+#endif
     packet = lbl_1_rodata_26F8;
 
     if (arg0 != 0) {
@@ -780,6 +798,9 @@ void fn_1_7926C(s32 arg0) {
     fn_8006F120((Vec3 *)entry->unk_4, (Vec3 *)entry->unk_10);
     fn_8006F774(width * packet.scale_x, height * packet.scale_y);
     fn_1_D07E0(entry->unk_0, x, y);
+#ifdef TARGET_PS3
+    fn_1_52088();
+#endif
     fn_8006F774(640.0f, 480.0f);
 }
 
