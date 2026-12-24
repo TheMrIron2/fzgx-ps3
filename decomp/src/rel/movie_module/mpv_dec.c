@@ -2,6 +2,11 @@
 #include "sofdec/sj.h"
 #include "sofdec/mpv_context.h"
 
+#ifdef TARGET_PS3
+#include <ps3_thread.h>
+/* ps3_thread_handover: a picture takes many ms, and the game thread must not wait for it at the retrace. */
+#endif
+
 extern void SJ_SplitChunk(const SJCK *, s32, SJCK *, SJCK *);
 extern s16 *lbl_12_bss_6934;
 extern s16 *lbl_12_bss_6930;
@@ -55,6 +60,9 @@ void mpvdec_DecodeDMacroblocks(MPVContext *arg0, SJ *arg1) {
     }
 
     for (;;) {
+#ifdef TARGET_PS3
+        ps3_thread_handover();
+#endif
         v = w0 >> 9;
         if (sh > 9) {
             v |= w1 >> (41 - sh);
@@ -210,6 +218,9 @@ void mpvdec_DecodeBMacroblocks(MPVContext *context, SJ *stream) {
         context->header_chunk.data,
         context->header_bit_offset, &words, &bits, &next_bits, &bit_offset);
     for (;;) {
+#ifdef TARGET_PS3
+        ps3_thread_handover();
+#endif
         int old_index;
         s16 descriptor;
         peek = bits;
@@ -575,6 +586,9 @@ void mpvdec_DecodePMacroblocks(MPVContext *context, SJ *stream) {
         context->header_chunk.data,
         context->header_bit_offset, &words, &bits, &next_bits, &bit_offset);
     for (;;) {
+#ifdef TARGET_PS3
+        ps3_thread_handover();
+#endif
         int old_index;
         peek = bits;
         peek = peek >> 9;
@@ -824,6 +838,9 @@ void mpvdec_DecodeIMacroblocks(MPVContext *arg0, SJ *arg1) {
     }
 
     for (;;) {
+#ifdef TARGET_PS3
+        ps3_thread_handover();
+#endif
         v = w0 >> 9;
         if (sh > 9) {
             v |= w1 >> (41 - sh);

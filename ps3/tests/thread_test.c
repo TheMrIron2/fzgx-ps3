@@ -204,6 +204,15 @@ static void* spinner(void* arg)
     return NULL;
 }
 
+static void* worker(void* arg)
+{
+    while (!spin_done) {
+        ps3_thread_handover();
+    }
+    mark('w');
+    return NULL;
+}
+
 static void test_waits(void)
 {
     // A less urgent thread spins while main sleeps, as ADX's "safe" thread does; the retrace gives main the CPU back.
@@ -215,6 +224,17 @@ static void test_waits(void)
     spin_done = true;
     VIWaitForRetrace();
     CHECK(traced("1x"));
+
+    // Long work gives main the CPU back as soon as the retrace makes it ready.
+    spin_done = false;
+    CREATE(&a, worker, NULL, 24);
+    OSResumeThread(&a);
+    VIWaitForRetrace();
+    VIWaitForRetrace();
+    mark('1');
+    spin_done = true;
+    VIWaitForRetrace();
+    CHECK(traced("1w"));
 
     // A wait for the port's own threads lets less urgent game threads run.
     CREATE(&a, once, (void*) 'a', 24);

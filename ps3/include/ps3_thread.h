@@ -6,4 +6,14 @@
 // interrupt took the CPU from such a loop.
 void ps3_thread_spin(void);
 
+// In long work without an OS call: lets a more urgent thread that became ready run now, as the interrupt did on the
+// GameCube. Costs a load and a branch otherwise.
+extern volatile _Bool ps3_thread_hint;
+static inline void ps3_thread_handover(void)
+{
+    if (ps3_thread_hint) {
+        ps3_thread_spin();
+    }
+}
+
 #endif
