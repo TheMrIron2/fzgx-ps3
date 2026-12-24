@@ -89,6 +89,9 @@ uint32_t dev_target_pitch(uint32_t bytes);
 void* dev_surface_take(uint32_t* offset);
 // The holder is done with it. The screen may still show it.
 void dev_surface_give(uint32_t offset);
+// Gives back the memory of those that nobody holds and the screen does not show, down to keep. It waits for the RSX and the
+// screen. dev_surface_take gets new ones when it needs them.
+void dev_surface_trim(uint32_t keep);
 // Antialiasing by SPUs. dev_smooth: the picture at offset, of w x h pixels, goes to them once the draws so far are in it, and they
 // write what changes into it while the RSX goes on with others. False when there is no memory or no SPU for it. Only one is
 // worked on, and after limit_us the rest stays as it is: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.

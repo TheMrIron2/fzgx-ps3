@@ -55,7 +55,8 @@ static u32 flips_queued;
 #define SURFACES 11
 // gcm's display buffers, and the surface that each is now.
 #define DISPLAY_BUFFERS 8
-static u8 display[DISPLAY_BUFFERS];
+#define NO_SURFACE 0xFF
+static u8 display[DISPLAY_BUFFERS] = { [0 ... DISPLAY_BUFFERS - 1] = NO_SURFACE };
 static struct {
     void* mem;
     u32 offset;
@@ -531,10 +532,8 @@ static bool surface_add(void)
     }
     surfaces[nsurfaces].mem = p;
     surfaces[nsurfaces].offset = offset;
-    if (nsurfaces < DISPLAY_BUFFERS) {
-        display[nsurfaces] = (u8) nsurfaces;
-        gcmSetDisplayBuffer((u8) nsurfaces, offset, DEV_SURFACE_PITCH, disp_w, disp_h);
-    }
+    surfaces[nsurfaces].flip = 0;
+    surfaces[nsurfaces].held = surfaces[nsurfaces].overlaid = false;
     nsurfaces++;
     return true;
 }
@@ -549,7 +548,10 @@ static u8 display_buffer(u32 b)
         if (display[i] == b) {
             return (u8) i;
         }
-        oldest = surfaces[display[i]].flip < surfaces[display[oldest]].flip ? i : oldest;
+        if (display[oldest] != NO_SURFACE &&
+            (display[i] == NO_SURFACE || surfaces[display[i]].flip < surfaces[display[oldest]].flip)) {
+            oldest = i;
+        }
     }
     display[oldest] = (u8) b;
     gcmSetDisplayBuffer((u8) oldest, surfaces[b].offset, DEV_SURFACE_PITCH, disp_w, disp_h);
@@ -621,6 +623,35 @@ void dev_surface_give(u32 offset)
     if (i >= 0) {
         surfaces[i].held = false;
     }
+}
+
+void dev_surface_trim(u32 keep)
+{
+    u32 i = 0, k, waited;
+
+    dev_finish();
+    // Then only the last that was shown is on the screen.
+    for (waited = 0; flips_done != flips_queued && waited < WAIT_US; waited += 100) {
+        usleep(100);
+    }
+    while (i < nsurfaces && nsurfaces > keep) {
+        if (surfaces[i].held || (surfaces[i].flip != 0 && (s32) (surfaces[i].flip - flips_done) >= 0)) {
+            i++;
+            continue;
+        }
+        dev_target_free(surfaces[i].mem, surfaces[i].offset);
+        // The last takes its place.
+        nsurfaces--;
+        surfaces[i] = surfaces[nsurfaces];
+        for (k = 0; k < DISPLAY_BUFFERS; k++) {
+            if (display[k] == i) {
+                display[k] = NO_SURFACE;
+            } else if (display[k] == nsurfaces) {
+                display[k] = (u8) i;
+            }
+        }
+    }
+    ps3_log("rsxdev: %u surfaces\n", nsurfaces);
 }
 
 void dev_zcull(u32 offset, u32 w, u32 h, u32 samples)
@@ -1350,7 +1381,7 @@ static bool init_display(void)
         }
         surface_black((u32) i);
     }
-    gcmSetFlip(ctx, 0);
+    gcmSetFlip(ctx, display_buffer(0));
     flush();
     gcmSetWaitFlip(ctx);
     flips_queued = 1;

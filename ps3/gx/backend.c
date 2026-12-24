@@ -2224,19 +2224,31 @@ static void free_unused(u32 age)
     }
 }
 
+static bool local_full;
+
 static void* tex_alloc(u32 size, u32* offset)
 {
     static const u16 ages[] = { 600, 60, 2 };
+    static u32 failed, failed_at;
     void* mem = dev_local_alloc(128, size, offset);
     u32 i;
 
+    // It did not fit without any texture a moment ago: they would all be sent again for each picture.
+    if (mem == NULL && failed != 0 && size >= failed && frame - failed_at < 120) {
+        return NULL;
+    }
     for (i = 0; mem == NULL && i < 3; i++) {
         free_unused(ages[i]);
         mem = dev_local_alloc(128, size, offset);
     }
     if (mem == NULL) {
+        // What is drawn with now does not fit: from here on textures go to main memory, and this place is for the copies.
+        ps3_log("backend: the RSX's memory is full, %u KB more wanted: textures go to main memory\n", size >> 10);
+        local_full = true;
         free_textures(true);
         mem = dev_local_alloc(128, size, offset);
+        failed = mem == NULL ? size : 0;
+        failed_at = frame;
     }
     return mem;
 }
@@ -2340,7 +2352,7 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
                            e->tlut_fmt, tlut_entries);
 
     e->cut = !e->opaque && cut_map(e->cells, tex_temp, e->kind, e->pitch, e->width, e->height, e->levels);
-    e->mem = (ways & GX_RSX_MAIN_TEXTURES) ? dev_texture_alloc(size, &e->offset) : NULL;
+    e->mem = (ways & GX_RSX_MAIN_TEXTURES) || local_full ? dev_texture_alloc(size, &e->offset) : NULL;
     e->main = e->mem != NULL;
     if (e->main) {
         memcpy(e->mem, tex_temp, size);
@@ -5189,6 +5201,8 @@ static void scene_end(GpState* s)
 
 // GX_RSX_MULTI: the EFB is memory of its own, with two samples in each pixel, colours and depths; every copy of it takes the
 // mean. All of the picture is drawn there, the flat part too: where both samples are the same, the mean is what was drawn.
+static bool surface_settle(bool all);
+
 static void multi_change(bool on)
 {
     // The RSX clears whole blocks of lines: a clear of 1273 went at least 3 lines past the end, over the copies' fragment
@@ -5198,14 +5212,27 @@ static void multi_change(bool on)
     int tries;
 
     scene_drop();
+    local_full = false;
+    if (on) {
+        // Copies of the whole EFB do not change places with it any more, so the textures made that way become plain ones, and
+        // the surfaces beyond the pictures' own go, with the other depths.
+        dev_finish();
+        while (surface_settle(true)) {
+        }
+        memo.state_ok = false;
+    }
     if (multi.on) {
         dev_target_free(multi.color, efb_target.color_offset);
         dev_target_free(multi.depth, efb_target.depth_offset);
         multi.on = false;
         efb_color = dev_surface_take(&efb_target.color_offset);
         efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
-        efb_target.depth_offset = efb_depth_offset;
         efb_target.samples = 1;
+    }
+    if (on && efb_depth != NULL) {
+        dev_surface_trim(5);
+        dev_target_free(efb_depth, efb_depth_offset);
+        efb_depth = NULL;
     }
     for (tries = 0; on && !multi.on && tries < 2; tries++) {
         if (tries == 1) {
@@ -5225,6 +5252,21 @@ static void multi_change(bool on)
         } else {
             dev_target_free(multi.color, offset);
         }
+    }
+    if (!multi.on && efb_depth == NULL) {
+        for (tries = 0; efb_depth == NULL && tries < 2; tries++) {
+            if (tries == 1) {
+                free_textures(true);
+                textures_bound = false;
+            }
+            efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, 1, &efb_depth_offset);
+        }
+        if (efb_depth == NULL) {
+            ps3_log("backend: no memory for the depths\n");
+        }
+    }
+    if (!multi.on) {
+        efb_target.depth_offset = efb_depth_offset;
     }
     if (on) {
         ps3_log("backend: two samples a pixel: %s, %u KB\n", multi.on ? "on" : "no memory", bytes >> 9);
@@ -5306,7 +5348,7 @@ void gx_rsx_set_wide(bool wide)
 }
 
 // Moves the texture that kept an EFB's memory (copy_by_swap) and was not drawn for longest to memory of its own size.
-static bool surface_settle(void)
+static bool surface_settle(bool all)
 {
     TexEntry* e = NULL;
     DevTexture src;
@@ -5319,7 +5361,7 @@ static bool surface_settle(void)
             e = &tex_cache[i];
         }
     }
-    if (e == NULL || frame - e->frame < 2) {
+    if (e == NULL || (!all && frame - e->frame < 2)) {
         return false;
     }
     pitch = (e->copy_w * 4u + 63) & ~63u;
@@ -5371,7 +5413,7 @@ static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 c
         // Draws so far may read it: the barrier below comes before the new ones into it.
         dev_surface_give(e->offset);
     } else {
-        if (tex_surfaces == SWAPS && !surface_settle()) {
+        if (tex_surfaces == SWAPS && !surface_settle(false)) {
             return false;
         }
         if (e != NULL) {

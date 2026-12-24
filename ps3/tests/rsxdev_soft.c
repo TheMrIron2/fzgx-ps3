@@ -468,6 +468,10 @@ void dev_surface_give(u32 offset)
     }
 }
 
+void dev_surface_trim(u32 keep)
+{
+}
+
 static void surface_check(u32 offset)
 {
     int i;
