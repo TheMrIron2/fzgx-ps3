@@ -243,8 +243,23 @@ void dev_set_flush_hook(void (*fn)(void))
     flush_hook = fn;
 }
 
+uint32_t dev_flips_pending(void)
+{
+    return *(volatile u32*) &flips_queued - flips_done;
+}
+
+static volatile u32 vblanks;
+
 static void on_flip(const u32 head)
 {
+    static u32 last;
+    const u32 since = vblanks - last;
+
+    // More is loading.
+    if (since > 1 && since <= 8) {
+        ps3_prof.repeats += since - 1;
+    }
+    last = vblanks;
     flips_done++;
 }
 
@@ -300,6 +315,7 @@ bool smooth_start(SmoothShared* shared);
 
 static void on_vblank(const u32 head)
 {
+    vblanks++;
     if (smooth != NULL) {
         volatile u32* label = (volatile u32*) gcmGetLabelAddress(LABEL_SMOOTH);
         static u32 last;

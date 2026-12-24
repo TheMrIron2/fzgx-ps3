@@ -151,6 +151,7 @@ void fn_8006FD1C(void) {
 
 #ifdef TARGET_PS3
 extern void ps3_gx_wait_draw_done(void);
+extern void ps3_vi_end_picture(u32 since, u32 interval); /* ps3/vi/vi.c */
 #endif
 
 s32 fn_8006FDEC(void) {
@@ -197,8 +198,12 @@ void fn_8006FEFC(void) {
     }
 
     VISetNextFrameBuffer(lbl_801A6D30->currentBuffer);
+#ifdef TARGET_PS3
+    ps3_vi_end_picture(lbl_801A6CCC, lbl_801A6CD0);
+#else
     VIFlush();
     VIWaitForRetrace();
+#endif
 
     if ((lbl_801A6CE0 & 0x20) == 0) {
         lbl_801A6D30->currentBuffer = lbl_801A6D30->frameBuffers[lbl_801A6D30->nextBuffer];

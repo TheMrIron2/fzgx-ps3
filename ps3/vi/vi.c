@@ -436,6 +436,40 @@ void VIWaitForRetrace(void)
     OSSleepThread(&retrace_queue);
 }
 
+// Shows the flushed picture and waits for its retrace, as VIWaitForRetrace does. A picture whose retrace has passed by now
+// goes to the screen at once instead, still in time for the retrace after it, and the game begins the next one without a
+// wait: a step that took a little too long costs that little, not a whole retrace. `since` is the retrace count at the
+// start of the picture. With another picture still on its way to the screen there is nothing to catch up with. Nor is
+// there after a wait for the drawing: the RSX sets the pace then, and an early start keeps the game just behind each
+// retrace. Longer steps, which are loading, wait. So does one of CATCH_UP in a row, for threads that run only while the
+// game sleeps.
+#define CATCH_UP 30
+
+void ps3_vi_end_picture(u32 since, u32 interval)
+{
+    static u32 in_a_row;
+    static uint64_t slept_before;
+    BOOL enabled = OSDisableInterrupts();
+    u32 passed = retrace_count - since;
+    const bool waited = ps3_prof.ticks[PROF_MAIN_SLEEP] - slept_before > ps3_sys_timebase_freq() / 1000;
+
+    interval = interval == 0 ? 1 : interval;
+    if (passed >= interval && passed <= interval + 1 && in_a_row < CATCH_UP && !waited && dev_flips_pending() == 0) {
+        in_a_row++;
+        ps3_prof.catch_ups++;
+        flush_pending = false;
+        if (!black && next_buffer != NULL) {
+            gp_post_present(OSCachedToPhysical(next_buffer));
+        }
+    } else {
+        in_a_row = 0;
+        flush_pending = true;
+        VIWaitForRetrace();
+    }
+    slept_before = ps3_prof.ticks[PROF_MAIN_SLEEP];
+    OSRestoreInterrupts(enabled);
+}
+
 void ps3_vi_show_again(void)
 {
     BOOL enabled = OSDisableInterrupts();

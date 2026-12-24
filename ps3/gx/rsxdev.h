@@ -242,6 +242,8 @@ enum {
     DEV_KINDS
 };
 void dev_time_kind(int kind);
+// Flips that the RSX was told to make and that no retrace has shown yet. Any thread.
+uint32_t dev_flips_pending(void);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).
 void dev_barrier(void);
 // fn runs before each move of the RSX's PUT, the command buffer segments' too, after which the RSX reads what is

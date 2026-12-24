@@ -219,12 +219,16 @@ static void log_usual(unsigned heartbeat)
 
 void ps3_late_log(unsigned heartbeat)
 {
-    static u32 seen, last_late;
+    static u32 seen, last_late, last_repeats, last_catch_ups;
     u32 count = __atomic_load_n(&kept_count, __ATOMIC_ACQUIRE), late = late_count;
 
     OSReport("heartbeat %u: %u late pictures; the game's longest picture: %u us; from the retrace to the game: mean %u us, "
              "most %u us\n", heartbeat, late - last_late, most_work, wake_count != 0 ? wake_sum / wake_count : 0,
              wake_most);
+    OSReport("heartbeat %u: the screen repeated a picture at %u retraces; %u pictures began at once, to catch up\n", heartbeat,
+             ps3_prof.repeats - last_repeats, ps3_prof.catch_ups - last_catch_ups);
+    last_repeats = ps3_prof.repeats;
+    last_catch_ups = ps3_prof.catch_ups;
     most_work = wake_sum = wake_count = wake_most = 0;
     last_late = late;
     if (heartbeat % 10 == 0) {
