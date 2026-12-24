@@ -151,7 +151,7 @@ The game draws its button symbols as characters of its font (0x839F to 0x83B5), 
 - The set is made from the table in `ps3/pad/pad.c` that also translates the input, so the two cannot disagree. Today A is cross, B square, X circle, Y triangle, Z R1, L and R are L2 and R2, the C stick is the right stick.
 - The pictures are Kenney's Input Prompts (CC0, `ps3/pad/glyphs`). `tools/glyphs.py` gives them a dark backing, as the game's own have, and packs them during the build as 64x64 textures with smaller levels, for a size of 48 pixels at 1080 lines.
 - Texts that spelled "the A Button" out, all in the controller options, now have the symbol, as the Japanese and European texts do.
-- Behind the list of the controller options is a DualShock 3, a drawing of our own (`ps3/pad/ds3/ds3.svg`), in place of the GameCube pad. The controls of the chosen row light up in it as they do in the game's. `tools/pad_picture.py` draws it with a browser and packs it in the build; a pixel of it is a pixel at 1920x1080. The list says "Left Stick", "Right Stick" and "D-Pad".
+- Behind the list of the controller options is a DualShock 3, a CC0 drawing by Grumbel (`ps3/pad/ds3/LICENSE.txt`), in place of the GameCube pad. The controls of the chosen row light up in it as they do in the game's. `tools/pad_picture.py` draws it with a browser and packs it in the build; a pixel of it is a pixel at 1920x1080. The list says "Left Stick", "Right Stick" and "D-Pad".
 - Open: a real GameCube adapter.
 
 ## The order of the work

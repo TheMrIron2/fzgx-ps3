@@ -1,0 +1,6 @@
+playstation3-gamepad.svg: "PlayStation 3 gamepad" by Grumbel, from the Open Clip Art Library.
+https://commons.wikimedia.org/wiki/File:PlayStation_3_gamepad.svg
+Creative Commons Zero (CC0 1.0), https://creativecommons.org/publicdomain/zero/1.0/
+
+pad.png and lit.png are made from it by tools/pad_picture.py, with these changes: L2 and R2 stand higher above L1 and R1,
+the letters L and R are left out, and lit.png has the controls alone in light grey.

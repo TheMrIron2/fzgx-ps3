@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The DualShock 3 picture behind the list of controls: from ps3/pad/ds3/ds3.svg to textures for ps3/pad/ds3.c.
+"""The DualShock 3 picture behind the list of controls: from the drawing in ps3/pad/ds3 to textures for ps3/pad/ds3.c.
 
 Usage: python tools/pad_picture.py render <browser>
        python tools/pad_picture.py pack <out.bin> <pad.png> <lit.png>
@@ -10,6 +10,7 @@ then the textures, each at 32 bytes. The first two are the pad, whole and at hal
 lights up of it, those of PARTS, in IA8.
 """
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -19,28 +20,53 @@ import zlib
 WIDTH, HEIGHT = 896, 576
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ps3", "pad", "ds3")
 RGBA8, IA8 = 6, 3
-SCALE = WIDTH / 167.48  # pixels in a millimetre
-# The controls in the order of glyphs.h: where they are in the drawing, in millimetres.
+# The part of the drawing that is shown, in the units and from the origin of its layer.
+LEFT, TOP, SCALE = 258.64, 466.79, HEIGHT / 158
+# lit.png has L2 and R2 this much lower, apart from R1.
+LOWER = 474 / SCALE
+# The controls in the order of glyphs.h: where they are in the drawing.
 PARTS = (
-    (45, 6, 59, 20), (32, -7, 46, 7), (58, -7, 72, 7), (45, -20, 59, -6),  # cross, square, circle, triangle
-    (39.5, -31.5, 70, -20), (-67, -41, -42.5, -31.4), (42.5, -41, 67, -31.4), (7.5, -4, 18.5, 3),  # R1, L2, R2, START
-    (-39.5, 11, -15.5, 35), (15.5, 11, 39.5, 35), (-68.8, -16.8, -35.2, 16.8),  # the sticks, the d-pad
+    (443.9, 538.2, 462.5, 556.8), (426.2, 520.5, 444.8, 539.1),  # cross, square
+    (461.6, 520.5, 480.2, 539.1), (443.9, 502.8, 462.5, 521.4),  # circle, triangle
+    (430.4, 476.2, 473.8, 505), (292.4, 467, 327.1, 484.4), (434.8, 467, 469.4, 484.4),  # R1, L2, R2
+    (396.4, 529.2, 408, 538),  # START
+    (329.2, 549.7, 363.1, 583.6), (399.3, 549.7, 433.2, 583.6), (290, 509.7, 329.2, 549),  # the sticks, the d-pad
 )
-# The controls alone, light grey where they are dark, for the game's blinking colour.
-LIT = """<style>#body, #front, #l1 { display: none } .control { filter: url(#lit) }
-#l2, #r2 { clip-path: url(#above) }</style><clipPath id="above"><rect x="-84" y="-42" width="168" height="10.6"/></clipPath>
-<filter id="lit" color-interpolation-filters="sRGB"><feColorMatrix values="%s 0 0 0 1 0"/></filter>""" % (
-    ".8 .8 .8 0 .04 " * 3)
+SHOULDER = """M {0},483.74 L {1},483.74 L {2},472.6 C {3},468.6 {4},467.3 {5},467.3 C {6},467.3 {7},468.6 {8},472.6 Z"""
+L2, R2 = (SHOULDER.format(*(x + v for v in (0, 33.15, 31.2, 30, 24.4, 16.57, 8.7, 3.1, 1.9))) for x in (293.16, 435.52))
+STYLE = """#path3234 { d: path("%s") } #path3258 { d: path("%s") }
+#text3336, #text3340 { display: none }""" % (L2, R2)
+# The controls alone, in light grey for the game's blinking colour, without what is behind another part.
+LIT = """#layer1 * { visibility: hidden }
+#path3234, #path3258, #path3260, #path3210, #path3293, #rect3238, #g5204 path, #path3244, #path3246, #path3248, #path3250,
+#path3307, #path3309, #path3311, #path3313, #rect3307 { visibility: visible }
+#path3234, #path3258, #path3260, #path3210, #path3293, #rect3238 { fill: #cfcfcf !important; fill-opacity: 1 !important }
+#g5204 path { fill: #dedede !important; stroke: #808080 !important }
+#path3244, #path3246, #path3248, #path3250 { fill: #909090 !important; stroke: #606060 !important }
+#rect3307, #path3309, #path3311, #path3313 { stroke: #ffffff !important; stroke-opacity: 1 !important }
+#path3234, #path3258 { transform: translateY(%fpx); mask: url(#behind) } #path3260 { mask: url(#behind-disc) }""" % LOWER
+MASKS = """<mask id="behind" maskUnits="userSpaceOnUse" x="250" y="460" width="260" height="180">
+<rect x="250" y="460" width="260" height="180" fill="#fff"/>%s</mask>
+<mask id="behind-disc" maskUnits="userSpaceOnUse" x="250" y="460" width="260" height="180">
+<rect x="250" y="460" width="260" height="180" fill="#fff"/><circle cx="453.21" cy="529.76" r="38.41"/></mask>"""
 
 
 def render(browser):
-    svg = open(os.path.join(HERE, "ds3.svg"), encoding="utf-8").read()
-    for name, extra in (("pad", ""), ("lit", LIT)):
+    svg = open(os.path.join(HERE, "playstation3-gamepad.svg"), encoding="utf-8").read()
+    svg = svg[svg.index("<svg"):]
+    head = svg.index(">")
+    # L1 and R1, which hide the lower parts of L2 and R2.
+    shapes = [re.search(r'<path[^>]*?\bd="([^"]*)"', next(p for p in re.findall(r"<path[^>]*>", svg) if 'id="%s"' % name
+                                                           in p)).group(1) for name in ("path3229", "path3260")]
+    masks = MASKS % "".join('<path d="%s" stroke="#000"/>' % d for d in shapes)
+    tag = re.sub(r'\b(width|height)="[^"]*"', "", svg[:head]) + ' width="%d" height="%d" viewBox="%f %f %f %f"' % (
+        WIDTH, HEIGHT, LEFT - 260.34243, TOP - 473.69226, WIDTH / SCALE, HEIGHT / SCALE)
+    for name, style in (("pad", STYLE), ("lit", STYLE + LIT)):
         with tempfile.TemporaryDirectory() as folder:
             page = os.path.join(folder, "page.html")
             with open(page, "w", encoding="utf-8") as f:
-                f.write("<!DOCTYPE html><style>body { margin: 0 } svg { display: block }</style>"
-                        + svg.replace("</defs>", "</defs>" + extra, 1))
+                f.write("<!DOCTYPE html><meta charset=utf-8><style>body { margin: 0 } svg { display: block }\n%s</style>%s><defs>%s"
+                        "</defs>%s" % (style, tag, masks, svg[head + 1:]))
             subprocess.run([browser, "--headless", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
                             "--default-background-color=00000000", "--user-data-dir=" + os.path.join(folder, "profile"),
                             "--window-size=%d,%d" % (WIDTH, HEIGHT), "--screenshot=" + os.path.join(HERE, name + ".png"),
@@ -103,11 +129,12 @@ def texture(rows, form):
 def pack(out, pad, lit):
     pad, lit = read_png(pad), read_png(lit)
     pictures = [(0, 0, pad, RGBA8), (0, 0, halved(pad), RGBA8)]
-    for x0, y0, x1, y1 in PARTS:
+    for i, box in enumerate(PARTS):
         # On whole blocks.
-        x0, y0 = (int((v + half) * SCALE) & ~3 for v, half in ((x0, 83.74), (y0, 41.5)))
-        x1, y1 = (int((v + half) * SCALE + 3) & ~3 for v, half in ((x1, 83.74), (y1, 41.5)))
-        pictures.append((x0, y0, [line[x0 * 4:x1 * 4] for line in lit[y0:y1]], IA8))
+        x0, y0 = (max(0, int((v - o) * SCALE)) & ~3 for v, o in zip(box[:2], (LEFT, TOP)))
+        x1, y1 = (int((v - o) * SCALE + 3) & ~3 for v, o in zip(box[2:], (LEFT, TOP)))
+        lower = round(LOWER * SCALE) if i in (5, 6) else 0
+        pictures.append((x0, y0, [line[x0 * 4:x1 * 4] for line in lit[y0 + lower:y1 + lower]], IA8))
     at, head, body = (len(pictures) * 16 + 31) & ~31, bytearray(), bytearray()
     for x, y, rows, form in pictures:
         head += struct.pack(">HHHHII", x, y, len(rows[0]) // 4, len(rows), at + len(body), form)

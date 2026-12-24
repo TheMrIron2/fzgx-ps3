@@ -1,5 +1,5 @@
-// The picture of the DualShock 3 behind the list of controls, and its parts that light up: ds3/ds3.svg, packed by
-// tools/pad_picture.py.
+// The picture of the DualShock 3 behind the list of controls, and its parts that light up: ds3/LICENSE.txt,
+// packed by tools/pad_picture.py.
 #include "glyphs.h"
 
 #include <ps3_dolphin.h>
