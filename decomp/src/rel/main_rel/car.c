@@ -1,5 +1,6 @@
 #ifdef TARGET_PS3
 #include <ps3_mapped.h>
+#include "../../../../ps3/os/late.h"
 #endif
 #include "game/light.h"
 #include "game/machine_parameters.h"
@@ -5540,7 +5541,16 @@ void fn_1_83858(CarBody *car) {
     if (lbl_1_bss_6D850 != 0) {
         ((fn_1_83858_Fn0)lbl_1_bss_6D850)((u32)car);
     }
+#ifdef TARGET_PS3
+    {
+        unsigned long long piece = ps3_late_task_begin();
+
+        fn_1_236CC((u32)car);
+        ps3_late_task_end("car: moves", piece);
+    }
+#else
     fn_1_236CC((u32)car);
+#endif
     fn_1_83CB0(car);
     if (lbl_1_bss_6D8F4[car->index] != 0) {
         lbl_1_bss_6D8F4[car->index]--;
@@ -6232,6 +6242,9 @@ s32 slot;
 u8 best;
 u8 rank;
 state = (State850C4 *)&lbl_1_bss_6D820;
+#ifdef TARGET_PS3
+unsigned long long piece = ps3_late_task_begin();
+#endif
 forced = 0;
 flags = racer->flags;
 bit = flags & 0x200000;
@@ -6259,6 +6272,10 @@ fn_1_68B6C(i, j);
 }
 }
 }
+#ifdef TARGET_PS3
+ps3_late_task_end("cars: pairs", piece);
+piece = ps3_late_task_begin();
+#endif
 for (car = (state->cars), j = 0; j < state->count; j++, car++) {
 if (car->unk_58C & 8) {
 lbl_8006DBAC((void *)car->unk_EC);
@@ -6269,9 +6286,16 @@ fn_1_266A8(car);
 for (car = state->cars, i = 0; i < state->count; i++, car++) {
 fn_1_24A4C(car);
 }
+#ifdef TARGET_PS3
+ps3_late_task_end("cars: ground", piece);
+piece = ps3_late_task_begin();
+#endif
 for (car = state->cars, i = 0; i < state->count; i++, car++) {
 fn_1_8A1B4((void *)car, (s32)(((void *)0)), (void *)racer);
 }
+#ifdef TARGET_PS3
+ps3_late_task_end("cars: line", piece);
+#endif
 if (!forced && state->f158 == 0) {
 for (car = state->cars, i = 0; i < state->count; i++, car++) {
 CarProgress *info = car->unk_49C;

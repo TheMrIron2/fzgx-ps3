@@ -238,6 +238,7 @@ enum {
     DEV_KIND_FLAT,    // draws without a depth test: the 2D
     DEV_KIND_COPY,    // EFB copies and clears
     DEV_KIND_SHOW,    // the picture into the display buffer, with the overlay
+    DEV_KIND_DEPTH,   // the depths for the PPE (peek_copy)
     DEV_KINDS
 };
 void dev_time_kind(int kind);

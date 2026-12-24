@@ -11,6 +11,10 @@
 #include "rel/main_rel/task.h"
 #include "rel/main_rel/heap.h"
 
+#ifdef TARGET_PS3
+#include "../../../../ps3/os/late.h"
+#endif
+
 typedef struct fn_1_426C_Node {
     u32 field_0;
     u32 field_4;
@@ -320,6 +324,9 @@ typedef struct Fn1407CTask {
     s32 mask_14;
     u8 pad_18[0x4];
     s32 time_1C;
+#ifdef TARGET_PS3
+    const char *name;
+#endif
 } Fn1407CTask;
 
 typedef struct Fn1407CList {
@@ -359,9 +366,16 @@ void fn_1_407C(void) {
                 (*(struct fn_1_407C_lbl_1_bss_DAC *)&lbl_1_bss_DAC).unk_0 = (s32)temp_r30;
                 (*(struct fn_1_407C_lbl_1_bss_DA8 *)&lbl_1_bss_DA8).unk_0 = (u32)temp_r30;
                 if (((temp_r28 == 0) || ((u8)(temp_r28 & var_r24->mask_14) != 0)) && (temp_r23 != NULL)) {
+#ifdef TARGET_PS3
+                    const char *name = var_r24->name;
+                    unsigned long long began = ps3_late_task_begin();
+#endif
                     timer_slot_start(5U);
                     temp_r23(var_r24->arg);
                     var_r24->time_1C = var_r24->time_1C + timer_slot_elapsed_us(5);
+#ifdef TARGET_PS3
+                    ps3_late_task_end(name, began);
+#endif
                 }
                 (*(struct fn_1_407C_lbl_1_bss_DAC *)&lbl_1_bss_DAC).unk_0 = (s32)temp_r30;
                 (*(struct fn_1_407C_lbl_1_bss_DA8 *)&lbl_1_bss_DA8).unk_0 = (u32)temp_r30;

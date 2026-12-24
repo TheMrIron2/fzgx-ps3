@@ -1,6 +1,7 @@
 // The late pictures (late.h).
 #include "late.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include <dolphin/os.h>
@@ -12,12 +13,27 @@
 #define KEPT 16
 #define MAX_RETRACES 8 // more is loading
 
+#define TASKS 96
+#define LARGEST 8
+
+typedef struct Task {
+    const char* name;
+    uint64_t ticks, usual; // in this picture; the mean of the last 64 or so
+} Task;
+
+typedef struct Large {
+    const char* name;
+    u32 us, usual;
+} Large;
+
 typedef struct Picture {
     u32 number, retraces;
     uint64_t handler, handled, woken; // from the retrace to its handler, to the wake-up, to the game's thread
     uint64_t parts[LATE_PARTS];
     uint64_t ticks[PROF_COUNT];
     u32 draws, jobs, textures, lists, programs;
+    u32 in_tasks; // microseconds
+    Large large[LARGEST]; // the pieces furthest above their usual time, then the rest
 } Picture;
 
 static Picture kept[KEPT];
@@ -25,6 +41,10 @@ static volatile u32 kept_count, late_count, most_work, picture_count;
 static volatile u32 wake_sum, wake_most, wake_count; // microseconds from the retrace to the game's thread
 
 volatile unsigned long long ps3_retrace_raised, ps3_retrace_handled, ps3_retrace_woken;
+
+static Task tasks[TASKS];
+static u32 task_count, task_last, task_depth;
+static uint64_t task_ticks; // of the outermost ones
 
 static u32 to_us(uint64_t ticks)
 {
@@ -43,6 +63,66 @@ static void read_counts(Picture* p)
     p->textures = ps3_prof.tex_hashes;
     p->lists = ps3_prof.list_builds;
     p->programs = ps3_prof.program_builds;
+}
+
+unsigned long long ps3_late_task_begin(void)
+{
+    task_depth++;
+    return ps3_prof_now();
+}
+
+void ps3_late_task_end(const char* name, unsigned long long began)
+{
+    uint64_t took = ps3_prof_now() - began;
+    u32 i, k;
+
+    if (--task_depth == 0) {
+        task_ticks += took;
+    }
+    // They run in nearly the same order in every picture.
+    for (k = 0, i = task_last + 1; k < task_count; k++, i++) {
+        if (i >= task_count) {
+            i = 0;
+        }
+        if (tasks[i].name == name) {
+            break;
+        }
+    }
+    if (k == task_count) {
+        if (task_count == TASKS) {
+            return;
+        }
+        i = task_count++;
+        tasks[i].name = name;
+    }
+    tasks[i].ticks += took;
+    task_last = i;
+}
+
+static void end_tasks(Picture* p)
+{
+    u32 i, k, n = 0;
+
+    p->in_tasks = to_us(task_ticks);
+    task_ticks = 0;
+    memset(p->large, 0, sizeof(p->large));
+    for (i = 0; i < task_count; i++) {
+        Task* t = &tasks[i];
+        Large l = { t->name, to_us(t->ticks), to_us(t->usual) };
+        int over = (int) l.us - (int) l.usual;
+
+        for (k = n; k > 0 && (int) p->large[k - 1].us - (int) p->large[k - 1].usual < over; k--) {
+            if (k < LARGEST) {
+                p->large[k] = p->large[k - 1];
+            }
+        }
+        if (k < LARGEST) {
+            p->large[k] = l;
+            n += n < LARGEST;
+        }
+        t->usual += (int64_t) (t->ticks - t->usual) / 64;
+        t->ticks = 0;
+    }
 }
 
 static void keep(const Picture* p)
@@ -72,6 +152,7 @@ static void end_picture(uint64_t* parts, uint64_t awake)
     p.textures = now.textures - before.textures;
     p.lists = now.lists - before.lists;
     p.programs = now.programs - before.programs;
+    end_tasks(&p);
     p.handler = ps3_retrace_handled - ps3_retrace_raised;
     p.handled = ps3_retrace_woken - ps3_retrace_handled;
     p.woken = awake - ps3_retrace_woken;
@@ -119,6 +200,23 @@ void ps3_late_mark(int part)
     }
 }
 
+// What the pieces usually take, from 100 us.
+static void log_usual(unsigned heartbeat)
+{
+    char line[400];
+    u32 i, us;
+    int at = 0;
+
+    line[0] = '\0';
+    for (i = 0; i < task_count && at < (int) sizeof(line) - 60; i++) {
+        us = to_us(tasks[i].usual);
+        if (us >= 100) {
+            at += snprintf(line + at, sizeof(line) - at, ", %.40s %u", tasks[i].name, us);
+        }
+    }
+    OSReport("heartbeat %u: tasks, usual us: %u of them%s\n", heartbeat, task_count, line);
+}
+
 void ps3_late_log(unsigned heartbeat)
 {
     static u32 seen, last_late;
@@ -129,11 +227,17 @@ void ps3_late_log(unsigned heartbeat)
              wake_most);
     most_work = wake_sum = wake_count = wake_most = 0;
     last_late = late;
+    if (heartbeat % 10 == 0) {
+        log_usual(heartbeat);
+    }
     if (count - seen > KEPT) {
         seen = count - KEPT;
     }
     for (; seen != count; seen++) {
         const Picture p = kept[seen % KEPT];
+        const Large* l = p.large;
+        char line[LARGEST * 72 + 1];
+        int at;
         const uint64_t *a = p.parts, *t = p.ticks;
 
         OSReport("late: picture %u: %u retraces; game, us: start %u, step %u, order %u, sound %u, scene %u, 2D %u, "
@@ -150,5 +254,10 @@ void ps3_late_log(unsigned heartbeat)
                  p.draws, p.jobs, p.textures, p.lists, p.programs);
         OSReport("late: picture %u: after the last retrace, us: handler %u, wake-up %u, game %u\n", p.number,
                  to_us(p.handler), to_us(p.handled), to_us(p.woken));
+        for (at = 0; l < p.large + LARGEST && l->name != NULL; l++) {
+            at += snprintf(line + at, sizeof(line) - at, ", %.40s %u (%u)", l->name, l->us, l->usual);
+        }
+        line[at] = '\0';
+        OSReport("late: picture %u: tasks, us (usual): all %u%s\n", p.number, p.in_tasks, line);
     }
 }

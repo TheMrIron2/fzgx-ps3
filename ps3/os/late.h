@@ -18,6 +18,10 @@ enum {
 
 // Main thread: the time since the last mark belongs to this part. LATE_SHOW ends the picture.
 void ps3_late_mark(int part);
+// Main thread: around a piece of the game's step, by a name that stays (the game's tasks, _prolog_d.c, and pieces inside
+// them). The late pictures' largest pieces are logged beside what they usually take. A piece's time holds those inside it.
+unsigned long long ps3_late_task_begin(void);
+void ps3_late_task_end(const char* name, unsigned long long began);
 // The times of the last retrace: its interrupt, the start of the handler, and the wake-up of the game's threads.
 extern volatile unsigned long long ps3_retrace_raised, ps3_retrace_handled, ps3_retrace_woken;
 // The heartbeat thread, once a second.

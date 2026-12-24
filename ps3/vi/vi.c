@@ -167,8 +167,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                                   (rs->presents - last_presents));
             }
             OSReport("heartbeat %u: RSX, us a picture: solid %u, haze %u, clear %u, shimmer %u, flat %u, copies %u, "
-                     "show %u\n", n, kinds[DEV_KIND_SOLID], kinds[DEV_KIND_HAZE], kinds[DEV_KIND_CLEAR],
-                     kinds[DEV_KIND_SHIMMER], kinds[DEV_KIND_FLAT], kinds[DEV_KIND_COPY], kinds[DEV_KIND_SHOW]);
+                     "show %u, depths %u\n", n, kinds[DEV_KIND_SOLID], kinds[DEV_KIND_HAZE], kinds[DEV_KIND_CLEAR],
+                     kinds[DEV_KIND_SHIMMER], kinds[DEV_KIND_FLAT], kinds[DEV_KIND_COPY], kinds[DEV_KIND_SHOW],
+                     kinds[DEV_KIND_DEPTH]);
         }
     }
     if (rs->presents != last_presents) {

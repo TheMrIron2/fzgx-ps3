@@ -5071,9 +5071,11 @@ static void peek_copy(u32 lines)
     lines = (lines + step - 1) / step;
     lines = lines > PEEK_BYTES / 4 / EFB_WIDTH ? PEEK_BYTES / 4 / EFB_WIDTH : lines;
     wipes_due(0, 0, efb->width, rows);
+    dev_time_kind(DEV_KIND_DEPTH);
     // Of two samples, the first.
     dev_read_points((u32*) peek_mem, efb_target.depth_offset, efb_target.depth_pitch, efb->x_num * (multi.on ? 2u : 1u), step,
                     EFB_WIDTH, lines);
+    dev_time_kind(DEV_KIND_COPY);
     peek_ready = true;
 }
 
