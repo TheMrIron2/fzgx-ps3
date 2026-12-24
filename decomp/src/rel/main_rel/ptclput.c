@@ -145,6 +145,24 @@ typedef struct {
 
 
 
+#ifdef TARGET_PS3
+enum { GLOW_END, GLOW_JOIN, GLOW_REST };
+extern void ps3_gx_glow(int step, const f32 *bounds);
+extern s32 bg_quads_join(s32 count, const void *quads, u8 *large, f32 *bounds);
+
+/* only: NULL for all, or those with only[i] == which. */
+static void draw_pairs(const fn_1_9FA18_Mgr *mgr, const u8 *only, u8 which) {
+    s32 i;
+
+    for (i = 0; i < mgr->unk_C; i++) {
+        if (only == NULL || only[i] == which) {
+            fn_80073778(*(void **)(mgr->unk_4 + i * 0x40 + 0x24), 0);
+            bg_draw_quad_nostate((void *)(mgr->unk_0 + i * 0x40));
+        }
+    }
+}
+#endif
+
 void ptclput_draw(void) {
     fn_1_9FA18_Mgr *mgr;
     s32 i;
@@ -178,10 +196,30 @@ void ptclput_draw(void) {
     GXLoadPosMtxImm(lbl_801A6D00->mtxA, 0);
     fn_800724C8();
     fn_8007245C(0x2200);
+#ifdef TARGET_PS3
+    {
+        /* They only add to the picture. Those that are large on the screen the RSX may add up at a smaller size
+         * (ps3_gx_glow, ps3/gx/gp.h). */
+        static u8 large[0x100];
+        f32 bounds[6];
+
+        if (bg_quads_join(mgr->unk_C, (const void *)mgr->unk_0, large, bounds)) {
+            draw_pairs(mgr, large, FALSE);
+            ps3_gx_glow(GLOW_JOIN, bounds);
+            draw_pairs(mgr, large, TRUE);
+            ps3_gx_glow(GLOW_REST, NULL);
+            draw_pairs(mgr, large, TRUE);
+            ps3_gx_glow(GLOW_END, NULL);
+        } else {
+            draw_pairs(mgr, NULL, FALSE);
+        }
+    }
+#else
     for (i = 0, off = 0; i < mgr->unk_C; off += 0x40, i++) {
         fn_80073778(*(void **)(mgr->unk_4 + off + 0x24), 0);
         bg_draw_quad_nostate((void *)(mgr->unk_0 + off));
     }
+#endif
     mgr->unk_C = 0;
 
     fn_80074788(0);

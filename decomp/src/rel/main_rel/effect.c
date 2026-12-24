@@ -4428,6 +4428,69 @@ static BackgroundCurveKey lbl_1_data_1D7F8[2] = {{2, 0.0f, 0.0f, 0.0f, 0.0f}, {2
 
 
 
+#ifdef TARGET_PS3
+/* An arc of a machine's lightning ends in two glows, and close to the camera each can cover the screen. They only add to the
+ * picture, so those of arcs drawn after each other wait here and are drawn as one list, which the RSX can add up at a smaller
+ * size (bg_draw_sprite_list). */
+#define ARC_GLOWS 21 /* the most that a list joins */
+typedef struct {
+    Vec3 pos;
+    f32 size;
+    s16 rotZ;
+    u16 flags;
+    u8 color[4];
+} ArcGlow;
+static ArcGlow arc_glows[ARC_GLOWS];
+static s32 arc_glow_count;
+extern void bg_draw_sprite_list(s32 count, ArcGlow *list);
+
+static void arc_glow_state(void);
+
+static void arc_glows_draw(void) {
+    if (arc_glow_count == 0) {
+        return;
+    }
+    arc_glow_state();
+    lbl_8006DAEC();
+    lbl_8006D758();
+    bg_draw_sprite_list(arc_glow_count, arc_glows);
+    lbl_8006DB30();
+    arc_glow_count = 0;
+}
+
+/* sprite: as for bg_draw_sprite, with the matrix that it would be drawn with, which may move and scale but not turn. */
+static void arc_glow_add(const void *sprite) {
+    ArcGlow *g;
+
+    if (arc_glow_count == ARC_GLOWS) {
+        arc_glows_draw();
+    }
+    g = &arc_glows[arc_glow_count++];
+    *g = *(const ArcGlow *)sprite;
+    lbl_8006E1B0((Vec3 *)sprite, &g->pos);
+    g->size *= mathutilData->mtxA[0][0];
+}
+
+/* The order table is about to call drawFunc; NULL: it is done. */
+void effect_arc_glows_before(void *drawFunc) {
+    if (drawFunc != (void *)fn_1_5EB98) {
+        arc_glows_draw();
+    }
+}
+
+static void arc_glow_state(void) {
+    fn_80074788(0); fn_80072864(0);
+    fn_800745A4(0,1,4,60,0,125);
+    fn_800734A8(0,0,0,255); fn_80072AB0(0,0,0);
+    fn_800735C8(0,12); fn_80073620(0,28); fn_80073C6C(0);
+    fn_80072C24(0,15,15,15,14); fn_80072D64(0,0,0,0,1,0);
+    fn_80072CC4(0,7,6,4,7); fn_80072E20(0,0,0,0,1,0);
+    fn_80073678(1); fn_80074660(1); fn_80074918(1,3,0);
+    fn_800720B0(0); fn_800728A8(1,4,1,0);
+    fn_80073778(((fn_1_5F9B8_Model *)EFFECT_MODEL(EFFECT_MODEL_20))->tex,0);
+}
+#endif
+
 static inline f32 Fn5EB98Length(const f32 *v) { return lbl_8006D0B4(effect_len_sq((Vec3 *)v)); }
 
 void fn_1_5EB98(struct fn_1_5EB98_Arg0 *arg0, u32 arg1, u32 arg2) {
@@ -4534,6 +4597,9 @@ lbl_1_data_1D628 =v52;
 v61=1.0f+v55;
 v62=0.125f+(0.5f*v55);
 v63=255.0f*(v62*(1.0f+v60));
+#ifdef TARGET_PS3
+#define bg_draw_sprite(s) arc_glow_add(s)
+#else
 fn_80074788(0); fn_80072864(0);
 fn_800745A4(0,1,4,60,0,125);
 fn_800734A8(0,0,0,255); fn_80072AB0(0,0,0);
@@ -4542,6 +4608,7 @@ fn_80072C24(0,15,15,15,14); fn_80072D64(0,0,0,0,1,0);
 fn_80072CC4(0,7,6,4,7); fn_80072E20(0,0,0,0,1,0);
 fn_80073678(1); fn_80074660(1); fn_80074918(1,3,0);
 fn_800720B0(0); fn_800728A8(1,4,1,0); fn_80073778(v54->tex,0);
+#endif
 memset(&loc_54,0,24);
 colorR=v63*v0->unk_1C.x; colorG=v63*v0->unk_1C.y; colorB=v63*v0->unk_1C.z;
 loc_54.a[20]=__OSf32tou8(colorR); loc_54.a[21]=__OSf32tou8(colorG); loc_54.a[22]=__OSf32tou8(colorB); loc_54.a[23]=255;
@@ -4583,6 +4650,9 @@ loc_6C.a[63]=255; (*(f32 *)((u8 *)(&loc_6C)+(4))) =v28;
 ptclput_add_pair(&loc_6C,v76);
 }
 }
+#ifdef TARGET_PS3
+#undef bg_draw_sprite
+#endif
 #undef GAME_MAIN_REL_CAMERA_TYPES_H
 /* fzgx:end fn_1_5EB98 */
 

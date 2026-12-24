@@ -36,6 +36,10 @@ typedef struct {
 extern void ptclput_draw(void);
 extern void avline_flush_buffered(void);
 
+#ifdef TARGET_PS3
+extern void effect_arc_glows_before(void *drawFunc);
+#endif
+
 void ord_tbl_reset(void);
 void clear_ord_table(OrdTblNode *ordTbl, s32 count, u32 order);
 void ord_tbl_draw_nodes(OrdTblNode *node);
@@ -192,10 +196,16 @@ void ord_tbl_draw_nodes(OrdTblNode *node) {
         __builtin_prefetch((u8 *)node - 256);
 #endif
         if (node->drawFunc != NULL) {
+#ifdef TARGET_PS3
+            effect_arc_glows_before(node->drawFunc);
+#endif
             node->drawFunc(node);
         }
         node = node->next;
     }
+#ifdef TARGET_PS3
+    effect_arc_glows_before(NULL);
+#endif
 }
 
 /* Rewinds the node allocator (SMB1 reset_alloc_info). */

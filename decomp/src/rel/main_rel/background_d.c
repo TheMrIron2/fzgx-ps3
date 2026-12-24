@@ -153,6 +153,7 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
 enum { GLOW_END, GLOW_JOIN, GLOW_REST };
 extern void ps3_gx_glow(int step, const f32 *bounds);
 extern f32 get_perspective_tan(void);
+extern f32 lbl_8006D0B4(f32);
 
 /* From here on, in screens of pixels, it is faster. */
 #define GLOW_SCREENS 1.5f
@@ -217,6 +218,87 @@ static s32 glow_split(s32 count, const BgSprite *s, BgSprite *large, BgSprite *s
     bounds[5] = y1;
     *small_count = m;
     return screens > GLOW_SCREENS ? n : 0;
+}
+
+/* The same for quads turned any way, with a texture each: sets large[i] for those to join, and their bounds. Returns whether
+ * joining them is worth it. The matrix is the identity, as bg_draw_quad_nostate's quads bring their own. */
+s32 bg_quads_join(s32 count, const BackgroundQuad *q, u8 *large, f32 *bounds) {
+    const f32 tan = get_perspective_tan(), smallest = 2.0f * GLOW_SMALLEST * tan;
+    f32 screens = 0.0f, near = 1e30f, far = 0.0f, lo[2] = { 1e30f, 1e30f }, hi[2] = { -1e30f, -1e30f };
+    s32 i, k, a;
+
+    for (i = 0; i < count; i++, q++) {
+        static const s8 corner[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+        f32 p[4][2], from[2] = { 1e30f, 1e30f }, to[2] = { -1e30f, -1e30f }, qn = 1e30f, qf = 0.0f;
+        f32 shortest = 1e30f, longest = 0.0f, area;
+        s32 behind = 0;
+
+        large[i] = FALSE;
+        for (k = 0; k < 4; k++) {
+            const f32 x = corner[k][0] * q->width, y = corner[k][1] * q->width;
+            const f32 d = -(q->mtx[2][0] * x + q->mtx[2][1] * y + q->mtx[2][3]);
+
+            qf = d > qf ? d : qf;
+            if (d <= GLOW_NEAR * 1.01f) {
+                behind++;
+                continue;
+            }
+            qn = d < qn ? d : qn;
+            for (a = 0; a < 2; a++) {
+                p[k][a] = (q->mtx[a][0] * x + q->mtx[a][1] * y + q->mtx[a][3]) / d;
+                from[a] = p[k][a] < from[a] ? p[k][a] : from[a];
+                to[a] = p[k][a] > to[a] ? p[k][a] : to[a];
+            }
+        }
+        if (behind == 4) {
+            continue;
+        }
+        if (behind > 0) {
+            /* Through the near plane: as large as its far end is, if it does not lie along the view. */
+            const f32 *m0 = q->mtx[0], *m1 = q->mtx[1], *m2 = q->mtx[2];
+            const f32 nx = m1[0] * m2[1] - m2[0] * m1[1], ny = m2[0] * m0[1] - m0[0] * m2[1], nz = m0[0] * m1[1] - m1[0] * m0[1];
+            const f32 across = nx * m0[3] + ny * m1[3] + nz * m2[3];
+            const f32 away = m0[3] * m0[3] + m1[3] * m1[3] + m2[3] * m2[3], sharp = smallest * qf / (2.0f * q->width);
+
+            if (sharp > 1.0f || across * across < sharp * sharp * away * (nx * nx + ny * ny + nz * nz)) {
+                continue;
+            }
+            qn = GLOW_NEAR * 1.01f;
+            from[0] = from[1] = -1000.0f;
+            to[0] = to[1] = 1000.0f;
+            screens += 0.5f;
+        } else {
+            for (k = 0; k < 4; k++) {
+                const f32 *b = p[k], *c = p[(k + 1) & 3];
+                const f32 side = lbl_8006D0B4((b[0] - c[0]) * (b[0] - c[0]) + (b[1] - c[1]) * (b[1] - c[1]));
+
+                shortest = side < shortest ? side : shortest;
+                longest = side > longest ? side : longest;
+            }
+            area = 0.5f * ((p[2][0] - p[0][0]) * (p[3][1] - p[1][1]) - (p[2][1] - p[0][1]) * (p[3][0] - p[1][0]));
+            area = area < 0.0f ? -area : area;
+            if (shortest < smallest || area < smallest * longest) {
+                continue;
+            }
+            screens += area / (4.0f * tan * tan * GLOW_ASPECT) *
+                       glow_overlap(0.5f * (from[0] + to[0]), 0.5f * (to[0] - from[0]), tan * GLOW_ASPECT) *
+                       glow_overlap(0.5f * (from[1] + to[1]), 0.5f * (to[1] - from[1]), tan);
+        }
+        large[i] = TRUE;
+        near = qn < near ? qn : near;
+        far = qf > far ? qf : far;
+        for (a = 0; a < 2; a++) {
+            lo[a] = from[a] < lo[a] ? from[a] : lo[a];
+            hi[a] = to[a] > hi[a] ? to[a] : hi[a];
+        }
+    }
+    bounds[0] = near * 0.999f;
+    bounds[1] = far * 1.001f;
+    bounds[2] = lo[0];
+    bounds[3] = lo[1];
+    bounds[4] = hi[0];
+    bounds[5] = hi[1];
+    return screens > GLOW_SCREENS;
 }
 
 void bg_draw_sprite_list(s32 count, BgSprite *list) {
