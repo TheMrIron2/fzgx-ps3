@@ -181,6 +181,8 @@ static void efb_cleared(u32 x, u32 y, u32 w, u32 h, u32 argb, bool all)
     }
 }
 static const TexEntry* bound[8];
+// The anisotropy that each unit has, 0 with no texture.
+static u8 bound_aniso[8];
 
 // Clears of the EFB that wait: the colour's and the depth's. The game clears the same pixels two or three times before it
 // draws on them (a copy's clear, then a wipe), and clears some that it never draws on; the RSX writes its memory each
@@ -2668,7 +2670,8 @@ static TexEntry* tex_lookup(const GpState* s, int unit, const u32* regs, DevText
     return e;
 }
 
-static void bind_textures(const GpState* s, u32 units)
+// most: the anisotropy goes no higher, unless the game's own does.
+static void bind_textures(const GpState* s, u32 units, int most)
 {
     u32 frees = tex_frees, restarts = 0, left;
 
@@ -2704,10 +2707,21 @@ static void bind_textures(const GpState* s, u32 units)
             tex_check(tex_memo[i].e);
 #endif
         }
-        if (!same || !textures_bound || bound[i] != tex_memo[i].e) {
+        {
             const TexEntry* e = tex_memo[i].e;
             const DevTexture* d = e != NULL ? &tex_memo[i].d : NULL;
             DevTexture more;
+            u8 samples = d != NULL ? d->aniso : 0;
+
+            if (d != NULL && d->levels > 1) {
+                const int wanted = aniso < most ? aniso : most;
+
+                samples = aniso == 0 ? 1 : samples < wanted ? (u8) wanted : samples;
+            }
+            if (same && textures_bound && bound[i] == e && bound_aniso[i] == samples) {
+                continue;
+            }
+            bound_aniso[i] = samples;
 
             if (draw_ab & 256) {
                 dev_barrier();
@@ -2719,9 +2733,9 @@ static void bind_textures(const GpState* s, u32 units)
 #ifdef GX_TCACHE_CHECK
             tex_binds++;
 #endif
-            if (d != NULL && d->levels > 1 && (d->aniso < aniso || (aniso == 0 && d->aniso > 1))) {
+            if (d != NULL && d->aniso != samples) {
                 more = *d;
-                more.aniso = (u8) (aniso == 0 ? 1 : aniso);
+                more.aniso = samples;
                 d = &more;
             }
             dev_texture(i, d);
@@ -2730,6 +2744,17 @@ static void bind_textures(const GpState* s, u32 units)
     }
     // Past the last restart, a free emptied bound[]: the units count as unbound.
     textures_bound = tex_frees == frees;
+}
+
+// The most anisotropy for draws that only add light.
+#define SOFT_ANISO 4
+
+// Whether the draw only adds to the picture: blend by one, or by its alpha, and one, without depth writes.
+static bool adds_light(const GpState* s)
+{
+    const u32 cm0 = s->bp[0x41], src = (cm0 >> 8) & 7;
+
+    return (cm0 & 1) && !((cm0 >> 11) & 1) && ((cm0 >> 5) & 7) == 1 && (src == 1 || src == 4) && !((s->bp[0x40] >> 4) & 1);
 }
 
 // The used units' texture registers as at the last bind_textures.
@@ -3695,7 +3720,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     VpEntry* v;
     XfKey key;
     u32 numtexgens = s->xf_regs[0x3F] & 0xF, stamp, tex_ab, tco;
-    bool tev_hit, tex_hit, reused = true, nospec, olddepth;
+    bool tev_hit, tex_hit, reused = true, nospec, olddepth, soft;
     int i;
 
     draw_ab = ps3_diag.gx_ab;
@@ -3786,6 +3811,10 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     // (bind_textures).
     stamp = ps3_mem_stamp();
     tex_ab = draw_ab & (256 | 262144);
+    // Layers that only add light, as Fire Field's falls of lava: soft, often many deep and seen from the side, where 16X
+    // costs the RSX the most and shows the least.
+    soft = aniso > SOFT_ANISO && adds_light(s);
+    tex_ab |= soft ? 1u << 31 : 0;
     tex_hit = memo.tex_ok && textures_bound && memo.tex_stamp == stamp && memo.tex_tluts == tlut_loads &&
               memo.tex_ab == tex_ab && (memo.tex_gen == s->tex_gen || tex_regs_same(s));
 #ifdef GX_TCACHE_CHECK
@@ -3796,7 +3825,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 binds = tex_binds;
 
         memcpy(was, bound, sizeof(was));
-        bind_textures(s, f->units);
+        bind_textures(s, f->units, soft ? SOFT_ANISO : 16);
         memo.tex_used = f->units;
         if (tex_hit && (tex_binds != binds || memcmp(was, bound, sizeof(was)) != 0) && errors++ < 20) {
             ps3_log("tcache check: kept bindings %u changed\n", kept);
@@ -3811,7 +3840,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 left;
 
 #ifndef GX_TCACHE_CHECK
-        bind_textures(s, f->units);
+        bind_textures(s, f->units, soft ? SOFT_ANISO : 16);
         memo.tex_used = f->units;
 #endif
         memo.tex_opaque = 0;
