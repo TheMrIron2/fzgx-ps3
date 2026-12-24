@@ -286,7 +286,6 @@ bool dev_debug_dump_stall(void)
 #define SMOOTH_SIZE (9u << 20)
 #define SMOOTH_PICTURE 65536u // behind the shared block; a tile also reads a row before and behind the picture
 #define SMOOTH_THRESHOLD 24
-#define SMOOTH_LIMIT_US 13000
 static SmoothShared* smooth;
 static u32 smooth_off, smooth_asked, smooth_late;
 bool smooth_start(SmoothShared* shared);
@@ -1203,7 +1202,6 @@ static bool smooth_open(void)
     smooth->columns = (u32) (uintptr_t) bits + rows + 2 * SMOOTH_BLOCK;
     smooth->threshold = SMOOTH_THRESHOLD;
     smooth->label = (u32) (uintptr_t) gcmGetLabelAddress(LABEL_SMOOTH);
-    smooth->limit = (u32) ((u64) ps3_sys_timebase_freq() * SMOOTH_LIMIT_US / 1000000);
     *(volatile u32*) gcmGetLabelAddress(LABEL_SMOOTH) = 0;
     if (!smooth_start(smooth)) {
         ps3_log("rsxdev: no SPU for antialiasing\n");
@@ -1239,7 +1237,7 @@ void dev_smooth_wait(void)
     }
 }
 
-bool dev_smooth(u32 offset, u32 w, u32 h)
+bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
 {
     const int i = surface_at(offset);
     u32 *number, at;
@@ -1260,6 +1258,7 @@ bool dev_smooth(u32 offset, u32 w, u32 h)
     }
     dev_smooth_wait();
     *number = ++smooth_asked;
+    smooth->limit = (u32) ((u64) ps3_sys_timebase_freq() * limit_us / 1000000);
     smooth->to[smooth_asked % 4] = (u32) (uintptr_t) surfaces[i].mem;
     __asm__ volatile("sync" ::: "memory");
     dev_barrier();

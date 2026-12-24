@@ -30,7 +30,9 @@ bool ps3_sys_poll(void);
 // True between the XMB's drawing begin and end events, as of the last poll.
 bool ps3_sys_overlay(void);
 
-// Ends the process and returns to the XMB.
+// The game ends at the next picture, as when the player quits it.
+void ps3_sys_quit(void);
+// Ends the process and returns to the XMB, or for a test to the program that the setting "return" names.
 void ps3_sys_exit(void) __attribute__((noreturn));
 
 #endif

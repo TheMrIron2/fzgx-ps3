@@ -56,6 +56,7 @@ void vxio_wait_us(uint32_t us)
     }
 }
 
+#ifdef SPU_MAIN // smoothspu.c has its own
 int main(uint64_t arg)
 {
     spu_write_decrementer(0xFFFFFFFF);
@@ -63,3 +64,4 @@ int main(uint64_t arg)
     spu_thread_exit(0);
     return 0;
 }
+#endif

@@ -19,7 +19,7 @@ static const char* const memories[] = { "RSX MEMORY", "MAIN MEMORY" };
 static const char* const unseen[] = { "DRAWN", "DROPPED", "MARKED" };
 static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
 static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
-static const char* const smooth_ways[] = { "OFF", "MLAA", "MSAA 2X" };
+static const char* const smooth_ways[] = { "OFF", "MLAA", "MSAA 2X", "MLAA NOW" };
 static const char* const button_sets[] = { "AUTO", "GAMECUBE", "PLAYSTATION" };
 static const char* const off_on[] = { "OFF", "ON" };
 
@@ -49,7 +49,7 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
                     { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
     [OPT_SMOOTH] = { "antialiasing", "ANTIALIASING",
-                     { "MLAA: ON SPES, 3D 1 PICTURE LATER.", "MSAA 2X: ON THE RSX, NO DELAY." }, smooth_ways, 3, 0 },
+                     { "MLAA SHOWS THE 3D 1 PICTURE LATER.", "MLAA NOW, MSAA: NO DELAY, MORE RSX." }, smooth_ways, 4, 0 },
     [OPT_BUTTONS] = { "buttons", "BUTTONS",
                       { "THE BUTTONS THAT TEXTS SHOW. AUTO:", "THOSE OF THE PAD USED LAST." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
@@ -160,7 +160,7 @@ void ps3_options_apply(void)
                     (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0) | (ps3_option(OPT_SOLID) ? GX_RSX_SOLID : 0) |
                     (ps3_option(OPT_LAYERS) ? GX_RSX_COVER : 0) | (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) |
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
-                    (ps3_option(OPT_SMOOTH) == 1 ? GX_RSX_SMOOTH : 0) | (ps3_option(OPT_SMOOTH) == 2 ? GX_RSX_MULTI : 0));
+                    (ps3_option(OPT_SMOOTH) == 1 ? GX_RSX_SMOOTH : 0) | (ps3_option(OPT_SMOOTH) == 3 ? GX_RSX_SMOOTH | GX_RSX_SMOOTH_NOW : 0) | (ps3_option(OPT_SMOOTH) == 2 ? GX_RSX_MULTI : 0));
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);

@@ -91,8 +91,8 @@ void* dev_surface_take(uint32_t* offset);
 void dev_surface_give(uint32_t offset);
 // Antialiasing by SPUs. dev_smooth: the picture at offset, of w x h pixels, goes to them once the draws so far are in it, and they
 // write what changes into it while the RSX goes on with others. False when there is no memory or no SPU for it. Only one is
-// worked on: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.
-bool dev_smooth(uint32_t offset, uint32_t w, uint32_t h);
+// worked on, and after limit_us the rest stays as it is: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.
+bool dev_smooth(uint32_t offset, uint32_t w, uint32_t h, uint32_t limit_us);
 void dev_smooth_wait(void);
 // The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
 // of a draw's pixels away before the RSX shades them.

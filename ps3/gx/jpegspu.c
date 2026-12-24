@@ -12,13 +12,10 @@ int fn_8003BE1C(uint8_t* data, void* info);
 int fn_8003C1A4(void* ctx, uint8_t* status, void* work, uint8_t* data, void* info);
 void fn_8003CE74(void* ctx, uint8_t* dst, uint8_t alpha);
 
-static uint8_t in[JPEG_IN_MAX] __attribute__((aligned(128)));
-static uint8_t out[JPEG_OUT_SIZE] __attribute__((aligned(128)));
-static uint8_t work[JPEG_WORK_SIZE] __attribute__((aligned(128)));
-static JpegShared sh;
+static JpegShared sh __attribute__((aligned(128)));
 
 // As the game's fn_1_151AF0.
-static int decode(void)
+static int decode(uint8_t* in, uint8_t* out, uint8_t* work)
 {
     struct { uint16_t height, width; uint32_t format; } info;
     void* ctx[3];
@@ -34,22 +31,36 @@ static int decode(void)
     return 1;
 }
 
+// The next picture, if one waits. memory: JPEG_MEMORY bytes, 128-byte aligned, which another job may use between two calls.
+int jpeg_spu_step(uint32_t shared_ea, uint8_t* memory)
+{
+    uint8_t *in = memory, *out = in + JPEG_IN_MAX, *work = out + JPEG_OUT_SIZE;
+
+    vxio_get(&sh, shared_ea, sizeof(sh));
+    if (sh.asked == sh.done) {
+        return 0;
+    }
+    vxio_get(in, sh.in_ea, sh.in_size);
+    if (decode(in, out, work)) {
+        vxio_put(out, sh.out_ea, JPEG_OUT_SIZE);
+        sh.good++;
+    }
+    sh.done = sh.asked;
+    vxio_put(&sh.done, shared_ea + 128, 128);
+    return 1;
+}
+
 void jpeg_spu_main(uint32_t shared_ea)
 {
-    vxio_get(&sh, shared_ea, sizeof(sh));
+    static uint8_t memory[JPEG_MEMORY] __attribute__((aligned(128)));
+
     for (;;) {
-        vxio_get(&sh, shared_ea, 128);
-        if (sh.asked == sh.done) {
+        if (!jpeg_spu_step(shared_ea, memory)) {
+            if (sh.leave) {
+                return;
+            }
             vxio_wait_us(WAIT_US);
-            continue;
         }
-        vxio_get(in, sh.in_ea, sh.in_size);
-        if (decode()) {
-            vxio_put(out, sh.out_ea, JPEG_OUT_SIZE);
-            sh.good++;
-        }
-        sh.done = sh.asked;
-        vxio_put(&sh.done, shared_ea + 128, 128);
     }
 }
 

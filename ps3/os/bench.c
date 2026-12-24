@@ -103,12 +103,17 @@ int ps3_bench_on(void)
 
 int ps3_bench_course(int chosen)
 {
+    char loader[128];
+
     if (ended) {
         return chosen;
     }
     if (++at == ncourses) {
         ended = true;
         OSReport("bench: end\n");
+        if (ps3_sys_setting("return", loader, sizeof(loader))) {
+            ps3_sys_quit();
+        }
         return chosen;
     }
     count = 0;

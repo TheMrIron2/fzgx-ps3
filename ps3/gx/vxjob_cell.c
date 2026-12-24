@@ -4,6 +4,7 @@
 
 #include <lv2/spu.h>
 #include <sys/spu.h>
+#include <sys/systime.h>
 
 #include "fe_shared.h"
 #include "jpeg_shared.h"
@@ -72,41 +73,66 @@ bool fe_start(FeShared* shared)
     return start(&p, "fe_spu", fe_spu_elf, shared, 0);
 }
 
-// A game has six SPUs: sound, vertices and commands have one each, and antialiasing the rest until the pictures need one.
-static Program smooth_programs[SMOOTH_WORKERS];
+// A game has six SPUs: sound, vertices and commands have one each, and antialiasing the other three. The start line's video
+// has one of those until antialiasing begins; from then on its last worker decodes the video's pictures too.
+static Program jpeg_program, smooth_programs[SMOOTH_WORKERS];
+static JpegShared* jpeg_shared;
 static SmoothShared* smooth_shared;
 static bool jpeg_runs;
+static char busy; // the game's thread starts the one, the RSX's the other
+
+static void enter(void)
+{
+    while (__atomic_test_and_set(&busy, __ATOMIC_ACQUIRE)) {
+        sysUsleep(100);
+    }
+}
+
+static void leave(void)
+{
+    __atomic_clear(&busy, __ATOMIC_RELEASE);
+}
 
 bool jpeg_start(JpegShared* shared)
 {
-    static Program p;
+    bool ok = true;
 
-    jpeg_runs = true;
-    if (smooth_shared != NULL && smooth_shared->workers == SMOOTH_WORKERS) {
-        Program* last = &smooth_programs[SMOOTH_WORKERS - 1];
-        u32 cause, status;
-
-        // It ends between two pictures.
-        __atomic_store_n(&smooth_shared->workers, SMOOTH_WORKERS - 1, __ATOMIC_RELEASE);
-        sysSpuThreadGroupJoin(last->group, &cause, &status);
-        sysSpuThreadGroupDestroy(last->group);
+    enter();
+    jpeg_shared = shared;
+    if (smooth_shared != NULL) {
+        __atomic_store_n(&smooth_shared->jpeg, (u32) (uintptr_t) shared, __ATOMIC_RELEASE);
+    } else {
+        ok = jpeg_runs = start(&jpeg_program, "jpeg_spu", jpeg_spu_elf, shared, 0);
     }
-    return start(&p, "jpeg_spu", jpeg_spu_elf, shared, 0);
+    leave();
+    return ok;
 }
 
 bool smooth_start(SmoothShared* shared)
 {
-    u32 i;
+    u32 i, cause, status;
 
-    shared->workers = jpeg_runs ? SMOOTH_WORKERS - 1 : SMOOTH_WORKERS;
+    enter();
+    if (jpeg_runs) {
+        // It ends after the picture it is at. What is asked for then waits for the worker.
+        __atomic_store_n(&jpeg_shared->leave, 1, __ATOMIC_RELEASE);
+        sysSpuThreadGroupJoin(jpeg_program.group, &cause, &status);
+        sysSpuThreadGroupDestroy(jpeg_program.group);
+        jpeg_runs = false;
+    }
+    shared->jpeg = (u32) (uintptr_t) jpeg_shared;
+    shared->workers = SMOOTH_WORKERS;
     __asm__ volatile("sync" ::: "memory");
-    for (i = 0; i < shared->workers; i++) {
+    for (i = 0; i < SMOOTH_WORKERS; i++) {
         if (!start(&smooth_programs[i], "smooth_spu", smooth_spu_elf, shared, i)) {
             // Those that run do its work too.
             shared->workers = i;
-            return i > 0;
+            break;
         }
     }
-    smooth_shared = shared;
-    return true;
+    if (i > 0) {
+        smooth_shared = shared;
+    }
+    leave();
+    return i > 0;
 }

@@ -188,6 +188,8 @@ bool ps3_sys_overlay(void)
 }
 
 // Exit status 0 only for the FZGX_HOST_SECONDS quit; a panic or a reset gives 1.
+void ps3_sys_quit(void) {}
+
 void ps3_sys_exit(void)
 {
     if (exit_code == 0 && !pthread_equal(pthread_self(), main_thread)) {

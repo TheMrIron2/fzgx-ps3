@@ -208,16 +208,19 @@ spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(B
 $(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c $(wildcard audio/*.h)
 $(BUILD)/spu/vx_spu.elf: gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
 $(BUILD)/spu/fe_spu.elf: gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
-$(BUILD)/spu/smooth_spu.elf: gx/smoothspu.c gx/smooth_shared.h
-$(BUILD)/spu/smooth_spu.elf: SPU_CFLAGS += -O3
-# The game's decoder, as it is.
-$(BUILD)/spu/jpeg_spu.elf: gx/jpegspu.c gx/vxspu_cell.c gx/jpeg_shared.h gx/vxspu_io.h \
-                           $(addprefix $(DECOMP)/src/dol/thp/,THPDec.c THPDec_draw.c THPBits.c)
-$(BUILD)/spu/jpeg_spu.elf: SPU_CFLAGS += -I$(DECOMP)/include -DTARGET_PS3 -fno-strict-aliasing -fwrapv -Wno-unused-variable -Wno-unused-but-set-variable
+# The game's decoder, as it is; the antialiasing program has it too, for the time between two pictures.
+JPEG_SPU_SRCS := gx/jpegspu.c gx/vxspu_cell.c gx/jpeg_shared.h gx/vxspu_io.h $(addprefix $(DECOMP)/src/dol/thp/,THPDec.c THPDec_draw.c THPBits.c)
+$(BUILD)/spu/jpeg_spu.elf: $(JPEG_SPU_SRCS)
+# Only the filter is worth -O3: with all of it the two do not fit into an SPU's 256 KB.
+$(BUILD)/spu/smooth_spu.elf: $(BUILD)/spu/smoothspu.o $(JPEG_SPU_SRCS)
+$(BUILD)/spu/smoothspu.o: gx/smoothspu.c gx/smooth_shared.h gx/jpeg_shared.h
+	@mkdir -p $(dir $@)
+	$(SPU_CC) $(SPU_CFLAGS) -O3 -c $< -o $@
+$(BUILD)/spu/jpeg_spu.elf $(BUILD)/spu/smooth_spu.elf: SPU_CFLAGS += -I$(DECOMP)/include -DTARGET_PS3 -fno-strict-aliasing -fwrapv -Wno-unused-variable -Wno-unused-but-set-variable
 $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/jpeg_spu.elf: SPU_CFLAGS += -DSPU_MAIN=$(*F)_main
 $(BUILD)/spu/%.elf:
 	@mkdir -p $(dir $@)
-	$(SPU_CC) $(SPU_CFLAGS) -Wl,--gc-sections -s $(filter %.c,$^) -L$(PS3DEV)/spu/lib -lsputhread -o $@
+	$(SPU_CC) $(SPU_CFLAGS) -Wl,--gc-sections -s $(filter %.c %.o,$^) -L$(PS3DEV)/spu/lib -lsputhread -o $@
 	@$(PS3DEV)/spu/bin/spu-size $@
 
 # The host tests. stdio_host.c goes into each one.

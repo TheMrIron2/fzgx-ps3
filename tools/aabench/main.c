@@ -428,6 +428,7 @@ static void measure(const char* name)
 {
     char parts[512];
     int n, i, differ;
+    u32 sum;
     double ms;
     u32 to;
 
@@ -441,6 +442,11 @@ static void measure(const char* name)
         note(0, "aa: %.2f ms; %s", ms, parts);
         sysUtilCheckCallback();
     }
+    // To see that another way to do the same gives the same picture.
+    for (i = 0, sum = 0; i < WIDTH * HEIGHT; i++) {
+        sum = (sum << 5 | sum >> 27) + (done[i] & 0xFFFFFF);
+    }
+    note(0, "aa: %s, the sum of the result: %08x", name, sum);
     // Where the game draws: is a tiled region in order for the SPUs too?
     hand_over(GCM_TRANSFER_MAIN_TO_LOCAL, tiled, TILE_PITCH);
     ms = run(tiled_picture, TILE_PITCH, 3, 24, parts, sizeof(parts));
@@ -502,6 +508,9 @@ int main(int argc, char** argv)
     measure("Like a race");
     // A picture of the game, if there is one beside the program: 1920x1080, X8R8G8B8.
     snprintf(path, sizeof(path), "%s", argc > 0 && argv != NULL ? argv[0] : "");
+#ifdef RETURN_TO
+    strcpy(path, "/dev_hdd0/tmp/");
+#endif
     if (strrchr(path, '/') != NULL) {
         strcpy(strrchr(path, '/') + 1, "in.raw");
         f = fopen(path, "rb");
@@ -523,6 +532,11 @@ int main(int argc, char** argv)
         fclose(file);
         file = NULL;
     }
+#ifdef RETURN_TO
+    // Sent with ps3load: back to the loader, for the next one.
+    finish();
+    sysProcessExitSpawn2(RETURN_TO, NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M);
+#endif
     msgDialogOpen2(MSG_DIALOG_NORMAL | MSG_DIALOG_BTN_TYPE_OK, text, on_dialog, NULL, NULL);
     for (in = 0; !quit; in++) {
         show(in / 120 % 2 ? done : scene);

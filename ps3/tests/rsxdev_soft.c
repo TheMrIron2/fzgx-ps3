@@ -423,7 +423,7 @@ static bool surface_busy(int i)
 }
 
 // The picture stays as it is: here it only counts that each comes one later.
-bool dev_smooth(u32 offset, u32 w, u32 h)
+bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
 {
     return true;
 }

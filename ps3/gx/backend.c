@@ -5099,6 +5099,9 @@ static struct {
     u32 at; // stats.xfb_copies when it was made
 } scene;
 
+// How long the SPUs may take: nearly a picture while the RSX goes on, and less where it waits for them.
+enum { SMOOTH_LATER_US = 13000, SMOOTH_NOW_US = 6000 };
+
 static void scene_drop(void)
 {
     if (scene.mem != NULL) {
@@ -5129,8 +5132,17 @@ static void scene_end(GpState* s)
     }
     wipes_due(0, 0, efb->width, height);
     dev_time_kind(DEV_KIND_COPY);
-    if (!dev_smooth(efb_target.color_offset, efb->width, height)) {
+    if (!dev_smooth(efb_target.color_offset, efb->width, height, (ways & GX_RSX_SMOOTH_NOW) ? SMOOTH_NOW_US : SMOOTH_LATER_US)) {
         scene_drop();
+        return;
+    }
+    if (ways & GX_RSX_SMOOTH_NOW) {
+        scene_drop();
+        dev_smooth_wait();
+        dev_barrier();
+        copies_unread = false;
+        efb_bound = false;
+        memo.state_ok = false;
         return;
     }
     if (scene.mem != NULL) {
