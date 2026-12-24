@@ -439,10 +439,10 @@ void VIWaitForRetrace(void)
 // Shows the flushed picture and waits for its retrace, as VIWaitForRetrace does. A picture whose retrace has passed by now
 // goes to the screen at once instead, still in time for the retrace after it, and the game begins the next one without a
 // wait: a step that took a little too long costs that little, not a whole retrace. `since` is the retrace count at the
-// start of the picture. One picture may still be on its way to the screen, but not two. There is nothing to catch up with
-// after a wait for the drawing: the RSX sets the pace then, and an early start keeps the game just behind each
-// retrace. Longer steps, which are loading, wait. So does one of CATCH_UP in a row, for threads that run only while the
-// game sleeps.
+// start of the picture. One picture may still be on its way to the screen, but not two. This holds after a wait for the
+// drawing too: the GP thread may have waited for a retrace itself, to get a free surface, and then each picture was ready just
+// behind a retrace and the next one waited for the retrace after it: 30 pictures a second with little to do. Longer steps,
+// which are loading, wait. So does one of CATCH_UP in a row without a wait, for threads that run only while the game sleeps.
 #define CATCH_UP 30
 
 void ps3_vi_end_picture(u32 since, u32 interval)
@@ -460,10 +460,10 @@ void ps3_vi_end_picture(u32 since, u32 interval)
 
         ps3_prof.late_waited += waited;
         ps3_prof.late_flips[flips < 2 ? flips : 2]++;
-        late = !waited && flips < 2 && in_a_row < CATCH_UP;
+        late = flips < 2 && (waited || in_a_row < CATCH_UP);
     }
     if (late) {
-        in_a_row++;
+        in_a_row = waited ? 0 : in_a_row + 1;
         ps3_prof.catch_ups++;
         flush_pending = false;
         if (!black && next_buffer != NULL) {
