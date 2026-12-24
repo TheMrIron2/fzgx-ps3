@@ -574,7 +574,11 @@ CustomizeMessage lbl_3_data_4648[VERSION_SELECT(55, 55, 51)] = {
     }},
 #if VERSION != VERSION_JPN
     {{
+#ifdef TARGET_PS3
+        "Accessing the HDD",
+#else
         "Accessing the Memory Card",
+#endif
         TOOLKIT_B_EURO("Zugriff auf die Memory Card (Speicherkarte)", "Acc\350s \340 la Memory Card (carte m\351moire)", "Accediendo a la Memory Card (tarjeta de memoria)", "Accesso alla Memory Card (Scheda Memoria)"),
         "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\203A\203N\203Z\203X\222\206\202\305\202\267" "\201B   ",
     }},
@@ -4635,7 +4639,11 @@ void CustomizeMemcardDisp(void) {
     fn_1_138120("\203\201\203\202\203\212\201[\203J\201[\203h\202\311\203A\203N\203Z\203X\222\206\202\305\202\267\201B   ");
 #else
     if (lbl_801A66B4 == 0) {
+#ifdef TARGET_PS3
+        buttons = 0; /* the HDD has no slots to name */
+#else
         buttons = fn_1_B7C00();
+#endif
         if (buttons & 1) {
             sprintf(text, "%s %s", fn_3_2B750(52, lbl_801A66B4), fn_3_2B750(53, lbl_801A66B4));
         } else if (buttons & 2) {

@@ -4334,6 +4334,8 @@ char *title_memcard_text[][6] = {
 static char *title_msg_no_card[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "The HDD could not be accessed.",
 #else
     "A Memory Card is not inserted in Slot A.\n"
     "Please properly insert a Memory Card.",
@@ -4363,6 +4365,9 @@ static char *title_msg_no_card[6] = {
 static char *title_msg_free_blocks[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "There are %d blocks of free space\n"
+    "on the HDD.",
 #else
     "There are %d blocks of free space\n"
     "on the Memory Card in Slot A.",
@@ -4410,6 +4415,19 @@ static char *title_msg_not_saved[6] = {
 static char *title_msg_no_space[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "There is not enough free space on the HDD\n"
+    "to save all types of new files.\n"
+    "Existing F-ZERO GX files may be erased or overwritten.\n"
+    "(To manage files on the HDD,\n"
+    "please go to Options.)\n"
+    "In order to save a new file, the following number of\n"
+    "free files and blocks must be available:\n"
+    "Game 1 file and 4 blocks\n"
+    "Garage 1 file and 18 blocks\n"
+    "Ghost 1 file and 3 blocks\n"
+    "Emblem 1 file and 3 blocks\n"
+    "Replay 1 file and 3\201`13 blocks\n",
 #else
     "There is not enough free space on the Memory Card\n"
     "in Slot A to save all types of new files .\n"
@@ -4482,8 +4500,13 @@ static char *title_msg_no_space[6] = {
 };
 #if VERSION != VERSION_JPN
 static char *title_msg_corrupted[6] = {
+#ifdef TARGET_PS3
+    "The data on the HDD\n"
+    "is corrupted and cannot be used.",
+#else
     "The Memory Card in Slot A\n"
     "is corrupted and cannot be used.",
+#endif
 #if VERSION == VERSION_PAL
     "Die Memory Card (Speicherkarte)\n"
     " in Steckplatz A ist besch\344digt\n"
@@ -4509,6 +4532,9 @@ static char *title_msg_corrupted[6] = {
 static char *title_msg_damaged[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "The data on the HDD is damaged\n"
+    "and cannot be used. ",
 #else
     "The Memory Card in Slot A is damaged\n"
     "and cannot be used. ",
@@ -4538,6 +4564,8 @@ static char *title_msg_damaged[6] = {
 static char *title_msg_insert_card[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "Please check the HDD. ",
 #else
     "Please insert a Memory Card into Slot A. ",
 #endif
@@ -4561,6 +4589,8 @@ static char *title_msg_insert_card[6] = {
 static char *title_msg_wrong_device[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "The HDD cannot be used for game data.",
 #else
     "The device in Slot A is not supported.\n"
     "Please insert a Memory Card.",
@@ -4664,6 +4694,10 @@ static char *title_msg_cannot_save[6] = {
 static char *title_msg_load_failed[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "Game Data could not be saved.\n"
+    " You can save and load data from\n"
+    " the HDD menu under Options. ",
 #else
     "Game Data could not be saved.\n"
     " You can save and load data from\n"
@@ -4697,6 +4731,10 @@ static char *title_msg_load_failed[6] = {
 static char *title_msg_save_failed[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "Game Data could not be saved.\n"
+    "You can save and load data from\n"
+    "the HDD menu under Options.",
 #else
     "Game Data could not be saved.\n"
     "You can save and load data from\n"
@@ -4731,6 +4769,11 @@ static char *title_msg_save_failed[6] = {
 static char *title_msg_no_file[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "There is no F-ZERO GX save file\n"
+    "on the HDD.\n"
+    "Would you like to create a save file now? \n"
+    "(1 save file uses 4 blocks of space.)\n",
 #else
     "There is no F-ZERO GX save file\n"
     "on the Memory Card in Slot A.\n"
@@ -4787,6 +4830,9 @@ static char *title_msg_enter_name[6] = {
 static char *title_msg_card_removed[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "The HDD could not be accessed.\n"
+    " The process has been cancelled.",
 #else
     "The Memory Card in Slot A was removed.\n"
     " The process has been cancelled.",
@@ -4842,6 +4888,8 @@ static char *title_msg_press_when_ready[6] = {
 static char *title_msg_cancelled[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "The HDD process was cancelled. ",
 #else
     "The Memory Card process was cancelled. ",
 #endif
@@ -4883,6 +4931,9 @@ static char *title_msg_press_a[6] = {
 static char *title_msg_register_name[6] = {
 #if VERSION == VERSION_JPN
     "",
+#elif defined(TARGET_PS3)
+    "Register this name on the\n"
+    "HDD? ",
 #else
     "Register this name on the\n"
     "Memory Card in Slot A? ",

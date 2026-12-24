@@ -824,7 +824,11 @@ char help_load_garage_italian[] = " Carica Garage";
 
 char lbl_1_data_41448[16] = " \203K\203\214\201[\203W\203\215\201[\203h";
 
+#ifdef TARGET_PS3
+char lbl_1_data_41458[13] = " Select data";
+#else
 char lbl_1_data_41458[13] = " Select slot";
+#endif
 
 char lbl_1_data_41468[16] = " \203X\203\215\203b\203g\221I\221\360\000\000";
 

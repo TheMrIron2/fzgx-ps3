@@ -799,6 +799,8 @@ char *lbl_4_data_9A8[6] = {
     "Manage Memory Card", "Memory Card (Speicherkarte) verwalten", "G\351rer la Memory Card (carte m\351moire)", "Reorganiza la Memory Card (tarjeta de memoria).", "Organizza Memory Card (Scheda Memoria)", "\203\201\203\202\203\212\201[\203J\201[\203h\202\314\212\307\227\235\202\360\215s\202\310\202\242\202\334\202\267\201B",
 #elif VERSION == VERSION_JPN
     "", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\314\212\307\227\235\202\360\215s\202\310\202\242\202\334\202\267\201B",
+#elif defined(TARGET_PS3)
+    "Manage HDD", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\314\212\307\227\235\202\360\215s\202\310\202\242\202\334\202\267\201B",
 #else
     "Manage Memory Card", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\314\212\307\227\235\202\360\215s\202\310\202\242\202\334\202\267\201B",
 #endif
@@ -895,6 +897,8 @@ char *lbl_4_data_E30[6] = {
     "Game Data Controls\n Insert a Memory Card into Slot A.", "Spielstand-Daten-Verwaltung. Bitte stecke eine\nMemory Card (Speicherkarte) in Steckplatz A.", "Contr\364le des donn\351es de jeu. Ins\351rez une\nMemory Card (carte m\351moire) dans le Slot A.", "Controles de datos del juego.\nInserta una Memory Card (tarjeta\nde memoria) en la Ranura A.", "Gestione dati di gioco della\nMemory Card (Scheda Memoria) nello Slot A.", "\203Q\201[\203\200\203f\201[\203^\202\314\221\200\215\354\n\203\201\203\202\203\212\201[\203J\201[\203h\202\360\203X\203\215\203b\203g\202`\202\311\223\374\202\352\202\304\202\255\202\276\202\263\202\242\201B",
 #elif VERSION == VERSION_JPN
     "", "", "", "", "", "\203Q\201[\203\200\203f\201[\203^\202\314\212\307\227\235\n\203\201\203\202\203\212\201[\203J\201[\203h\202\360\203X\203\215\203b\203g\202`\202\311\223\374\202\352\202\304\202\255\202\276\202\263\202\242\201B",
+#elif defined(TARGET_PS3)
+    "Game Data Controls\nGame Data is stored on the HDD.", "", "", "", "", "\203Q\201[\203\200\203f\201[\203^\202\314\221\200\215\354\n\203\201\203\202\203\212\201[\203J\201[\203h\202\360\203X\203\215\203b\203g\202`\202\311\223\374\202\352\202\304\202\255\202\276\202\263\202\242\201B",
 #else
     "Game Data Controls\nInsert a Memory Card into Slot A.", "", "", "", "", "\203Q\201[\203\200\203f\201[\203^\202\314\221\200\215\354\n\203\201\203\202\203\212\201[\203J\201[\203h\202\360\203X\203\215\203b\203g\202`\202\311\223\374\202\352\202\304\202\255\202\276\202\263\202\242\201B",
 #endif
@@ -925,6 +929,8 @@ char *lbl_4_data_F4C[6] = {
     "There is no Game Data on the Memory Card\nin Slot A. Saving new data.", "Auf der Memory Card (Speicherkarte) in\nSteckplatz A wurden keine Spielstand-Daten\ngefunden. Es werden neue Spielstand-Daten\nangelegt.", "Il n'y a pas de donn\351es de jeu sur la\nMemory Card (carte m\351moire) dans le\nSlot A. Sauvegarde des nouvelles donn\351es\nen cours. ", "No hay datos del juego en la Memory Card\n(tarjeta de memoria) de la Ranura A.\nGuardando nuevos datos...", "Nella Memory Card (Scheda Memoria) nello\nSlot A non si trovano dati di gioco.", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\203Q\201[\203\200\203f\201[\203^\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\265\202\334\202\267\201B",
 #elif VERSION == VERSION_JPN
     "There is no game data\nin memory card.", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\203Q\201[\203\200\203f\201[\203^\202\252\202\240\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\265\202\334\202\267\201B",
+#elif defined(TARGET_PS3)
+    "There is no Game Data on the HDD.\n Saving new data.", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\203Q\201[\203\200\203f\201[\203^\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\265\202\334\202\267\201B",
 #else
     "There is no Game Data on this Memory Card.\n Saving new data.", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\203Q\201[\203\200\203f\201[\203^\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\265\202\334\202\267\201B",
 #endif
@@ -935,6 +941,8 @@ char *lbl_4_data_1064[6] = {
     "There is no Game Data on the Memory Card.\nIf you save, the Game Data currently loaded\nwill all be lost. Is that OK?", "Auf der Memory Card (Speicherkarte) in Steckplatz A\nwurden keine Spielstand-Daten gefunden. Werden neue\nSpielstand-Daten angelegt, gehen die vorhandenen\nDaten verloren. Einverstanden? ", "Il n'y a pas de donn\351es de jeu sur la\nMemory Card (carte m\351moire) dans le Slot A.\nsi vous sauvegardez de nouvelles donn\351es,\ntoutes les donn\351es pr\351c\351dentes\nseront effac\351es. Voulez-vous continuer? ", "No existen datos del juego en la Memory Card\n(tarjeta de memoria) de la Ranura A. Si creas un\nnuevo archivo de datos del juego, se borrar\341n\nlos datos ya cargados. \277Deseas continuar?", "La Memory Card (Scheda Memoria) nello Slot A\nnon contiene dati di gioco. Se salvi nuovi dati\ndi gioco, tutti i dati di gioco precedenti\nandranno persi. Vuoi procedere?", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\203Q\201[\203\200\203f\201[\203^\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\267\202\351\202\306\214\273\215\335\203\215\201[\203h\202\263\202\352\202\304\202\242\202\351\203Q\201[\203\200\203f\201[\203^\202\252\n\221S\202\304\217\301\202\246\202\304\202\265\202\334\202\242\202\334\202\267\202\252\201A\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
 #elif VERSION == VERSION_JPN
     "There is no game data\nin memory card.", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\203Q\201[\203\200\203f\201[\203^\202\252\202\240\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\267\202\351\202\306\214\273\215\335\203\215\201[\203h\202\263\202\352\202\304\202\242\202\351\203Q\201[\203\200\203f\201[\203^\202\252\n\221S\202\304\217\301\202\246\202\304\202\265\202\334\202\242\202\334\202\267\202\252\201A\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
+#elif defined(TARGET_PS3)
+    "There is no Game Data on the HDD.\nIf you save, the Game Data currently loaded\nwill all be lost. Is that OK?", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\203Q\201[\203\200\203f\201[\203^\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\267\202\351\202\306\214\273\215\335\203\215\201[\203h\202\263\202\352\202\304\202\242\202\351\203Q\201[\203\200\203f\201[\203^\202\252\n\221S\202\304\217\301\202\246\202\304\202\265\202\334\202\242\202\334\202\267\202\252\201A\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
 #else
     "There is no Game Data on the Memory Card.\nIf you save, the Game Data currently loaded\nwill all be lost. Is that OK?", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h\202\311\203Q\201[\203\200\203f\201[\203^\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\220V\213K\203Z\201[\203u\202\267\202\351\202\306\214\273\215\335\203\215\201[\203h\202\263\202\352\202\304\202\242\202\351\203Q\201[\203\200\203f\201[\203^\202\252\n\221S\202\304\217\301\202\246\202\304\202\265\202\334\202\242\202\334\202\267\202\252\201A\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
 #endif
@@ -945,6 +953,8 @@ char *lbl_4_data_10D0[6] = {
     "There is no Memory Card in Slot A.", "Es befindet sich keine Memory Card\n (Speicherkarte) in Steckplatz A.", "Il n'y a pas de Memory Card\n (carte m\351moire) dans le Slot A.", "No se ha detectado ninguna Memory Card\n (tarjeta de memoria) en la Ranura A.", "Nello Slot A non \350 inserita alcuna\n Memory Card (Scheda Memoria).", "\203X\203\215\203b\203g\202`\202\311\n\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B",
 #elif VERSION == VERSION_JPN
     "There is no memory card\nin SLOT A.", "", "", "", "", "\203X\203\215\203b\203g\202`\202\311\n\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B",
+#elif defined(TARGET_PS3)
+    "The HDD could not be accessed.", "", "", "", "", "\203X\203\215\203b\203g\202`\202\311\n\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B",
 #else
     "There is no Memory Card in Slot A.", "", "", "", "", "\203X\203\215\203b\203g\202`\202\311\n\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B",
 #endif
@@ -955,6 +965,8 @@ char *lbl_4_data_1154[6] = {
     "Register this name on the Memory Card in Slot A.", "Registriere diesen Namen auf der\n Memory Card (Speicherkarte) in Steckplatz A.", "Enregistrez ce nom sur la Memory Card\n (carte m\351moire) dans le Slot A. ", "Registrar el nombre en la Memory Card\n (tarjeta de memoria) de la Ranura A.", "Vuoi registrare questo nome nella Memory Card\n (Scheda Memoria) nello Slot A?", "\202\261\202\314\226\274\221O\202\305\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\223o\230^\202\265\202\304\202\340\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
 #elif VERSION == VERSION_JPN
     "", "", "", "", "", "\202\261\202\314\226\274\221O\202\305\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\223o\230^\202\265\202\304\202\340\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
+#elif defined(TARGET_PS3)
+    "Register this name on the HDD.", "", "", "", "", "\202\261\202\314\226\274\221O\202\305\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\223o\230^\202\265\202\304\202\340\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
 #else
     "Register this name on the Memory Card in Slot A.", "", "", "", "", "\202\261\202\314\226\274\221O\202\305\203\201\203\202\203\212\201[\203J\201[\203h\202\311\n\223o\230^\202\265\202\304\202\340\202\346\202\353\202\265\202\242\202\305\202\267\202\251?",
 #endif
@@ -965,6 +977,8 @@ char *lbl_4_data_11F4[6] = {
     "No Memory Card can be found in Slot A.\nYou cannot save.", "Es befindet sich keine Memory Card\n(Speicherkarte) in Steckplatz A.\nEs kann nicht gespeichert werden.", "Aucune Memory Card (carte m\351moire)\n n'est d\351tect\351e dans le\n Slot A. Vous ne pouvez pas sauvegarder.", "No se ha detectado ninguna Memory Card\n (tarjeta de memoria) en la Ranura A.\n No se guardar\341 los datos del juego.", "Nello Slot A non \350 inserita alcuna\n Memory Card (Scheda Memoria).\n Impossibile salvare il gioco.", "\203X\203\215\203b\203g\202`\202\311\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\203Z\201[\203u\202\305\202\253\202\334\202\271\202\361\202\305\202\265\202\275\201B",
 #elif VERSION == VERSION_JPN
     "There is no memory card\nin SLOT A.", "", "", "", "", "\203X\203\215\203b\203g\202`\202\311\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\203Z\201[\203u\202\305\202\253\202\334\202\271\202\361\202\305\202\265\202\275\201B",
+#elif defined(TARGET_PS3)
+    "The HDD could not be accessed.\n The game cannot be saved.", "", "", "", "", "\203X\203\215\203b\203g\202`\202\311\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\203Z\201[\203u\202\305\202\253\202\334\202\271\202\361\202\305\202\265\202\275\201B",
 #else
     "There is no Memory Card in Slot A.\n The game cannot be saved.", "", "", "", "", "\203X\203\215\203b\203g\202`\202\311\203\201\203\202\203\212\201[\203J\201[\203h\202\252\214\251\202\302\202\251\202\350\202\334\202\271\202\361\201B\n\203Z\201[\203u\202\305\202\253\202\334\202\271\202\361\202\305\202\265\202\275\201B",
 #endif
@@ -1313,7 +1327,11 @@ OptionMenuItem lbl_4_data_144C[VERSION_SELECT(3, 4, 3)] = {
     {0x4F, "\211\346\226\312\203\202\201[\203h"},
 #else
     {0x4D, {"Controller", "", "", "", "", "\203R\203\223\203g\203\215\201[\203\211"}},
+#ifdef TARGET_PS3
+    {0x4E, {"HDD", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h"}},
+#else
     {0x4E, {"Memory Card", "", "", "", "", "\203\201\203\202\203\212\201[\203J\201[\203h"}},
+#endif
     {0x4F, {"Screen Mode", "", "", "", "", "\211\346\226\312\203\202\201[\203h"}},
 #endif
 };
