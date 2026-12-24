@@ -468,9 +468,18 @@ void dev_surface_give(u32 offset)
     }
 }
 
-void dev_surface_trim(u32 keep)
+void dev_surface_lend(void* mem, u32 offset) {}
+
+void dev_surface_recall_end(void) {}
+
+bool dev_surface_recall(void)
 {
+    return true;
 }
+
+void dev_target_place(u32 offset, u32 size, u32 pitch, bool depth, u32 samples) {}
+
+void dev_target_leave(u32 offset) {}
 
 static void surface_check(u32 offset)
 {

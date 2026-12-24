@@ -51,7 +51,7 @@ static volatile u32 flips_done;
 static u32 flips_queued;
 // The pool of dev_surface_take. The game's picture, its two finished ones and three for the screen; one more when the game
 // uses more addresses for its finished pictures, and one for each large texture that it draws (backend.c, SWAPS).
-#define SURFACES_FIRST 6
+#define SURFACES_FIRST 5 // and those that backend.c lends
 #define SURFACES 11
 // gcm's display buffers, and the surface that each is now.
 #define DISPLAY_BUFFERS 8
@@ -61,9 +61,10 @@ static struct {
     void* mem;
     u32 offset;
     u32 flip; // the last flip to it, counted as flips_queued; 0: none
-    bool held, overlaid;
+    bool held, overlaid, lent;
 } surfaces[SURFACES];
 static u32 nsurfaces;
+static bool recalled; // the lent ones are not given out
 static u32 present_vp[8][4];
 static u32 present_vp_n, present_vp_in, present_vp_out;
 static u32 present_fp_off, present_fp_regs;
@@ -467,19 +468,17 @@ static void zcull_bind(void)
     ps3_log("rsxdev: ZCull at %08x, %ux%u: %s (%d)\n", zc_offset, zc_w, zc_h, zc_bound ? "bound" : "failed", r);
 }
 
-void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32 samples, u32* offset)
+void dev_target_place(u32 offset, u32 size, u32 pitch, bool depth, u32 samples)
 {
-    void* p;
     u32 i;
 
     size = (size + TILE_ALIGN - 1) & ~(TILE_ALIGN - 1);
-    p = dev_local_alloc(TILE_ALIGN, size, offset);
     for (i = 0; i < ntiles && tiles[i].size != 0; i++) {
     }
-    if (p == NULL || i == TILES || gcmGetTiledPitchSize(pitch) != pitch) {
-        return p;
+    if (i == TILES || gcmGetTiledPitchSize(pitch) != pitch) {
+        return;
     }
-    tiles[i].offset = *offset;
+    tiles[i].offset = offset;
     tiles[i].size = size;
     tiles[i].pitch = pitch;
     tiles[i].depth = depth;
@@ -488,6 +487,15 @@ void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32 samples, u32* offset
     if (tiles_on) {
         dev_finish();
         tile_bind(i);
+    }
+}
+
+void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32 samples, u32* offset)
+{
+    void* p = dev_local_alloc(TILE_ALIGN, (size + TILE_ALIGN - 1) & ~(TILE_ALIGN - 1), offset);
+
+    if (p != NULL) {
+        dev_target_place(*offset, size, pitch, depth, samples);
     }
     return p;
 }
@@ -499,13 +507,10 @@ u32 dev_target_pitch(u32 bytes)
     return pitch < bytes ? bytes : pitch;
 }
 
-void dev_target_free(void* ptr, u32 offset)
+void dev_target_leave(u32 offset)
 {
     u32 i;
 
-    if (ptr == NULL) {
-        return;
-    }
     dev_finish();
     for (i = 0; i < ntiles; i++) {
         if (tiles[i].size != 0 && tiles[i].offset == offset) {
@@ -516,7 +521,14 @@ void dev_target_free(void* ptr, u32 offset)
             tiles[i].size = 0;
         }
     }
-    dev_local_free(ptr);
+}
+
+void dev_target_free(void* ptr, u32 offset)
+{
+    if (ptr != NULL) {
+        dev_target_leave(offset);
+        dev_local_free(ptr);
+    }
 }
 
 static bool surface_add(void)
@@ -533,7 +545,7 @@ static bool surface_add(void)
     surfaces[nsurfaces].mem = p;
     surfaces[nsurfaces].offset = offset;
     surfaces[nsurfaces].flip = 0;
-    surfaces[nsurfaces].held = surfaces[nsurfaces].overlaid = false;
+    surfaces[nsurfaces].held = surfaces[nsurfaces].overlaid = surfaces[nsurfaces].lent = false;
     nsurfaces++;
     return true;
 }
@@ -580,7 +592,7 @@ void* dev_surface_take(u32* offset)
 
         best = nsurfaces;
         for (i = 0; i < nsurfaces; i++) {
-            if (surfaces[i].held) {
+            if (surfaces[i].held || (recalled && surfaces[i].lent)) {
                 continue;
             }
             unheld++;
@@ -590,7 +602,7 @@ void* dev_surface_take(u32* offset)
                 best = i;
             }
         }
-        if (best != nsurfaces || (unheld < 3 && surface_add())) {
+        if (best != nsurfaces || (unheld < (recalled ? 1u : 3u) && surface_add())) {
             break;
         }
         if (waited > WAIT_US) {
@@ -625,21 +637,42 @@ void dev_surface_give(u32 offset)
     }
 }
 
-void dev_surface_trim(u32 keep)
+void dev_surface_lend(void* mem, u32 offset)
 {
-    u32 i = 0, k, waited;
-
-    dev_finish();
-    // Then only the last that was shown is on the screen.
-    for (waited = 0; flips_done != flips_queued && waited < WAIT_US; waited += 100) {
-        usleep(100);
+    recalled = false;
+    if (nsurfaces < SURFACES) {
+        memset(&surfaces[nsurfaces], 0, sizeof(surfaces[0]));
+        surfaces[nsurfaces].mem = mem;
+        surfaces[nsurfaces].offset = offset;
+        surfaces[nsurfaces].lent = true;
+        nsurfaces++;
+        dev_target_place(offset, DEV_SURFACE_PITCH * DEV_SURFACE_LINES, DEV_SURFACE_PITCH, false, 1);
     }
-    while (i < nsurfaces && nsurfaces > keep) {
-        if (surfaces[i].held || (surfaces[i].flip != 0 && (s32) (surfaces[i].flip - flips_done) >= 0)) {
+}
+
+void dev_surface_recall_end(void)
+{
+    recalled = false;
+}
+
+bool dev_surface_recall(void)
+{
+    u32 i, k;
+
+    recalled = true;
+    for (i = 0; i < nsurfaces; i++) {
+        // The flip that is done last is the one on the screen.
+        if (surfaces[i].lent &&
+            (surfaces[i].held || (surfaces[i].flip != 0 && (s32) (surfaces[i].flip - flips_done) >= 0))) {
+            return false;
+        }
+    }
+    for (i = 0; i < nsurfaces;) {
+        if (!surfaces[i].lent) {
             i++;
             continue;
         }
-        dev_target_free(surfaces[i].mem, surfaces[i].offset);
+        dev_target_leave(surfaces[i].offset);
         // The last takes its place.
         nsurfaces--;
         surfaces[i] = surfaces[nsurfaces];
@@ -651,7 +684,7 @@ void dev_surface_trim(u32 keep)
             }
         }
     }
-    ps3_log("rsxdev: %u surfaces\n", nsurfaces);
+    return true;
 }
 
 void dev_zcull(u32 offset, u32 w, u32 h, u32 samples)

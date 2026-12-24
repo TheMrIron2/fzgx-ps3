@@ -79,6 +79,9 @@ uint32_t dev_texture_used(void);
 // such target for colours and one for depths. dev_target_free waits for the RSX.
 void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t samples, uint32_t* offset);
 void dev_target_free(void* ptr, uint32_t offset);
+// The same for memory that the caller has, at a multiple of 64 KB, and the end of it. dev_target_leave waits for the RSX.
+void dev_target_place(uint32_t offset, uint32_t size, uint32_t pitch, bool depth, uint32_t samples);
+void dev_target_leave(uint32_t offset);
 // The smallest pitch of a tiled target whose lines have these bytes.
 uint32_t dev_target_pitch(uint32_t bytes);
 // The full-size pictures: what the game draws into, large textures it makes that way, its finished ones, and what the screen shows are all from one pool, so
@@ -89,9 +92,13 @@ uint32_t dev_target_pitch(uint32_t bytes);
 void* dev_surface_take(uint32_t* offset);
 // The holder is done with it. The screen may still show it.
 void dev_surface_give(uint32_t offset);
-// Gives back the memory of those that nobody holds and the screen does not show, down to keep. It waits for the RSX and the
-// screen. dev_surface_take gets new ones when it needs them.
-void dev_surface_trim(uint32_t keep);
+// One more for the pool, in memory of the caller: DEV_SURFACE_PITCH * DEV_SURFACE_LINES bytes at a multiple of 64 KB.
+// dev_surface_recall asks for all of those back: dev_surface_take gives them to nobody from then on, and it is true once nobody
+// holds one and the screen shows none. Only then the memory is the caller's again.
+void dev_surface_lend(void* mem, uint32_t offset);
+bool dev_surface_recall(void);
+// Not wanted back after all, while dev_surface_recall was still false.
+void dev_surface_recall_end(void);
 // Antialiasing by SPUs. dev_smooth: the picture at offset, of w x h pixels, goes to them once the draws so far are in it, and they
 // write what changes into it while the RSX goes on with others. False when there is no memory or no SPU for it. Only one is
 // worked on, and after limit_us the rest stays as it is: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.

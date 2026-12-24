@@ -115,7 +115,6 @@ static bool initialized;
 static u32 trace_left = 120;
 
 static void* efb_color;
-static void* efb_depth;
 static DevTarget efb_target;
 // The RSX state matches the last GX draw; a copy pass clears these.
 static bool efb_bound, textures_bound;
@@ -380,13 +379,17 @@ static const EfbSize efb_sizes[] = {
     [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 3, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
     [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 4, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
 };
-// The EFB with two samples in each pixel (multi_change), and the depths of the other one.
+// Memory that is set aside at the start, as later no 40 MB are left in one piece. With two samples in each pixel (multi_change)
+// the EFB's colours and depths are there. Else the depths of the plain EFB are, and two surfaces that the pool has on loan.
 static struct {
-    bool on;
-    void *color, *depth;
-    u32 depth_offset;
+    bool on, due; // due: wanted, but the surfaces are still in use
+    void* mem;
+    u32 offset;
 } multi;
-static u32 efb_depth_offset;
+static u32 multi_tries;
+#define LENT 2
+#define MULTI_BYTES (40u << 20) // two targets of 16384 bytes a line and 1280 lines
+#define SURFACE_BYTES ((DEV_SURFACE_PITCH * DEV_SURFACE_LINES + 0xFFFFu) & ~0xFFFFu)
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
 static volatile bool wide_wanted;
@@ -2917,7 +2920,7 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     static u8 before[2][BYTES], two[2][BYTES];
     static u32 seen, checks, touched, errors;
     static bool inside;
-    void* efb[2] = { efb_color, efb_depth };
+    void* efb[2] = { efb_color, multi.mem };
     const FpEntry* dst_f = memo.dst_f;
     int mode = memo.dst_mode;
     u32 i, n = 0;
@@ -5204,81 +5207,87 @@ static void multi_change(bool on)
     // The RSX clears whole blocks of lines: a clear of 1273 went at least 3 lines past the end, over the copies' fragment
     // program, and each copy took 3.6 s. The size of a block is not known; ZCull's areas are 64 lines.
     const u32 pitch = dev_target_pitch(efb->width * 8u), bytes = pitch * ((efb->height + 63u) & ~63u);
-    u32 offset;
-    int tries;
+    u32 i;
 
-    scene_drop();
+    if (multi.on) {
+        dev_target_leave(multi.offset);
+        dev_target_leave(multi.offset + MULTI_BYTES / 2);
+    } else {
+        dev_target_leave(multi.offset);
+        dev_surface_give(efb_target.color_offset);
+    }
     local_full = false;
+    multi.on = on;
     if (on) {
-        // Copies of the whole EFB do not change places with it any more, so the textures made that way become plain ones, and
-        // the surfaces beyond the pictures' own go, with the other depths.
-        dev_finish();
-        while (surface_settle(true)) {
+        efb_color = multi.mem;
+        efb_target.color_offset = multi.offset;
+        efb_target.depth_offset = multi.offset + MULTI_BYTES / 2;
+        dev_target_place(efb_target.color_offset, bytes, pitch, false, 2);
+        dev_target_place(efb_target.depth_offset, bytes, pitch, true, 2);
+        efb_target.color_pitch = efb_target.depth_pitch = pitch;
+    } else {
+        dev_target_place(multi.offset, SURFACE_BYTES, EFB_PITCH, true, 1);
+        for (i = 1; i <= LENT; i++) {
+            dev_surface_lend((u8*) multi.mem + i * SURFACE_BYTES, multi.offset + i * SURFACE_BYTES);
         }
+        efb_color = dev_surface_take(&efb_target.color_offset);
+        efb_target.depth_offset = multi.offset;
+        efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
+    }
+    efb_target.samples = on ? 2 : 1;
+    ps3_log("backend: two samples a pixel: %s, after %u pictures\n", on ? "on" : "off", multi_tries);
+}
+
+// Whether the memory for two samples is free. The surfaces on loan leave the EFB, the finished pictures and the screen by
+// themselves in the next pictures, as nobody gets them anew. Textures that keep one get memory of their own.
+static bool multi_ready(void)
+{
+    int i;
+
+    if (!multi.due) {
+        multi.due = true;
+        multi_tries = 0;
+    }
+    scene_drop();
+    while (surface_settle(true)) {
         memo.state_ok = false;
     }
-    if (multi.on) {
-        dev_target_free(multi.color, efb_target.color_offset);
-        dev_target_free(multi.depth, efb_target.depth_offset);
-        multi.on = false;
-        efb_color = dev_surface_take(&efb_target.color_offset);
-        efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
-        efb_target.samples = 1;
+    if (dev_surface_recall()) {
+        multi.due = false;
+        return true;
     }
-    if (on && efb_depth != NULL) {
-        dev_surface_trim(5);
-        dev_target_free(efb_depth, efb_depth_offset);
-        efb_depth = NULL;
-    }
-    for (tries = 0; on && !multi.on && tries < 2; tries++) {
-        if (tries == 1) {
-            free_textures(true);
-            textures_bound = false;
-        }
-        multi.color = dev_target_alloc(bytes, pitch, false, 2, &offset);
-        multi.depth = multi.color != NULL ? dev_target_alloc(bytes, pitch, true, 2, &multi.depth_offset) : NULL;
-        if (multi.depth != NULL) {
-            dev_surface_give(efb_target.color_offset);
-            efb_color = multi.color;
-            efb_target.color_offset = offset;
-            efb_target.depth_offset = multi.depth_offset;
-            efb_target.color_pitch = efb_target.depth_pitch = pitch;
-            efb_target.samples = 2;
-            multi.on = true;
-        } else {
-            dev_target_free(multi.color, offset);
-        }
-    }
-    if (!multi.on && efb_depth == NULL) {
-        for (tries = 0; efb_depth == NULL && tries < 2; tries++) {
-            if (tries == 1) {
-                free_textures(true);
-                textures_bound = false;
+    if (++multi_tries == 8) {
+        // One that found no memory of its own.
+        free_textures(true);
+        textures_bound = false;
+        // And an address that the game has left keeps its picture. If it does show it again, one picture is missing.
+        for (i = 0; i < XFBS; i++) {
+            if (xfbs[i].mem != NULL) {
+                dev_surface_give(xfbs[i].offset);
+                xfbs[i].mem = NULL;
             }
-            efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, 1, &efb_depth_offset);
-        }
-        if (efb_depth == NULL) {
-            ps3_log("backend: no memory for the depths\n");
         }
     }
-    if (!multi.on) {
-        efb_target.depth_offset = efb_depth_offset;
-    }
-    if (on) {
-        ps3_log("backend: two samples a pixel: %s, %u KB\n", multi.on ? "on" : "no memory", bytes >> 9);
-    }
+    return false;
 }
 
 // Between two pictures: a new size or other ways, with an EFB as gx_rsx_init leaves it.
 static void efb_change(void)
 {
-    const unsigned w = ways_wanted;
+    unsigned w = ways_wanted;
     const bool resized = efb != efb_wanted;
     bool multi_new;
 
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;
+    }
+    if ((w & GX_RSX_MULTI) && !multi.on && !multi_ready()) {
+        w &= ~GX_RSX_MULTI;
+    } else if (!(w & GX_RSX_MULTI) && multi.due) {
+        // Not wanted any more. What is recalled goes to the pool again.
+        multi.due = false;
+        dev_surface_recall_end();
     }
     if (!resized && ways == w) {
         return;
@@ -5401,7 +5410,7 @@ static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 c
     void* next;
     u32 offset;
 
-    if (multi.on || cw * ch * 4 < (u32) efb->width * efb_line(448) || !((s->bp[0x41] >> 3) & 1) ||
+    if (multi.on || multi.due || cw * ch * 4 < (u32) efb->width * efb_line(448) || !((s->bp[0x41] >> 3) & 1) ||
         (!((s->bp[0x41] >> 4) & 1) && efb_has_alpha(s)) || !efb_only_in(0, 0, cw, ch)) {
         return false;
     }
@@ -5890,7 +5899,7 @@ const GpBackend* gx_rsx_backend(void)
 
 bool gx_rsx_init(void)
 {
-    u32 off;
+    u32 off, i;
     VpSrc z;
 
     if (initialized) {
@@ -5902,11 +5911,18 @@ bool gx_rsx_init(void)
     fp_set_text(false);
     vp_set_text(false);
     // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
+    multi.mem = dev_local_alloc(1u << 16, MULTI_BYTES, &multi.offset);
+    if (multi.mem == NULL) {
+        return false;
+    }
+    dev_target_place(multi.offset, SURFACE_BYTES, EFB_PITCH, true, 1);
+    for (i = 1; i <= LENT; i++) {
+        dev_surface_lend((u8*) multi.mem + i * SURFACE_BYTES, multi.offset + i * SURFACE_BYTES);
+    }
+    off = multi.offset;
     efb_color = dev_surface_take(&efb_target.color_offset);
-    efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, 1, &off);
-    efb_depth_offset = off;
     tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
-    if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL) {
+    if (efb_color == NULL || tex_temp == NULL) {
         OSReport("GX RSX: no memory for the EFB and texture buffers\n");
         return false;
     }
