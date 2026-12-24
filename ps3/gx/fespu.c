@@ -88,8 +88,8 @@ static void read_shared(void)
     vxio_get(&ppu, shared_at, LINE);
 }
 
-// Puts what is written into the ring, then the new positions.
-static void publish(void)
+// Puts what is written into the ring, then its new position.
+static void publish_output(void)
 {
     if (out_pos != out_sent) {
         // Whole lines. The bytes after out_pos are not the GP thread's yet: it has given them back.
@@ -104,9 +104,16 @@ static void publish(void)
         vxio_put(out_buf + (from - out_base), ppu.out_ea + (from & (ppu.out_size - 1)), to - from);
         out_sent = out_pos;
     }
-    spu.in_tail = in.pos;
     spu.out_head = out_pos;
     vxio_put(&spu.in_tail, shared_at + LINE, LINE);
+}
+
+// The same with the position in the game's stream. Not from put: with the last registers half sent, the GP thread would take
+// them for all there is, and sleep for good.
+static void publish(void)
+{
+    spu.in_tail = in.pos;
+    publish_output();
 }
 
 static void put(const void* data, uint32_t n)
@@ -121,7 +128,7 @@ static void put(const void* data, uint32_t n)
         p += k;
         n -= k;
         if (at + k == OUT_WIN) {
-            publish();
+            publish_output();
             out_base = out_pos;
         }
     }
@@ -424,6 +431,8 @@ static void read_stream(Src* s)
         for (;;) {
             read_shared();
             if (ppu.turn != spu.done) {
+                // Again: what the PPU wrote before the turn is there now, which one look at both does not promise.
+                read_shared();
                 turn(s);
                 return;
             }
