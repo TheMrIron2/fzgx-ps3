@@ -1,0 +1,60 @@
+Sections:
+	.text       type:code align:4
+	.ctors      type:rodata align:4
+	.dtors      type:rodata align:4
+	.rodata     type:rodata align:8
+	.data       type:data align:8
+	.bss        type:bss align:32
+
+rel/customize/customize.c:
+	.text       start:0x00000000 end:0x0000BD98 align:4
+	.rodata     start:0x00000000 end:0x00000270 align:8
+	.data       start:0x00000000 end:0x00001958 align:8
+	.bss        start:0x00000000 end:0x0007ED58 align:32
+
+rel/customize/emb_memcard.c:
+	.text       start:0x0000BD98 end:0x0000C400 align:4
+	.rodata     start:0x00000270 end:0x00000288 align:8
+	.data       start:0x00001958 end:0x00001A40 align:8
+	.bss        start:0x0007ED58 end:0x0007EDC0 align:8
+
+rel/customize/emb_paste_editor.c:
+	.text       start:0x0000C400 end:0x0001307C align:4
+	.rodata     start:0x00000288 end:0x000004E0 align:8
+	.data       start:0x00001A40 end:0x00003360 align:8
+	.bss        start:0x0007EDC0 end:0x000A1768 align:32
+
+rel/customize/emblem.c:
+	.text       start:0x0001307C end:0x000146C0 align:4
+	.rodata     start:0x000004E0 end:0x00000538 align:8
+	.data       start:0x00003360 end:0x000035B0 align:8
+	.bss        start:0x000A1768 end:0x000A23D8 align:8
+
+rel/customize/editor.c:
+	.text       start:0x0001552C end:0x00017098 align:4
+	.rodata     start:0x00000538 end:0x000005F0 align:8
+	.data       start:0x000035B0 end:0x000035C0 align:8
+	.bss        start:0x000A23E8 end:0x000A2410 align:8
+
+rel/customize/toolkit.c:
+	.text       start:0x0001857C end:0x0001C278 align:4
+	.rodata     start:0x000006A0 end:0x00000768 align:8
+	.data       start:0x00003618 end:0x00003D50 align:8
+	.bss        start:0x000A2438 end:0x000A2460 align:8
+
+rel/customize/emblem_canvas.c:
+	.text       start:0x000146C0 end:0x0001552C align:4
+	.bss        start:0x000A23D8 end:0x000A23E8 align:8
+
+rel/customize/toolkit_b.c:
+	.text       start:0x0001C278 end:0x0002C8EC align:4
+	.rodata     start:0x00000768 end:0x00000E34 align:8
+	.data       start:0x00003D50 end:0x00004BB4 align:8
+	.bss        start:0x000A2460 end:0x000A24B6 align:8
+
+rel/customize/editor_b.c:
+	.text       start:0x00017098 end:0x0001857C align:4
+	.rodata     start:0x000005F0 end:0x000006A0 align:8
+	.data       start:0x000035C0 end:0x00003618 align:8
+	.bss        start:0x000A2410 end:0x000A2438 align:8
+

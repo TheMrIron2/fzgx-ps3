@@ -11,9 +11,10 @@ open-source PSL1GHT SDK. The player supplies their own disc image.
 **Verdict:** the port is very doable. The game code already compiles with the PS3 compiler, and the Melee PS3 port
 supplies most of the platform layer.
 
-**State:** the study is finished. No port code exists yet. Nothing has been linked or run.
+**State (2026-12-22):** the whole game links for the PS3 and for the PC. On the PC it starts and stops when the sound starts.
+On the PS3, only the graphics test and the compiler tests have run. The text below is from the study, before the port's code.
 
-**Next step:** tasks GXP-4 and GXP-6 on the board.
+**Next step:** task GXP-8 on the board.
 
 **Biggest unknown:** speed with 30 machines on screen. Phase 6 measures it before any polish work starts.
 
@@ -25,7 +26,7 @@ supplies most of the platform layer.
 | Melee PS3 port | <https://github.com/Mayo1970/melee-ps3>, port code in `ps3/`. On the original PC: `D:\Repos\Misc\melee` | `401e6a2ac` plus uncommitted local changes |
 | This handoff and the board | `D:\Repos\fzero-gx-ps3` | |
 | PS3 compiler | Docker image `ps3dev-latest:latest` | `ppu-gcc` 7.2.0 |
-| Host test tools | Docker image `ppc64-qemu-test:2` | GCC 13.3, QEMU 8.2.2 |
+| Host test tools | Docker image `ppc64-qemu-test:6` (`docker/host`) | GCC 13.3, QEMU 8.2.2, and ps3dev's GCC 13.2 |
 
 If you do not have the two source repositories, get them with these commands:
 
@@ -40,6 +41,16 @@ The uncommitted Melee changes exist only on the original PC. They are small, and
 
 The decompilation project does not write ports. Keep the port in its own repository.
 
+**Update, 2026-12-21:** the decompilation is in `decomp/`, merged from `8da551c26` with its history. To take newer commits:
+
+```sh
+git fetch https://github.com/karamzov123/fzero-gx-decomp.git HEAD
+git subtree merge --prefix=decomp FETCH_HEAD
+```
+
+After each update, check that the original build still ends with "16 files OK". `decomp/CLAUDE.md`, `decomp/AGENTS.md` and
+`decomp/.claude/` are the decompilation project's own rules. Their permission to commit and publish does not apply here.
+
 ## 3. What was measured
 
 All 505 GX source files were compiled one by one with `ppu-gcc`.
@@ -53,6 +64,9 @@ All 505 GX source files were compiled one by one with `ppu-gcc`.
 | Maths functions with no C version | 24 of those 84. They are extra entry points inside assembly in `src/dol/av/mathutil.c` |
 | Names defined more than once | 14. The game ones are only `_prolog` and `_epilog` |
 | Pointer/integer cast warnings | 3,689 in 214 files |
+
+These are the numbers at the start. Since then every file compiles or is replaced by `ps3/`, the maths functions are in C,
+and each module has entry points of its own; see the activity in `plan/`.
 
 A file that compiles can still be wrong at run time. These numbers show that the start is good, not that the game works.
 
@@ -82,7 +96,8 @@ The main rule comes from Melee: **replace the GameCube hardware, not the game.**
 1. **64-bit pointers.** A GameCube pointer uses 4 bytes. A pointer in this PS3 toolchain uses 8 bytes. GX loads models
    and courses, then writes pointers over 4-byte values in the loaded file. With 8-byte pointers the layout breaks.
    - Start with `fn_80078DA8` in `src/dol/av/avdisp.c` and the `OFFSET_TO_PTR` code in `src/rel/main_rel/stcoli.c`.
-   - Proposed fix: mark those fields with `__attribute__((mode(SI)))`, which gives a 4-byte pointer. A small test struct
+   - **Done on 2026-12-22:** the whole game is compiled with 4-byte pointers (`-mptr32`), so no field needs a mark.
+   - First proposal, not used: mark those fields with `__attribute__((mode(SI)))`, which gives a 4-byte pointer. A small test struct
      kept its GameCube size with `ppu-gcc`. It is not tested on game structs yet.
    - PS3 user addresses are below 4 GB, so a pointer survives a cast through `u32`. It does not survive a cast through
      `s32` at `0x80000000` or above.
@@ -91,8 +106,8 @@ The main rule comes from Melee: **replace the GameCube hardware, not the game.**
 3. **Missing graphics effects.** Melee's backend does not draw indirect textures, logic operations, constant destination
    alpha or TEV compare stages. GX has code for the first three. It also reads pixels and depth back from the screen.
 4. **Replays.** A replay stores controller input, not positions. Small float differences can send the replay off course.
-5. **Audio filter.** GX USA uses DSP program `07f88145`. Melee uses `4e8a8b21`. GX voices carry low-pass filter data,
-   and the Melee code has no filter for it.
+5. **Audio filter.** GX USA uses DSP program `07f88145`. Melee uses `4e8a8b21`. The port now matches
+   `07f88145` bit for bit (`ps3/tests/ax_test.c`). Its low-pass filter never runs in the USA game.
 6. **Movies and streamed music.** The CRI ADX and Sofdec code compiles. Its speed on the PS3 is unknown.
 
 One thing is easier than on a PC: the PS3 and the GameCube use the same byte order, so assets need no byte swap.
@@ -118,6 +133,16 @@ your own disk.
 
 The largest gain is the **fast loop**. Most mistakes show up on the PC in minutes. The PS3 is then only for the
 questions that need a real PS3.
+
+> **Update, 2026-12-21:** use `fzgx-ps3dev:4` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
+> PSL1GHT `4c139d963`. Build both images with `docker build -t fzgx-ps3dev:4 --build-context upstream=upstream docker/ps3` and
+> `docker build -t ppc64-qemu-test:6 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
+> layer, compile the game's files and run the host tests. ps3dev's GCC compiles the game's files for the host tests too,
+> because only it has 4-byte pointers (`-mptr32`, from `upstream/ps3toolchain/`). The start of `ps3/Makefile` says which
+> files have them; `make abicheck` checks what the two kinds share. `make eboot` links the game for the PS3, and
+> `make TOOLCHAIN=linux game_host` for the PC: `qemu-ppc64 -R 0x100000000 game_host <disc image>`, with the settings in
+> `ps3/tests/sys_host.c`.
+> `python3 tools/callcheck.py`, in `fzgx-ps3dev:4`, lists the calls that only work on the GameCube (GXP-49).
 
 ### The two images
 
@@ -230,15 +255,18 @@ This is a good first exercise. It checks the GX sources and changes nothing in t
 | Strange errors in the middle of a run | You edited a script while a container used it. Wait for the end, then edit |
 | The build is very slow | Reading thousands of files from a Windows folder is slow. Copy the source into the container first, as `check.sh` does |
 
-## 7. Decisions to make first
+## 7. First decisions
 
-| Decision | Recommendation |
+The owner approved all of these on 2026-12-21, and the number limits in the plan with them.
+
+| Decision | Choice |
 |---|---|
 | Where the port lives | A new repository that starts from a fixed commit of the decompilation |
 | Where port code goes | A `ps3/` folder. Change game files only inside `#ifdef TARGET_PS3`, so the original build stays byte-exact |
 | Licence | GPL-2.0-or-later for `ps3/`, because Melee's `ps3/` code has that licence. Also check the terms of the decompilation |
 | Game version | USA only at first |
 | First release | Single player and split screen. No netplay |
+| Resolution | 640x448 first, as the original renders (`decomp/src/dol/av/avsystem.c` line 254 takes 32 lines from the 480 of the video mode). That picture is the reference for correctness. Higher resolutions come only after it works well, most likely 1280x720 first |
 
 ## 8. Rules
 

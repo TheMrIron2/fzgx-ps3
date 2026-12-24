@@ -1,0 +1,27 @@
+// The command reader on an SPU (fespu.c), which fifo.c puts between the game's ring and the GP thread's.
+#ifndef PS3_GX_FE_H
+#define PS3_GX_FE_H
+
+#include <stdbool.h>
+
+#include <dolphin/types.h>
+
+#include "fe_shared.h"
+
+// The reader for the game's ring, with a ring of the same size for its output: at rest. The first call starts the SPU
+// program. NULL: there is none.
+FeShared* fe_get(u8* ring, u32 size);
+// So far: register writes that the reader has read and passed on, and its waits in microseconds. False while it is off.
+bool fe_counts(u32* read, u32* kept, u32* idle_us);
+
+// The lists called so far, and those of them that had nothing in the picture.
+bool fe_lists(u32* called, u32* unseen);
+// FE_UNSEEN_*. Any thread; the reader sees it soon.
+void fe_set_unseen(u32 what);
+// The GP thread: the box of a list it has read, for the reader. check is filled in here.
+void fe_put_box(const FeBox* box);
+
+// The platform's start of the program (vxjob_cell.c, tests/vxspu_host.c); weak, so other tests run without it.
+bool fe_start(FeShared* shared) __attribute__((weak));
+
+#endif

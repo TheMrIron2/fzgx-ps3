@@ -1,0 +1,917 @@
+{
+  "AlarmHandlerForTimeout": {
+    "absolutes": {},
+    "bindings": {
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "OSClearContext": "OSClearContext",
+      "OSSetCurrentContext": "OSSetCurrentContext",
+      "__OSMaskInterrupts": "__OSMaskInterrupts"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "AlarmHandlerForTimeout",
+    "size": 112,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "AlarmHandlerForTimeout",
+    "variant": "aggregate"
+  },
+  "DVDCancelAsync": {
+    "absolutes": {},
+    "bindings": {
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "DVDCancelAsync": "DVDCancelAsync",
+      "DVDLowBreak": "fn_80016D50",
+      "DVDLowClearCallback": "DVDLowClearCallback",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "__DVDDequeueWaitingQueue": "__DVDDequeueWaitingQueue",
+      "cbForStateMotorStopped": "cbForStateMotorStopped_800186E8",
+      "executing": "executing_801A68C0",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800198FC",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDCancelAsync",
+    "size": 636,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "DVDCancelAsync",
+    "variant": "aggregate"
+  },
+  "DVDChangeDir": {
+    "absolutes": {},
+    "bindings": {
+      "DVDChangeDir": "DVDChangeDir",
+      "DVDConvertPathToEntrynum": "fn_80016DF8",
+      "FstStart": "FstStart_801A68A4",
+      "currentDirectory": "lbl_801A68B0"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80017470",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDChangeDir",
+    "size": 96,
+    "source": "libs/dolphin/dvd/dvdfs.c",
+    "symbol": "DVDChangeDir",
+    "variant": "aggregate"
+  },
+  "DVDCheckDisk": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "DVDCheckDisk": "DVDCheckDisk",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "FatalErrorFlag": "FatalErrorFlag_801A68D8",
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "PausingFlag": "PausingFlag_801A68D0",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "executing": "executing_801A68C0"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80019C50",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDCheckDisk",
+    "size": 248,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "DVDCheckDisk",
+    "variant": "aggregate"
+  },
+  "DVDCompareDiskID": {
+    "absolutes": {},
+    "bindings": {
+      "DVDCompareDiskID": "DVDCompareDiskID",
+      "strncmp": "strncmp"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDCompareDiskID",
+    "size": 248,
+    "source": "libs/dolphin/dvd/dvdidutils.c",
+    "symbol": "DVDCompareDiskID",
+    "variant": "aggregate"
+  },
+  "DVDFastOpen": {
+    "absolutes": {},
+    "bindings": {
+      "DVDFastOpen": "DVDFastOpen",
+      "FstStart": "FstStart_801A68A4",
+      "MaxEntryNum": "MaxEntryNum_801A68AC"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800170EC",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDFastOpen",
+    "size": 116,
+    "source": "libs/dolphin/dvd/dvdfs.c",
+    "symbol": "DVDFastOpen",
+    "variant": "aggregate"
+  },
+  "DVDGetCurrentDir": {
+    "absolutes": {},
+    "bindings": {
+      "DVDGetCurrentDir": "DVDGetCurrentDir",
+      "FstStart": "FstStart_801A68A4",
+      "currentDirectory": "lbl_801A68B0",
+      "entryToPath": "entryToPath"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800173AC",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDGetCurrentDir",
+    "size": 196,
+    "source": "libs/dolphin/dvd/dvdfs.c",
+    "symbol": "DVDGetCurrentDir",
+    "variant": "aggregate"
+  },
+  "DVDInit": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "DVDInit": "DVDInit",
+      "DVDInitialized": "DVDInitialized_801A6900",
+      "FirstTimeInBootrom": "FirstTimeInBootrom_801A68FC",
+      "IDShouldBe": "IDShouldBe_801A68C4",
+      "OSInitThreadQueue": "OSInitThreadQueue",
+      "OSRegisterVersion": "OSRegisterVersion",
+      "OSReport": "OSReport",
+      "__DVDClearWaitingQueue": "__DVDClearWaitingQueue",
+      "__DVDFSInit": "__DVDFSInit",
+      "__DVDInitWA": "__DVDInitWA",
+      "__DVDInterruptHandler": "__DVDInterruptHandler",
+      "__DVDThreadQueue": "__DVDThreadQueue",
+      "__DVDVersion": "__DVDVersion",
+      "__OSSetInterruptHandler": "__OSSetInterruptHandler",
+      "__OSUnmaskInterrupts": "__OSUnmaskInterrupts",
+      "__fstLoad": "__fstLoad",
+      "bootInfo": "bootInfo_801A68C8"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDInit",
+    "size": 204,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "DVDInit",
+    "variant": "aggregate"
+  },
+  "DVDLowAudioBufferConfig": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowAudioBufferConfig": "DVDLowAudioBufferConfig",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80016BF8",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowAudioBufferConfig",
+    "size": 156,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowAudioBufferConfig",
+    "variant": "aggregate"
+  },
+  "DVDLowAudioStream": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowAudioStream": "DVDLowAudioStream",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80016AD4",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowAudioStream",
+    "size": 152,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowAudioStream",
+    "variant": "aggregate"
+  },
+  "DVDLowClearCallback": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "Callback": "Callback_801A6860",
+      "DVDLowClearCallback": "DVDLowClearCallback"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80016D64",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "DVDLowClearCallback",
+    "size": 24,
+    "source": "src/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowClearCallback",
+    "variant": "aggregate"
+  },
+  "DVDLowInquiry": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowInquiry": "DVDLowInquiry",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80016A38",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowInquiry",
+    "size": 156,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowInquiry",
+    "variant": "aggregate"
+  },
+  "DVDLowReadDiskID": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowReadDiskID": "DVDLowReadDiskID",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8001687C",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowReadDiskID",
+    "size": 164,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowReadDiskID",
+    "variant": "aggregate"
+  },
+  "DVDLowRequestAudioStatus": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowRequestAudioStatus": "DVDLowRequestAudioStatus",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80016B6C",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowRequestAudioStatus",
+    "size": 140,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowRequestAudioStatus",
+    "variant": "aggregate"
+  },
+  "DVDLowRequestError": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowRequestError": "DVDLowRequestError",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800169AC",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowRequestError",
+    "size": 140,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowRequestError",
+    "variant": "aggregate"
+  },
+  "DVDLowReset": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896,
+      "__PIRegs": 3422564352
+    },
+    "bindings": {
+      "DVDLowReset": "DVDLowReset",
+      "LastResetEnd": "LastResetEnd_801A6868",
+      "ResetOccurred": "ResetOccurred_801A6870",
+      "__OSGetSystemTime": "__OSGetSystemTime"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowReset",
+    "size": 188,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowReset",
+    "variant": "aggregate"
+  },
+  "DVDLowSeek": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowSeek": "DVDLowSeek",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_800167BC",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowSeek",
+    "size": 148,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowSeek",
+    "variant": "aggregate"
+  },
+  "DVDLowStopMotor": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "AlarmForTimeout": "AlarmForTimeout_8015CDD8",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "DVDLowStopMotor": "DVDLowStopMotor",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "StopAtNextInt": "StopAtNextInt_801A6858"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowStopMotor",
+    "size": 140,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowStopMotor",
+    "variant": "aggregate"
+  },
+  "DVDLowWaitCoverClose": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "Callback": "Callback_801A6860",
+      "DVDLowWaitCoverClose": "DVDLowWaitCoverClose",
+      "StopAtNextInt": "StopAtNextInt_801A6858",
+      "WaitingCoverClose": "WaitingCoverClose_801A6874"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowWaitCoverClose",
+    "size": 44,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "DVDLowWaitCoverClose",
+    "variant": "aggregate"
+  },
+  "DVDOpen": {
+    "absolutes": {},
+    "bindings": {
+      "DVDConvertPathToEntrynum": "fn_80016DF8",
+      "DVDGetCurrentDir": "DVDGetCurrentDir",
+      "DVDOpen": "DVDOpen",
+      "FstStart": "FstStart_801A68A4",
+      "OSReport": "OSReport"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80017160",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDOpen",
+    "size": 200,
+    "source": "libs/dolphin/dvd/dvdfs.c",
+    "symbol": "DVDOpen",
+    "variant": "aggregate"
+  },
+  "DVDReset": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "DVDLowReset": "DVDLowReset",
+      "DVDReset": "DVDReset",
+      "ResetRequired": "ResetRequired_801A68F8",
+      "ResumeFromHere": "ResumeFromHere_801A68E8"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDReset",
+    "size": 68,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "DVDReset",
+    "variant": "aggregate"
+  },
+  "ErrorCode2Num": {
+    "absolutes": {},
+    "bindings": {
+      "ErrorCode2Num": "ErrorCode2Num",
+      "ErrorTable": "lbl_80124110"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "11d6aa597a6b6218a38eff2726c841a31f851a57",
+    "sdk": "tww",
+    "sdk_symbol": "ErrorCode2Num",
+    "size": 284,
+    "source": "src/dolphin/dvd/dvderror.c",
+    "symbol": "ErrorCode2Num",
+    "variant": "aggregate"
+  },
+  "__DVDCheckWaitingQueue": {
+    "absolutes": {},
+    "bindings": {
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "WaitingQueue": "WaitingQueue_8015CED8",
+      "__DVDCheckWaitingQueue": "__DVDCheckWaitingQueue"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "__DVDCheckWaitingQueue",
+    "size": 88,
+    "source": "libs/dolphin/dvd/dvdqueue.c",
+    "symbol": "__DVDCheckWaitingQueue",
+    "variant": "aggregate"
+  },
+  "__DVDInterruptHandler": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "...bss.0": "CommandList_8015CD70",
+      "Breaking": "lbl_801A6878",
+      "Callback": "Callback_801A6860",
+      "CommandList": "CommandList_8015CD70",
+      "DVDLowSeek": "DVDLowSeek",
+      "FirstRead": "lbl_801A6468",
+      "LastCommandWasRead": "lbl_801A6898",
+      "LastReadFinished": "lbl_801A6888",
+      "LastResetEnd": "LastResetEnd_801A6868",
+      "NextCommandNumber": "NextCommandNumber_801A689C",
+      "OSCancelAlarm": "OSCancelAlarm",
+      "OSClearContext": "OSClearContext",
+      "OSSetCurrentContext": "OSSetCurrentContext",
+      "Read": "fn_80016394",
+      "ResetCoverCallback": "lbl_801A6864",
+      "ResetOccurred": "ResetOccurred_801A6870",
+      "StopAtNextInt": "StopAtNextInt_801A6858",
+      "WaitingCoverClose": "WaitingCoverClose_801A6874",
+      "__DVDInterruptHandler": "__DVDInterruptHandler",
+      "__OSGetSystemTime": "__OSGetSystemTime"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "__DVDInterruptHandler",
+    "size": 736,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "__DVDInterruptHandler",
+    "variant": "native"
+  },
+  "__DVDPrepareResetAsync": {
+    "absolutes": {},
+    "bindings": {
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "DVDCancelAsync": "DVDCancelAsync",
+      "OSDisableInterrupts": "OSDisableInterrupts",
+      "OSRestoreInterrupts": "OSRestoreInterrupts",
+      "PauseFlag": "PauseFlag_801A68CC",
+      "PausingFlag": "PausingFlag_801A68D0",
+      "__DVDClearWaitingQueue": "__DVDClearWaitingQueue",
+      "__DVDPopWaitingQueue": "__DVDPopWaitingQueue",
+      "__DVDPrepareResetAsync": "__DVDPrepareResetAsync",
+      "executing": "executing_801A68C0",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80019D48",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "__DVDPrepareResetAsync",
+    "size": 284,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "__DVDPrepareResetAsync",
+    "variant": "aggregate"
+  },
+  "cb": {
+    "absolutes": {},
+    "bindings": {
+      "DVDReadAbsAsyncForBS": "fn_80019430",
+      "DVDReadDiskID": "DVDReadDiskID",
+      "DVDReset": "DVDReset",
+      "bb2": "bb2_801A6914",
+      "cb": "cb",
+      "idTmp": "idTmp_801A6918",
+      "status": "lbl_801A6910"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "cb",
+    "size": 216,
+    "source": "libs/dolphin/dvd/emu_level2/fstload.c",
+    "symbol": "cb",
+    "variant": "aggregate"
+  },
+  "cbForStateCheckID1": {
+    "absolutes": {},
+    "bindings": {
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "DVDLowStopMotor": "DVDLowStopMotor",
+      "DVDReset": "DVDReset",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "NumInternalRetry": "lbl_801A68F4",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "__DVDStoreErrorCode": "__DVDStoreErrorCode",
+      "cbForStateCheckID1": "cbForStateCheckID1",
+      "cbForStateError": "cbForStateError",
+      "executing": "executing_801A68C0",
+      "stateMotorStopped": "stateMotorStopped",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8001821C",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "cbForStateCheckID1",
+    "size": 276,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "cbForStateCheckID1",
+    "variant": "aggregate"
+  },
+  "cbForStateCheckID3": {
+    "absolutes": {},
+    "bindings": {
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "DVDLowRequestError": "DVDLowRequestError",
+      "DVDReset": "DVDReset",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "NumInternalRetry": "lbl_801A68F4",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "__DVDStoreErrorCode": "__DVDStoreErrorCode",
+      "cbForStateCheckID3": "cbForStateCheckID3",
+      "cbForStateError": "cbForStateError",
+      "cbForStateGettingError": "cbForStateGettingError",
+      "executing": "executing_801A68C0",
+      "stateBusy": "stateBusy_800189FC",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80018414",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "cbForStateCheckID3",
+    "size": 252,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "cbForStateCheckID3",
+    "variant": "aggregate"
+  },
+  "cbForStateGettingError": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "CategorizeError": "fn_80017A60",
+      "DVDLowSeek": "DVDLowSeek",
+      "DVDLowStopMotor": "DVDLowStopMotor",
+      "DVDReset": "DVDReset",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "LastState": "lbl_801A6904",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "__DVDStoreErrorCode": "__DVDStoreErrorCode",
+      "cbForStateError": "cbForStateError",
+      "cbForStateGettingError": "cbForStateGettingError",
+      "cbForUnrecoveredError": "fn_80017DA8",
+      "executing": "executing_801A68C0",
+      "stateCoverClosed": "stateCoverClosed",
+      "stateGoToRetry": "stateGoToRetry",
+      "stateMotorStopped": "stateMotorStopped",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80017B14",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "cbForStateGettingError",
+    "size": 660,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "cbForStateGettingError",
+    "variant": "aggregate"
+  },
+  "cbForStateGoToRetry": {
+    "absolutes": {},
+    "bindings": {
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "CurrCommand": "CurrCommand_801A68DC",
+      "DVDLowStopMotor": "DVDLowStopMotor",
+      "DVDReset": "DVDReset",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "NumInternalRetry": "lbl_801A68F4",
+      "ResetRequired": "ResetRequired_801A68F8",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "__DVDStoreErrorCode": "__DVDStoreErrorCode",
+      "cbForStateError": "cbForStateError",
+      "cbForStateGoToRetry": "cbForStateGoToRetry",
+      "executing": "executing_801A68C0",
+      "stateMotorStopped": "stateMotorStopped",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80017ED0",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "cbForStateGoToRetry",
+    "size": 344,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "cbForStateGoToRetry",
+    "variant": "aggregate"
+  },
+  "entryToPath": {
+    "absolutes": {},
+    "bindings": {
+      "FstStart": "FstStart_801A68A4",
+      "FstStringStart": "FstStringStart_801A68A8",
+      "entryToPath": "entryToPath"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_8001724C",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "entryToPath",
+    "size": 352,
+    "source": "libs/dolphin/dvd/dvdfs.c",
+    "symbol": "entryToPath",
+    "variant": "aggregate"
+  },
+  "fn_800162A0": {
+    "absolutes": {},
+    "bindings": {
+      "...bss.0": "CommandList_8015CD70",
+      "AlarmHandler": "fn_800162A0",
+      "CommandList": "CommandList_8015CD70",
+      "DVDLowSeek": "DVDLowSeek",
+      "NextCommandNumber": "NextCommandNumber_801A689C",
+      "Read": "fn_80016394"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "AlarmHandler",
+    "size": 132,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "fn_800162A0",
+    "variant": "native"
+  },
+  "fn_80016394": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "...bss.0": "CommandList",
+      "AlarmHandlerForTimeout": "AlarmHandlerForTimeout",
+      "Callback": "Callback_801A6860",
+      "LastCommandWasRead": "lbl_801A6898",
+      "LastLength": "lbl_801A685C",
+      "LastReadIssued": "lbl_801A6890",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "Read": "fn_80016394",
+      "StopAtNextInt": "StopAtNextInt_801A6858",
+      "__OSGetSystemTime": "__OSGetSystemTime"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "Read",
+    "size": 272,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "fn_80016394",
+    "variant": "native"
+  },
+  "fn_80016524": {
+    "absolutes": {
+      "__DIRegs": 3422576640,
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "...bss.0": "CommandList",
+      "AlarmHandler": "fn_800162A0",
+      "CommandList": "CommandList",
+      "DVDGetCurrentDiskID": "DVDGetCurrentDiskID",
+      "DVDLowRead": "fn_80016524",
+      "FirstRead": "lbl_801A6468",
+      "LastReadFinished": "lbl_801A6888",
+      "NextCommandNumber": "NextCommandNumber_801A689C",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "Read": "fn_80016394",
+      "SeekTwiceBeforeRead": "fn_800164A4",
+      "WorkAroundType": "WorkAroundType_801A687C",
+      "__OSGetSystemTime": "__OSGetSystemTime"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "DVDLowRead",
+    "size": 664,
+    "source": "libs/dolphin/dvd/dvdlow.c",
+    "symbol": "fn_80016524",
+    "variant": "native"
+  },
+  "fn_80018D1C": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "...bss.0": "BB2_8015CE40",
+      "AutoFinishing": "lbl_801A68D4",
+      "CancelCallback": "lbl_801A68E4",
+      "Canceling": "lbl_801A68E0",
+      "CurrCommand": "CurrCommand_801A68DC",
+      "DVDLowAudioStream": "DVDLowAudioStream",
+      "DVDLowRequestError": "DVDLowRequestError",
+      "DVDLowStopMotor": "DVDLowStopMotor",
+      "DVDLowWaitCoverClose": "DVDLowWaitCoverClose",
+      "DVDReset": "DVDReset",
+      "DmaCommand": "lbl_801A648C",
+      "ImmCommand": "lbl_80124058",
+      "NumInternalRetry": "lbl_801A68F4",
+      "ResetRequired": "ResetRequired_801A68F8",
+      "ResumeFromHere": "ResumeFromHere_801A68E8",
+      "__DVDStoreErrorCode": "__DVDStoreErrorCode",
+      "cbForStateBusy": "fn_80018D1C",
+      "cbForStateError": "cbForStateError",
+      "cbForStateGettingError": "cbForStateGettingError",
+      "cbForStateMotorStopped": "cbForStateMotorStopped",
+      "executing": "executing_801A68C0",
+      "stateBusy": "stateBusy",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "cbForStateBusy",
+    "size": 1592,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "fn_80018D1C",
+    "variant": "native"
+  },
+  "stateBusy": {
+    "absolutes": {
+      "__DIRegs": 3422576640
+    },
+    "bindings": {
+      "AutoFinishing": "lbl_801A68D4",
+      "DVDLowAudioBufferConfig": "DVDLowAudioBufferConfig",
+      "DVDLowAudioStream": "DVDLowAudioStream",
+      "DVDLowInquiry": "DVDLowInquiry",
+      "DVDLowRead": "fn_80016524",
+      "DVDLowReadDiskID": "DVDLowReadDiskID",
+      "DVDLowRequestAudioStatus": "DVDLowRequestAudioStatus",
+      "DVDLowSeek": "DVDLowSeek",
+      "DVDLowStopMotor": "DVDLowStopMotor",
+      "DummyCommandBlock": "DummyCommandBlock_8015CE80",
+      "LastState": "lbl_801A6904",
+      "cbForStateBusy": "fn_80018D1C",
+      "checkOptionalCommand": "lbl_801A6480",
+      "executing": "executing_801A68C0",
+      "stateBusy": "stateBusy",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "stateBusy",
+    "size": 800,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "stateBusy",
+    "variant": "aggregate"
+  },
+  "stateCoverClosed": {
+    "absolutes": {
+      "__OSBusClock": 2147483896
+    },
+    "bindings": {
+      "...bss.0": "BB2_8015CE40",
+      "AlarmHandler": "AlarmHandler",
+      "CurrCommand": "CurrCommand_801A68DC",
+      "DVDReset": "DVDReset",
+      "DummyCommandBlock": "(sdk_storage____bss_0->sdk_DummyCommandBlock)",
+      "OSCreateAlarm": "OSCreateAlarm",
+      "OSSetAlarm": "OSSetAlarm",
+      "ResetAlarm": "(sdk_storage____bss_0->sdk_ResetAlarm)",
+      "__DVDClearWaitingQueue": "__DVDClearWaitingQueue",
+      "executing": "executing_801A68C0",
+      "stateCoverClosed": "stateCoverClosed",
+      "stateReady": "stateReady"
+    },
+    "mw": "GC/1.2.5n",
+    "original_symbol": "fn_80018554",
+    "pragmas": [],
+    "revision": "2a9eb75fefd75c649c0488742db931571cbd7812",
+    "sdk": "mkdd",
+    "sdk_symbol": "stateCoverClosed",
+    "size": 204,
+    "source": "libs/dolphin/dvd/dvd.c",
+    "symbol": "stateCoverClosed",
+    "variant": "aggregate"
+  }
+}

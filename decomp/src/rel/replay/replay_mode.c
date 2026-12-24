@@ -1,0 +1,519 @@
+#include "game/machine_record.h"
+#include "version.h"
+#include "game/rel_module.h"
+#include "game/race_select.h"
+#include "dol/mem_util.h"
+#include "rel/main_rel/heap.h"
+#include "scene_id.h"
+#include "types.h"
+#include "game/vec3.h"
+#include "dolphin/gx/GXStruct.h"
+
+/* replay_mode.c: the replay scene (fze.replay.rel, one translation unit) */
+
+
+
+#include "game/race_result.h"
+#include "game/replay_state.h"
+
+typedef struct ReplayScene {
+    char *name;
+    void (*init)(void);
+    void (*main)(void);
+    void (*disp)(void);
+} ReplayScene;
+
+typedef struct ReplayCallbacks {
+    u8 pad_0[0xAC];
+    u32 unk_AC;
+    u8 pad_B0[0x1C];
+    u32 unk_CC;
+} ReplayCallbacks;
+
+#include "dol/boot_picture.h"
+extern u32 lbl_801A63C0;
+#include "game/game_main.h"
+extern void (*lbl_1_bss_26C60)(void);
+#include "game/mode.h"
+
+
+
+#include "game/system_cursor.h"
+#include "game/sound_streams.h"
+#include "font.h"
+
+extern u32 fn_1_F453C(u8 *stream, u32 *pos, u32 bits);
+extern MachineRecord *fn_1_36AD0(void);
+extern void fn_1_F47A0(u32);
+extern void fn_1_F4794(u16 count);
+extern void fn_1_12F10C(MachineRecord *);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EF8C(u8);
+#else
+extern void fn_1_3EF8C(int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3ED8C(int, u8, u8, u8, u8, u8, int);
+#else
+extern void fn_1_3ED8C(int, u8, int, u8, int, u8, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EB78(u8, u8 *, u8 *, int);
+#else
+extern void fn_1_3EB78(int, u8 *, u8 *, int);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EC88(u8, void *);
+#else
+extern void fn_1_3EC88(int, void *);
+#endif
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_1_3EFF0(void *, u8);
+#else
+extern void fn_1_3EFF0(void *, int);
+#endif
+extern void fn_1_3FCB0(s32);
+extern void fn_1_3FCD4(s32);
+extern void fn_1_3EF14(void *header);
+extern u32 fn_1_D0790(void);
+extern void fn_1_A8F78(void);
+extern u32 fn_1_3F038(void);
+extern void fn_1_3CF0(u32, u32);
+#ifdef TARGET_PS3 /* the definition takes the structure's address */
+extern void fn_1_49F0(const void *);
+static inline void fn_1_49F0_ps3(GXColor a) {
+    fn_1_49F0(&a);
+}
+#define fn_1_49F0 fn_1_49F0_ps3
+#else
+extern void fn_1_49F0(GXColor color);
+#endif
+extern void fn_1_4A00(s32, u8, u32);
+extern void fn_1_154708(u32);
+extern void fn_1_154CC4(u32);
+extern void game_b_load_extra_by_index(u32);
+extern void fn_1_479F0(s16);
+extern void sound_scene_begin(void);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void sound_bgm_play(void *, u8);
+#else
+extern void sound_bgm_play(void *, u32);
+#endif
+extern void fn_1_48418(u32);
+extern void fn_1_159440(u32, u32);
+extern void fn_1_133DBC(void *);
+extern u32 fn_1_134AD4(void);
+
+extern void fn_1_1380F0(char *);
+extern void fn_1_13ABA8(u32);
+extern u32 fn_1_435C(u32);
+extern void fn_1_407C(void);
+extern s32 fn_1_154C84(void);
+extern u8 fn_1_154E24(void);
+extern void timer_set_flag_da6(void);
+extern void fn_1_1596DC(u32);
+extern u32 fn_1_484CC(u32);
+extern void sound_scene_end(u32);
+extern void fn_1_47A60(s16);
+extern void game_b_free_extra(u32);
+extern u32 fn_1_154D84(void *);
+extern void fn_1_1547FC(u32);
+extern void fn_1_41A8(void);
+
+void fn_13_A6C(ReplayCallbacks *callbacks);
+void fn_13_AFC(void);
+void fn_13_B00(void);
+void fn_13_B08(void);
+void fn_13_B64(void);
+void fn_13_B78(void);
+void fn_13_B7C(void);
+void fn_13_BCC(void);
+void fn_13_CDC(void);
+void fn_13_E8C(void);
+void fn_13_EF0(void);
+void fn_13_F00(void);
+void fn_13_FA8(void);
+
+/* fzgx:begin fn_13_0 */
+u8 *lbl_13_bss_0;
+u32 lbl_13_bss_4;
+MachineEntrant lbl_13_bss_8[4];
+u32 lbl_13_bss_38;
+u8 lbl_13_bss_3C;
+s32 lbl_13_bss_40;
+u32 lbl_13_bss_44;
+s8 lbl_13_bss_48;
+u32 lbl_13_bss_4C;
+s32 lbl_13_bss_50;
+u8 lbl_13_bss_54[10];
+
+void fn_13_0(void) {
+    u8 idx;
+    u32 count;
+    u32 i;
+    int n;
+    u32 t2;
+    u8 unk22;
+    u8 flag;
+    u8 ver;
+    int k;
+    u32 j;
+    u8 locC[4];
+    u8 loc8[4];
+    MachineEntrant *e;
+    u8 *src;
+    lbl_13_bss_0 = lbl_801A63D0;
+    lbl_13_bss_4 = 0;
+    fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 8);
+    ver = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 7);
+    t2 = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 6);
+    fn_1_F47A0(fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 32));
+    lbl_801A63C0 = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 32);
+    count = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 5);
+    lbl_1_bss_8B3A0.unk_8 = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 3);
+    fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 2);
+    flag = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 1);
+    unk22 = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 7);
+    n = 0;
+    for (i = 0; i < count; i++) {
+        lbl_1_bss_26B80[i].is_player = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 1);
+        lbl_1_bss_26B80[i].car = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 6);
+        if (ver >= 3) {
+            lbl_1_bss_26B80[i].unk_4 = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 5);
+        }
+        if (ver >= 2) {
+            lbl_1_bss_26B80[i].level = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 7);
+        }
+        if (lbl_1_bss_26B80[i].is_player != 0) {
+            lbl_1_bss_26B80[i].color = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 2);
+            if (ver < 2) {
+                lbl_1_bss_26B80[i].level = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 7);
+            }
+            locC[idx = n] = lbl_1_bss_26B80[i].car;
+            loc8[idx] = lbl_1_bss_26B80[i].color;
+            if ((u8)fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 1) != 0) {
+                for (j = 0; j < 0x81C0; j++) {
+                    ((u8 *)&fn_1_36AD0()[i])[j] = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 8);
+                }
+                src = (u8 *)&fn_1_36AD0()[i].entrant;
+                fn_80008BA8(&lbl_13_bss_8[idx], src, 0xC);
+#if VERSION != VERSION_JPN
+                fn_1_12F10C(fn_1_36AD0());
+#endif
+            } else {
+                lbl_13_bss_8[idx].car = lbl_1_bss_26B80[i].car;
+                e = &lbl_13_bss_8[idx];
+                e->color = 1 << lbl_1_bss_26B80[i].color;
+                e->level = lbl_1_bss_26B80[i].level;
+                e->unk_4 = 0;
+                e->emblem_count = 0;
+                e->unk_5 = 0;
+                e->unk_0 = 0;
+                fn_80008BEC(lbl_13_bss_8[i].name, 0x41, 5);
+            }
+            n++;
+        } else {
+            lbl_1_bss_26B80[i].color = 0;
+            lbl_1_bss_26B80[i].level = 0;
+        }
+    }
+    if (ver >= 4) {
+        for (k = 0; k < (u8)n; k++) {
+            lbl_1_bss_7EFD8.unk_3C[k] = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 1);
+        }
+    }
+    for (k = 0; k < (u8)n; k++) {
+        lbl_1_bss_7EFD8.unk_38[k] = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 2) + 1;
+    }
+    if (ver >= 5) {
+        lbl_1_bss_7EFD8.missed = fn_1_F453C(lbl_13_bss_0, &lbl_13_bss_4, 20);
+    }
+    fn_1_3EF8C(6);
+    fn_1_3ED8C(0, unk22, 1, t2, 10, count, 0);
+    fn_1_3EB78(n, locC, loc8, 0);
+    fn_1_3EC88(n, lbl_13_bss_8);
+    fn_1_3EFF0(fn_13_A6C, 1);
+    if (flag != 0) {
+        fn_1_3FCB0(0x20000);
+    } else {
+        fn_1_3FCD4(0x20000);
+    }
+    fn_1_3FCB0(0x800000);
+}
+/* fzgx:end fn_13_0 */
+
+/* fzgx:begin fn_13_3FC */
+static inline u32 replay_read(u32 bits) {
+    u32 *pos = &lbl_13_bss_4;
+    return fn_1_F453C(lbl_13_bss_0, pos, bits);
+}
+
+static inline f32 replay_read_f32(void) {
+    u32 raw;
+    f32 value;
+    raw = replay_read(32);
+    fn_80008BA8(&value, &raw, 4);
+    return value;
+}
+
+
+void fn_13_3FC(void) {
+    u8 header[0x14B8];
+    s32 i;
+    s32 j;
+
+    fn_1_3EF14(header);
+    lbl_1_bss_7EFD8.buffer->event_count = replay_read(8);
+    lbl_1_bss_7EFD8.player_count = header[8];
+    for (i = 0; i < lbl_1_bss_7EFD8.buffer->event_count; i++) {
+        lbl_1_bss_7EFD8.buffer->events[i].first_frame = replay_read(14);
+        lbl_1_bss_7EFD8.buffer->events[i].last_frame = replay_read(14);
+        lbl_1_bss_7EFD8.buffer->events[i].kind = replay_read(4);
+        lbl_1_bss_7EFD8.buffer->events[i].index = replay_read(5);
+        lbl_1_bss_7EFD8.buffer->events[i].value = replay_read(5);
+        lbl_1_bss_7EFD8.buffer->events[i].count = replay_read(5);
+        lbl_1_bss_7EFD8.buffer->events[i].result = replay_read(5);
+        lbl_1_bss_7EFD8.buffer->events[i].stage = replay_read(5);
+        for (j = 0; j < lbl_1_bss_7EFD8.player_count; j++) {
+            lbl_1_bss_7EFD8.buffer->events[i].begin[j].x = replay_read_f32();
+            lbl_1_bss_7EFD8.buffer->events[i].begin[j].y = replay_read_f32();
+            lbl_1_bss_7EFD8.buffer->events[i].begin[j].z = replay_read_f32();
+            lbl_1_bss_7EFD8.buffer->events[i].end[j].x = replay_read_f32();
+            lbl_1_bss_7EFD8.buffer->events[i].end[j].y = replay_read_f32();
+            lbl_1_bss_7EFD8.buffer->events[i].end[j].z = replay_read_f32();
+        }
+        lbl_1_bss_7EFD8.buffer->events[i].stage_begin.x = replay_read_f32();
+        lbl_1_bss_7EFD8.buffer->events[i].stage_begin.y = replay_read_f32();
+        lbl_1_bss_7EFD8.buffer->events[i].stage_begin.z = replay_read_f32();
+        lbl_1_bss_7EFD8.buffer->events[i].stage_end.x = replay_read_f32();
+        lbl_1_bss_7EFD8.buffer->events[i].stage_end.y = replay_read_f32();
+        lbl_1_bss_7EFD8.buffer->events[i].stage_end.z = replay_read_f32();
+    }
+    lbl_1_bss_7EFD8.buffer->index = replay_read(VERSION_SELECT(14, 14, 13));
+    for (i = 0; i <= lbl_1_bss_7EFD8.buffer->index; i++) {
+        lbl_1_bss_7EFD8.buffer->inputs[i].requests = replay_read(8);
+        lbl_1_bss_7EFD8.buffer->inputs[i].brake = replay_read(8);
+        lbl_1_bss_7EFD8.buffer->inputs[i].pitch = replay_read(7);
+        lbl_1_bss_7EFD8.buffer->inputs[i].side = replay_read(7);
+        lbl_1_bss_7EFD8.buffer->inputs[i].count = replay_read(8);
+        lbl_1_bss_7EFD8.buffer->inputs[i].steer = replay_read(8);
+        lbl_1_bss_7EFD8.buffer->inputs[i].accel = replay_read(8);
+    }
+    fn_1_F4794(lbl_1_bss_7EFD8.buffer->index);
+    lbl_1_bss_7EFD8.buffer->index = 0;
+}
+/* fzgx:end fn_13_3FC */
+
+/* fzgx:begin fn_13_A40 */
+// fn_13_A40: returns a constant.
+int fn_13_A40(void) {
+    return 0;
+}
+/* fzgx:end fn_13_A40 */
+
+/* fzgx:begin fn_13_A48 */
+s32 fn_13_A48(void) {
+    fn_1_D0790();
+    return 0;
+}
+/* fzgx:end fn_13_A48 */
+
+/* fzgx:begin fn_13_A6C */
+void fn_13_A6C(ReplayCallbacks *callbacks) {
+    callbacks->unk_CC = (u32)fn_13_A40;
+    callbacks->unk_AC = (u32)fn_13_A48;
+    lbl_13_bss_38 = 0;
+}
+/* fzgx:end fn_13_A6C */
+
+/* fzgx:begin _prolog */
+void _prolog(void) {
+    lbl_1_bss_7167C = fn_13_AFC;
+    lbl_1_bss_71680 = fn_13_B00;
+    lbl_1_bss_71684 = fn_13_B08;
+    lbl_1_bss_96A = SCENE_ID(0xA7);
+    fn_1_A8F78();
+    lbl_13_bss_3C = 0;
+}
+/* fzgx:end _prolog */
+
+/* fzgx:begin fn_13_AFC */
+// fn_13_AFC: empty in retail (single blr).
+void fn_13_AFC(void) {
+}
+/* fzgx:end fn_13_AFC */
+
+/* fzgx:begin fn_13_B00 */
+// fn_13_B00: empty in retail (single blr).
+void fn_13_B00(void) {
+}
+/* fzgx:end fn_13_B00 */
+
+/* fzgx:begin _epilog */
+// _epilog: empty in retail (single blr).
+void _epilog(void) {
+}
+/* fzgx:end _epilog */
+
+/* fzgx:begin fn_13_B08 */
+ReplayScene lbl_13_data_18[3] = {
+    {"menu", fn_13_BCC, fn_13_CDC, fn_13_E8C},
+    {"watch", fn_13_B64, fn_13_B7C, fn_13_B78},
+    {"wait", fn_13_EF0, fn_13_F00, fn_13_FA8},
+};
+
+void fn_13_B08(void) {
+    ReplayScene *scene = lbl_13_data_18;
+
+    scene += lbl_1_bss_962 - SCENE_ID(0xA7);
+    lbl_1_bss_71688 = scene->main;
+    lbl_1_bss_7168C = scene->disp;
+    scene->init();
+}
+/* fzgx:end fn_13_B08 */
+
+/* fzgx:begin fn_13_B64 */
+void fn_13_B64(void) {
+    lbl_1_bss_26C60 = fn_13_3FC;
+}
+/* fzgx:end fn_13_B64 */
+
+/* fzgx:begin fn_13_B78 */
+// fn_13_B78: empty in retail (single blr).
+void fn_13_B78(void) {
+}
+/* fzgx:end fn_13_B78 */
+
+/* fzgx:begin fn_13_B7C */
+void fn_13_B7C(void) {
+    if ((s32)fn_1_3F038() != 0) {
+        lbl_13_bss_3C = 1;
+        lbl_1_bss_96A = SCENE_ID(0xA9);
+        lbl_13_bss_40 = SCENE_ID(0xA7);
+    }
+}
+/* fzgx:end fn_13_B7C */
+
+/* fzgx:begin fn_13_BCC */
+/* The panel of the replay menu. MWCC inlines it in fn_13_CDC and the link removes this copy.
+   Its float literals are made here: they are at .rodata 0x0, before the colours of fn_13_BCC. */
+static void menu_panel(void) {
+    FontDrawPacket panel;
+
+    panel = lbl_1_rodata_26F8;
+    panel.image = VERSION_SELECT(0x9604, 0x9604, 0x9602);
+    panel.x = 167.0f;
+    panel.y = 38.0f;
+    panel.z = 90.0f;
+    panel.flags = 10;
+    fn_1_4F734(&panel);
+}
+
+void fn_13_BCC(void) {
+    lbl_13_bss_44 = (u32)fn_1_45D0(__OSCurrHeap, 0x173C, "replay_mode.c", VERSION_SELECT(0x244, 0x244, 0x23F));
+    fn_1_3CF0(lbl_13_bss_44, 0x80);
+    fn_1_A8F78();
+    if (lbl_13_bss_3C != 0) {
+        fn_1_49F0((GXColor){0xFF, 0xFF, 0xFF, 0xFF});
+    } else {
+        fn_1_49F0((GXColor){0x00, 0x00, 0x00, 0x00});
+    }
+    fn_1_4A00(1, 0x1E, lbl_13_bss_44);
+    lbl_1_bss_970.unk_0 = 0x4B0;
+    fn_1_154708(lbl_13_bss_44);
+    fn_1_154CC4(0);
+    game_b_load_extra_by_index(1);
+    fn_1_479F0(lbl_1_bss_960);
+    sound_scene_begin();
+    sound_bgm_play(lbl_1_bss_6EAD0->bgm, 0x2E);
+    lbl_13_bss_48 = 0xF;
+    fn_1_48418(2);
+    fn_1_159440(2, 0);
+}
+/* fzgx:end fn_13_BCC */
+
+/* fzgx:begin fn_13_CDC */
+/* the help line of each replay menu row */
+char *lbl_13_data_98[6] = {
+    VERSION_SELECT("Use \x83\xAD or \x83\xB5 to choose. ", "Use \x83\xAD or \x83\xB5 to choose. ", "Please choice. "),
+    "",
+    "",
+    "",
+    "",
+    /* "choose an item with <button> or <button>." */
+    "\x83\xAD\x82\xA9\x83\xB5\x82\xC5\x8D\x80\x96\xDA\x82\xF0\x91I\x82\xF1\x82\xC5\x82\xAD\x82\xBE\x82\xB3\x82\xA2\x81" "B",
+};
+
+void fn_13_CDC(void) {
+    fn_1_133DBC(NULL);
+    fn_1_134AD4();
+    menu_panel();
+    fn_1_1380F0(lbl_13_data_98[lbl_801A66B4]);
+    fn_1_13ABA8(VERSION_SELECT(0x28000000, 0x24000000, 0x28000000));
+    fn_1_435C(lbl_13_bss_44);
+    fn_1_407C();
+    if (fn_1_154C84() == 0) {
+        if (fn_1_154E24() != 0) {
+            fn_1_49F0((GXColor){0x00, 0x00, 0x00, 0x00});
+            fn_1_4A00(0, 15, lbl_13_bss_44);
+            lbl_1_bss_6EAB4 |= 0x24;
+            if (fn_1_4C10() == 0) {
+                lbl_1_bss_968 = 1;
+            }
+        } else if (lbl_13_bss_48 == 15) {
+            fn_1_49F0((GXColor){0x00, 0x00, 0x00, 0x00});
+            fn_1_4A00(0, 15, lbl_13_bss_44);
+            lbl_13_bss_48 -= 1;
+        } else if (lbl_13_bss_48 > 0) {
+            lbl_13_bss_48 -= 1;
+            return;
+        } else {
+            lbl_1_bss_96A = SCENE_ID(0xA9);
+            lbl_13_bss_40 = SCENE_ID(0xA8);
+        }
+        timer_set_flag_da6();
+        fn_1_435C(lbl_13_bss_44);
+        fn_1_407C();
+    }
+}
+/* fzgx:end fn_13_CDC */
+
+/* fzgx:begin fn_13_E8C */
+void fn_13_E8C(void) {
+    fn_1_1596DC(2);
+    sound_scene_end(fn_1_484CC(2));
+    fn_1_47A60(lbl_1_bss_960);
+    game_b_free_extra(1);
+    lbl_13_bss_4C = fn_1_154D84(lbl_801A63D0);
+    fn_1_1547FC(lbl_13_bss_4C);
+}
+/* fzgx:end fn_13_E8C */
+
+/* fzgx:begin fn_13_EF0 */
+void fn_13_EF0(void) {
+    lbl_13_bss_50 = 3;
+}
+/* fzgx:end fn_13_EF0 */
+
+/* fzgx:begin fn_13_F00 */
+void fn_13_F00(void) {
+    if (lbl_13_bss_50-- <= 0) {
+        if (lbl_1_bss_968 != 1 && lbl_13_bss_40 != SCENE_ID(0xA7)) {
+            fn_13_0();
+        }
+        if (lbl_13_bss_44 != 0) {
+            fn_1_435C(lbl_13_bss_44);
+            fn_1_41A8();
+            fn_1_46B4(__OSCurrHeap, (void *)lbl_13_bss_44, "replay_mode.c", VERSION_SELECT(713, 713, 708));
+            lbl_13_bss_44 = 0;
+        }
+        lbl_1_bss_96A = lbl_13_bss_40;
+    }
+}
+/* fzgx:end fn_13_F00 */
+
+/* fzgx:begin fn_13_FA8 */
+// fn_13_FA8: empty in retail (single blr).
+void fn_13_FA8(void) {
+}
+/* fzgx:end fn_13_FA8 */

@@ -1,0 +1,160 @@
+# F-Zero GX as a native PS3 game
+
+How the port is meant to use the PS3, what it does today, and the order of the work. The rule: ask how a PS3 game would do it. Work that only makes a GameCube interface faster is not done when the native form is to replace it.
+
+**ORIGINAL and NATIVE.** ORIGINAL means the game's own picture, not its own method. A change that leaves the picture the same is always on. Only a change that can be seen becomes a choice in the GRAPHICS menu.
+
+## What the console says
+
+A run of the Ruby Cup at 1920x1080, 23 December 2026, before HAZE AND GLASS and SOLID DRAWS. Each value is a mean of one second, a picture:
+
+| Part | Median | 95% | Kind of work |
+|---|---|---|---|
+| Game thread (PPE) | 8.5 ms | 10.4 ms | The game, and writing GameCube commands |
+| Graphics thread (PPE): draws | 4.2 ms | 6.9 ms | Turning GameCube state into RSX state |
+| Graphics thread (PPE): other | 0.8 ms | 1.3 ms | Reading commands |
+| RSX draws | 800 | 1300 | |
+| Models' display lists | 520 | 990 | All from `avdisp.c` |
+| Vertex jobs (SPE) | 310 | 730 | Vertices the game writes each picture |
+
+Limit: 16.7 ms. In the heaviest corner of Sand Ocean the RSX needs 17.2 ms, and turning tiled memory off makes that 40 ms. So at 1080p **the RSX's memory traffic is the limit, not the processors.**
+
+Four of the six SPEs have a program: sound, vertices, command reader, video. Two of these exist only because the game speaks GameCube. The video SPE works only at the start line. How busy each one is has not been measured on the console.
+
+## What the RSX draws is already hardware
+
+Dust, haze and the heat shimmer are drawn by the RSX, with its own programs, blending and textures. No processor touches their pixels. The dust is large clear sheets; the shimmer is one copy of part of the picture at a smaller size and one draw. Two parts were not native:
+
+- Each sheet was drawn twice, for a GameCube feature the RSX lacks. HAZE AND GLASS: NATIVE draws it once.
+- The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`). A PS3 game would let the RSX count the visible pixels of a small shape. To do.
+
+### Sand Ocean's dust
+
+Measured per draw, the heavy corner is not many small effects but one: up to 15 clouds of dust that drift just in front of the camera, each often larger than the screen. In one picture they were 9 of the 11 screens of pixels.
+
+They have three properties that the GameCube had no use for and the RSX has:
+
+- They ignore depth and come one after the other.
+- Their blend is 1 - (1 - picture) * (1 - cloud). So the clouds can be joined with each other first, in any order, and the result laid over the picture.
+- Their texture is 64x32 texels, so one texel covers some 30 pixels at 1920x1080. A quarter of the size, across and down, loses nothing of it.
+
+So the game draws them as one group, a veil (`ps3_gx_veil`). The RSX joins them in a 480 pixel wide picture and draws that once over the screen. It is not a choice in the menu, because the picture is the same to within the rounding of 8 bits. `veils=0` in options.txt turns it off to measure it.
+
+The glow of engines does test depth, so it needs one step more (`ps3_gx_glow`). A flame is up to 21 sprites that face the camera, each a little farther, and only adds light. They are joined in the same small picture without depth. That picture is then laid over the screen in one draw at the depth of the farthest sprite, so it covers just what is behind the whole flame. Where the scene is between the nearest and the farthest sprite, they are drawn as before. The depth bounds test of the RSX, which the GameCube does not have, limits them to those pixels. No smaller depth buffer is needed, and edges stay as sharp as they were. This is done only when the sprites together cover more than 1.5 screens.
+
+## The design
+
+### Data: converted ahead of time
+
+A converter on the PC reads the user's own disc image and writes one pack file beside it. The package never has game data in it, and the pack is never shared or committed.
+
+- **Models:** each material becomes one indexed triangle list in the RSX's vertex formats, ordered for its vertex cache.
+- **Materials:** the finished RSX state and the finished fragment and vertex programs. No program is built during a race.
+- **Textures:** in the RSX's formats and layout, with their levels. Loading one is one read into its place.
+
+This removes the format conversion that the log shows in the long pictures at course loads. The time to read the disk remains, so the pack keeps the files of a course together.
+
+### Drawing: models, not commands
+
+Every model goes through four functions of `avdisp.c`. Each has a model, a matrix, a set of lights and a small state. The native renderer takes over there: the game adds a small packet to a list instead of writing hundreds of GameCube commands. Solid draws can then be put in the RSX's best order: near ones first, so that it rejects hidden pixels early, and equal materials together. Clear draws keep the game's order.
+
+Menus, text, trails and particles use the GX interface directly. They get a small native batch interface afterwards. When nothing in a race uses GX any more, the command reader, the vertex converter and the graphics thread's translation go.
+
+### The processors
+
+| Unit | Work |
+|---|---|
+| PPE thread 1 | The game's simulation, and packets for what it draws |
+| PPE thread 2 | Starts the frame's jobs, hands the finished commands to the RSX, reads files |
+| SPE 1 | Sound, alone |
+| SPE 2 to 6 | One libspumars queue of short jobs |
+| RSX | All pixels |
+
+Jobs of the queue, by frame order:
+
+1. **Cull and sort** the frame's packets. In the demos of 8 courses 40% of the draws have nothing in the picture, and one more in six is wholly hidden. Near things first would save up to 14% of the pixels (`tools/lostwork.py`).
+2. **Skin** the models that have bones.
+3. **Expand** trails, sparks and particles to vertices.
+4. **Build RSX commands**, some tens of packets a job, each job into its own part of the frame's command buffer. The RSX runs the parts in order.
+5. **Decode video** where there is any.
+
+Why this shape:
+
+- **Sound stays alone.** nucleus-ps3 tried its mixer in the shared queue and it missed its time, because long jobs hold their SPEs.
+- **Short jobs share the rest.** An SPE is free as soon as its job ends, and libspumars loads the next job while one runs.
+- **The simulation stays on the PPE.** An SPE rounds single precision numbers another way than the GameCube and the PPE, so races, ghosts and replays could come out different. Only work whose result is the same bit for bit may move.
+- **SPEs do not draw pixels.** Nucleus lights whole pictures on SPEs, which suits a deferred renderer with many lights. This game has little lighting for each pixel. Its cost is blending, and that is the RSX's own job.
+
+### What this gives, and what it does not
+
+It frees most of the graphics thread, the GameCube commands' part of the game thread and two SPEs. It takes conversion out of loading. **It does not by itself make the RSX faster** in the dusty corner: there only fewer pixels help, from near-first order, from drawing each layer once, and from smaller effect targets where they look right.
+
+## Later: antialiasing and a sharp HUD
+
+For after the native renderer, except the race display at 2x and anisotropic filtering, which can be tried now. Nothing here is measured on the PS3 yet. The aim is 1920x1080 at a locked 60 with antialiasing on top, so a picture needs a reserve on the RSX, not just to fit in 16.7 ms.
+
+**Antialiasing**, a choice in the GRAPHICS menu:
+
+| Way | Where it runs | What it costs | Fit |
+|---|---|---|---|
+| MSAA 2x | RSX | Twice the pixels in memory, each shaded once. About 22 MB more | First to try. Edges only |
+| MSAA 4x | RSX | Four times the memory traffic | For comparing. Traffic is already the limit |
+| SSAA 2x | RSX | Twice everything | Smooths textures and shading too. An estimate from the times at 720p and 1080p: Mute City about 14 ms, Sand Ocean 16 to 17, Casino Palace 20, so it needs the native renderer's savings |
+| SSAA 4x | RSX | Four times everything | Not at 60 Hz: today's pictures take 10 to 17 ms without it |
+| FXAA | RSX | One pass over the screen | Simple, but soft. The maintainer prefers the next row |
+| MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
+| TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
+
+The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA, which it refines; both stay only if they differ in look or time. The lower resolutions make the heavy ways possible: 1280x720 with SSAA 2x has 1.84 million pixels and 640x448 with SSAA 4x 1.15 million, against 2.07 million for plain 1920x1080. A way that does not fit in memory is not offered; one that is slower than 60 Hz is, and its help says so.
+
+- MSAA must work with the copies the game makes of its picture, for shimmer, glow and shadows: each needs a resolved picture. The HUD is to be drawn after the resolve.
+- Post antialiasing runs before the HUD too, so text stays sharp.
+- TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
+
+**Anisotropic filtering** (GRAPHICS, ANISOTROPIC). A slanted surface needs more samples along its slope than across it. The RSX's texture units do this while they shade, up to 16 samples, for the surfaces that need it. An SPE cannot do it afterwards: it would have only the finished pixels, from which the detail is gone. The cost is more texture reading, which shares the RSX's memory with everything else; the console has to say how much.
+
+- The game itself asks for 4 samples on a few textures. The port ignored that until now; ORIGINAL follows it. In the title demo it is 15 of about 1,000 textures, so 4X on all of them is more than the GameCube did.
+- The choices are NONE, ORIGINAL, 2X, 4X, 8X and 16X. ORIGINAL is the default, as the memory is the limit at 1080p; the PS3 has to say what the others cost. 720p and 640x448 have more room for 16X.
+- Only textures with smaller levels take part, so the 2D costs nothing more.
+
+**Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
+
+- Nearly all sprites pass through one queue (`sprite.c`, `fn_1_4F734`), so one place can scale them. Three other places set up a 2D view of their own.
+- Each group keeps its place on the screen. The game already groups the race's sprites around a point across, for its own 16:9; `HUD_LINE` in `enemy_ctrl_b.c` adds the height. With whole units and a height that is a multiple of 4, every texel is exactly 2x2 pixels.
+- 2X SMOOTH keeps the game's filter, 2X SHARP takes the nearest texel.
+- Menus, the course's name and messages such as the countdown keep their size: the menus mix sprites with windows of 3D and with cut-out rectangles, which must shrink together.
+- Backgrounds and fades that cover the screen stay as they are.
+- A sprite that the game itself draws larger or smaller than its texture is not sharp by this alone.
+
+## Later: 4:3 and 16:9 at any resolution
+
+Decided with the maintainer, not built yet. Today 640x448 follows the game's own setting and the HD resolutions force 16:9. The overlay's GRAPHICS menu gets a choice of its own, 4:3 or 16:9, at every resolution: HD does not have to mean widescreen.
+
+The RSX draws only the pixels of the shape, one for one with the display's, with black bars beside a 4:3 picture:
+
+| Resolution | 4:3 | 16:9 |
+|---|---|---|
+| 480 lines | 640 wide, as today | the full width, about 848: no picture squeezed into 640 (the exception to the game's own way) |
+| 1280x720 | 960x720 | 1280x720 |
+| 1920x1080 | 1440x1080 | 1920x1080 |
+
+- 4:3 in HD has a quarter fewer pixels to draw and is not rescaled across.
+- The sizes across are no longer whole multiples of 640 (1.5, 2.25, about 1.33), so `EfbSize` needs a fraction for x as it has for y, and copies and scissors must round as the lines do.
+- In 4:3 the game does not squeeze sprite groups. A unit is then 2.25 pixels both ways at 1440x1080, so the 2x HUD works there too, but its groups must also shrink across without the 16:9 squeeze.
+
+## The order of the work
+
+1. **Time the RSX by group of draws** on the console: course, machines, haze, shimmer, 2D. It decides which effects need a native form.
+2. **The converter and the pack**, models first. Check: each converted model gives the same picture as today's path in the PC renderer.
+3. **Native model drawing** from the pack, on the PPE first. Check: the same pictures; then the console's times.
+4. **The queue:** command building, skinning and expansion as jobs; the video decoder moves in.
+5. **The rest of GX** in a race: trails, particles, 2D. Then the reader and converter SPEs go.
+6. **Native effects**, chosen by the numbers of step 1, each with ORIGINAL kept.
+
+Steps 2 and 3 replace the translation; nothing more is spent on making it faster.
+
+## Sources
+
+- [nucleus-ps3](https://github.com/ps3dev/nucleus-ps3) (MIT, Copyright (c) 2026 ps3dev): jobs on libspumars, labels between SPEs and RSX, the experience with sound.
+- libspumars, part of PSL1GHT.
+- Duskdega (GPL-2.0-or-later): the short fragment programs in `ps3/gx/fpgen.c` and `tevgen.c`.

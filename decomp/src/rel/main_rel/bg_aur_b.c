@@ -1,0 +1,625 @@
+#include "game/machine_record.h"
+#include "types.h"
+#include "game/race_select.h"
+#include "dol/mem_util.h"
+#include "dolphin/gx/GXStruct.h"
+#include "rel/main_rel/part_display.h"
+
+extern int fn_8003BE1C(void *arg0, void *arg1);
+extern int fn_8003C1A4(void *arg0, void *arg1, void *arg2, void *arg3, void *arg4);
+#ifdef TARGET_PS3 /* the definition's widths */
+extern void fn_8003CE74(void *arg0, void *arg1, u8 arg2);
+#else
+extern void fn_8003CE74(void *arg0, void *arg1, int arg2);
+#endif
+extern void fn_8003CBB0(void *arg0, void *arg1, void *arg2, void *arg3);
+extern void fn_8003C6D0(void *arg0, void *arg1, void *arg2, void *arg3);
+
+/* A cell of a selection grid. */
+typedef struct {
+    s16 id;
+    u8 pad[2];
+    u32 flags;
+} GridCell;
+
+#define CELL_HIDDEN 0x80000000
+#define CELL_LOCKED 0x40000000
+
+typedef struct {
+    u8 pad_0[4];
+    GXColor color4; /* 0x4 */
+    GXColor color8; /* 0x8 */
+    u8 pad_C[9];
+    u8 id; /* 0x15 */
+} MenuMaterial;
+
+typedef struct {
+    u8 pad_0[4];
+    MenuMaterial *mat; /* 0x4 */
+} MenuModel;
+
+extern void fn_80074A7C(void (*func)(MenuModel *));
+extern u32 fn_1_8D5F0(s16 id);
+extern s32 fn_1_8D690(s16 id);
+extern s32 fn_1_8D72C(s16 id);
+extern s32 fn_1_F7BE4(s16 id);
+extern s32 fn_1_F7EDC(s16 id);
+
+void fn_1_151C9C(MenuModel *model);
+
+int fn_1_151AF0(void *arg0, int mode, void *arg2, void *arg3, void *arg4, void *arg5) {
+    u8 local_8[4];
+    u8 local_c[8];
+    u8 local_14[12];
+
+    if (fn_8003BE1C(arg0, local_c) == 0) {
+        return 0;
+    }
+    if (fn_8003C1A4(local_14, local_8, arg5, arg0, local_c) == 0) {
+        return 0;
+    }
+    switch (mode) {
+    case 0:
+        fn_8003CE74(local_14, arg2, 0xff);
+        break;
+    case 1:
+        fn_8003CBB0(local_14, arg2, arg3, arg4);
+        break;
+    case 2:
+        fn_8003C6D0(local_14, arg2, arg3, arg4);
+        break;
+    }
+    return 1;
+}
+
+MachineRecord *lbl_1_bss_8ED88;
+s16 lbl_1_bss_8ED8C;
+s16 lbl_1_bss_8ED8E;
+
+void fn_1_151BDC(MachineRecord *data) {
+    lbl_1_bss_8ED88 = data;
+}
+
+u32 fn_1_151BE8(s16 part, s16 column) {
+    u32 colors[75][4] = {
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFADC6401, 0xFA323201, 0x008C2801, 0x328CFA01 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFADC6401, 0xFA323201, 0x008C2801, 0x328CFA01 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFADC6401, 0xFA323201, 0x008C2801, 0x328CFA01 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFADC6401, 0xFA323201, 0x008C2801, 0x328CFA01 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0xFA323201, 0x008C2801, 0x328CFA01, 0xFADC6401 },
+        { 0xFADC6401, 0xFA323201, 0x008C2801, 0x328CFA01 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0x008C2801, 0x328CFA01, 0xFADC6401, 0xFA323201 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFA78C801, 0x005A2801, 0x8C64DC01, 0xFABA6401 },
+        { 0xFABA6401, 0xFA78C801, 0x005A2801, 0x8C64DC01 },
+        { 0x005A2801, 0x8C64DC01, 0xFABA6401, 0xFA78C801 },
+    };
+
+    return colors[part][column];
+}
+
+void fn_1_151C3C(s16 index, s16 row) {
+    lbl_1_bss_8ED8C = index;
+    lbl_1_bss_8ED8E = row;
+    fn_80074A7C(fn_1_151C9C);
+}
+
+void fn_1_151C78(void) {
+    fn_80074A7C(NULL);
+}
+
+static inline void color_scale(GXColor *c, f32 k) {
+    c->r = c->r * k;
+    c->g = c->g * k;
+    c->b = c->b * k;
+}
+
+void fn_1_151C9C(MenuModel *model) {
+    MachineRecord *data;
+    s16 idx;
+    s16 i;
+    u32 color;
+    MenuMaterial *mat;
+    GXColor c;
+
+    data = lbl_1_bss_8ED88;
+    idx = lbl_1_bss_8ED8C;
+    for (i = 0; i < 1; i++) {
+        if (data == NULL || (data->flags & 0x80000000) == 0 || (data->flags & 0x40000000) == 0) {
+            color = fn_1_151BE8(lbl_1_bss_8ED8E, i);
+        } else {
+            color = data->parts[idx].colors[i];
+        }
+        mat = model->mat;
+        if (mat->id == (u8)color) {
+            c.r = color >> 24;
+            c.g = color >> 16;
+            c.b = color >> 8;
+            c.a = 0xFF;
+            fn_80008BA8(&mat->color8, &c, 4);
+            color_scale(&c, 1.0f);
+            fn_80008BA8(&model->mat->color4, &c, 4);
+        }
+    }
+}
+
+u32 fn_1_151E20(u32 value, s16 index) {
+    u32 result = (u32)-1;
+
+    switch (index) {
+    case 0:
+        result = value >> 24;
+        break;
+    case 1:
+        result = (value >> 16) & 0xFF;
+        break;
+    case 2:
+        result = (value >> 8) & 0xFF;
+        break;
+    case 3:
+        result = value & 0xFF;
+        break;
+    }
+    return result;
+}
+
+void fn_1_151E74(u32 *value, s16 index, int byte) {
+    switch (index) {
+    case 0:
+        *value = (*value & 0x00FFFFFF) | ((u32)byte << 24);
+        break;
+    case 1:
+        *value = (*value & 0xFF00FFFF) | ((u32)byte << 16);
+        break;
+    case 2:
+        *value = (*value & 0xFFFF00FF) | ((u32)byte << 8);
+        break;
+    case 3:
+        *value = (*value & 0xFFFFFF00) | byte;
+        break;
+    }
+}
+
+void fn_1_151EF8(s16 *ids, s16 id_count, GridCell *table, s16 rows, s16 cols) {
+    s16 i;
+    s16 j;
+    s16 row;
+    s16 col;
+
+    for (i = 0; i < rows; i++) {
+        for (j = 0; j < cols; j++) {
+            table[i * cols + j].flags |= CELL_LOCKED;
+            table[i * cols + j].id = -1;
+        }
+    }
+    for (i = 0; i < id_count; i++) {
+        if (ids[i] == -1) {
+            continue;
+        }
+        row = i / cols;
+        col = i % cols;
+        table[row * cols + col].id = ids[i];
+        table[row * cols + col].flags = 0;
+        if (table[row * cols + col].id >= 0x29) {
+            table[row * cols + col].flags |= 0x20000000;
+            table[row * cols + col].flags |= CELL_LOCKED;
+            continue;
+        }
+        if (!fn_1_8D690(table[row * cols + col].id)) {
+            table[row * cols + col].flags |= CELL_HIDDEN;
+        }
+        if (!fn_1_8D72C(table[row * cols + col].id)) {
+            table[row * cols + col].flags |= CELL_LOCKED;
+        }
+        if ((lbl_1_bss_8B3A0.flags & 0x40000000) != 0 && !fn_1_8D690(table[row * cols + col].id)) {
+            table[row * cols + col].flags |= CELL_LOCKED;
+        }
+        if ((lbl_1_bss_8B3A0.flags & 0x02000000) != 0 && table[row * cols + col].id != 6 &&
+            (table[row * cols + col].flags & CELL_HIDDEN) == 0) {
+            table[row * cols + col].flags |= CELL_HIDDEN;
+        }
+    }
+}
+
+void fn_1_152208(s16 *ids, s16 id_count, GridCell *table, s16 rows, s16 cols) {
+    s16 i;
+    s16 k;
+    s16 n;
+    s16 row;
+    s16 col;
+    s32 found;
+
+    found = 0;
+    for (i = 0; i < 41; i++) {
+        if ((fn_1_8D5F0(i) & 0x10000000) && fn_1_F7BE4(i) != 0) {
+            found = 1;
+            break;
+        }
+    }
+    for (i = 0; i < rows; i++) {
+        for (k = 0; k < cols; k++) {
+            table[i * cols + k].flags |= CELL_LOCKED;
+            table[i * cols + k].id = -1;
+        }
+    }
+    for (n = 0; n < id_count; n++) {
+        if (ids[n] == -1) {
+            continue;
+        }
+        row = n / cols;
+        col = n % cols;
+        table[row * cols + col].id = ids[n];
+        table[row * cols + col].flags = 0;
+        if (found == 1) {
+            table[row * cols + col].flags |= CELL_HIDDEN;
+        } else if ((fn_1_8D5F0(table[row * cols + col].id) & 0x10000000) != 0) {
+            table[row * cols + col].flags |= CELL_LOCKED;
+        } else {
+            table[row * cols + col].flags |= CELL_HIDDEN;
+        }
+        if (fn_1_F7BE4(table[row * cols + col].id) != 0) {
+            table[row * cols + col].flags &= 0x3FFFFFFF;
+        }
+    }
+}
+
+void fn_1_152510(s16 *ids, s16 id_count, GridCell *table, s16 rows, s16 cols) {
+    s16 i;
+    s16 k;
+    s16 n;
+    s16 row;
+    s16 col;
+    s32 found;
+
+    found = 0;
+    for (i = 0; i < 41; i++) {
+        if ((fn_1_8D5F0(i) & 0x10000000) && fn_1_F7EDC(i) != 0) {
+            found = 1;
+            break;
+        }
+    }
+    for (i = 0; i < rows; i++) {
+        for (k = 0; k < cols; k++) {
+            table[i * cols + k].flags |= CELL_LOCKED;
+            table[i * cols + k].id = -1;
+        }
+    }
+    for (n = 0; n < id_count; n++) {
+        if (ids[n] == -1) {
+            continue;
+        }
+        row = n / cols;
+        col = n % cols;
+        table[row * cols + col].id = ids[n];
+        table[row * cols + col].flags = 0;
+        if (found == 1) {
+            table[row * cols + col].flags |= CELL_HIDDEN;
+        } else if ((fn_1_8D5F0(table[row * cols + col].id) & 0x10000000) != 0) {
+            table[row * cols + col].flags |= CELL_LOCKED;
+        } else {
+            table[row * cols + col].flags |= CELL_HIDDEN;
+        }
+        if (fn_1_F7EDC(table[row * cols + col].id) != 0) {
+            table[row * cols + col].flags &= 0x3FFFFFFF;
+        }
+        if (fn_1_F7BE4(table[row * cols + col].id) != 0) {
+            table[row * cols + col].flags &= 0x3FFFFFFF;
+            table[row * cols + col].flags |= 0x08000000;
+        }
+    }
+}
+
+int fn_1_152840(s16 id, GridCell *table, s16 rows, s16 cols) {
+    s16 count;
+    s16 i;
+    s16 j;
+
+    if (id == -1) {
+        return 0;
+    }
+    count = cols;
+    for (i = 0; i < rows; i++) {
+        for (j = 0; j < count; j++) {
+            if ((table[i * count + j].flags & (CELL_HIDDEN | CELL_LOCKED)) == 0 && id == table[i * count + j].id) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+s32 fn_1_1528D0(s16 grp, s16 ent, GridCell *table, s16 rows, s16 cols) {
+    if (lbl_1_bss_8B3A0.flags & 0x20000) {
+        if (table[grp * cols + ent].flags & (CELL_HIDDEN | CELL_LOCKED)) {
+            return -1;
+        }
+    } else {
+        if (table[grp * cols + ent].flags & CELL_LOCKED) {
+            return -1;
+        }
+    }
+    if (table[grp * cols + ent].id == -1) {
+        return -1;
+    }
+    return table[grp * cols + ent].id;
+}
+
+s32 fn_1_152970(s16 *grp, s16 *ent, s16 id, u32 mask, GridCell *table, s16 rows, s16 cols) {
+    s16 count;
+    s16 i;
+    s16 j;
+
+    if (id == -1) {
+        return 0;
+    }
+    count = cols;
+    for (i = 0; i < rows; i++) {
+        for (j = 0; j < count; j++) {
+            if ((table[i * count + j].flags & mask) == 0 && id == table[i * count + j].id) {
+                *grp = i;
+                *ent = j;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+s32 fn_1_152A28(s16 id, s16 y, s16 x, GridCell *table, s16 rows, s16 cols) {
+    s16 ent;
+    s16 grp;
+    s32 res;
+    s16 total = (rows * cols);
+
+    if (lbl_1_bss_8B3A0.flags & 0x20000) {
+        fn_1_152970(&grp, &ent, id, CELL_HIDDEN | CELL_LOCKED, table, rows, cols);
+    } else {
+        fn_1_152970(&grp, &ent, id, CELL_LOCKED, table, rows, cols);
+    }
+    if (x != 0) {
+        do {
+            ent = ((ent + x + total) % cols);
+            res = fn_1_1528D0(grp, ent, table, rows, cols);
+        } while ((s16)res < 0);
+    }
+    if (y != 0) {
+        do {
+            grp = ((grp + y + total) % rows);
+            res = fn_1_1528D0(grp, ent, table, rows, cols);
+        } while ((s16)res < 0);
+    }
+    return res;
+}
+
+s32 fn_1_152CB4(s32 id, s16 y, s16 x, GridCell *table, s16 rows, s16 cols) {
+    s16 ent;
+    s16 grp;
+    s16 prev;
+    s32 res;
+    s16 total = (rows * cols);
+    s16 saved;
+
+    if (lbl_1_bss_8B3A0.flags & 0x20000) {
+        fn_1_152970(&grp, &ent, id, CELL_HIDDEN | CELL_LOCKED, table, rows, cols);
+    } else {
+        fn_1_152970(&grp, &ent, id, CELL_LOCKED, table, rows, cols);
+    }
+    saved = ent;
+    if (x != 0) {
+        do {
+            prev = ent;
+            ent = ((ent + x + total) % cols);
+            if (x > 0 && prev > ent) {
+                break;
+            }
+            if (x < 0 && prev < ent) {
+                break;
+            }
+            res = fn_1_1528D0(grp, ent, table, rows, cols);
+            if ((s16)res >= 0) {
+                id = res;
+                saved = ent;
+            }
+        } while ((s16)res < 0);
+        ent = saved;
+    }
+    if (y != 0) {
+        do {
+            prev = grp;
+            grp = ((grp + y + total) % rows);
+            if (y > 0 && prev > grp) {
+                break;
+            }
+            if (y < 0 && prev < grp) {
+                break;
+            }
+            res = fn_1_1528D0(grp, ent, table, rows, cols);
+            if ((s16)res >= 0) {
+                id = res;
+            }
+        } while ((s16)res < 0);
+    }
+    return id;
+}
+
+static inline s16 grid_scan_grp(s16 grp, s16 ent, s16 step, GridCell *table, s16 rows, s16 cols, s16 *found) {
+    s16 cnt = 0;
+
+    do {
+        cnt++;
+        grp += step;
+        if (grp < 0 || rows - 1 < grp) {
+            return 100;
+        }
+    } while ((s16)fn_1_1528D0(grp, ent, table, rows, cols) < 0);
+    *found = grp;
+    return cnt;
+}
+
+static inline s16 grid_scan_ent(s16 grp, s16 ent, s16 step, GridCell *table, s16 rows, s16 cols, s16 *found) {
+    s16 cnt = 0;
+
+    do {
+        cnt++;
+        ent += step;
+        if (ent < 0 || cols - 1 < ent) {
+            return 100;
+        }
+    } while ((s16)fn_1_1528D0(grp, ent, table, rows, cols) < 0);
+    *found = ent;
+    return cnt;
+}
+
+s32 fn_1_152FAC(s16 idx, s32 id, s16 y, s16 x, GridCell *table, s16 rows, s16 cols) {
+    s16 total = (rows * cols);
+    s16 grp;
+    s16 ent;
+    s16 lo;
+    s16 hi;
+    s16 lo_cnt;
+    s16 hi_cnt;
+
+    if (lbl_1_bss_8B3A0.flags & 0x20000) {
+        fn_1_152970(&grp, &ent, id, CELL_HIDDEN | CELL_LOCKED, table, rows, cols);
+    } else {
+        fn_1_152970(&grp, &ent, id, CELL_LOCKED, table, rows, cols);
+    }
+    if (x != 0) {
+        do {
+            ent = ((ent + x + total) % cols);
+            id = fn_1_1528D0(lbl_1_bss_8B3A0.anchor[idx].unk_0, ent, table, rows, cols);
+            if ((s16)id < 0) {
+                lo_cnt = grid_scan_grp(lbl_1_bss_8B3A0.anchor[idx].unk_0, ent, -1, table, rows, cols, &lo);
+                hi_cnt = grid_scan_grp(lbl_1_bss_8B3A0.anchor[idx].unk_0, ent, 1, table, rows, cols, &hi);
+                if (lo_cnt != 100 || hi_cnt != 100) {
+                    if (lo_cnt < hi_cnt) {
+                        id = fn_1_1528D0(lo, ent, table, rows, cols);
+                    } else {
+                        id = fn_1_1528D0(hi, ent, table, rows, cols);
+                    }
+                }
+            } else {
+                lbl_1_bss_8B3A0.repeat[idx].unk_0 = 0;
+            }
+        } while ((s16)id < 0);
+        lbl_1_bss_8B3A0.anchor[idx].unk_2 = ent;
+        lbl_1_bss_8B3A0.repeat[idx].unk_2 = 0;
+    }
+    if (y != 0) {
+        do {
+            grp = ((grp + y + total) % rows);
+            id = fn_1_1528D0(grp, lbl_1_bss_8B3A0.anchor[idx].unk_2, table, rows, cols);
+            if ((s16)id < 0) {
+                lo_cnt = grid_scan_ent(grp, lbl_1_bss_8B3A0.anchor[idx].unk_2, -1, table, rows, cols, &lo);
+                hi_cnt = grid_scan_ent(grp, lbl_1_bss_8B3A0.anchor[idx].unk_2, 1, table, rows, cols, &hi);
+                if (lo_cnt != 100 || hi_cnt != 100) {
+                    if (lo_cnt < hi_cnt) {
+                        id = fn_1_1528D0(grp, lo, table, rows, cols);
+                    } else {
+                        id = fn_1_1528D0(grp, hi, table, rows, cols);
+                    }
+                }
+            } else {
+                lbl_1_bss_8B3A0.repeat[idx].unk_2 = 0;
+            }
+        } while ((s16)id < 0);
+        lbl_1_bss_8B3A0.anchor[idx].unk_0 = grp;
+        lbl_1_bss_8B3A0.repeat[idx].unk_0 = 0;
+    }
+    if (lbl_1_bss_8B3A0.flags & 0x8000) {
+        if (y != 0) {
+            if (lbl_1_bss_8B3A0.cursor[idx].unk_2 == ent) {
+                lbl_1_bss_8B3A0.repeat[idx].unk_2++;
+            } else {
+                lbl_1_bss_8B3A0.repeat[idx].unk_2 = 0;
+            }
+            if (lbl_1_bss_8B3A0.repeat[idx].unk_2 > 2) {
+                lbl_1_bss_8B3A0.repeat[idx].unk_2 = 0;
+                lbl_1_bss_8B3A0.anchor[idx].unk_2 = lbl_1_bss_8B3A0.cursor[idx].unk_2;
+            }
+        }
+        if (x != 0) {
+            if (lbl_1_bss_8B3A0.cursor[idx].unk_0 == grp) {
+                lbl_1_bss_8B3A0.repeat[idx].unk_0++;
+            } else {
+                lbl_1_bss_8B3A0.repeat[idx].unk_0 = 0;
+            }
+            if (lbl_1_bss_8B3A0.repeat[idx].unk_0 > 2) {
+                lbl_1_bss_8B3A0.repeat[idx].unk_0 = 0;
+                lbl_1_bss_8B3A0.anchor[idx].unk_0 = lbl_1_bss_8B3A0.cursor[idx].unk_0;
+            }
+        }
+    }
+    if (lbl_1_bss_8B3A0.flags & 0x20000) {
+        fn_1_152970(&grp, &ent, id, CELL_HIDDEN | CELL_LOCKED, table, rows, cols);
+    } else {
+        fn_1_152970(&grp, &ent, id, CELL_LOCKED, table, rows, cols);
+    }
+    lbl_1_bss_8B3A0.cursor[idx].unk_2 = ent;
+    lbl_1_bss_8B3A0.cursor[idx].unk_0 = grp;
+    return id;
+}

@@ -1,0 +1,37 @@
+Add -mlong32 to the PPU target: a 4-byte long
+
+For source from 32-bit consoles. The option has the name and the meaning that it has for MIPS. The calling convention does
+not change. Apply after gcc-13.2.0-mptr32.patch.
+Test: tests/mlong32.c and gcc.c-torture/execute.
+
+--- a/gcc/config/rs6000/cell64lv2.h
++++ b/gcc/config/rs6000/cell64lv2.h
+@@ -443,10 +443,16 @@
+ 
+ /* Must be at least as big as our pointer type.  */
+ #undef	SIZE_TYPE
+-#define	SIZE_TYPE (TARGET_64BIT && !cell64lv2_ptr32 ? "long unsigned int" : "unsigned int")
++#define	SIZE_TYPE (!TARGET_64BIT || cell64lv2_ptr32 ? "unsigned int"	\
++		   : cell64lv2_long32 ? "long long unsigned int"	\
++		   : "long unsigned int")
+ 
+ #undef	PTRDIFF_TYPE
+-#define	PTRDIFF_TYPE (TARGET_64BIT && !cell64lv2_ptr32 ? "long int" : "int")
++#define	PTRDIFF_TYPE (!TARGET_64BIT || cell64lv2_ptr32 ? "int"		\
++		      : cell64lv2_long32 ? "long long int" : "long int")
++
++#undef	LONG_TYPE_SIZE
++#define	LONG_TYPE_SIZE (TARGET_32BIT || cell64lv2_long32 ? 32 : 64)
+ 
+ /* Addresses in the debug information have the size of the object format.  */
+ #undef	DWARF2_ADDR_SIZE
+--- a/gcc/config/rs6000/cell64lv2.opt
++++ b/gcc/config/rs6000/cell64lv2.opt
+@@ -2,3 +2,7 @@
+ mptr32
+ Target Var(cell64lv2_ptr32) Init(0)
+ Use 32-bit pointers and size_t, with 64-bit registers and the 64-bit calling convention.
++
++mlong32
++Target Var(cell64lv2_long32) Init(0)
++Use a 32-bit long, with 64-bit registers and the 64-bit calling convention.

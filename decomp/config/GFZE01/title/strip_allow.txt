@@ -1,0 +1,23 @@
+# Local symbols that the dead-stripping link may remove (tools/rel_strip_check.py).
+# Each entry is a static helper that MWCC inlined at every call. Retail holds the inlined copy.
+name_entry_glyph_size        # name_entry.c, inlined four times in title_name_entry_line_task
+name_entry_set_default_name  # name_entry.c, inlined in title_name_entry_update
+name_entry_add_letter        # name_entry.c, inlined in title_name_entry_update (two times)
+# Layout stub of operation.c (marked compiler-diff device): code is stripped, its literals
+# fix the retail .rodata 0x160..0x18F first-use order.
+op_layout_rodata_page        # operation.c, .rodata 0x160..0x18F literal order
+# title.c: static helpers of the scenes, inlined at every call.
+ask_yes_no                   # title.c
+check_start                  # title.c
+draw_copyright               # title.c
+draw_large_window            # title.c
+draw_line                    # title.c
+draw_logo                    # title.c
+draw_message                 # title.c
+draw_press_start             # title.c
+draw_press_start_image       # title.c
+draw_window                  # title.c
+draw_yes_no                  # title.c
+load_game_data               # title.c
+move_yes_no                  # title.c
+start_demo                   # title.c

@@ -1,0 +1,334 @@
+Sections:
+	.text       type:code align:4
+	.ctors      type:rodata align:4
+	.dtors      type:rodata align:4
+	.rodata     type:rodata align:8
+	.data       type:data align:8
+	.bss        type:bss align:32
+
+rel/movie_module/sfx_cnv.c:
+	.text       start:0x000008E4 end:0x00003074 align:4
+	.rodata     start:0x00000060 end:0x00000448 align:8
+
+rel/movie_module/sfx_inf.c:
+	.text       start:0x00003074 end:0x0000307C align:4
+
+rel/movie_module/mpv_cmc.c:
+	.text       start:0x00008AEC end:0x00008BD8 align:4
+
+rel/movie_module/mpv_get.c:
+	.text       start:0x0000A9C4 end:0x0000ABDC align:4
+
+rel/movie_module/mpv_hdec.c:
+	.text       start:0x0000ABDC end:0x0000CAB4 align:4
+	.rodata     start:0x00000768 end:0x00000890 align:8
+
+rel/movie_module/mpv_lib.c:
+	.text       start:0x0000CAB4 end:0x0000D42C align:4
+	.rodata     start:0x00000890 end:0x00000928 align:8
+	.bss        start:0x00004E78 end:0x000052F0 align:8
+
+rel/movie_module/mpv_vlc.c:
+	.text       start:0x0000E0F4 end:0x000112D4 align:4
+	.rodata     start:0x00000938 end:0x000009E8 align:8
+	.bss        start:0x000052F0 end:0x00006948 align:16
+
+rel/movie_module/mpv_umc.c:
+	.text       start:0x000112D4 end:0x000126B0 align:4
+	.rodata     start:0x000009E8 end:0x000009F0 align:8
+	.bss        start:0x00006948 end:0x00006988 align:8
+
+rel/movie_module/sfd_tmr.c:
+	.text       start:0x0002FD9C end:0x0002FE60 align:4
+
+rel/movie_module/cftfx.c:
+	.text       start:0x0003D730 end:0x0003E394 align:4
+	.rodata     start:0x00002E78 end:0x00002E98 align:8
+	.data       start:0x00000EA0 end:0x00000EE8 align:8
+	.bss        start:0x0001E088 end:0x0001E3DC align:8
+
+rel/movie_module/cftcoladj.c:
+	.text       start:0x0003E394 end:0x0003EBEC align:4
+	.rodata     start:0x00002E98 end:0x00002E9C align:8
+
+rel/movie_module/sfx_set.c:
+	.text       start:0x0000068C end:0x000008E4 align:4
+	.rodata     start:0x00000050 end:0x00000060 align:8
+
+rel/movie_module/mps_lib.c:
+	.text       start:0x00006A90 end:0x00006FEC align:4
+	.rodata     start:0x00000668 end:0x000006A0 align:8
+	.bss        start:0x00004DB0 end:0x00004DC0 align:16
+
+rel/movie_module/mpvabdec.c:
+	.text       start:0x000126B0 end:0x0001EF80 align:4
+	.rodata     start:0x000009F0 end:0x00000A08 align:8
+	.data       start:0x000000D0 end:0x00000CD0 align:8
+
+rel/movie_module/cftyp422_ppc.c:
+	.text       start:0x0003B65C end:0x0003D730 align:4
+	.rodata     start:0x00002E10 end:0x00002E78 align:8
+	.data       start:0x00000E98 end:0x00000EA0 align:8
+	.bss        start:0x0001CC80 end:0x0001E088 align:32
+
+rel/movie_module/mcp_not.c:
+	.text       start:0x000057F0 end:0x00005810 align:4
+
+rel/movie_module/mps_dec.c:
+	.text       start:0x00005810 end:0x0000670C align:4
+
+rel/movie_module/uty_ppc.c:
+	.text       start:0x00033664 end:0x0003379C align:4
+
+rel/movie_module/mps_get.c:
+	.text       start:0x0000683C end:0x00006A90 align:4
+
+rel/movie_module/cmptime.c:
+	.text       start:0x000332DC end:0x00033364 align:4
+	.rodata     start:0x00001100 end:0x00001108 align:8
+
+rel/movie_module/memcpyd.c:
+	.text       start:0x00033364 end:0x00033428 align:4
+
+rel/movie_module/memsetd.c:
+	.text       start:0x00033428 end:0x000334A0 align:4
+
+rel/movie_module/muldiv.c:
+	.text       start:0x000334A0 end:0x000335A4 align:4
+	.rodata     start:0x00001108 end:0x00001118 align:8
+
+rel/movie_module/uty_tmr.c:
+	.text       start:0x000335A4 end:0x00033664 align:4
+	.bss        start:0x0001B770 end:0x0001B780 align:16
+
+rel/movie_module/sud_lib.c:
+	.text       start:0x000004D4 end:0x0000068C align:4
+	.rodata     start:0x00000000 end:0x00000050 align:8
+	.bss        start:0x00000000 end:0x00000008 align:32
+
+rel/movie_module/mpv_deli.c:
+	.text       start:0x0000A0D8 end:0x0000A374 align:4
+
+rel/movie_module/mps_del.c:
+	.text       start:0x0000670C end:0x0000683C align:4
+	.data       start:0x00000030 end:0x00000068 align:8
+
+rel/movie_module/_prolog.c:
+	.text       start:0x00000000 end:0x000004D4 align:4
+
+rel/movie_module/sfx_sud.c:
+	.text       start:0x00004980 end:0x00004A38 align:4
+
+rel/movie_module/mpv_emp.c:
+	.text       start:0x0000A374 end:0x0000A660 align:4
+	.data       start:0x00000068 end:0x000000B0 align:8
+
+rel/movie_module/mpv_err.c:
+	.text       start:0x0000A660 end:0x0000A7B0 align:4
+	.bss        start:0x00004E60 end:0x00004E78 align:32
+
+rel/movie_module/mpv_frm.c:
+	.text       start:0x0000A7B0 end:0x0000A9C4 align:4
+
+rel/movie_module/mpv_mc.c:
+	.text       start:0x0000D42C end:0x0000E0F4 align:4
+	.rodata     start:0x00000928 end:0x00000938 align:8
+	.data       start:0x000000B0 end:0x000000D0 align:8
+
+rel/movie_module/mpv_dec.c:
+	.text       start:0x00008BD8 end:0x0000A0D8 align:4
+
+rel/movie_module/mpv_bdec.c:
+	.text       start:0x00006FEC end:0x000072F4 align:4
+	.rodata     start:0x000006A0 end:0x00000760 align:8
+	.bss        start:0x00004DC0 end:0x00004E40 align:32
+
+rel/movie_module/mpv_cdec.c:
+	.text       start:0x000072F4 end:0x00008AEC align:4
+	.rodata     start:0x00000760 end:0x00000768 align:8
+	.bss        start:0x00004E40 end:0x00004E60 align:32
+
+rel/movie_module/sfx_lib.c:
+	.text       start:0x0000307C end:0x000034A8 align:4
+	.rodata     start:0x00000448 end:0x000004E8 align:8
+	.bss        start:0x00000008 end:0x000004C0 align:8
+
+rel/movie_module/sfx_alp.c:
+	.text       start:0x000034A8 end:0x00003630 align:4
+	.bss        start:0x000004C0 end:0x00000568 align:8
+
+rel/movie_module/sfx_zmv.c:
+	.text       start:0x00003630 end:0x00004980 align:4
+	.rodata     start:0x000004E8 end:0x00000590 align:8
+	.bss        start:0x00000568 end:0x00000798 align:8
+
+rel/movie_module/dct_ver.c:
+	.text       start:0x00004E14 end:0x00004E28 align:4
+	.rodata     start:0x000005B8 end:0x00000610 align:8
+	.bss        start:0x00000BA0 end:0x00000BA8 align:8
+
+rel/movie_module/dct_fsri.c:
+	.text       start:0x00004E28 end:0x000057F0 align:4
+	.rodata     start:0x00000610 end:0x00000668 align:8
+	.data       start:0x00000000 end:0x00000030 align:8
+	.bss        start:0x00000BA8 end:0x00004DB0 align:8
+
+rel/movie_module/sfd_hds.c:
+	.text       start:0x00023F00 end:0x00024950 align:4
+	.bss        start:0x00007A50 end:0x00007C58 align:8
+
+rel/movie_module/sfd_lib.c:
+	.text       start:0x00024950 end:0x00024D78 align:4
+	.rodata     start:0x00000B00 end:0x00000B58 align:8
+	.bss        start:0x00007C58 end:0x00007E88 align:8
+
+rel/movie_module/sfh_main.c:
+	.text       start:0x00030BF8 end:0x000332DC align:4
+	.rodata     start:0x000010A8 end:0x00001100 align:8
+	.data       start:0x00000D10 end:0x00000D38 align:8
+	.bss        start:0x0001B758 end:0x0001B770 align:8
+
+rel/movie_module/mwsfdfrm.c:
+	.text       start:0x0003379C end:0x0003412C align:4
+	.rodata     start:0x00001118 end:0x000012E0 align:8
+
+rel/movie_module/mwsfdrna.c:
+	.text       start:0x0003412C end:0x000341BC align:4
+
+rel/movie_module/mwsfdrsc.c:
+	.text       start:0x000341BC end:0x000341E4 align:4
+
+rel/movie_module/mwsfdsl.c:
+	.text       start:0x000341E4 end:0x00034B64 align:4
+	.rodata     start:0x000012E0 end:0x000015D0 align:8
+	.bss        start:0x0001B780 end:0x0001B8A0 align:8
+
+rel/movie_module/mwsfdsvm.c:
+	.text       start:0x00034B64 end:0x00034E90 align:4
+	.bss        start:0x0001B8A0 end:0x0001B9B0 align:8
+
+rel/movie_module/mwstm.c:
+	.text       start:0x00034E90 end:0x0003500C align:4
+
+rel/movie_module/mwsfdsee.c:
+	.text       start:0x0003500C end:0x00035018 align:4
+
+rel/movie_module/mwsfdsfx.c:
+	.text       start:0x00035018 end:0x00035E34 align:4
+	.rodata     start:0x000015D0 end:0x00001D88 align:8
+
+rel/movie_module/mwsfdlib.c:
+	.text       start:0x000388C4 end:0x00038DC8 align:4
+	.rodata     start:0x00002270 end:0x00002480 align:8
+	.bss        start:0x0001B9D8 end:0x0001CC58 align:8
+
+rel/movie_module/mwsfdply.c:
+	.text       start:0x00038DC8 end:0x00039A68 align:4
+	.rodata     start:0x00002480 end:0x00002718 align:8
+
+rel/movie_module/mwsfdset.c:
+	.text       start:0x00039A68 end:0x0003A888 align:4
+	.rodata     start:0x00002718 end:0x00002D28 align:8
+
+rel/movie_module/mwsfdsvr.c:
+	.text       start:0x0003A888 end:0x0003B15C align:4
+	.rodata     start:0x00002D28 end:0x00002E10 align:8
+	.bss        start:0x0001CC58 end:0x0001CC80 align:8
+
+rel/movie_module/mwsfdsst.c:
+	.text       start:0x0003B15C end:0x0003B65C align:4
+	.data       start:0x00000E90 end:0x00000E98 align:8
+
+rel/movie_module/mwsfdcre.c:
+	.text       start:0x00035E34 end:0x000388C4 align:4
+	.rodata     start:0x00001D88 end:0x00002270 align:8
+	.data       start:0x00000D38 end:0x00000E90 align:8
+	.bss        start:0x0001B9B0 end:0x0001B9D8 align:8
+
+rel/movie_module/sfd_aoap.c:
+	.text       start:0x0002166C end:0x00021C00 align:4
+	.rodata     start:0x00000A80 end:0x00000AB8 align:8
+
+rel/movie_module/sfd_mem.c:
+	.text       start:0x00024D78 end:0x00024E94 align:4
+	.rodata     start:0x00000B58 end:0x00000B90 align:8
+
+rel/movie_module/sfd_pl2.c:
+	.text       start:0x0002ACA8 end:0x0002B188 align:4
+
+rel/movie_module/sfd_ply.c:
+	.text       start:0x0002B188 end:0x0002CDD0 align:4
+	.rodata     start:0x00000C78 end:0x00000E10 align:8
+	.data       start:0x00000CF0 end:0x00000D0C align:8
+
+rel/movie_module/sfd_pts.c:
+	.text       start:0x0002CDD0 end:0x0002D008 align:4
+
+rel/movie_module/sfd_tim.c:
+	.text       start:0x0002DAB4 end:0x0002F1B4 align:4
+	.rodata     start:0x00000E10 end:0x00000E90 align:8
+	.bss        start:0x0001B730 end:0x0001B740 align:8
+
+rel/movie_module/sfd_trn.c:
+	.text       start:0x0002F1B4 end:0x0002F8A0 align:4
+
+rel/movie_module/sfd_uo.c:
+	.text       start:0x0002F8A0 end:0x0002FB54 align:4
+	.rodata     start:0x00000E90 end:0x00000EC8 align:8
+
+rel/movie_module/sfd_vom.c:
+	.text       start:0x0002FB54 end:0x0002FD9C align:4
+	.rodata     start:0x00000EC8 end:0x00000F00 align:8
+
+rel/movie_module/sfd_see.c:
+	.text       start:0x0002D008 end:0x0002D470 align:4
+
+rel/movie_module/sfd_set.c:
+	.text       start:0x0002D470 end:0x0002DAB4 align:4
+
+rel/movie_module/sfd_buf.c:
+	.text       start:0x00021C00 end:0x00022FBC align:4
+
+rel/movie_module/sfd_con.c:
+	.text       start:0x00022FBC end:0x00023F00 align:4
+	.rodata     start:0x00000AB8 end:0x00000B00 align:8
+	.bss        start:0x000069B0 end:0x00007A50 align:8
+
+rel/movie_module/sfd_mps.c:
+	.text       start:0x00024E94 end:0x000267C0 align:4
+	.rodata     start:0x00000B90 end:0x00000BD8 align:8
+	.bss        start:0x00007E88 end:0x000096A0 align:8
+
+rel/movie_module/mpv_mcy.c:
+	.text       start:0x0001EF80 end:0x00020168 align:4
+	.rodata     start:0x00000A08 end:0x00000A18 align:8
+	.data       start:0x00000CD0 end:0x00000CF0 align:8
+
+rel/movie_module/mpv_m2v.c:
+	.text       start:0x00020168 end:0x0002018C align:4
+
+rel/movie_module/sfd_adxt.c:
+	.text       start:0x0002018C end:0x0002166C align:4
+	.rodata     start:0x00000A18 end:0x00000A80 align:8
+	.bss        start:0x00006988 end:0x000069B0 align:8
+
+rel/movie_module/sfd_tst.c:
+	.text       start:0x0002FE60 end:0x00030BF8 align:4
+	.rodata     start:0x00000F00 end:0x000010A8 align:8
+	.bss        start:0x0001B740 end:0x0001B758 align:8
+
+rel/movie_module/dct_ac.c:
+	.text       start:0x00004A38 end:0x00004E14 align:4
+	.rodata     start:0x00000590 end:0x000005B8 align:8
+	.bss        start:0x00000798 end:0x00000BA0 align:8
+
+rel/movie_module/sfd_mpv.c:
+	.text       start:0x000267C0 end:0x0002A85C align:4
+	.rodata     start:0x00000BD8 end:0x00000C10 align:8
+	.bss        start:0x000096A0 end:0x0001B730 align:8
+
+rel/movie_module/sfd_mpv_tables.c:
+	.rodata     start:0x00000C10 end:0x00000C78 align:8
+
+rel/movie_module/sfd_mpvf.c:
+	.text       start:0x0002A85C end:0x0002ACA8 align:4

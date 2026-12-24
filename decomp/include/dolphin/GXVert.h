@@ -1,0 +1,32 @@
+#ifndef DOLPHIN_GXVERT_H
+#define DOLPHIN_GXVERT_H
+
+#include "dolphin/gx.h"
+
+/* SDK-style immediate-mode vertex writes. Each attribute goes to the write-gather pipe in order.
+   They are inlines taking `const` arguments on purpose: MWCC then reloads constants and literal
+   pool values before every FIFO write, which is how retail's vertex code looks. */
+static inline void GXPosition3f32(const f32 x, const f32 y, const f32 z) {
+    GX_PIPE_STORE(f32, x);
+    GX_PIPE_STORE(f32, y);
+    GX_PIPE_STORE(f32, z);
+}
+
+static inline void GXTexCoord2f32(const f32 s, const f32 t) {
+    GX_PIPE_STORE(f32, s);
+    GX_PIPE_STORE(f32, t);
+}
+
+static inline void GXTexCoord2u16(const u16 s, const u16 t) {
+    GX_PIPE_STORE(u16, s);
+    GX_PIPE_STORE(u16, t);
+}
+
+static inline void GXColor4u8(const u8 r, const u8 g, const u8 b, const u8 a) {
+    GX_PIPE_STORE(u8, r);
+    GX_PIPE_STORE(u8, g);
+    GX_PIPE_STORE(u8, b);
+    GX_PIPE_STORE(u8, a);
+}
+
+#endif

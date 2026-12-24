@@ -1,0 +1,20 @@
+Sections:
+	.text       type:code align:4
+	.ctors      type:rodata align:4
+	.dtors      type:rodata align:4
+	.rodata     type:rodata align:8
+	.data       type:data align:8
+	.bss        type:bss align:8
+
+rel/story/story_mode.c:
+	.text       start:0x00000000 end:0x00004108 align:4
+	.rodata     start:0x00000000 end:0x00000780 align:8
+	.data       start:0x00000000 end:0x00013FE0 align:8
+	.bss        start:0x00000000 end:0x00001960 align:8
+
+rel/story/story_mode_b.c:
+	.text       start:0x00004108 end:0x000065E4 align:4
+	.rodata     start:0x00000780 end:0x000007C8 align:8
+	.data       start:0x00013FE0 end:0x00014124 align:8
+	.bss        start:0x00001960 end:0x00001A71 align:8
+

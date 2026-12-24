@@ -365,6 +365,11 @@
 
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  .patch-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .patch-actions select, .patch-actions button { font: inherit; font-size: 12px; max-width: 100%; cursor: pointer; }
+  .patch-changes button { justify-self: start; font: inherit; cursor: pointer; }
+  .patch-changes { display: grid; gap: 6px; margin-bottom: 14px; font-size: 13px; }
+  .patch-changes textarea { font: 12px ui-monospace, monospace; width: 100%; resize: vertical; }
 </style>
 
 <div class="app">
@@ -386,6 +391,7 @@
       <button class="tab" role="tab" data-view="sprints" aria-selected="false">Sprints</button>
       <button class="tab" role="tab" data-view="roadmap" aria-selected="false">Roadmap</button>
       <button class="tab" role="tab" data-view="backlog" aria-selected="false">Backlog</button>
+      <button class="tab" role="tab" data-view="patches" aria-selected="false">Patches</button>
       <button class="tab" role="tab" data-view="activity" aria-selected="false">Activity</button>
     </div>
     <div class="filters">
@@ -438,6 +444,7 @@
   </div>
 </div>
 
+<script src="patches.js"></script>
 <script>
 "use strict";
 
@@ -493,12 +500,13 @@ const TASKS = [
   {"id": "GXP-6", "epic": "P1", "sprint": 2, "pts": 2, "prio": "Critical", "deps": [], "title": "Set up Docker", "desc": "Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.", "ac": ["Both images run.", "The compile check gives 503 OK and 2 FAIL for the whole tree."]},
   {"id": "GXP-7", "epic": "P1", "sprint": 2, "pts": 3, "prio": "Critical", "deps": ["GXP-6"], "title": "Set up the PS3", "desc": "Prove the path from the PC to the console before any game code runs. Proof: a check on a real console.", "ac": ["A PSL1GHT sample package starts on the console.", "Its log reaches the PC.", "A person confirms it on a real PS3."]},
   {"id": "GXP-8", "epic": "P2", "sprint": 3, "pts": 8, "prio": "Critical", "deps": ["GXP-5", "GXP-6"], "title": "Copy the Melee platform layer", "desc": "Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. Proof: a check on the PC, in Docker.", "ac": ["gx, os, dvd, pad, vi, audio and sdk compile with GX's SDK headers.", "Licence notices are kept."]},
-  {"id": "GXP-9", "epic": "P2", "sprint": 3, "pts": 2, "prio": "High", "deps": ["GXP-5"], "title": "Fix the last 2 source files", "desc": "boot_picture.c needs a boot image. dsp_task.c has a parameter with no name on line 31. Proof: a check on the PC, in Docker.", "ac": ["505 of 505 files compile.", "The boot image comes from the user's disc at build time."]},
+  {"id": "GXP-9", "epic": "P2", "sprint": 3, "pts": 2, "prio": "High", "deps": ["GXP-5"], "title": "Fix the last 2 source files", "desc": "boot_picture.c needs a boot image. dsp_task.c has a parameter with no name on line 31. Proof: a check on the PC, in Docker.", "ac": ["505 of 505 files compile.", "The boot image comes from the user's disc, and the program does not hold it."]},
   {"id": "GXP-10", "epic": "P2", "sprint": 3, "pts": 8, "prio": "Critical", "deps": ["GXP-5"], "title": "Write the 24 maths functions in C", "desc": "They are extra entry points inside assembly in src/dol/av/mathutil.c. Proof: a check on the PC, in Docker.", "ac": ["Each function has a test against the behaviour of the original assembly, with normal and edge values.", "All tests pass."]},
   {"id": "GXP-11", "epic": "P2", "sprint": 4, "pts": 3, "prio": "High", "deps": ["GXP-5"], "title": "Join the RELs into one program", "desc": "The game ships as one DOL and 15 REL modules. The port links them as one program. Proof: a check on the PC, in Docker.", "ac": ["Each module has its own _prolog and _epilog names.", "The loader calls them in the original order."]},
-  {"id": "GXP-12", "epic": "P2", "sprint": 4, "pts": 5, "prio": "Critical", "deps": ["GXP-8", "GXP-9", "GXP-10", "GXP-11"], "title": "Link the game", "desc": "Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker.", "ac": ["The link has 0 undefined symbols and 0 unintended duplicates.", "Each stub is in a list.", ".got is below 64 KB with 0 r2off stubs."]},
+  {"id": "GXP-12", "epic": "P2", "sprint": 4, "pts": 5, "prio": "Critical", "deps": ["GXP-8", "GXP-9", "GXP-10", "GXP-11", "GXP-49"], "title": "Link the game", "desc": "Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker.", "ac": ["The link has 0 undefined symbols and 0 unintended duplicates.", "Each stub is in a list.", ".got is below 64 KB with 0 r2off stubs."]},
+  {"id": "GXP-49", "epic": "P2", "sprint": 4, "pts": 5, "prio": "Critical", "deps": ["GXP-5"], "title": "Fix the calls that only work on the GameCube", "desc": "Some game files call a function with missing arguments, use the result of a function that returns none, or declare its floats in another order. The GameCube's registers hid this; the PS3's calling convention does not. tools/callcheck.py lists the places. Proof: a check on the PC, in Docker.", "ac": ["tools/callcheck.py reports no call with missing arguments and no floats in another order.", "Each use of the result of a function that returns none is fixed, or is in a list with the reason that it is harmless.", "The matching build still passes."]},
   {"id": "GXP-13", "epic": "P3", "sprint": 5, "pts": 3, "prio": "Critical", "deps": ["GXP-12"], "title": "List every file format that holds pointers", "desc": "GameCube pointers use 4 bytes. PS3 pointers in this toolchain use 8. Proof: a written decision or file.", "ac": ["Models, textures, courses, skeletons, motion and tables are listed, each with its loader."]},
-  {"id": "GXP-14", "epic": "P3", "sprint": 5, "pts": 3, "prio": "Critical", "deps": ["GXP-13"], "title": "Test 4-byte pointers on one model struct", "desc": "Try __attribute__((mode(SI))) on a real game struct. If it fails, choose another method before GXP-15. Proof: a check on the PC, in Docker.", "ac": ["The struct has its GameCube size.", "A model file loads with correct values."]},
+  {"id": "GXP-14", "epic": "P3", "sprint": 5, "pts": 3, "prio": "Critical", "deps": ["GXP-13"], "title": "Test 4-byte pointers on one model struct", "desc": "Give the game 4-byte pointers with -mptr32, a new option of ps3dev's GCC. Proof: a check on the PC, in Docker.", "ac": ["The struct has its GameCube size.", "A model file loads with correct values."]},
   {"id": "GXP-15", "epic": "P3", "sprint": 6, "pts": 5, "prio": "Critical", "deps": ["GXP-14"], "title": "Convert models and textures", "desc": "Start with fn_80078DA8 in src/dol/av/avdisp.c. Proof: a check on the PC, in Docker.", "ac": ["Struct sizes have compile-time checks.", "Every model and texture file on the disc loads without a fault."]},
   {"id": "GXP-16", "epic": "P3", "sprint": 6, "pts": 5, "prio": "Critical", "deps": ["GXP-14"], "title": "Convert courses", "desc": "Start with the OFFSET_TO_PTR code in src/rel/main_rel/stcoli.c. Proof: a check on the PC, in Docker.", "ac": ["Every course file loads.", "All converted pointers are inside the loaded file."]},
   {"id": "GXP-17", "epic": "P3", "sprint": 7, "pts": 5, "prio": "Critical", "deps": ["GXP-14"], "title": "Convert skeletons, motion and tables", "desc": "The remaining file types from GXP-13. Proof: a check on the PC, in Docker.", "ac": ["Every file of these types loads without a fault."]},
@@ -521,7 +529,7 @@ const TASKS = [
   {"id": "GXP-34", "epic": "P7", "sprint": 14, "pts": 8, "prio": "High", "deps": ["GXP-31"], "title": "Add screen reads and copies", "desc": "The game uses GXPeekZ, GXPeekARGB and GXCopyTex. Proof: a check on a real console.", "ac": ["Pixel and depth reads work.", "Shadows, reflections and screen effects are correct.", "A person confirms it on a real PS3."]},
   {"id": "GXP-35", "epic": "P7", "sprint": 15, "pts": 5, "prio": "High", "deps": ["GXP-32", "GXP-33", "GXP-34"], "title": "Check each course", "desc": "Compare the port with the original game. Proof: a check on a real console.", "ac": ["Each course is compared with the original.", "Each difference is fixed or accepted in writing.", "A person confirms it on a real PS3."]},
   {"id": "GXP-36", "epic": "P8", "sprint": 16, "pts": 5, "prio": "Critical", "deps": ["GXP-35"], "title": "Play sound effects", "desc": "Use the Melee AX program on an SPU. Proof: a check on a real console.", "ac": ["Engine, boost and menu sounds play with correct pitch and position.", "A person confirms it on a real PS3."]},
-  {"id": "GXP-37", "epic": "P8", "sprint": 16, "pts": 3, "prio": "High", "deps": ["GXP-36"], "title": "Add the low-pass filter", "desc": "GX USA uses DSP program 07f88145. Its voices carry filter data that the Melee code does not use. Proof: a check on a real console.", "ac": ["A filter test passes on the PC.", "Filtered sounds match the original by ear.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-37", "epic": "P8", "sprint": 16, "pts": 3, "prio": "High", "deps": ["GXP-36"], "title": "Find out if the game uses the low-pass filter", "desc": "Not needed for the USA game: its DSP program 07f88145 has the filter's code but always jumps over it. Only the PAL library gives a voice filter data. Proof: the original program.", "ac": ["The original program shows whether the filter runs."]},
   {"id": "GXP-38", "epic": "P8", "sprint": 17, "pts": 5, "prio": "Critical", "deps": ["GXP-36"], "title": "Play streamed music and voices", "desc": "The game uses CRI ADX and AHX. Proof: a check on a real console.", "ac": ["Music loops correctly.", "A 30-minute session has no gaps.", "A person confirms it on a real PS3."]},
   {"id": "GXP-39", "epic": "P8", "sprint": 17, "pts": 5, "prio": "High", "deps": ["GXP-38"], "title": "Play movies", "desc": "The game uses CRI Sofdec. Its speed on the PS3 is unknown. Proof: a check on a real console.", "ac": ["All movies play to the end with sound in time with the picture.", "A person confirms it on a real PS3."]},
   {"id": "GXP-40", "epic": "P9", "sprint": 18, "pts": 5, "prio": "Critical", "deps": ["GXP-39"], "title": "Save and load", "desc": "Store the memory card on the PS3 disk. Proof: a check on a real console.", "ac": ["Progress, settings, ghosts and custom machines survive a restart.", "A failed write does not damage the old save.", "A person confirms it on a real PS3."]},
@@ -529,6 +537,9 @@ const TASKS = [
   {"id": "GXP-42", "epic": "P9", "sprint": 19, "pts": 8, "prio": "High", "deps": ["GXP-41"], "title": "Check physics against the original", "desc": "Compare the port with the original game. Proof: a check on a real console.", "ac": ["The same recorded input gives the same race time on the port and on the original game.", "A person confirms it on a real PS3."]},
   {"id": "GXP-43", "epic": "P9", "sprint": 19, "pts": 5, "prio": "Critical", "deps": ["GXP-40"], "title": "Play every mode", "desc": "Check the whole game. Proof: a check on a real console.", "ac": ["Grand Prix, Story, Time Attack, Versus, Customize, Replay and Options each run from start to end.", "A person confirms it on a real PS3."]},
   {"id": "GXP-44", "epic": "P9", "sprint": 20, "pts": 3, "prio": "High", "deps": ["GXP-43"], "title": "Test long sessions", "desc": "Find freezes and memory loss. Proof: a check on a real console.", "ac": ["A 2-hour session has no freeze and no steady memory loss.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-50", "epic": "P6", "sprint": 12, "pts": 13, "prio": "Critical", "deps": ["GXP-28"], "title": "T1: 60 FPS at 640x448", "desc": "The original experience at its own resolution. Set by the owner. Proof: a check on a real console.", "ac": ["The console log shows 60 pictures in every second of a full race with 30 machines, from the countdown to the finish, on at least 3 courses.", "No seconds are left out but loading, and the log has no dropped draws.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-51", "epic": "P9", "sprint": 20, "pts": 13, "prio": "High", "deps": ["GXP-50"], "title": "T2: 60 FPS at 1280x720", "desc": "High definition. Starts when T1 has passed. Proof: a check on a real console.", "ac": ["The game draws at 1280x720, not a scaled 640x448 picture.", "The T1 test passes at this resolution.", "A person confirms it on a real PS3."]},
+  {"id": "GXP-52", "epic": "P9", "sprint": 20, "pts": 13, "prio": "High", "deps": ["GXP-51"], "title": "T3: 60 FPS at 1920x1080", "desc": "The final goal. Starts when T2 has passed. Proof: a check on a real console.", "ac": ["The game draws at 1920x1080, not a scaled picture.", "The T1 test passes at this resolution.", "A person confirms it on a real PS3."]},
   {"id": "GXP-45", "epic": "P10", "sprint": 21, "pts": 2, "prio": "Critical", "deps": ["GXP-42", "GXP-44"], "title": "Build from clean", "desc": "Prove that the written steps are complete. Proof: a check on the PC, in Docker.", "ac": ["A new clone builds the package in Docker with only the written steps."]},
   {"id": "GXP-46", "epic": "P10", "sprint": 21, "pts": 2, "prio": "Critical", "deps": ["GXP-45"], "title": "Check the package", "desc": "Check what the release contains. Proof: a check on the PC, in Docker.", "ac": ["It has no game data.", "Licence files and credits are included."]},
   {"id": "GXP-47", "epic": "P10", "sprint": 21, "pts": 5, "prio": "High", "deps": ["GXP-46"], "title": "Test with other people", "desc": "Use consoles that did not take part in the work. Proof: a check on a real console.", "ac": ["At least 3 people test it on their own consoles.", "No crash report is open.", "A person confirms it on a real PS3."]},
@@ -542,26 +553,201 @@ const SEED_STATUS = {
   "GXP-1": "done",
   "GXP-2": "done",
   "GXP-3": "done",
-  "GXP-4": "todo",
-  "GXP-5": "todo",
-  "GXP-6": "todo",
-  "GXP-7": "todo"
+  "GXP-4": "done",
+  "GXP-5": "done",
+  "GXP-6": "done",
+  "GXP-7": "done",
+  "GXP-8": "done",
+  "GXP-9": "done",
+  "GXP-10": "done",
+  "GXP-11": "done",
+  "GXP-12": "done",
+  "GXP-14": "prog",
+  "GXP-19": "done",
+  "GXP-20": "done",
+  "GXP-21": "done",
+  "GXP-22": "done",
+  "GXP-36": "prog",
+  "GXP-37": "done",
+  "GXP-49": "done",
+  "GXP-50": "done",
+  "GXP-51": "prog"
 };
-const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true]};
+const SEED_AC = {"GXP-1": [true], "GXP-2": [true], "GXP-3": [true], "GXP-4": [true, true], "GXP-5": [true, true, true], "GXP-6": [true, true], "GXP-7": [true, true, true], "GXP-8": [true, true], "GXP-9": [true, true], "GXP-10": [true, true], "GXP-11": [true, true], "GXP-12": [true, true, true], "GXP-14": [true, false], "GXP-19": [true, true], "GXP-20": [true, true], "GXP-21": [true, true], "GXP-22": [true], "GXP-37": [true], "GXP-49": [true, true, true]};
 const ACTIVITY = [
   {"date": "2026-12-21", "task": "GXP-1", "who": "Claude", "text": "Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4."},
   {"date": "2026-12-21", "task": "GXP-2", "who": "Claude", "text": "Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3."},
   {"date": "2026-12-21", "task": "GXP-3", "who": "Claude", "text": "Done: 6 risks recorded. See HANDOFF.md section 5."},
+  {"date": "2026-12-21", "task": "GXP-4", "who": "Claude", "text": "Toolchain decided by the owner: PSL1GHT and ps3dev only. Shortcomings go in docs/PSL1GHT-fixes.md."},
+  {"date": "2026-12-21", "task": "GXP-14", "who": "Claude", "text": "Early test: mode(SI) pointers keep a 4-byte layout on GCC 7.2 and 13.2 in a small struct. Not tested on a game struct."},
+  {"date": "2026-12-21", "task": "GXP-7", "who": "Claude", "text": "The owner confirms on a real PS3: the RSX test package (title ID FZGX00099, image fzgx-ps3dev:1) starts and draws the whole test frame correctly. AC1 and AC3 are met. Still open: AC2, the log on the PC."},
+  {"date": "2026-12-21", "task": "GXP-5", "who": "Claude", "text": "Done: decompilation 8da551c26 is merged into decomp/ with its history. A clean clone of this repository still builds 16 files OK in WSL. Game data and build output are ignored."},
+  {"date": "2026-12-21", "task": "GXP-6", "who": "Claude", "text": "Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it."},
+  {"date": "2026-12-21", "task": "GXP-4", "who": "Claude", "text": "Done: the owner approves USA only (GFZE01), single player and split screen without netplay, GPL-2.0-or-later for ps3/ (the root LICENSE is GPLv3, the decompilation is CC0), and the number limits of this plan, with the original 60 Hz target."},
+  {"date": "2026-12-21", "task": "GXP-7", "who": "Claude", "text": "Done: the logging build of the RSX test package ran on the owner's PS3 and its log reached the PC over UDP port 18194: 1920x1080, 0 dropped draws, 0 unknown opcodes, 60 presents a second for 42 seconds."},
+  {"date": "2026-12-21", "task": "GXP-4", "who": "Claude", "text": "The owner sets the bring-up resolution: 640x448, as the original renders, so its picture can serve as the reference. HD comes after that works well, most likely 1280x720 first. ps3/gx already renders 1:1 into a 640x528 surface, the size of the GameCube EFB, and scales only at presentation."},
+  {"date": "2026-12-21", "task": "GXP-8", "who": "Claude", "text": "Done: the platform layer of melee-ps3 401e6a2ac is adapted to F-Zero's SDK headers. All 34 objects of gx, os, dvd, pad, vi, audio and sdk (with 2 game files) compile with no undeclared functions, and both SPU programs build. Threads are new: the SDK's priorities and run queues, one thread at a time, each on its own PS3 thread. Host tests pass: threads with the game's own ADX manager, alarms, the game's heap, shaders, and 355 disc files (116 MB) equal to an independent reader. Each test fails when its code is broken on purpose. The matching build still gives 16 files OK. LICENSE and the notices are unchanged. Not yet adapted: the Melee tests of GX, audio and pads. Nothing here has run on a PS3 yet."},
+  {"date": "2026-12-21", "task": "GXP-12", "who": "Claude", "text": "Found for the link: 5 SDK files are left out because ps3/os replaces them (OSCache, OSContext, OSError, OSInterrupt, OSThread). The game still needs the locked cache calls (LCEnable, LCLoadBlocks, LCStoreBlocks, LCQueueWait) in avsystem.c and avcopy.c. Some game code calls functions without their arguments and relies on values left in registers: fixed in adx_mgc.c, still open for DVDOpen in avsupport.c. The THP functions fn_8003BCE4 and fn_8003BD78 are empty outside the original compiler."},
+  {"date": "2026-12-21", "task": "GXP-36", "who": "Claude", "text": "Risk: the Melee SPU program copies DSP program 4e8a8b21, but F-Zero USA uses 07f88145. The mixer settings and the filter may have another layout, so compare them before using the Melee mixer. Not checked yet."},
+  {"date": "2026-12-21", "task": "GXP-24", "who": "Claude", "text": "The game's GX library now draws through the PS3 renderer, in host tests only. All of its writes to the graphics pipe go through one hook, and the compiled game has no other write to the pipe's address. The test scene uses the game's NTSC mode, 640x448, and its picture is correct in the software renderer: colours, textures, a palette, lighting, skinning, blending, fog and an EFB copy. Three tests pass, and 8 deliberate faults are all found. The matching build still gives 16 files OK. Not run on a PS3 yet."},
+  {"date": "2026-12-21", "task": "GXP-24", "who": "Claude", "text": "Still open in the renderer: the copy filter that softens the interlaced picture has no effect, reads of single EFB pixels (GXPeekARGB, GXPeekZ in background_c.c and enemy_ctrl_c.c) give black and the far plane, and the software renderer of the tests always uses mip level 0."},
+  {"date": "2026-12-21", "task": "GXP-13", "who": "Claude", "text": "The GX library has pointers in its own objects too: the 8-byte user pointer in GXTexObj moved the fields after it and made GXInitTexObj write past the caller's 32 bytes, so palette textures were black. Fixed with PTR32 in types.h, a 4-byte pointer field, and size checks at compile time. So this list must cover structures that files declare in different ways, not only file formats."},
+  {"date": "2026-12-21", "task": "GXP-10", "who": "Claude", "text": "Larger than planned: mathutil.c has about 56 empty functions outside the original compiler, not 24. Others are in mathutil_vec.c (fn_8006FC1C, fn_8006FC5C), avdisp.c (fn_80078538, the 8-weight skinning), the reverb effects and the THP video code. Seven graphics functions of avdisp.c and gxutil.c are now in C, with tests."},
+  {"date": "2026-12-21", "task": "GXP-49", "who": "Claude", "text": "New task. tools/callcheck.py finds 135 calls with missing arguments (87 functions), 215 uses of a result that does not exist (62), 48 declarations with floats in another order (28) and 10 with a float result against an integer (4). Fixed so far: GXInitLightPos and GXInitLightDir."},
+  {"date": "2026-12-21", "task": "GXP-14", "who": "Claude", "text": "The owner approves a 4-byte pointer mode for ps3dev's GCC as an upstream patch, if it is good for the toolchain. A prototype, -mptr32, is about 35 lines. Its test passes in QEMU at every optimisation level, 437 of the game's 500 files compile with it, and pointer cast warnings go from 3,942 to 62. Not done: C++, second builds of the libraries, PSL1GHT itself, and a run on a PS3."},
+  {"date": "2026-12-21", "task": "GXP-49", "who": "Claude", "text": "In progress. 42 declarations with floats in another order are fixed with a macro that the original compiler does not see, and sin, acos, log, log10 and pow pass their arguments. The checker now also finds structures passed by value on one side and by pointer on the other: 54 places in 19 functions, and 9 places with such a result. Left: those, 131 calls with missing arguments, and 196 uses of a result that does not exist. The matching build still gives 16 files OK. The fixes compile, but no test runs these game functions yet."},
+  {"date": "2026-12-22", "task": "GXP-49", "who": "Claude", "text": "All known call problems in the game's files are fixed, except where the called function is still empty (GXP-10). Fixed under TARGET_PS3: the 54 places with a structure on one side and a pointer on the other, the missing arguments that the called function reads, and results that a wrapper dropped. Each missing value was read from the original's instructions before the call. The checker now ignores arguments that are never read, and has a list of the harmless places with the reasons. With seven old faults put back in a copy, it reported six; the seventh did not compile. It now reports only 83 uses of a result from 6 empty maths functions. Matching build: 16 files OK. All host tests pass, but none of them runs most of the changed game functions, and nothing ran on a PS3."},
+  {"date": "2026-12-22", "task": "GXP-10", "who": "Claude", "text": "__cvt_fp2unsigned, __div2i and __shl2i are in C. runtime_test compares the first and the last with the original's instructions, about 1 million cases, and __div2i with 3 values worked out by hand. It showed that a NaN converts to 0xFFFFFFFF, not 0 as ps3_msl_math.h had it (the header comes from melee-ps3). To check: game files that cast a negative float to an unsigned get 0 on the GameCube, but not from GCC."},
+  {"date": "2026-12-22", "task": "GXP-10", "who": "Claude", "text": "Done. All empty maths and assembly functions of the game's files are in C, and a new kind of test checks them: ps3/tests/gekko.c interprets the original's machine code, read from the user's disc when the test runs, beside the port's code. mathutil_test: 110 functions, 484,000 calls, every result the same bit for bit, except that the GameCube replaces denormal results with 0 and a NaN can have other bits. kernels_test: both reverbs, cross talk, chorus, 8-weight skinning, the JPEG decoder and the movie player's two colour converters, which wrote rows and not GX tiles before. 16 of 17 faults put into copies were found; the last was in a function that the test does not run. A search for functions that are empty in the port and not in the original finds only hardware, debugger and unused ones."},
+  {"date": "2026-12-22", "task": "GXP-10", "who": "Claude", "text": "Compiler settings that the game needs, found by these tests: signed char, wrapping integers, and a multiply and add fused within one expression but not across statements. GCC 13 does not have the last, so docker/ps3 now builds the C compiler with upstream/ps3toolchain/gcc-13.2.0-fp-contract-on.patch. Bugs found on the way and fixed: tan was wrong above 45 degrees (so the camera's projection too), acos and pow gave 0 and not NaN for a bad argument (long has 8 bytes), a shift by more than 31 was removed, and floats below 0 became a large unsigned number and not 0 (9 files use F32_TO_U32 now)."},
+  {"date": "2026-12-22", "task": "GXP-10", "who": "Claude", "text": "Kept as in the original: the hi reverb's delay is one sample whatever its setting, because the original stores its pointer in the wrong place, and the chorus takes its filter row from the wrong bits. Not the same: the GameCube replaces denormal results with 0 and the port does not; no effect is known."},
+  {"date": "2026-12-22", "task": "GXP-49", "who": "Claude", "text": "Done. With the maths functions in C the checker found 5 more files with floats in another order: phys.c and effect_car.c (lbl_8006D5F0), accessory.c, bg_san.c and cloth.c (lbl_8006D118). They are fixed and tools/callcheck.py reports nothing. Matching build: 16 files OK."},
+  {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "For the decision on 4-byte pointers before P3: more code that only works with them. avdisp.c allocates its pointer table as count * 4 and THPDec.c uses fixed byte offsets into a structure with pointers. The ADX sound library uses long for 4-byte fields, which -mptr32 does not change."},
+  {"date": "2026-12-22", "task": "GXP-9", "who": "Claude", "text": "Done. All 505 source files are accounted for: 498 compile and the port replaces 7 (6 SDK files, and the loader of the encrypted main module). dsp_task.c needed no change with GCC 13.2. Changed: the boot picture comes from main.dol on the user's disc each time the program starts, not at build time, so the program never holds it. module_test compares it with the disc, byte for byte."},
+  {"date": "2026-12-22", "task": "GXP-11", "who": "Claude", "text": "Done. All modules are compiled into the program, each with entry points and variables of its own. The game's loader is unchanged: it still reads each module's file from the disc and calls OSLink, and ps3/os/module.c then resets that module's variables and returns its entry points. module_test loads all 13 module files from the disc with the game's own code, 12 modes and 3 rounds, and checks the order of the calls and that the variables are fresh each time. It found 6 of 6 faults put into copies. A PS3 link with ps3/melee.ld puts the variables in the right place. The modules' own code does not run in this test, and nothing ran on a PS3."},
+  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "Found for the link: the game reads past the end of one variable into the next, at 275 places in 29 files (GCC's -Warray-bounds and -Wstringop warnings; car.c has 62, som.c 30, camera.c 25). It needs the original order and distance of the variables, which GCC and the linker do not keep. Most names hold their original offset (lbl_1_data_1F1D8), so a linker script can put each one back. That is only exact if variables keep their size, so it needs the 4-byte pointers of GXP-14 first."},
+  {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "More evidence for -mptr32 across the whole game: the 275 places in GXP-12 need the original distances between variables, and an 8-byte pointer in a table moves all that follows. Recommended: make -mptr32 complete enough for the game before P3."},
+  {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "In progress, with a better method than mode(SI). ps3dev's GCC now has -mptr32 (4-byte pointers and size_t) and -mlong32 (4-byte long), and the game's files and the layer that shares their structures use them. Compared with the same compiler's real 32-bit mode, every structure of the 498 files has the same layout; before, about 20 more differed because long has 8 bytes. The *_cell.c files keep 8-byte pointers for PSL1GHT, and tools/abicheck.py (make abicheck) finds a structure or variable that differs between the two kinds: none does, and it found 2 of 2 faults put into a copy. All host tests pass in the new mode, and the matching build gives 16 files OK. Left: load a model file (AC2), and a run on a PS3."},
+  {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "Testing the option with GCC's own tests (about 1,650 C programs, in QEMU) found faults in the prototype, now fixed: a compiler crash for 64-bit constants (123 tests at -O0), constructors, thread-local variables and their debug information. Two tests still fail only with -mptr32: they give __builtin_setjmp a buffer of 5 pointers, which is too small. The same tests showed that the patch for -Os, listed as ready, was wrong: a function that keeps a float over a call never returned. It is fixed too. build/gcc-tests.pkg runs the patches' tests on a PS3; it has not run yet."},
+  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "ax/DSPCode.c, the program of the GameCube's sound chip, is left out: audio/ax_spu.c replaces it, and both defined axDspSlave."},
+  {"date": "2026-12-22", "task": "GXP-14", "who": "Claude", "text": "On 2026-12-22 the user ran build/gcc-tests.pkg on a PS3 (CECHH00): all 8 tests of the -mptr32, -mlong32 and -Os patches passed. These three are ready to submit, and so is -ffp-contract=on, which only changes generated code and was checked in QEMU. The board has a Patches tab with the state of each upstream fix."},
+  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "Done. make eboot (PS3) and make TOOLCHAIN=linux game_host (PC) link the whole game: 0 undefined symbols, 0 duplicates, .got 12 KB, 0 r2off stubs. sdk/stubs.c is the list of the calls that do nothing. The PS3 program has not run."},
+  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "tools/layout.py puts 8,111 variables at their original distances from each other, and checks each linked program: 0 are elsewhere. ps3/layout.txt has the offsets, from the matching build. 90 have no place: 65 are not in the original (GCC's switch tables, for example), and 25 are local constants with the same name. Still open: GCC may assume that an access past the end of one variable does not reach the next one, and change the order of such accesses."},
+  {"date": "2026-12-22", "task": "GXP-12", "who": "Claude", "text": "Found and fixed on the way: files had a copy of __OSBusClock and __OSCoreClock each, with the value 0; the game's strlen called itself; sinf with cosf, and malloc with memset, became calls to the system's library; som.c returned the address of a local variable, which GCC makes NULL; the game writes to a string (ja.gmo becomes en.gmo). The game's C library now has names of its own (msl_), and the build fails if the game uses another function of the system's than memcpy and memset."},
+  {"date": "2026-12-22", "task": "GXP-19", "who": "Claude", "text": "First run of the whole game on the PC: it starts, draws 5 frames, loads the strings, the font, bmp_com.tpl.lz and cardata.lz, and stops when the sound starts (see GXP-36)."},
+  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19."},
+  {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "Development environment brought up to date. WSL: ps3dev nightly-2026-12-18 with PSL1GHT 4c139d963 in /usr/local/ps3dev (GCC 7.2 before, 13.2 now); all 45 samples build. Docker: fzgx-ps3dev:4 and ppc64-qemu-test:6 with the same PSL1GHT. All checks and both links give the same results as before. New upstream finding: entry 16 of docs/PSL1GHT-fixes.md."},
+  {"date": "2026-12-22", "task": "GXP-6", "who": "Claude", "text": "The owner tested the msgdialog patch on a PS3 and opened PSL1GHT pull request 204. The Patches tab has buttons for the PS3 result and the pull request, and saves to plan/patches.js."},
+  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "The mixer now does exactly what the game's own sound program does. tests/dsp.c runs that original program (after Dolphin's DSP interpreter, GPL-2.0-or-later), and tests/ax_test.c gives both the same random voices and commands: 120 cases of 12 frames in 13 groups, every buffer and voice the same bit for bit. The SPU program has 41 KB. Not heard on a PS3 yet."},
+  {"date": "2026-12-22", "task": "GXP-36", "who": "Claude", "text": "What F-Zero's program does differently from Melee's: voices of 236 bytes, other mixer bits, samples between the two newest ones, a delay of up to 32 samples between the ears, a compressor for loud frames, and the Pro Logic 2 commands. The filter type of the resampler (type 0) is not there, as no call for it was found in the game."},
+  {"date": "2026-12-22", "task": "GXP-37", "who": "Claude", "text": "Not needed. The original USA sound program has the filter's code but always jumps over it, and the USA library has no filter fields in a voice; only the PAL version has them."},
+  {"date": "2026-12-22", "task": "GXP-19", "who": "Claude", "text": "Done. The whole game runs on the PC with sound: 2,397 frames in 110 seconds, no fault, 0 dropped draws, 200 sound command lists a second and no silent ones. The PC build now plays sound at real speed, and FZGX_HOST_SOUND=file saves it."},
+  {"date": "2026-12-22", "task": "GXP-20", "who": "Claude", "text": "Done. The game opens its files from the disc image, and the compressed ones unpack: the logo, the menus and the name entry screen are drawn from them."},
+  {"date": "2026-12-22", "task": "GXP-21", "who": "Claude", "text": "In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title."},
+  {"date": "2026-12-22", "task": "GXP-21", "who": "Claude", "text": "Done. A saved image shows the title: the 3D scene, the logo and PRESS START. The name can be entered and registered, the save file is written, and a second start loads it without asking again."},
+  {"date": "2026-12-22", "task": "GXP-22", "who": "Claude", "text": "Done. Scripted buttons go from the title through Grand Prix to Mute City: Twist Road, with 30 machines. One run stayed on the grid while the others raced: 109 seconds of race, 8,593 frames, no fault, 0 dropped draws. In another the player raced at 840 km/h and retired after 49 seconds. Pictures of the course view, the grid and the race look right, less the effects of GXP-24. All on the PC; nothing of this has run on a PS3 yet."},
+  {"date": "2026-12-22", "task": "GXP-22", "who": "Claude", "text": "What stopped the race before: a colour passed as a structure where its address is expected (fn_1_49514, fn_800736C0), text and a float in another order (fn_1_52968, fn_1_4CF3C), and a wrong bit in the C version of the JPEG bit reader, which spoiled the pictures on the course's screens. kernels_test now decodes 6 of those pictures beside the original program: the same bit for bit."},
+  {"date": "2026-12-22", "task": "GXP-49", "who": "Claude", "text": "tools/callcheck.py looks at more: functions with variable arguments, and 8-bit or 16-bit arguments and results. The GameCube's compiler extends these again on the other side; on the PS3 each side trusts the other. 281 declarations had another width than the definition and are fixed. It reports nothing now. Matching build: 16 files OK."},
+  {"date": "2026-12-22", "task": "GXP-24", "who": "Claude", "text": "Still open, seen in the race: indirect texturing, a TEV compare stage and the constant destination alpha are not drawn as on the GameCube. The near plane does not clip on the RSX, as the depth is clamped; the GameCube clips there."},
+  {"date": "2026-12-22", "task": "GXP-24", "who": "Claude", "text": "The three missing effects of the race are drawn: TEV compare stages, indirect texturing and the constant destination alpha. Machines now cast shadows in their own shape, and the machine select screen shows the machine in its dial, which was empty. On the title, in the menus and in a race the renderer reports nothing it cannot draw. prog_test compares 12,000 random TEV setups and 20,000 indirect ones with integer arithmetic; all match, and three deliberate faults are found. All on the PC; not run on a PS3 yet."},
+  {"date": "2026-12-22", "task": "GXP-24", "who": "Claude", "text": "Cost to measure on the console: the RSX cannot blend by one alpha and write another, so a blended draw with a constant alpha is drawn twice, first the alpha alone. In a race that is up to 550 more RSX draws a frame, about a third of all. The heartbeat log counts them as alpha passes."},
+  {"date": "2026-12-22", "task": "GXP-32", "who": "Claude", "text": "Drawn since the work on GXP-24, except the bump alpha and matrices taken from a texture coordinate, which the source does not use. The renderer says so in the log if one comes. Open: reference images and a real PS3."},
+  {"date": "2026-12-22", "task": "GXP-33", "who": "Claude", "text": "The destination alpha is drawn since the work on GXP-24. Logic operations are not. Open: reference images and a real PS3."},
+  {"date": "2026-12-22", "task": "GXP-22", "who": "Claude", "text": "For pictures from the PC build: textures the game copies from the screen once and keeps, such as the 30 shadows, need their frame drawn too. FZGX_HOST_ALSO=from-to does that; without it they show old memory."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "The package is ready for the console. `make pkg LOG_IP=<address>` builds it with the network log. In the RPCS3 emulator it boots with 185 MB free (137 MB after the game's own memory), and a button script drives it from the save question through the menus into a race on Mute City. In 225 seconds there were 0 dropped draws, no silent audio and no crash. This is an emulator on a PC, not a PS3, so the task stays open."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "The first start crashed at its first system call: the linker script was older than PSL1GHT's import tables. melee.ld follows them now, and the link fails if imports are left out. Entry 17 of PSL1GHT-fixes.md has a fix for everyone."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "Speed in the emulator: 60 frames a second in the menus and about 33 at the start of the race with all 30 machines, where the thread that prepares the RSX's commands is busy 75% of the time. Loading converts about 10 MB of textures a second. A PS3 will differ, so its log comes before any work on speed."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "Runs on a real PS3 (CECHH00), checked by the user: the game starts from the package and plays, looks correct, and lighter scenes run at full speed. The console's network log works too, but nobody was listening when it started, so the lines with the boot and the free memory are still to be seen from a console."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "From the console's log, about a minute of play: mostly 50 to 60 pictures a second, with short drops, 0 dropped draws and no silent audio."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "Fixed: music stuck on a short piece of sound while a new scene loaded. The game waited for the graphics in a loop with no system call, and the port can only change threads at one, so the music thread stood still: up to 3.3 seconds on the console. The wait sleeps now and lets the other threads run. In RPCS3 the longest wait went from 2.8 s to 0.05 s, and a search of the recorded sound finds the 0.19 s loop 5 and 6 times before and 0 times after. To be confirmed on the PS3."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "The user first heard no music on the title screen, then it played on the same package. It also played in every emulator run that reached the title. Not treated as a fault."},
+  {"date": "2026-12-22", "task": "GXP-24", "who": "Claude", "text": "On a real PS3 (CECHH00) the title screen shows, checked by the user. One fault: the Green Plant demo had no road."},
+  {"date": "2026-12-22", "task": "GXP-24", "who": "Claude", "text": "Fixed: the missing Green Plant road. Two functions that choose models by distance read their constants from behind another table, where the original compiler had put them. In this build they read zeros, so every model that fades with distance was missing: the road and all the trees. A search of all 497 game objects found no other constant table read this way. Seen in RPCS3; a PS3 check is still needed."},
+  {"date": "2026-12-22", "task": "GXP-25", "who": "Claude", "text": "On a real PS3 the user drove a whole race with the controller."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "From the console's log of that race: 60 pictures a second for most of it, 39 to 53 at the start with 30 machines, and 41 to 43 where most of the course is visible in the final lap. No silent audio. 887 draws were counted as dropped after the finish; the log now separates draws that the game itself hides from real failures."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "Less drawing for the same picture: at the start of the race 900 of 2,100 draws a frame were second passes that only wrote a fixed alpha. Opaque surfaces now need one pass, which removes about 80% of them in a race and 90% in the title demo. The host check drew 729 visible items both ways: no pixel differs in colour, alpha or depth. The gain on a PS3 is not measured yet."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "Open: in a race, one draw a frame uses two textures at address 0. The music can still stop for up to 0.37 s in two places."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The owner set three speed targets, to be met in order: T1 is 640x448, T2 is 1280x720 and T3 is 1920x1080, each at a sustained 60 pictures a second. The owner calls them M1 to M3; the plan already uses those names. When a target is not met: profile, find the cause, change one thing, measure again."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "Until the PS3 is available again, RPCS3 gives the figures. They compare two builds and find wasted work, but they do not pass a target."},
+  {"date": "2026-12-22", "task": "GXP-52", "who": "Claude", "text": "Duskdega reaches 60 pictures a second at 1080p, but its game runs at 30 Hz and an SPU makes every second picture. F-Zero GX runs its game code 60 times a second, so only part of that method applies."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "A benchmark plays the title demo's races one after the other (bench.txt in USRDIR: pictures a course, then the courses) and reports each course's times and slowest pictures. It covers 20 courses, among them both of Sand Ocean. The start of a race with 30 machines is measured apart, as the demo does not show it."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The next picture is now built while the graphics thread draws the last one. From the console's log before that change, the main thread needs about 16.8 ms a picture at the race start, so it is the limit there. tools/ppeprof estimates the PPE's cost of each function in QEMU. Its times are too low for a console: use it to compare two builds only."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "Done to cut that work: textures kept in the RSX's own formats, one pass for additive blends (RPCS3: 5 to 18% less waiting for the RSX), and matrices loaded as floats (ppeprof: main thread 6.4 to 5.5 ms a picture at the race start). One pass for opaque textures gave no gain that RPCS3 can show."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "GCC now lays out the game by counts from a real race and 20 courses (ps3/profile.tar.xz). ppeprof at the race start: main thread 5.47 to 4.83 ms a picture, graphics thread 7.12 to 6.37 ms. RPCS3 on courses 15, 10 and 26, two runs of each build: main thread 6 to 7% less, graphics thread 9 to 14% less. Record the counts again before a release: changed code has none."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The profile brought out seven local buffers in the game that are too small for what is written to them. They can overwrite saved registers, and two of them crashed the game. All seven have the right size in the port. A check of every saved register then found no more in a full race and on the 20 courses."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The graphics thread skips checks for registers that did not change (ppeprof at the race start: 6.4 to 5.6 ms a picture), and the game scales material colours in integers (main thread 5.07 to 4.96 ms). Four self checks found no difference over a race."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The game now uses three SPUs: sound, vertices, and a new one that reads the GX commands. That one passes on only the register writes that change something: 60% of them in the demo races. Random streams give the same draws both ways (210,000 compared), and so do 25 pictures on 4 courses. ppeprof: graphics thread 5.68 to 5.22 ms a picture at the race start. RPCS3 shows no gain: its graphics thread takes 3 to 7% longer with the reader. Only a console can decide."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "For the next console session: the package is build/fzgx.pkg. The file options.txt in USRDIR takes no-reader (the graphics thread reads the commands) and no-overlap (the game waits for each picture's drawing). Run the benchmark (bench.txt: 900 15,10,26) with no options, then with each one, and the race start once with and once without the reader."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The port has an options menu: SELECT, or Z and START on a GameCube pad. The game stands still while it is open, but its sound goes on. It has three options so far: the SPU command reader (off at first), frame overlap (on) and a panel with the frame rate and times. They change at once, also in a race, and are kept in options.txt. Checked in the host build and in RPCS3; not yet on a PS3."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "The tests of the live switch found an old fault from the Melee port's code: the game could wait forever for room in the command ring if the graphics thread emptied it at the wrong moment. A test with an added delay hangs the old code each time, and not the new code."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "For the next console session, in place of the earlier note (no-reader and no-overlap are gone): set the options in the SELECT menu. Run the benchmark (bench.txt: 900 15,10,26) with the menu's first settings, then with SPE commands on, then with frame overlap off. Watch the race start with SPE commands off and on, with the times panel shown."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "Materials are recorded once and replayed: the original setup ran for each of about 900 materials a picture. ppeprof: main thread 4.95 to 4.56 ms a picture at the race start, 3.80 to 3.31 ms in the race intro. RPCS3, main thread: 7 to 10% less on courses 15, 10 and 26. The registers at each draw are the same as before in 1,135 demo race pictures on 20 courses. Not yet on a PS3."},
+  {"date": "2026-12-22", "task": "GXP-50", "who": "Claude", "text": "Open: course 25 of the benchmark does not always give the same pictures. In about 1 run of 7, the last part of its first picture has 44 fewer draws. The build before the material change does it too, so something in the game there depends on timing. The cause is not known."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "GX writes that change nothing are left out: in a race 85% of the texture matrices, 54% of the position matrices and 87% of the TEV colours were already loaded. ppeprof, a picture: graphics thread 4.97 to 4.61 ms at the race start and 5.29 to 4.75 ms in the intro; main thread unchanged at the start (4.56 and 4.59 ms), 3.31 to 3.18 ms in the intro. The registers at each draw are the same as before in 1,135 demo race pictures; two self checks found no difference in 250,000 cases each. Not yet on a PS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "For the next console session: build/fzgx.pkg has the options menu, the recorded materials and the skipped writes. First the race start with the times panel, with SPE commands off and then on. Then the benchmark (bench.txt: 900 15,10,26) with the menu's first settings, with SPE commands on, and with frame overlap off."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "On the PS3, a race on Mute City runs at 59.94 FPS nearly throughout, seen by a person and in the log. The start with all 30 machines falls to 52 FPS for about two seconds (SPE commands on). There the main thread works 10.6 ms a picture and the graphics thread 13.6 ms on average, both under the 16.7 ms limit, so single long pictures are the likely cause. The averages cannot show them. T1 is not met yet."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The heartbeat now logs each picture that misses a retrace, with the time of each part of the game's frame and of the drawing (ps3/os/late.c). It works in RPCS3. For the next console session: the race start with SPE commands off, then on."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Correction to the note on the race start: the log of late pictures shows no long picture there. On the PS3 the game's thread works a steady 8.5 to 10 ms, but each picture takes about 19.2 ms, so it starts about 2.5 ms later after each retrace until it misses one: about every fifth retrace. It starts on time when the GP thread is idle at the retrace. So the wake-up seems to wait for the GP thread. The cause is not proven yet."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "A test of that is in build/fzgx.pkg: the option FAST WAKE-UP (on at first) runs the interrupt threads and the game's thread before the GP thread. The log has the time from each retrace to the game. In RPCS3 it is about 0.1 ms with the option on and off, so only a console can decide. SPE commands are on at first now: on the PS3's starting grid the GP thread needs 6.0 us a draw with them and 7.1 us without."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "PS3 and RPCS3 in matched scenes (Mute City, SPE commands on), ms a picture. Course introduction: main thread 4.7 to 6.4 and 1.1 to 1.5, GP thread 3.6 to 7.8 and 1.1 to 2.4. Starting grid: main thread 7.3 and 1.7, GP thread 11.1 and 3.4. So the PS3 takes 3 to 5 times as long."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Open: the course introduction on the PS3 has 2 or 3 stops of 30 to 60 ms, when a new view brings about 100 display lists to convert in one picture (0.6 ms each). A limit of 8 KB of lists a picture was tried on the host and taken out: it spreads the work over about a second, and the cost of the unconverted lists was not measured. Better: convert them while the course loads, or on an SPU."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "For the next console session: the start of a Mute City race with FAST WAKE-UP on, then again with it off (SELECT menu), with the logger running."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Open: one host run in ten drew course 17 differently from picture 2453 on (61 fewer draws). Older builds did not in 12 runs, so a fault in the new code is not ruled out; it looks like the timing variation known from course 25."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The stops of 30 to 60 ms in the course introduction: found and fixed on the host. Once 4,096 display lists had been converted, each new one read the whole table of lists (500 KB) for entries that were not there to find. Modelled time of the list calls in that scene: 820 to 211 us a picture. This replaces the plan to convert the lists while the course loads. It needs a check on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Drawing thread: the last 256 texture lookups are kept by their registers, and what a draw of a cached display list reads is in one cache line, with the next list's fetched ahead. Modelled: 3.50 to 3.23 us a draw on the starting grid, 3.37 to 3.08 us in the course introduction. The gain of the fetch ahead is not in the model, and none of this has run on a PS3. All 1,135 race pictures compared on 20 courses are the same as before."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Next console session, with build/fzgx.pkg: the Mute City start with FAST WAKE-UP on, then off (SELECT menu, about 15 s after GO each); whether the stops in the course introduction are gone; then the benchmark (bench.txt: 900 15,10,26). Look at reflections, shadows, the Green Plant road and the opening movie."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "PS3 result, one lap of Mute City with FAST WAKE-UP on: the course introduction had no late pictures, so the stops of 30 to 60 ms are gone. After GO two seconds were at 56 and 58 FPS (6 late pictures); the rest of the lap was at 60. Before, the start fell to 52. The game's thread still starts up to 6.9 ms after the retrace in those two seconds, so the thread priorities are not the whole cause. FAST WAKE-UP off was not measured."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Fixed: Quit in the race's menu stopped the game with a black screen. Not caused by FAST WAKE-UP. The first picture of the menu module (sel) reads memory from before its course table, as no sub-mode is set yet. On the GameCube that is the module's block for its variables, which OSLink clears; the port's OSLink did not clear it, so data of the race was called as functions. It is cleared now, for every module, and module_test checks it. Race, quit, race, quit works on the host and in RPCS3. It needs a check on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Quit in the race's menu works on the PS3: back to the menu, and a second race after it. Seen by a person, with nothing wrong in the picture or the behaviour."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "PS3, FAST WAKE-UP on and off, one start of Mute City each: the slowest second after GO is 54 FPS on and 55 off, and both course introductions stay at 60. Off, the late pictures come when the game's thread starts 6 to 9 ms after its wake-up. On, it mostly starts in time, but the drawing thread needs 14.4 ms a picture, not 12.0, and the game waits about 7 ms for it. The order of the two threads only moves the delay, so the start needs less work in them. Next: the drawing thread's vertex and texture work, and the game's step of 9 to 10 ms."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "SPE commands are no longer an option: an SPU always reads the graphics commands first. The GP thread still reads them if the SPU does not answer. An old options.txt with the setting is accepted, and the setting ignored."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "FAST WAKE-UP is taken out, as it did not help: the threads have their earlier priorities again (interrupts and the GP thread 1001, the game's threads 1100). The log of late pictures stays. The options left are FRAME OVERLAP and PERFORMANCE."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The drawing thread writes the frequent RSX commands itself (gx/rsxcmd.h), not through librsx: about 20,000 calls a picture after GO, which the profiles on the PC did not show, as the test device there has none. A new host test, rsxcmd_test, compares 120,000 commands with librsx's own code, word for word: no difference. Their gain is only known after a PS3 test."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "A draw with the vertex layout of the last one sends one base offset (RSX method 0x1738), not up to 16 attribute offsets. Modelled at the race start, per picture: 0.30 to 0.08 ms. The command buffer and the indices in the ring are cleared in the cache before they are written, so the PPE does not read their old contents from memory, and only one draw in 7 is timed. 752 race pictures on 16 courses equal the references, and 1.1 million attribute checks show no difference. (Full races differ from run to run, so they cannot be compared; two ran without an error.) Courses 25, 27, 28 and 29 took the known other variant in one run; three more runs equal the reference. A race runs in RPCS3. To check on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "PS3 result, one Mute City start with the direct RSX commands: a draw after GO takes 4.8 to 5.1 us, not 5.5 to 6.5. The slowest two seconds after GO are at 58 and 57 FPS in the log (56 seen on the screen), before 54 or 55. The rest of the drive is at 60, but for one late picture 17 seconds after GO. No fault was reported with the vertex base offset, so it works on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Why the start still drops pictures, corrected: with the drawing thread first, the game's thread starts 6.6 to 8.5 ms after its wake-up, when the last picture is drawn. With FAST WAKE-UP it ran first and then waited 6.7 to 7 ms for the drawing. So the two take turns, as if on one hardware thread, although the PPE has two. Probably lv2 gives the woken thread the busy one; not proven. A new option, STAY AWAKE (on at first), lets the game's thread wait without sleep while the drawing thread works, and take the retrace itself. thread_test runs with it off, on and changing. It works in RPCS3, which does not show the problem. Next console session: a Mute City start with STAY AWAKE on, then off."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "PS3 result, a Mute City start with STAY AWAKE on: no gain. The slowest seconds are at 59, 54 and 59 FPS, and the game still starts 6.4 to 7.3 ms after the retrace in late pictures. The idea that lv2 holds up the game's thread was wrong; STAY AWAKE is taken out."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The cause of the dip at the start: the video on the screens over the start line. The game decodes one JPEG of 128x128 for each picture, in a thread of low priority. The original interrupts that thread at any point. The port's scheduler (ps3/os/thread.c) switches only at an OS call, so the game waited for the end of the decoding, and this took it past the retrace once its own work grew long. Found with a new line in the log: how long each game thread waits for its turn, and how long it keeps it."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The video is now decoded on an SPU (ps3/gx/jpegspu.c, 136 KB with its buffers), with the game's own decoder compiled as it is but for one table that needs an aligned address. The thread remains for a console where the SPU does not answer. RPCS3, 361 pictures decoded on both sides: about 17 bytes of 65536 differ, by 2 at most, from the SPU's rounding. 720 pictures in two races with a quit between: all ready for the next frame. Not measured on the PS3 yet. Next console session: a Mute City start."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "For later: nucleus-ps3 (ps3dev) runs its SPU work as short jobs on a libspumars queue, so that many kinds of work share the SPUs. The port gives each program an SPU of its own and so reserves 4 of 6, which is not the same as using them: the video's decoder works for about 7 seconds at the start of a race and only waits after that and in the menus. Its SPU is free for other work then, and is the first candidate for a shared queue. How busy the other three are is not measured. A queue is worth a try when more work moves there for T2 and T3. Its licence is MIT since 2026-12-23 (shagkur added it for this), so its code may be used in ps3/ with its copyright and licence text kept."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "PS3 result with the start line's video on an SPU: the hitch at the start is gone, by the log and by the tester. Mute City, a full race with 30 machines: 60 pictures in each of 85 seconds and none late. Casino Palace, about one lap, until a fall off the course: 60 in each of 67 seconds and none late. The game's thread takes 10.9 ms at most in a second's mean, the drawing thread 10.3. All 840 pictures of the video were decoded; 2 were not ready for the next frame. Late pictures remain only at scene changes and loading. T1 has 1 of its 3 full races; two other courses are left, Sand Ocean among them."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "T1 has passed. The owner played the five races of the Ruby Cup on the PS3 (CECHH00) and confirmed the speed. The console's log agrees: no dropped draws, and seconds below 60 pictures at loading, scene changes and course introductions. Beside those, a few single seconds of 59 were not traced one by one."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The game stopped on a black screen after the cup's results. The winner's interview asked for a texture file with a wrong name when the winner's machine has another colour than the first: the original leaves out an argument, and our build got a random number. Fixed, and checked in RPCS3 with the old and the new code."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Lightning's walls turned solid green. A material with both fog and texture distortion read the fog's values as the distortion's, and the reverse. Fixed, and checked in RPCS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "Sand Ocean was blurry close to the machine. The game reads the depth of 66 points of the picture to limit the heat shimmer to the distance, and our function always answered \"far away\". The RSX now copies the depth to main memory while the game asks for it. In RPCS3 the picture is sharp in front of the machine. RPCS3 needs its option \"Write Depth Buffer\" for this. This needs a check on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "A cause of the short crackles in the sound is fixed. After a late moment the sound program could play the last 5 ms again and leave out the next 5 ms, as it did not wait for the game to name the next buffer. A new test of a plain tone had 720 breaks before and has none now. The log counts these moments, so a race on the PS3 can show whether other causes remain."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "For T2 the short SPE jobs go to one shared queue with libspumars, part of our toolchain. An SPE is then free as soon as its job ends. The start line's video decoder is the first job. Sound and the command reader keep their own SPEs. The load of each SPE is measured first."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "The SELECT menu has RESOLUTION: 640X448, the default, or 1280X720. At 1280x720 the RSX draws every pixel of that size; the picture is not enlarged. The game's own 16:9 mode goes on with it, for the views, the menus and the text, and the saved setting stays as it was. The change works during a race, in both directions. Copies of the picture to textures (shadows, heat shimmer) have the larger size too."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "A picture in the game's own 16:9 mode, chosen in the game's options, now fills a 16:9 screen at 640x448 too. Before, it was shown at 4:3."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "PERFORMANCE shows a third time, RSX: how long the graphics chip works on a picture, without its waits. The log and the benchmark have it as well. In RPCS3 the number includes the emulator's own work, so only the console's number counts."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "Checked: all host tests, with the test scene at both sizes; in RPCS3 the menus, a Mute City race with the size changed in it, Sand Ocean and Lightning at 1280x720. Not checked: split screen at 1280x720, the 16:9 mode at 640x448, and anything of this on the PS3."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "Next console session, with build/fzgx.pkg and PERFORMANCE on. First at 640x448, the four repairs: the end of a cup, Lightning's walls, Sand Ocean's shimmer, the sound. Then the same courses at 1280x720. An RSX time above 16.6 ms with GAME and DRAW below it means that the graphics chip is the limit."},
+  {"date": "2026-12-23", "task": "GXP-50", "who": "Claude", "text": "The four repairs work on the PS3 (CECHH00). The owner played the whole Ruby Cup at 640x448: no wrong pictures, no slowdown, no crackle, and the interview led back to the main menu. The log of 14 minutes has no dropped draws and no silent sound periods. Seconds below 59 pictures are at loading and scene changes, and one hitch of about 0.1 s at each finish line, where the result screen's files load."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "The RSX's time at 640x448 on the PS3, a picture: median 7.4 to 8.5 ms in the five races, most 11.8 ms (Sand Ocean; the mean of one second). The limit is 16.6 ms. 1280x720 has 3.2 times the pixels, so the graphics chip will probably be the limit in the heaviest places. The console shows 1920x1080, so the last step enlarges the 1280x720 picture there."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "Claude", "text": "Also checked at 1280x720 in RPCS3, with test builds: the interview after a cup, and four players' views in one race. Both are right. A true game with several players is not tested yet."},
+  {"date": "2026-12-23", "task": "GXP-51", "who": "User", "text": "The whole Ruby Cup at 1280x720 on the PS3, called flawless in performance. The RSX's time a picture: median 7.5 ms, 95% under 9.2 ms, most 11.6 ms. The run before had a median of 16.7 ms and up to 30.7 ms. Short shaders, tiled memory, ZCull and one full-screen copy less a picture made the difference. The dips left were at course loads."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "User", "text": "First 1920x1080 on the PS3. Mute City stays at 60 (RSX median 9.3 ms, most 12.7 ms), Casino Palace too (11.8 and 15.4 ms). Sand Ocean loses one to three pictures a second in one dusty corner of each lap (up to 16.7 ms, the mean of one second)."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "User", "text": "Parked in that corner in a time trial, RSX a picture: 17.2 ms. With one thing off at a time: ZCull 17.7 ms, short shaders 22.3 ms, tiled memory 40 ms. So the memory's bandwidth is the limit there: pixels written and blended, more than the work on each. Quitting to the XMB with tiled memory in use is clean."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "Lesson: the GameCube blends inside its chip, so the game draws even the track and walls with blending on, and it can write a constant to the picture's alpha while it blends. The RSX reads memory for each blend, and has no such constant, so we drew each sheet of dust twice."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "SOLID DRAWS: no blending where a material's alpha is 1 at every pixel. The picture is the same bit for bit in the PC renderer. HAZE AND GLASS, the first choice of ORIGINAL or NATIVE: NATIVE mixes the constant in by the material's own alpha, in one pass. In a dusty picture 6.4 screens of pixels became 4.5 and the picture did not change; in Aeropolis a few pixels at the engines' glow did."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "The SELECT menu has a GRAPHICS page for these. Checked: all host tests, and the menu and Sand Ocean at 1920x1080 in RPCS3. Not yet run on the PS3, so the time saved is not known."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "User", "text": "ORIGINAL means the game's own picture, not its own method: a change that leaves the picture the same is in both modes. Native comes first: no work on making a GameCube interface faster where a native form is to replace it."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "Whole Ruby Cup at 1920x1080 on the second PS3, a picture: game thread 8.5 ms (median), graphics thread 5 ms, about 800 RSX draws, of which some 520 are display lists. All lists come from the model functions of avdisp.c, so a native renderer can take over there."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "docs/native-design.md: how the port is to use the PS3, and the order of the work. A converter on the PC makes a pack of native models, materials and textures from the user's disc image. SPEs share short jobs on one libspumars queue; sound keeps its own. The game's simulation stays on the PPE, as an SPE rounds numbers another way."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "Step 1 is done: with PERFORMANCE on, the log has the RSX's time for each kind of work (solid, haze, clear, shimmer, flat, copies, show). It works in RPCS3, where the numbers do not count. SOLID DRAWS, SHORT SHADERS, TILED MEMORY and ZCULL are always on and no longer in the menu; options.txt can still turn them off to measure them."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "User", "text": "Ambition after 1080p: a locked 60 with antialiasing on top, with a choice of ways in the GRAPHICS menu (MSAA, SSAA, FXAA or SMAA on SPEs, perhaps TAA). And a HUD at whole multiples of its size, by groups, so that it is sharp without larger textures."},
+  {"date": "2026-12-23", "task": "GXP-52", "who": "Claude", "text": "Both are in docs/native-design.md, after the native renderer. First to try: MSAA 2x on the RSX, and MLAA or SMAA on the SPEs. The HUD is laid out on 640x480 units, 2.25 pixels each at 1080 lines; at exactly 2 it is sharp and 89% of its size. Nothing is measured yet."},
+  {"date": "2026-12-22", "task": "GXP-23", "who": "Claude", "text": "The opening movie no longer stops the game in RPCS3. This needs a check on the PS3."}
 ];
 
+/* ---------- Upstream patches ---------- */
+
+// The fixes for ps3dev's tools and PSL1GHT. "n" is the entry in docs/PSL1GHT-fixes.md.
+// "ps3": "pass" (a person confirmed it on a real PS3), "fail", "todo" (needs a test there), "na" (nothing to see there).
+const PATCH_STATES = [
+  { id: "check",  name: "Needs a check",    color: "var(--st-backlog)" },
+  { id: "write",  name: "Needs a patch",    color: "var(--st-todo)" },
+  { id: "test",   name: "Needs a PS3 test", color: "var(--st-prog)" },
+  { id: "ready",  name: "Ready to submit",  color: "var(--st-blocked)" },
+  { id: "sent",   name: "PR submitted",     color: "var(--st-review)" },
+  { id: "merged", name: "Merged",           color: "var(--st-done)" },
+];
+const PATCH_PS3 = {
+  pass: ["PS3 tested", "var(--st-done)"], fail: ["Failed on PS3", "var(--st-blocked)"],
+  todo: ["Not PS3 tested", "var(--st-prog)"], na: ["No PS3 test needed", "var(--st-backlog)"],
+};
+// PATCHES is in patches.js, so that this page can save to it.
 const LS_KEY = "gxp-board-v1";
-let state = { status: {}, ac: {} };
+let state = { status: {}, ac: {}, patch: {}, ps3: {}, pr: {} };
 try {
   const raw = localStorage.getItem(LS_KEY);
   if (raw) state = JSON.parse(raw);
 } catch (e) { /* private mode, ignore */ }
 if (!state.status) state.status = {};
 if (!state.ac) state.ac = {};
+if (!state.patch) state.patch = {};
+if (!state.ps3) state.ps3 = {};
+if (!state.pr) state.pr = {};
 
 function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {}
@@ -654,6 +840,7 @@ function renderAll() {
   if (currentView === "board") renderBoard(main);
   else if (currentView === "sprints") renderSprints(main);
   else if (currentView === "roadmap") renderRoadmap(main);
+  else if (currentView === "patches") renderPatches(main);
   else if (currentView === "activity") renderActivity(main);
   else renderBacklog(main);
 }
@@ -823,6 +1010,178 @@ function renderActivity(main) {
   main.appendChild(wrap);
 }
 
+function patchState(p) { return state.patch[p.n] || p.state; }
+function patchPs3(p) { return state.ps3[p.n] || p.ps3; }
+function patchPr(p) { return p.n in state.pr ? state.pr[p.n] : p.pr; }
+
+function setPatchPs3(p, v) {
+  state.ps3[p.n] = v;
+  if (v === "pass" && patchState(p) === "test") state.patch[p.n] = "ready";
+  save(); renderAll(); savePatchFile();
+}
+
+function askPatchPr(p) {
+  const v = prompt("Address of the pull request for #" + p.n + " (leave empty for none):", patchPr(p));
+  if (v === null) return;
+  const url = v.trim();
+  if (url && !/^https:\/\//.test(url)) { alert("The address must start with https://"); return; }
+  state.pr[p.n] = url;
+  if (url && !["sent", "merged"].includes(patchState(p))) state.patch[p.n] = "sent";
+  save(); renderAll(); savePatchFile();
+}
+
+/* The browser asks once for patches.js (Chrome or Edge); each change is then saved there. It reads the file again before
+   each save and changes only the edited fields, so that others can edit the file too. */
+let patchFile = null, patchQueue = Promise.resolve(), patchError = "";
+
+function patchDb(mode, use) {
+  return new Promise((ok, no) => {
+    const open = indexedDB.open("gxp-board", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("files");
+    open.onerror = () => no(open.error);
+    open.onsuccess = () => {
+      try {
+        const r = use(open.result.transaction("files", mode).objectStore("files"));
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => no(r.error);
+      } catch (e) { no(e); }
+    };
+  });
+}
+
+async function connectPatchFile() {
+  try {
+    let h = await patchDb("readonly", s => s.get("patches")).catch(() => null);
+    if (!h || await h.requestPermission({ mode: "readwrite" }) !== "granted") {
+      [h] = await window.showOpenFilePicker({ types: [{ description: "patches.js", accept: { "text/javascript": [".js"] } }] });
+      if (h.name !== "patches.js") { alert("Choose plan/patches.js in the repository."); return; }
+      if (await h.requestPermission({ mode: "readwrite" }) !== "granted") return;
+      await patchDb("readwrite", s => s.put(h, "patches")).catch(() => {});
+    }
+    patchFile = h;
+    savePatchFile();
+  } catch (e) { if (e.name !== "AbortError") alert("Could not open the file: " + e.message); }
+}
+
+function savePatchFile() {
+  if (!patchFile) return;
+  patchQueue = patchQueue.then(async () => {
+    const text = await (await patchFile.getFile()).text();
+    const a = text.indexOf("const PATCHES = [") + "const PATCHES = ".length, b = text.lastIndexOf("];");
+    const list = JSON.parse(text.slice(a, b + 1));
+    const sent = { patch: { ...state.patch }, ps3: { ...state.ps3 }, pr: { ...state.pr } };
+    list.forEach(p => {
+      if (p.n in sent.patch) p.state = sent.patch[p.n];
+      if (p.n in sent.ps3) p.ps3 = sent.ps3[p.n];
+      if (p.n in sent.pr) p.pr = sent.pr[p.n];
+    });
+    const out = text.slice(0, a) + "[\n" + list.map(p => "  " + JSON.stringify(p)).join(",\n") + "\n" + text.slice(b);
+    if (out !== text) {
+      const w = await patchFile.createWritable();
+      await w.write(out);
+      await w.close();
+    }
+    PATCHES.splice(0, PATCHES.length, ...list);
+    for (const f of ["patch", "ps3", "pr"])
+      for (const n in sent[f]) if (state[f][n] === sent[f][n]) delete state[f][n];
+    patchError = "";
+    save(); renderAll();
+  }).catch(e => { patchError = "Not saved to patches.js: " + e.message; renderAll(); });
+}
+
+// What the browser has and the file does not, for browsers that cannot save files.
+function patchChanges() {
+  return PATCHES.filter(p => patchState(p) !== p.state || patchPs3(p) !== p.ps3 || patchPr(p) !== p.pr)
+    .map(p => `#${p.n} state=${patchState(p)} ps3=${patchPs3(p)}` + (patchPr(p) ? ` pr=${patchPr(p)}` : "")).join("\n");
+}
+
+function renderPatches(main) {
+  const q = filters.text.trim().toLowerCase();
+  const changes = patchChanges();
+  if (!patchFile && window.showOpenFilePicker) {
+    const bar = document.createElement("div");
+    bar.className = "patch-changes";
+    bar.innerHTML = `<span>${changes ? "There are changes only in this browser. " : ""}Connect plan/patches.js once, and each change is saved to the repository.</span>
+      <button type="button">Save changes to patches.js</button>`;
+    bar.querySelector("button").addEventListener("click", connectPatchFile);
+    main.appendChild(bar);
+  } else if (patchFile) {
+    const bar = document.createElement("div");
+    bar.className = "patch-changes";
+    bar.textContent = patchError || "Changes are saved to plan/patches.js.";
+    main.appendChild(bar);
+  } else if (changes) {
+    const bar = document.createElement("div");
+    bar.className = "patch-changes";
+    bar.innerHTML = `<span>These changes are only in this browser. Send them to Claude to save them in the file:</span>
+      <textarea readonly rows="${changes.split("\n").length}" aria-label="Changed patches"></textarea>`;
+    const ta = bar.querySelector("textarea");
+    ta.value = changes;
+    ta.addEventListener("focus", () => ta.select());
+    main.appendChild(bar);
+  }
+  const board = document.createElement("div");
+  board.className = "board";
+  PATCH_STATES.forEach(st => {
+    const inCol = PATCHES.filter(p => patchState(p) === st.id &&
+      ("#" + p.n + " " + p.repo + " " + p.title + " " + p.file).toLowerCase().includes(q));
+    const col = document.createElement("div");
+    col.className = "col";
+    col.innerHTML = `
+      <div class="col-head">
+        <span class="col-dot" style="background:${st.color}"></span>
+        <span class="col-name">${st.name}</span>
+        <span class="col-count">${inCol.length}</span>
+      </div>`;
+    const body = document.createElement("div");
+    body.className = "col-body";
+    inCol.forEach(p => {
+      const ps3 = patchPs3(p), pr = patchPr(p);
+      const [label, color] = PATCH_PS3[ps3];
+      const el = document.createElement("div");
+      el.className = "card";
+      el.style.borderLeftColor = color;
+      el.draggable = true;
+      el.innerHTML = `
+        <div class="card-top"><span class="card-key">#${p.n}</span><span class="card-pts">${p.repo}</span></div>
+        <div class="card-title">${escapeHtml(p.title)}</div>
+        <div class="card-meta">
+          <span class="chip chip-epic" style="background:${color}">${label}</span>
+          ${p.file ? `<a class="chip" draggable="false" href="../upstream/${p.file}">Patch</a>` : ""}
+          ${pr ? `<a class="chip" draggable="false" href="${escapeHtml(pr)}">PR</a>` : ""}
+        </div>
+        <div class="patch-actions">
+          <select aria-label="PS3 test result of #${p.n}">${Object.keys(PATCH_PS3).map(k =>
+            `<option value="${k}"${k === ps3 ? " selected" : ""}>${PATCH_PS3[k][0]}</option>`).join("")}</select>
+          ${ps3 === "pass" ? "" : `<button type="button" data-act="pass">Mark PS3 tested</button>`}
+          <button type="button" data-act="pr">${pr ? "Edit PR" : "Add PR"}</button>
+        </div>`;
+      el.querySelector("select").addEventListener("change", e => setPatchPs3(p, e.target.value));
+      const pass = el.querySelector('[data-act="pass"]');
+      if (pass) pass.addEventListener("click", () => setPatchPs3(p, "pass"));
+      el.querySelector('[data-act="pr"]').addEventListener("click", () => askPatchPr(p));
+      el.addEventListener("dragstart", e => {
+        el.classList.add("dragging");
+        e.dataTransfer.setData("text/plain", "patch:" + p.n);
+        e.dataTransfer.effectAllowed = "move";
+      });
+      el.addEventListener("dragend", () => el.classList.remove("dragging"));
+      body.appendChild(el);
+    });
+    body.addEventListener("dragover", e => { e.preventDefault(); body.classList.add("drag-over"); });
+    body.addEventListener("dragleave", () => body.classList.remove("drag-over"));
+    body.addEventListener("drop", e => {
+      e.preventDefault();
+      body.classList.remove("drag-over");
+      const m = /^patch:(\d+)$/.exec(e.dataTransfer.getData("text/plain"));
+      if (m) { state.patch[m[1]] = st.id; save(); renderAll(); savePatchFile(); }
+    });
+    col.appendChild(body);
+    board.appendChild(col);
+  });
+  main.appendChild(board);
+}
+
 let sortKey = "id", sortDir = 1;
 
 function renderBacklog(main) {
@@ -956,7 +1315,7 @@ function initFilters() {
   });
   $("#resetBoard").addEventListener("click", () => {
     if (confirm("Discard your local changes and return to the saved baseline?")) {
-      state = { status: {}, ac: {} };
+      state = { status: {}, ac: {}, patch: {}, ps3: {}, pr: {} };
       save();
       renderAll();
     }

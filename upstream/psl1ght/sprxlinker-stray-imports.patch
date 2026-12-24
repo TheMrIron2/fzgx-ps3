@@ -1,0 +1,49 @@
+diff --git a/tools/sprxlinker/linker.c b/tools/sprxlinker/linker.c
+index 1273f8b..50d6203 100644
+--- a/tools/sprxlinker/linker.c
++++ b/tools/sprxlinker/linker.c
+@@ -69,6 +69,32 @@ Elf_Scn* getSection(Elf *elf,const char *name)
+ 	return NULL;
+ }
+ 
++/* A linker script older than the per-function import sections leaves them outside the import table.
++   The program then calls functions that are never resolved, and crashes at its first one. */
++int hasStrayImports(Elf *elf)
++{
++	static const char *prefixes[] = { ".lib.stub.gc", ".rodata.sceFNID.", ".data.sceFStub." };
++	int stray = 0;
++
++	Elf64_Ehdr *ehdr = elf64_getehdr(elf);
++	Elf_Data *data = ehdr ? elf_getdata(elf_getscn(elf,ehdr->e_shstrndx),NULL) : NULL;
++	if(!data) return 0;
++
++	for(Elf_Scn *scn = NULL;(scn = elf_nextscn(elf,scn));) {
++		Elf64_Shdr *shdr = elf64_getshdr(scn);
++		if(!shdr || !shdr->sh_size) continue;
++
++		const char *name = (const char*)data->d_buf + shdr->sh_name;
++		for(size_t i = 0;i<sizeof(prefixes)/sizeof(prefixes[0]);i++) {
++			if(strncmp(name,prefixes[i],strlen(prefixes[i]))) continue;
++
++			fprintf(stderr,"imports in section %s are outside the import table\n",name);
++			stray = 1;
++		}
++	}
++	return stray;
++}
++
+ void set_ehdr(int fd,Elf64_Ehdr *ehdr)
+ {
+ 	Elf64_Ehdr new_hdr;
+@@ -116,6 +142,11 @@ int main(int argc,char *argv[])
+ 		return 1;
+ 	}
+ 
++	if(hasStrayImports(elf)) {
++		fprintf(stderr,"%s: update the program's linker script from PSL1GHT's lv2.ld\n",argv[1]);
++		return 1;
++	}
++
+ 	Elf64_Ehdr *ehdr = elf64_getehdr(elf);
+ 	if(ehdr) {
+ 		ehdr->e_ident[EI_OSABI] = ELFOSABI_CELLLV2;

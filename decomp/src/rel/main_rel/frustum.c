@@ -1,0 +1,197 @@
+#include "types.h"
+#include "dol/mathutil.h"
+#include "dolphin/types.h"
+
+/* View frustum (retail TU between ord_tbl.c and objput.c; SMB1 has the same functions in its frustum.c).
+ * frustum_set_camera builds the four side planes of the view frustum from the camera; test_sphere_in_frustum and test_scaled_sphere_in_frustum
+ * test a sphere against them. */
+
+
+
+
+
+
+
+
+
+/* The frustum state (0x84 bytes, saved and restored as a whole by frustum_get/frustum_set and objput.c). */
+
+
+
+
+
+
+
+
+
+
+
+/* The game's shared work block; only the fields this TU uses are named. */
+
+
+
+
+
+
+#include "game/scene_work.h"
+#ifdef TARGET_PS3 /* the definition's widths */
+extern int lbl_8006D2AC(f32 x);
+#define lbl_8006D2AC(...) ((s16)lbl_8006D2AC(__VA_ARGS__))
+#else
+extern s16 lbl_8006D2AC(f32 x);
+#endif
+extern void mathutil_mtxA_rotate_x(s32 angle);
+extern void mathutil_mtxA_rotate_y(s32 angle);
+extern void mathutil_mtxA_rotate_z(s32 angle);
+extern void lbl_8006D1B8(s16 angle, f32 *sincos);
+extern void fn_800794F0(void *dst, void *src, u32 size);
+
+/* The frustum saved by frustum_save. */
+Frustum lbl_1_bss_6C710;
+
+/* Sets the camera position, rotation and field of view and computes the frustum's side planes
+ * (SMB1 func_80020AB8). */
+void frustum_set_camera(FrustumVec *pos, FrustumAngles *rot, f32 fov, f32 aspect, f32 offsetY, f32 offsetX) {
+    f32 tanHalf;
+    s16 left, right, top, bottom;
+    f32 sincos[2];
+
+    lbl_801A66CC->frustum.eye = *pos;
+    lbl_801A66CC->frustum.rot = *rot;
+    lbl_801A66CC->frustum.fov = fov;
+    lbl_801A66CC->frustum.aspect = aspect;
+    lbl_801A66CC->frustum.offsetY = offsetY;
+    lbl_801A66CC->frustum.offsetX = offsetX;
+
+    if (0.0f == offsetX) {
+        s32 t = (s16)(182.044449f * fov);
+        left = -t / 2;
+        right = t / 2;
+    } else {
+        tanHalf = lbl_8006D21C(182.044449f * (0.5f * fov));
+        left = -lbl_8006D2AC(tanHalf * (1.0 - offsetX));
+        right = lbl_8006D2AC(tanHalf * (1.0 + offsetX));
+    }
+
+    if (0.0f == offsetY) {
+        s16 x = lbl_8006D2AC(aspect * lbl_8006D21C(182.04444885253906 * (0.5 * fov)));
+        s32 t = (s16)(x * 2);
+        top = t / 2;
+        bottom = -t / 2;
+    } else {
+        f32 s;
+        if (0.0f == offsetX) {
+            s = aspect * lbl_8006D21C(182.044449f * (0.5f * fov));
+        } else {
+            s = tanHalf * aspect;
+        }
+        top = lbl_8006D2AC(s * (1.0 + offsetY));
+        bottom = -lbl_8006D2AC(s * (1.0 - offsetY));
+    }
+
+    lbl_8006D7DC(pos);
+    mathutil_mtxA_rotate_y(rot->y);
+    mathutil_mtxA_rotate_x(rot->x);
+    mathutil_mtxA_rotate_z(rot->z);
+
+    lbl_8006D1B8(top - 0x4000, sincos);
+    lbl_801A66CC->frustum.viewNormals[0].x = -sincos[0];
+    lbl_801A66CC->frustum.viewNormals[0].y = 0.0f;
+    lbl_801A66CC->frustum.viewNormals[0].z = -sincos[1];
+    lbl_8006E1C0(&lbl_801A66CC->frustum.viewNormals[0], &lbl_801A66CC->frustum.worldNormals[0]);
+
+    lbl_8006D1B8(bottom + 0x4000, sincos);
+    lbl_801A66CC->frustum.viewNormals[1].x = -sincos[0];
+    lbl_801A66CC->frustum.viewNormals[1].y = 0.0f;
+    lbl_801A66CC->frustum.viewNormals[1].z = -sincos[1];
+    lbl_8006E1C0(&lbl_801A66CC->frustum.viewNormals[1], &lbl_801A66CC->frustum.worldNormals[1]);
+
+    lbl_8006D1B8(left + 0x4000, sincos);
+    lbl_801A66CC->frustum.viewNormals[2].x = 0.0f;
+    lbl_801A66CC->frustum.viewNormals[2].y = -sincos[0];
+    lbl_801A66CC->frustum.viewNormals[2].z = -sincos[1];
+    lbl_8006E1C0(&lbl_801A66CC->frustum.viewNormals[2], &lbl_801A66CC->frustum.worldNormals[2]);
+
+    lbl_8006D1B8(right - 0x4000, sincos);
+    lbl_801A66CC->frustum.viewNormals[3].x = 0.0f;
+    lbl_801A66CC->frustum.viewNormals[3].y = -sincos[0];
+    lbl_801A66CC->frustum.viewNormals[3].z = -sincos[1];
+    lbl_8006E1C0(&lbl_801A66CC->frustum.viewNormals[3], &lbl_801A66CC->frustum.worldNormals[3]);
+}
+
+/* Copies the frustum state out. */
+void frustum_get(Frustum *out) {
+    fn_800794F0(out, &lbl_801A66CC->frustum, sizeof(Frustum));
+}
+
+/* Restores a frustum state saved by frustum_get. */
+void frustum_set(Frustum *in) {
+    fn_800794F0(&lbl_801A66CC->frustum, in, sizeof(Frustum));
+}
+
+/* Returns whether a sphere (centre in world space) touches the frustum (SMB1 test_sphere_in_frustum). */
+s32 test_sphere_in_frustum(FrustumVec *center, f32 radius) {
+    FrustumVec v;
+    f32 x, y, z;
+    s32 i;
+    FrustumVec *n;
+
+    lbl_8006E1B0(center, &v);
+    z = v.z;
+    x = v.x;
+    y = v.y;
+    if (z > radius) {
+        return 0;
+    }
+    radius = -radius;
+    n = lbl_801A66CC->frustum.viewNormals;
+    for (i = 0; i < 4; i++) {
+        f32 dx = x * n->x;
+        f32 dy = y * n->y;
+        f32 dz = z * n->z;
+        if (dx + dy + dz < radius) {
+            return 0;
+        }
+        n++;
+    }
+    return 1;
+}
+
+/* Same test with the radius scaled first; the view-space centre is kept in the work block
+ * (SMB1 test_scaled_sphere_in_frustum). */
+s32 test_scaled_sphere_in_frustum(FrustumVec *center, f32 radius, f32 scale) {
+    f32 x, y, z;
+    s32 i;
+    FrustumVec *n;
+
+    lbl_8006E1B0(center, &lbl_801A66CC->scratchVec);
+    radius = radius * scale;
+    z = lbl_801A66CC->scratchVec.z;
+    if (z > radius) {
+        return 0;
+    }
+    x = lbl_801A66CC->scratchVec.x;
+    y = lbl_801A66CC->scratchVec.y;
+    radius = -radius;
+    n = lbl_801A66CC->frustum.viewNormals;
+    for (i = 0; i < 4; i++) {
+        f32 dx = x * n->x;
+        f32 dy = y * n->y;
+        f32 dz = z * n->z;
+        if (dx + dy + dz < radius) {
+            return 0;
+        }
+        n++;
+    }
+    return 1;
+}
+
+/* Saves the frustum (objput.c pushes it around its draws). */
+void frustum_save(void) {
+    fn_800794F0(&lbl_1_bss_6C710, &lbl_801A66CC->frustum, sizeof(Frustum));
+}
+
+/* Restores the frustum saved by frustum_save. */
+void frustum_restore(void) {
+    fn_800794F0(&lbl_801A66CC->frustum, &lbl_1_bss_6C710, sizeof(Frustum));
+}

@@ -1,0 +1,5117 @@
+// The GP backend on the RSX. Register meanings as Dolphin's BPMemory/XFMemory; state mapping after DolphinPS3's
+// VertexManager. Runs on the GP thread only.
+#include "backend.h"
+
+#include <malloc.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <ps3_dolphin.h>
+
+#include "../os/diag.h"
+#include "../os/mem.h"
+#include "../os/prof.h"
+#include "../os/udplog.h"
+#include "fe.h"
+#include "fe_unseen.h"
+#include "fpgen.h"
+#include "rsxdev.h"
+#include "tevgen.h"
+#include "texdec.h"
+#include "vpgen.h"
+#include "vtx.h"
+#include "vxjob.h"
+#include "xfgen.h"
+
+// The largest size of the RSX's EFB: 640x448 become 1920x1080. Its memory has the same pitch at every size, one the RSX
+// has tiles for.
+#define EFB_MAX_WIDTH 1920
+#define EFB_MAX_HEIGHT 1273
+#define EFB_PITCH DEV_SURFACE_PITCH
+#define FP_CACHE 2048
+#define VP_CACHE 1024
+#define LAYOUTS 64
+// The starting grid alone needs more than 512: 30 machines and the course.
+#define TEX_CACHE 4096
+#define TEX_BUCKETS 4096
+#define TEX_VERSIONS 4
+#define XFBS 4
+#define XFB_MAX_HEIGHT 576
+#define XFB_MAX_LINES DEV_SURFACE_LINES // XFB_MAX_HEIGHT at the largest size
+#define MAX_TEX_SIZE 1024
+// Texture data hashed in full up to this size, sampled above it.
+#define TEX_HASH_FULL 4096
+
+enum {
+    U_LOGIC_OP = 1 << 0,
+    U_ALPHA_TWO = 1 << 1,
+    U_INDIRECT = 1 << 3,
+    U_DST_ALPHA = 1 << 5,
+    U_DEPTH_COPY = 1 << 6,
+    U_COPY_FORMAT = 1 << 7,
+    U_TEX_FORMAT = 1 << 8,
+    U_BUMP_RAS = 1 << 9,
+    U_TEX7_MTXIDX = 1 << 10,
+};
+
+typedef struct FpEntry {
+    bool used;
+    u32 hash;
+    TevConfig cfg;
+    u32 units; // the texture units it samples
+    void* mem;
+    u32 offset;
+    u16 regs, texcoords, texcoords4, words;
+    bool depth, half; // exports the depth; its colour is a half register
+} FpEntry;
+
+typedef struct VpEntry {
+    bool used;
+    s16 slot; // first RSX program slot, -1 when not loaded
+    u32 hash;
+    XfKey key;
+    u32 (*ucode)[4];
+    u16 n, regs;
+    u32 inputs, outputs;
+} VpEntry;
+
+typedef struct TexEntry {
+    bool used, efb;
+    bool surface; // an EFB copy that is the EFB's old memory itself (copy_by_swap)
+    s16 next; // chain of the entries at one address hash (tex_bucket)
+    u32 addr, fmt, width, height, levels, tlut_fmt;
+    u16 copy_w, copy_h; // efb: the size in memory, which the EFB's size changes
+    u32 bytes; // GX texture data read, all levels
+    u32 hash, tlut_hash;
+    // The ps3_mem_stamp the data was hashed at: hashed again only after a write to it.
+    u32 stamp;
+    void* mem;
+    u32 offset, pitch, kind;
+    bool opaque; // every texel of every level has an alpha of 1
+    bool main;   // in main memory (dev_texture_alloc)
+    u32 frame;
+} TexEntry;
+
+typedef struct Xfb {
+    u32 addr;
+    void* mem;
+    u32 offset;
+    u16 width, height;
+    bool wide;
+} Xfb;
+
+typedef struct CopyVertex {
+    float pos[4];
+    float tc[2];
+} CopyVertex;
+
+static GxRsxStats stats;
+static bool initialized;
+// The first draws and copies go to the log, to find a hang on hardware.
+static u32 trace_left = 120;
+
+static void* efb_color;
+static void* efb_depth;
+static DevTarget efb_target;
+// The RSX state matches the last GX draw; a copy pass clears these.
+static bool efb_bound, textures_bound;
+// The veil being drawn (ps3_gx_veil): its draws go into a small picture of their own, which starts black. Then one draw
+// lays that over the EFB, with the blend that each of them has. On the GameCube, which blends in its chip, each could cover
+// the picture for little; the RSX reads and writes its memory for every one.
+static struct {
+    DevTarget to;     // color_pitch 0: no memory for it
+    bool on;
+    u32 step;         // the EFB's pixels, across and down, for one of its own
+    u32 draws;        // stats.rsx_draws at the start
+    int box[4];       // the part of the EFB its draws may touch: left, top, right, bottom
+} veil;
+// Additive layers (ps3_gx_glow), joined in the veil's picture.
+static struct {
+    bool joined;
+    bool drop;        // the draws are the second ones, and not needed
+    bool tested;      // against the depth
+    float near, far;  // window depths, with some room
+    int box[4];       // what they cover of the EFB: left, top, right, bottom
+} glow;
+#define VEIL_WIDTH 480
+#define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
+#define VEIL_PITCH 2048
+static FpEntry plain; // the texel as it is
+// Copies made since the last barrier: the first draw that reads one waits for them.
+static bool copies_unread;
+// What the EFB may hold besides efb_base, the colour it was last cleared to: left, top, right, bottom.
+static int efb_box[4];
+static u32 efb_base;
+
+static void efb_touch(int x0, int y0, int x1, int y1)
+{
+    if (efb_box[2] <= efb_box[0]) {
+        efb_box[0] = x0;
+        efb_box[1] = y0;
+        efb_box[2] = x1;
+        efb_box[3] = y1;
+        return;
+    }
+    efb_box[0] = x0 < efb_box[0] ? x0 : efb_box[0];
+    efb_box[1] = y0 < efb_box[1] ? y0 : efb_box[1];
+    efb_box[2] = x1 > efb_box[2] ? x1 : efb_box[2];
+    efb_box[3] = y1 > efb_box[3] ? y1 : efb_box[3];
+}
+
+static bool efb_only_in(u32 x, u32 y, u32 w, u32 h)
+{
+    return efb_box[2] <= efb_box[0] || (efb_box[0] >= (int) x && efb_box[1] >= (int) y && efb_box[2] <= (int) (x + w) &&
+                                        efb_box[3] <= (int) (y + h));
+}
+
+// Cleared to argb in this rectangle.
+static void efb_cleared(u32 x, u32 y, u32 w, u32 h, u32 argb, bool all)
+{
+    if (all) {
+        efb_base = argb;
+    }
+    if (efb_base == argb && efb_only_in(x, y, w, h)) {
+        efb_box[2] = efb_box[0];
+    } else {
+        efb_touch((int) x, (int) y, (int) (x + w), (int) (y + h));
+    }
+}
+static const TexEntry* bound[8];
+
+// The constants as the RSX has them (float bits), and the rows changed since the last upload.
+static float vc[C_COUNT][4];
+static u32 vc_changed[(C_COUNT + 31) / 32];
+static bool vc_valid;
+
+static FpEntry fp_cache[FP_CACHE];
+// program_alpha_one's last answer for each, and what it was made from: a program's materials mostly have the same.
+// need: a bit for each word of from that the program's alpha is made from (alpha_need), and ALPHA_KNOWN.
+#define ALPHA_KNOWN 0x80000000u
+#define ALPHA_RAS (0x3Fu << 20)
+#define ALPHA_TEX (1u << 26)
+static struct {
+    u32 need;
+    u32 from[27];
+    bool known;
+} fp_alpha[FP_CACHE];
+static FpProg fp_scratch;
+static u32 fp_words[FP_MAXI * 8];
+static const FpEntry* fp_current;
+
+// The fragment program of each TEV key (tev_key): the register words a TEV config is made from, less the values,
+// then those of indirect texturing (ind_words) and of the values in the program's code, if any (tev_key_code).
+#define IND_WORDS (4 + 16 + 8 + 8)
+#define TEV_KEY_WORDS (54 + IND_WORDS + 21 + 9)
+#define TEV_KEY_BITS 10
+#define TEV_KEYS (1 << TEV_KEY_BITS)
+
+typedef struct TevKeyEntry {
+    bool used;
+    u8 n;
+    u32 mask;
+    // The value rows in the code (build_tev): this entry only says so, the key with their words names the program.
+    u16 code;
+    u32 hash;
+    const FpEntry* f;
+    u32 key[TEV_KEY_WORDS];
+} TevKeyEntry;
+
+static TevKeyEntry tev_keys[TEV_KEYS];
+
+static VpEntry vp_cache[VP_CACHE];
+static VpProg vp_scratch;
+static const VpEntry* vp_current;
+static VpEntry copy_vp;
+// The program starting at each slot. Programs are placed one after the other, so one never overlaps another.
+static VpEntry* vp_slots[DEV_VP_SLOTS];
+static u32 vp_slot_next;
+// The XMB overlay; the presents after it ends still reload the programs, as its last flips may come late.
+#define OVERLAY_TAIL 30
+static volatile bool overlay_on;
+static u32 overlay_presents;
+static void (*screen_fn)(GxRsxScreen* out);
+
+static VtxLayout layouts[LAYOUTS];
+// The layout of the RSX's vertex bindings; NULL after a copy or present pass bound its own.
+static const VtxLayout* bound_layout;
+static int nlayouts, layout_next;
+// Each layout's attributes for dev_attribs: format words, and offsets in the vertex.
+static struct {
+    u32 format[16], offset[16];
+} layout_attribs[LAYOUTS];
+
+static TexEntry tex_cache[TEX_CACHE];
+// The cache entries by address: the first entry of each chain, -1 when none.
+static s16 tex_bucket[TEX_BUCKETS];
+// Per GX map: the registers of the last lookup and its entry, kept while no TLUT load or memory write comes.
+static struct {
+    u32 regs[5], tlut_loads;
+    DevTexture d;
+    TexEntry* e;
+} tex_memo[8];
+static u32 tlut_loads;
+// The last lookups by register words, for all maps: materials come back in each picture. gen is tex_gen_now's, so an
+// entry goes when textures are freed or a copy makes a new one.
+#define TEX_LOOKUPS 256
+static struct {
+    u32 regs[5], tlut_loads, gen;
+    TexEntry* e;
+    DevTexture d;
+} tex_lookups[TEX_LOOKUPS];
+static u32 tex_gen_now = 1;
+static u32* tex_temp;
+static u8 tmem_tlut[0x80000];
+static u32 frame;
+
+static Xfb xfbs[XFBS];
+
+// The RSX's EFB has x_num pixels for each of the game's across, and y_num / y_den down. Lines and points, which have one
+// size for both, take their mean.
+typedef struct EfbSize {
+    u16 width, height, x_num, y_num, y_den, peek_step, veil_step;
+    float x, y, line;
+} EfbSize;
+static const EfbSize efb_sizes[] = {
+    [GX_RSX_640X448] = { EFB_WIDTH, EFB_HEIGHT, 1, 1, 1, 2, 2, 1.0f, 1.0f, 1.0f },
+    [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 3, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
+    [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 4, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
+};
+static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
+static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
+static volatile bool wide_wanted;
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS)
+static unsigned ways = WAYS_ALL; // in effect
+static volatile unsigned ways_wanted = WAYS_ALL;
+static int aniso = 1; // gx_rsx_set_aniso, in effect
+static volatile int aniso_wanted = 1;
+
+// A line of the game's EFB in the RSX's, to the nearest: rectangles that touch still do.
+static inline u32 efb_line(u32 y)
+{
+    return (y * efb->y_num * 2 + efb->y_den) / (efb->y_den * 2);
+}
+static int xfb_next;
+
+// Consecutive GX draws with no register write between them and the same VAT: one indexed RSX draw. The vertices
+// and then the indices go into one ring reservation; the indices wait in batch_idx.
+#define BATCH_INDICES 0x8000
+#define BATCH_VERTICES 0xFFFF
+
+static struct {
+    bool open;
+    u32 family; // DEV_PRIM_TRIANGLES, DEV_PRIM_LINES or DEV_PRIM_POINTS
+    u32 writes;
+    int vat;
+    const VtxLayout* l;
+    u8* base;
+    u32 io, avail, verts, nidx;
+} batch;
+static u16 batch_idx[BATCH_INDICES];
+
+typedef struct AlphaTest {
+    bool on;
+    u8 ref;
+    u32 func; // DEV_FUNC_*
+} AlphaTest;
+
+// The constant destination alpha: off, from the program alone, from the program with the blend's source factor worked
+// out in it, or in a pass of its own before the draw, as the blend needs the program's alpha for the destination.
+enum { DST_OFF, DST_ONE_PASS, DST_BLENDED, DST_TWO_PASSES };
+// In dst_word: the program multiplies its colour by its alpha.
+#define DST_MUL (1u << 30)
+
+// The programs of the constant destination alpha by the program they stand in for.
+#define DST_PROGRAMS 256
+static struct {
+    const FpEntry *f, *with;
+    u32 word;
+} dst_programs[DST_PROGRAMS];
+
+// The XF registers the fog's ratio needs (fog_xf).
+#define FOG_XF 5
+
+// What the last draw derived from the registers, valid while the GpState generations it read stay.
+static struct {
+    bool layout_ok, tev_ok, vp_ok, state_ok, tex_ok, consts_ok;
+    u32 layout_cp;
+    int layout_vat;
+    VtxLayout* layout;
+    u32 tev_gen, tev_tco;
+    const FpEntry* f;
+    float tev[XF_TEV_CONSTS][4];
+    // tev_new: the rows converted since the last upload (update_constants).
+    u16 tev_new;
+    u32 tev_mask;
+    // The register words the TEV value rows were converted from (tev_values): K0-K3, PREV and REG0-REG2, fog.
+    u32 tev_raw[8][2], fog_raw[5], fog_xf[FOG_XF], mtx_raw[9];
+    // The indirect texturing registers of the TEV config: none while it is off.
+    u32 ind[IND_WORDS], nind, ind_mtx[9];
+    u16 tev_raw_ok;
+    u32 vp_xf;
+    u16 vp_attrs;
+    u32 vp_tev;
+    bool vp_pos3, vp_nospec, vp_olddepth;
+    VpEntry* v;
+    // The RSX raster state as apply_state left it, its result, and the register words it read (state_same).
+    u32 state_gen;
+    bool state_pass, state_olddepth;
+    u32 state_src[17];
+    // The constant destination alpha as apply_state set it up: the value | the alpha test's compare << 8 | its
+    // reference << 16, and the depth, blend and mask calls the first of two passes changes (dst_first).
+    int dst_mode;
+    u32 dst_word;
+    const FpEntry* dst_f;
+    AlphaTest alpha;
+    bool depth_test, color_write;
+    // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), or whether one
+    // pass is to do all the same (GX_RSX_COVER); and which blend of one pass the RSX has.
+    bool dst_one, dst_cover;
+    enum { ONE_NONE, ONE_ALPHA, ONE_SOLID, ONE_COVER } dst_one_set;
+    u32 depth_func;
+    bool depth_write;
+    u16 blend_src, blend_dst, blend_eq;
+    // Whether the registers ask for a blend by the program's alpha ("over"), and whether the RSX has it off as the
+    // program's alpha is 1 at every pixel (solid_blend).
+    bool blend_on, blend_over, blend_off;
+    // The textures as bind_textures left them: the units the program samples. tex_memo has their register words.
+    u32 tex_gen, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
+} memo;
+
+// The A/B bits for one draw setup, read once, so the memos and the work they guard see the same modes.
+static unsigned draw_ab;
+
+static void unsupported(u32 bit, const char* what)
+{
+    if (!(stats.unsupported & bit)) {
+        stats.unsupported |= bit;
+        OSReport("GX RSX: %s is not drawn as on the GameCube\n", what);
+    }
+}
+
+static u32 hash_bytes(const void* data, u32 size, u32 h)
+{
+    const u8* p = data;
+
+    while (size-- != 0) {
+        h = (h ^ *p++) * 16777619u;
+    }
+    return h;
+}
+
+// As hash_bytes a word at a time, a quarter of the multiplies: data 4-byte aligned, size a multiple of 4.
+static u32 hash_words(const void* data, u32 size, u32 h)
+{
+    const u32* p = data;
+
+    for (size /= 4; size != 0; size--) {
+        h = (h ^ *p++) * 16777619u;
+    }
+    return h;
+}
+
+static float u2f(u32 v)
+{
+    float f;
+
+    memcpy(&f, &v, 4);
+    return f;
+}
+
+// Programs
+
+static void* local_copy(const void* src, u32 bytes, u32* offset)
+{
+    void* mem = dev_local_alloc(64, bytes, offset);
+
+    if (mem != NULL) {
+        dev_write_local(mem, src, bytes);
+    }
+    return mem;
+}
+
+static void clear_fp_cache(void)
+{
+    int i;
+
+    dev_finish();
+    for (i = 0; i < FP_CACHE; i++) {
+        if (fp_cache[i].used) {
+            dev_local_free(fp_cache[i].mem);
+            fp_cache[i].used = false;
+        }
+    }
+    memset(tev_keys, 0, sizeof(tev_keys));
+    memset(dst_programs, 0, sizeof(dst_programs));
+    memset(fp_alpha, 0, sizeof(fp_alpha));
+    fp_current = NULL;
+    memo.tev_ok = false;
+    memo.f = NULL;
+}
+
+static FpEntry* fp_build(FpEntry* e, int slots)
+{
+    int words = slots < 0 ? -1 : fp_ucode(&fp_scratch, fp_words, sizeof(fp_words) / 4);
+
+    if (words <= 0) {
+        OSReport("GX RSX: fragment program generation failed (error %d)\n", fp_scratch.err);
+        return NULL;
+    }
+    e->mem = local_copy(fp_words, (u32) words * 4, &e->offset);
+    if (e->mem == NULL) {
+        return NULL;
+    }
+    e->regs = (u16) fp_num_regs(&fp_scratch);
+    e->words = (u16) words;
+    e->texcoords = fp_scratch.texcoords;
+    e->texcoords4 = fp_scratch.texcoords4;
+    e->depth = fp_scratch.depth;
+    e->half = fp_scratch.half_out;
+    e->used = true;
+    stats.fragment_programs++;
+    ps3_prof.program_builds++;
+    return e;
+}
+
+static u32 config_units(const TevConfig* cfg)
+{
+    u32 mask = 0;
+    int i;
+
+    for (i = 0; i < cfg->nstages; i++) {
+        if (cfg->st[i].tex >= 0) {
+            mask |= 1u << cfg->st[i].tex;
+        }
+        if (cfg->st[i].ind_mtx != 0) {
+            mask |= 1u << cfg->ind[cfg->st[i].ind - 1].tex;
+        }
+    }
+    return mask;
+}
+
+static const FpEntry* fp_get(const TevConfig* cfg)
+{
+    u32 h = hash_bytes(cfg, sizeof(*cfg), 2166136261u), i;
+
+    for (i = 0; i < FP_CACHE; i++) {
+        FpEntry* e = &fp_cache[(h + i) % FP_CACHE];
+
+        if (!e->used) {
+            if (i > FP_CACHE / 2) {
+                break;
+            }
+            e->hash = h;
+            e->cfg = *cfg;
+            e->units = config_units(cfg);
+            return fp_build(e, tev_gen(cfg, &fp_scratch));
+        }
+        if (e->hash == h && memcmp(&e->cfg, cfg, sizeof(*cfg)) == 0) {
+            return e;
+        }
+    }
+    clear_fp_cache();
+    return fp_get(cfg);
+}
+
+static void vp_recent_add(VpEntry* recent[4], VpEntry* e)
+{
+    recent[3] = recent[2];
+    recent[2] = recent[1];
+    recent[1] = recent[0];
+    recent[0] = e;
+}
+
+// xf_make_key clears the whole key, padding too, so keys compare and hash as words.
+_Static_assert(sizeof(XfKey) % 4 == 0 && _Alignof(XfKey) >= 4, "XfKey compares as words");
+
+static bool xf_key_equal(const XfKey* a, const XfKey* b)
+{
+    const u32* p = (const u32*) a;
+    const u32* q = (const u32*) b;
+    u32 i;
+
+    for (i = 0; i < sizeof(XfKey) / 4; i++) {
+        if (p[i] != q[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static VpEntry* vp_get(const XfKey* key)
+{
+    // The last programs found, newest first: entries are never freed.
+    static VpEntry* recent[4];
+    u32 h, i;
+
+    for (i = 0; i < 4 && recent[i] != NULL; i++) {
+        if (xf_key_equal(&recent[i]->key, key)) {
+            VpEntry* e = recent[i];
+
+            for (; i > 0; i--) {
+                recent[i] = recent[i - 1];
+            }
+            recent[0] = e;
+            return e;
+        }
+    }
+    h = hash_words(key, sizeof(*key), 2166136261u);
+    for (i = 0; i < VP_CACHE; i++) {
+        VpEntry* e = &vp_cache[(h + i) % VP_CACHE];
+
+        if (!e->used) {
+            if (xf_gen(key, &vp_scratch) < 0) {
+                OSReport("GX RSX: vertex program generation failed (error %d)\n", vp_scratch.err);
+                return NULL;
+            }
+            e->ucode = malloc(16u * vp_scratch.n);
+            if (e->ucode == NULL) {
+                return NULL;
+            }
+            memcpy(e->ucode, vp_scratch.w, 16u * vp_scratch.n);
+            e->n = (u16) vp_scratch.n;
+            e->slot = -1;
+            e->regs = (u16) (vp_scratch.max_temp + 1);
+            e->inputs = vp_scratch.input_mask;
+            e->outputs = vp_scratch.output_mask;
+            e->hash = h;
+            e->key = *key;
+            e->used = true;
+            stats.vertex_programs++;
+            ps3_prof.program_builds++;
+            vp_recent_add(recent, e);
+            return e;
+        }
+        if (e->hash == h && xf_key_equal(&e->key, key)) {
+            vp_recent_add(recent, e);
+            return e;
+        }
+    }
+    OSReport("GX RSX: vertex program cache full\n");
+    return NULL;
+}
+
+static void use_vp(VpEntry* v)
+{
+    u32 at = vp_slot_next, i;
+
+    if (v == vp_current) {
+        return;
+    }
+    vp_current = v;
+    if (v->slot >= 0 && !(ps3_diag.gx_ab & 2)) {
+        dev_vertex_program(NULL, v->n, (u32) v->slot, v->inputs, v->outputs, v->regs);
+        return;
+    }
+    if (at + v->n > DEV_VP_SLOTS) {
+        at = 0;
+    }
+    for (i = at; i < at + v->n && i < DEV_VP_SLOTS; i++) {
+        if (vp_slots[i] != NULL) {
+            vp_slots[i]->slot = -1;
+            vp_slots[i] = NULL;
+        }
+    }
+    // A longer program runs over the present pass's slots, which loads its own each time: it stays unloaded.
+    if (v->n <= DEV_VP_SLOTS) {
+        v->slot = (s16) at;
+        vp_slots[at] = v;
+    }
+    vp_slot_next = at + v->n;
+    if (ps3_diag.gx_ab & 128) {
+        dev_barrier();
+    }
+    dev_vertex_program((const u32(*)[4]) v->ucode, v->n, at, v->inputs, v->outputs, v->regs);
+    stats.vp_loads++;
+}
+
+// No program stays loaded: each one goes up again at its next use.
+static void vp_forget(void)
+{
+    u32 i;
+
+    for (i = 0; i < DEV_VP_SLOTS; i++) {
+        if (vp_slots[i] != NULL) {
+            vp_slots[i]->slot = -1;
+            vp_slots[i] = NULL;
+        }
+    }
+    vp_slot_next = 0;
+}
+
+static void use_fp(const FpEntry* f)
+{
+    if (f != fp_current) {
+        // A/B: the RSX finishes its draws before a fragment program change.
+        if (ps3_diag.gx_ab & 16384) {
+            dev_barrier();
+        }
+        dev_fragment_program(f->offset, f->regs, f->texcoords, f->texcoords4, f->depth, f->half);
+        fp_current = f;
+    }
+}
+
+// TEV
+
+// KSEL swap table n as (r, g, b, a) sources.
+static void swap_table(const GpState* s, int n, u8 out[4])
+{
+    u32 a = s->bp[0xF6 + 2 * n], b = s->bp[0xF7 + 2 * n];
+
+    out[0] = (u8) (a & 3);
+    out[1] = (u8) ((a >> 2) & 3);
+    out[2] = (u8) (b & 3);
+    out[3] = (u8) ((b >> 2) & 3);
+}
+
+// The bits of n / 255.0f. In words: a float made from an integer goes through memory twice on the PPE, with a wait.
+static u32 unorm[256];
+
+static void unorm_init(void)
+{
+    int i;
+
+    for (i = 0; i < 256; i++) {
+        float f = (float) i / 255.0f;
+
+        memcpy(&unorm[i], &f, 4);
+    }
+}
+
+static u32 s11(u32 v)
+{
+    s32 x = (s32) (v << 21) >> 21;
+    float f;
+    u32 u;
+
+    if ((u32) x < 256) {
+        return unorm[x];
+    }
+    f = (float) x / 255.0f;
+    memcpy(&u, &f, 4);
+    return u;
+}
+
+// A TEV colour or konst register as (r, g, b, a).
+static void tev_reg(const u32 half[2], bool konst, float to[4])
+{
+    u32* out = (u32*) to;
+
+    if (konst) {
+        out[0] = unorm[half[0] & 0xFF];
+        out[3] = unorm[(half[0] >> 12) & 0xFF];
+        out[2] = unorm[half[1] & 0xFF];
+        out[1] = unorm[(half[1] >> 12) & 0xFF];
+    } else {
+        out[0] = s11(half[0]);
+        out[3] = s11(half[0] >> 12);
+        out[2] = s11(half[1]);
+        out[1] = s11(half[1] >> 12);
+    }
+}
+
+static void fog_values(const GpState* s, float param[4], float color[4], bool* ortho)
+{
+    u32 f0 = s->bp[0xEE], f3 = s->bp[0xF1], fc = s->bp[0xF2];
+    float a = u2f((f0 >> 19 & 1) << 31 | ((f0 >> 11) & 0xFF) << 23 | (f0 & 0x7FF) << 12);
+    float c = u2f((f3 >> 19 & 1) << 31 | ((f3 >> 11) & 0xFF) << 23 | (f3 & 0x7FF) << 12);
+
+    *ortho = (f3 >> 20) & 1;
+    if (*ortho) {
+        param[0] = a / 16777216.0f;
+        param[1] = 0.0f;
+        param[2] = 0.0f;
+    } else {
+        param[0] = a * 16777216.0f;
+        param[1] = (float) (s->bp[0xEF] & 0xFFFFFF);
+        param[2] = 1.0f / (float) (1u << (s->bp[0xF0] & 0x1F));
+    }
+    param[3] = c;
+    color[0] = (float) ((fc >> 16) & 0xFF) / 255.0f;
+    color[1] = (float) ((fc >> 8) & 0xFF) / 255.0f;
+    color[2] = (float) (fc & 0xFF) / 255.0f;
+    color[3] = 0.0f;
+}
+
+// The viewport's and the projection's depth: 0 without fog.
+static void fog_xf(const GpState* s, u32 x[FOG_XF])
+{
+    if (((s->bp[0xF1] >> 21) & 7) == 0) {
+        memset(x, 0, FOG_XF * 4);
+        return;
+    }
+    x[0] = s->xf_regs[0x1C];
+    x[1] = s->xf_regs[0x1F];
+    x[2] = s->xf_regs[0x24];
+    x[3] = s->xf_regs[0x25];
+    x[4] = s->xf_regs[0x26];
+}
+
+// The GameCube takes the fog from the depth: a / (b - zs * c) - d, with the 24-bit zs = far + range * z / w and z = p * -w + q
+// of a perspective projection. That is (r[0] * w + r[1]) / (r[2] * w + r[3]) with w, the eye depth: both sides are lines
+// that the vertex program can give, and the pixel only divides. False for an orthographic view, and for a texture's depth.
+static bool fog_ratio(const GpState* s, float r[4])
+{
+    float param[4], color[4];
+    u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3;
+    double k, l;
+    bool ortho;
+
+    fog_xf(s, x);
+    if ((x[4] & 1) || zop == ZT_ADD || zop == ZT_REPLACE) {
+        return false;
+    }
+    fog_values(s, param, color, &ortho);
+    if (ortho) {
+        return false;
+    }
+    // a * w / (k * w + l) - d
+    k = (double) param[1] - (double) param[2] * ((double) u2f(x[1]) - (double) u2f(x[0]) * (double) u2f(x[2]));
+    l = -(double) param[2] * (double) u2f(x[0]) * (double) u2f(x[3]);
+    if (!(l > 0.0)) {
+        return false;
+    }
+    // Over l: near 1, so that no size of the registers' floats is lost.
+    r[0] = (float) (((double) param[0] - (double) param[3] * k) / l);
+    r[1] = -param[3];
+    r[2] = (float) (k / l);
+    r[3] = 1.0f;
+    return true;
+}
+
+static u32 tex_reg(const GpState* s, int unit, int k);
+
+// The registers of indirect texturing, only those the stages read, for the program key: none while it is off.
+static u32 ind_words(const GpState* s, u32 w[IND_WORDS])
+{
+    u32 gen = s->bp[0x00], nstages = ((gen >> 10) & 0xF) + 1, nind = (gen >> 16) & 7, coords = 0, maps = 0, any = 0;
+    u32 i, n = 4;
+
+    if (nind == 0) {
+        return 0;
+    }
+    for (i = 0; i < nstages; i++) {
+        u32 tref = s->bp[0x28 + i / 2] >> ((i & 1) ? 12 : 0), cmd = s->bp[0x10 + i];
+
+        w[n++] = cmd;
+        // A stage after this one may add its coordinates (bit 20).
+        if (cmd != 0 || (i + 1 < nstages && ((s->bp[0x11 + i] >> 20) & 1))) {
+            any = 1;
+            coords |= 1u << ((tref >> 3) & 7);
+            maps |= 1u << (tref & 7);
+        }
+    }
+    if (!any) {
+        return 0;
+    }
+    for (i = 0; i < nind && i < 4; i++) {
+        maps |= 1u << ((s->bp[0x27] >> (6 * i)) & 7);
+        coords |= 1u << ((s->bp[0x27] >> (6 * i + 3)) & 7);
+    }
+    w[0] = s->bp[0x27];
+    w[1] = s->bp[0x25];
+    w[2] = s->bp[0x26];
+    w[3] = 0;
+    for (i = 0; i < 8; i++) {
+        bool c = (coords >> i) & 1;
+
+        w[n++] = c ? (s->bp[0x30 + 2 * i] & 0xFFFF) | s->bp[0x31 + 2 * i] << 16 : 0;
+        w[n++] = (maps >> i) & 1 ? tex_reg(s, (int) i, 2) & 0xFFFFF : 0;
+        w[3] |= c ? ((s->xf_regs[0x40 + i] >> 1) & 1) << i : 0;
+    }
+    return n;
+}
+
+static void map_size(const GpState* s, int unit, float size[2])
+{
+    u32 image = tex_reg(s, unit, 2);
+
+    size[0] = (float) ((image & 0x3FF) + 1);
+    size[1] = (float) (((image >> 10) & 0x3FF) + 1);
+}
+
+static void coord_size(const GpState* s, int c, float size[2])
+{
+    size[0] = (float) ((s->bp[0x30 + 2 * c] & 0xFFFF) + 1);
+    size[1] = (float) ((s->bp[0x31 + 2 * c] & 0xFFFF) + 1);
+}
+
+// Row r of indirect matrix n, in texels for an offset in bytes.
+static void ind_row(const GpState* s, int n, int r, float out[4])
+{
+    const u32* m = &s->bp[0x06 + 3 * n];
+    u32 exp = ((m[0] >> 22) & 3) | ((m[1] >> 22) & 3) << 2 | ((m[2] >> 22) & 3) << 4;
+    float scale = ldexpf(1.0f, (int) exp - 17 - 10);
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        out[i] = (float) ((s32) (m[i] << (r ? 10 : 21)) >> 21) * scale;
+    }
+    out[3] = 0.0f;
+}
+
+// The indirect part of cfg. Returns the matrix rows it reads: bits 2 * n and 2 * n + 1 for matrix n.
+static u32 build_indirect(const GpState* s, TevConfig* cfg)
+{
+    u32 nind = (s->bp[0x00] >> 16) & 7, rows = 0;
+    float size[2], coord[2];
+    int i, k;
+
+    nind = nind > 4 ? 4 : nind;
+    for (i = 0; i < (int) nind; i++) {
+        TevIndirect* in = &cfg->ind[i];
+        u32 ref = s->bp[0x27] >> (6 * i), scale = s->bp[0x25 + i / 2] >> ((i & 1) ? 8 : 0);
+
+        in->tex = (u8) (ref & 7);
+        in->texcoord = (u8) ((ref >> 3) & 7);
+        in->proj = (s->xf_regs[0x40 + in->texcoord] >> 1) & 1;
+        map_size(s, in->tex, size);
+        coord_size(s, in->texcoord, coord);
+        for (k = 0; k < 2; k++) {
+            in->scale[k] = ldexpf(coord[k], -(int) ((scale >> (4 * k)) & 0xF)) / size[k];
+        }
+    }
+    for (i = 0; i < cfg->nstages; i++) {
+        TevStage* st = &cfg->st[i];
+        u32 cmd = s->bp[0x10 + i], bt = cmd & 3;
+        bool next = i + 1 < cfg->nstages && ((s->bp[0x11 + i] >> 20) & 1);
+
+        if ((cmd == 0 && !next) || (bt >= nind && !next)) {
+            continue;
+        }
+        st->ind = 1;
+        st->proj = (s->xf_regs[0x40 + st->texcoord] >> 1) & 1;
+        coord_size(s, st->texcoord, st->ind_size);
+        st->ind_inv[0] = st->ind_inv[1] = 1.0f;
+        if (st->tex >= 0) {
+            map_size(s, st->tex, size);
+            st->ind_inv[0] = 1.0f / size[0];
+            st->ind_inv[1] = 1.0f / size[1];
+        }
+        if (bt >= nind) {
+            continue;
+        }
+        st->ind = (u8) (1 + bt);
+        st->ind_fmt = (u8) ((cmd >> 2) & 3);
+        st->ind_bias = (u8) ((cmd >> 4) & 7);
+        st->ind_mtx = (u8) ((cmd >> 9) & 3);
+        st->ind_wrap[0] = (u8) ((cmd >> 13) & 7);
+        st->ind_wrap[1] = (u8) ((cmd >> 16) & 7);
+        st->ind_prev = i > 0 && ((cmd >> 20) & 1);
+        if ((cmd >> 7) & 3) {
+            unsupported(U_INDIRECT, "an indirect bump alpha");
+        }
+        if (st->ind_mtx != 0 && ((cmd >> 11) & 3) != 0) {
+            unsupported(U_INDIRECT, "an indirect matrix from the texcoord");
+            st->ind_mtx = 0;
+        }
+        if (st->ind_mtx != 0) {
+            rows |= 3u << (2 * (st->ind_mtx - 1));
+        }
+    }
+    return rows;
+}
+
+// The TEV config for the current BP registers, with the per-draw values on free texcoord interpolants. Returns the
+// value rows with no free interpolant, which went into the config (the rows of mask).
+static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, float vals[XF_TEV_CONSTS][4],
+                     u32* mask)
+{
+    u8 tables[4][4];
+    float kval[4][4], reg[4][4], fog_param[4], fog_color[4];
+    u32 regs_read, konst_read, rows = 0, ind[IND_WORDS];
+    int i, slot = numtexgens;
+    bool ortho;
+    u16 code = 0;
+
+    memset(cfg, 0, sizeof(*cfg));
+    *mask = 0;
+    cfg->nstages = (u8) (((s->bp[0x00] >> 10) & 0xF) + 1);
+    for (i = 0; i < 4; i++) {
+        swap_table(s, i, tables[i]);
+    }
+    for (i = 0; i < cfg->nstages; i++) {
+        TevStage* st = &cfg->st[i];
+        u32 cc = s->bp[0xC0 + 2 * i], ac = s->bp[0xC1 + 2 * i];
+        u32 tref = s->bp[0x28 + i / 2] >> ((i & 1) ? 12 : 0);
+        u32 ksel = s->bp[0xF6 + i / 2], chan;
+
+        st->col.d = cc & 0xF;
+        st->col.c = (cc >> 4) & 0xF;
+        st->col.b = (cc >> 8) & 0xF;
+        st->col.a = (cc >> 12) & 0xF;
+        st->col.bias = (cc >> 16) & 3;
+        st->col.op = (cc >> 18) & 1;
+        st->col.clamp = (cc >> 19) & 1;
+        st->col.scale = (cc >> 20) & 3;
+        st->col.dest = (cc >> 22) & 3;
+        st->alp.d = (ac >> 4) & 7;
+        st->alp.c = (ac >> 7) & 7;
+        st->alp.b = (ac >> 10) & 7;
+        st->alp.a = (ac >> 13) & 7;
+        st->alp.bias = (ac >> 16) & 3;
+        st->alp.op = (ac >> 18) & 1;
+        st->alp.clamp = (ac >> 19) & 1;
+        st->alp.scale = (ac >> 20) & 3;
+        st->alp.dest = (ac >> 22) & 3;
+        if (st->col.bias == 3 || st->alp.bias == 3) {
+            // A compare: the scale bits are its width.
+            if (st->col.bias == 3) {
+                st->col.bias = 0;
+                st->col.op += TO_GT;
+            }
+            if (st->alp.bias == 3) {
+                st->alp.bias = 0;
+                st->alp.op += TO_GT;
+            }
+        }
+        st->tex = (tref >> 6) & 1 ? (s8) (tref & 7) : -1;
+        st->texcoord = (u8) ((tref >> 3) & 7);
+        st->proj = st->tex >= 0 && ((s->xf_regs[0x40 + st->texcoord] >> 1) & 1);
+        chan = (tref >> 7) & 7;
+        st->ras = chan == 0 ? RAS_COL0 : chan == 1 ? RAS_COL1 : RAS_ZERO;
+        if (chan == 5 || chan == 6) {
+            unsupported(U_BUMP_RAS, "the bump alpha colour channel");
+        }
+        memcpy(st->ras_swap, tables[ac & 3], 4);
+        memcpy(st->tex_swap, tables[(ac >> 2) & 3], 4);
+        st->kcsel = (u8) ((ksel >> ((i & 1) ? 14 : 4)) & 0x1F);
+        st->kasel = (u8) ((ksel >> ((i & 1) ? 19 : 9)) & 0x1F);
+    }
+    for (i = 0; i < 4; i++) {
+        tev_reg(s->tev_konst[i], true, kval[i]);
+        tev_reg(s->tev_color[i], false, reg[i]);
+        cfg->kin[i] = -1;
+        cfg->rin[i] = -1;
+    }
+    memset(cfg->min, -1, sizeof(cfg->min));
+    if (ind_words(s, ind) != 0) {
+        rows = build_indirect(s, cfg);
+    }
+    cfg->fog_pin = -1;
+    cfg->fog_cin = -1;
+    regs_read = tev_regs_read(cfg);
+    konst_read = tev_konst_read(cfg);
+    for (i = 0; i < 4; i++) {
+        if (!((konst_read >> i) & 1)) {
+            continue;
+        }
+        if (slot < 8) {
+            cfg->kin[i] = (s8) (FIN_TC0 + slot++);
+            memcpy(vals[i], kval[i], 16);
+            *mask |= (u16) (1u << i);
+        } else {
+            memcpy(cfg->kval[i], kval[i], 16);
+            code |= (u16) (1u << i);
+        }
+    }
+    for (i = 0; i < 4; i++) {
+        if (!((regs_read >> i) & 1)) {
+            continue;
+        }
+        if (slot < 8) {
+            cfg->rin[i] = (s8) (FIN_TC0 + slot++);
+            memcpy(vals[4 + i], reg[i], 16);
+            *mask |= (u16) (1u << (4 + i));
+        } else {
+            memcpy(cfg->reg[i], reg[i], 16);
+            code |= (u16) (1u << (4 + i));
+        }
+    }
+    // The interpolants go in the order of the mask's bits, as the vertex program writes them: fog before the matrices.
+    cfg->fog = (u8) ((s->bp[0xF1] >> 21) & 7);
+    if (cfg->fog == 1 || cfg->fog == 3) {
+        cfg->fog = FOG_NONE;
+    }
+    if (cfg->fog != FOG_NONE) {
+        fog_values(s, fog_param, fog_color, &ortho);
+        cfg->fog_ortho = ortho;
+        if (slot < 8 && fog_ratio(s, vals[8])) {
+            cfg->fog_ratio = true;
+            cfg->fog_pin = (s8) (FIN_TC0 + slot++);
+            *mask |= XF_TEV_FOG | XF_FOG_RATIO;
+        } else if (slot < 8) {
+            cfg->fog_pin = (s8) (FIN_TC0 + slot++);
+            memcpy(vals[8], fog_param, 16);
+            *mask |= XF_TEV_FOG;
+        } else {
+            memcpy(cfg->fog_param, fog_param, 16);
+            code |= 1u << 8;
+        }
+        if (slot < 8) {
+            cfg->fog_cin = (s8) (FIN_TC0 + slot++);
+            memcpy(vals[9], fog_color, 16);
+            *mask |= XF_TEV_FOG_COLOR;
+        } else {
+            memcpy(cfg->fog_color, fog_color, 16);
+            code |= 1u << 9;
+        }
+    }
+    for (i = 0; i < 6; i++) {
+        if (!((rows >> i) & 1)) {
+            continue;
+        }
+        if (slot < 8) {
+            cfg->min[i / 2][i & 1] = (s8) (FIN_TC0 + slot++);
+            ind_row(s, i / 2, i & 1, vals[10 + i]);
+            *mask |= (u16) (1u << (10 + i));
+        } else {
+            ind_row(s, i / 2, i & 1, cfg->mval[i / 2][i & 1]);
+            code |= (u16) (1u << (10 + i));
+        }
+    }
+    if (((s->bp[0xF5] >> 2) & 3) == ZT_ADD || ((s->bp[0xF5] >> 2) & 3) == ZT_REPLACE) {
+        cfg->ztex_op = (u8) ((s->bp[0xF5] >> 2) & 3);
+        cfg->ztex_type = (u8) (s->bp[0xF5] & 3);
+        cfg->ztex_bias = (float) (s->bp[0xF4] & 0xFFFFFF);
+        cfg->early_depth = (u8) ((s->bp[0x43] >> 6) & 1);
+    }
+    if (tco != 0) {
+        cfg->tco_kind = (u8) (tco >> 16);
+        cfg->tco_mask = (u8) tco;
+        cfg->tco = 1.0f / (float) ((tco >> 8) & 0xFF);
+    }
+    return code;
+}
+
+// The words of the registers build_tev makes a config from, less the TEV values: n words into key, returned. Equal
+// keys give equal configs while the values are on interpolants (tev_key_code otherwise).
+static u32 tev_key(const GpState* s, u32 numtexgens, u32 tco, u32 key[TEV_KEY_WORDS])
+{
+    u32 gen = s->bp[0x00], nstages = ((gen >> 10) & 0xF) + 1, n = 6, swaps = 0, proj = 0, ind = 0, i;
+    u32 zop = (s->bp[0xF5] >> 2) & 3;
+
+    for (i = 0; i < 8; i++) {
+        swaps |= (s->bp[0xF6 + i] & 0xF) << (4 * i);
+    }
+    for (i = 0; i < nstages; i++) {
+        u32 tref = s->bp[0x28 + i / 2] >> ((i & 1) ? 12 : 0);
+
+        key[n++] = s->bp[0xC0 + 2 * i];
+        key[n++] = s->bp[0xC1 + 2 * i];
+        ind |= s->bp[0x10 + i];
+        if ((tref >> 6) & 1) {
+            proj |= ((s->xf_regs[0x40 + ((tref >> 3) & 7)] >> 1) & 1) << i;
+        }
+    }
+    // The order and konst selections of each stage pair: one half only for an odd last stage.
+    for (i = 0; i < (nstages + 1) / 2; i++) {
+        bool both = 2 * i + 1 < nstages;
+
+        key[n++] = s->bp[0x28 + i] & (both ? 0x3FF3FFu : 0x3FFu);
+        key[n++] = s->bp[0xF6 + i] & (both ? 0xFFFFF0u : 0x3FF0u);
+    }
+    key[0] = (gen >> 10 & 0xF) | (gen >> 16 & 7) << 4 | numtexgens << 7 | (s->bp[0xF1] >> 20 & 0xF) << 11 |
+             (u32) (ind != 0) << 15 | proj << 16;
+    key[1] = swaps;
+    // The z texture, as build_tev reads it: nothing while it is off.
+    key[2] = zop == ZT_ADD || zop == ZT_REPLACE ? s->bp[0xF5] & 0xF : 0;
+    key[3] = key[2] != 0 ? s->bp[0xF4] & 0xFFFFFF : 0;
+    key[4] = tco;
+    key[5] = key[2] != 0 ? s->bp[0x43] & 0x40 : 0;
+    if (((s->bp[0xF1] >> 21) & 7) != 0) {
+        float r[4];
+
+        key[5] |= fog_ratio(s, r);
+    }
+    return n + ind_words(s, key + n);
+}
+
+// After the n words of tev_key, the register words of the value rows in code (build_tev's result): the new count.
+static u32 tev_key_code(const GpState* s, u16 code, u32 key[TEV_KEY_WORDS], u32 n)
+{
+    u32 i;
+
+    for (i = 0; i < 8; i++) {
+        if ((code >> i) & 1) {
+            const u32* half = i < 4 ? s->tev_konst[i] : s->tev_color[i - 4];
+
+            key[n++] = half[0];
+            key[n++] = half[1];
+        }
+    }
+    if (code & 0x300) {
+        for (i = 0; i < 5; i++) {
+            key[n++] = s->bp[0xEE + i];
+        }
+    }
+    if (code & 0xFC00) {
+        for (i = 0; i < 9; i++) {
+            key[n++] = s->bp[0x06 + i];
+        }
+    }
+    return n;
+}
+
+static u32 tev_key_hash(const u32* key, u32 n)
+{
+    u32 h = 0, i;
+
+    for (i = 0; i < n; i++) {
+        h = ((h << 7) | (h >> 25)) ^ key[i];
+    }
+    return h * 2654435761u;
+}
+
+// The entry of key, or a free one to fill; a full table starts again.
+static TevKeyEntry* tev_lookup(const u32* key, u32 n, u32 h)
+{
+    u32 i, k;
+
+    for (i = 0; i < TEV_KEYS / 2; i++) {
+        TevKeyEntry* e = &tev_keys[((h >> (32 - TEV_KEY_BITS)) + i) & (TEV_KEYS - 1)];
+
+        if (!e->used) {
+            return e;
+        }
+        if (e->hash != h || e->n != n) {
+            continue;
+        }
+        for (k = 0; k < n && e->key[k] == key[k]; k++) {
+        }
+        if (k == n) {
+            return e;
+        }
+    }
+    OSReport("GX RSX: TEV key table full, cleared\n");
+    memset(tev_keys, 0, sizeof(tev_keys));
+    return &tev_keys[h >> (32 - TEV_KEY_BITS)];
+}
+
+// The TEV value rows of mask from their registers, converted again only when a register word changed; the other
+// rows are 0. A changed row sends the constants again.
+static void tev_values(const GpState* s, u32 mask)
+{
+    u32 i;
+
+    if (mask != memo.tev_mask) {
+        memset(memo.tev, 0, sizeof(memo.tev));
+        memo.tev_mask = mask;
+        memo.tev_new = (u16) mask;
+        memo.tev_raw_ok = 0;
+        memo.consts_ok = false;
+    }
+    for (i = 0; i < 8; i++) {
+        const u32* half = i < 4 ? s->tev_konst[i] : s->tev_color[i - 4];
+        u32* raw = memo.tev_raw[i];
+
+        if (!((mask >> i) & 1) || (((memo.tev_raw_ok >> i) & 1) && raw[0] == half[0] && raw[1] == half[1])) {
+            continue;
+        }
+        raw[0] = half[0];
+        raw[1] = half[1];
+        tev_reg(half, i < 4, memo.tev[i]);
+        memo.tev_raw_ok |= (u16) (1u << i);
+        memo.tev_new |= (u16) (1u << i);
+        memo.consts_ok = false;
+    }
+    if (mask & 0x300) {
+        u32 *raw = memo.fog_raw, x[FOG_XF];
+
+        fog_xf(s, x);
+        if (!(memo.tev_raw_ok & 0x100) || memcmp(raw, &s->bp[0xEE], sizeof(memo.fog_raw)) != 0 ||
+            ((mask & XF_FOG_RATIO) && memcmp(x, memo.fog_xf, sizeof(x)) != 0)) {
+            float param[4], color[4];
+            bool ortho;
+
+            memcpy(raw, &s->bp[0xEE], sizeof(memo.fog_raw));
+            fog_values(s, param, color, &ortho);
+            if (mask & XF_FOG_RATIO) {
+                fog_ratio(s, memo.tev[8]);
+            } else if (mask & 0x100) {
+                memcpy(memo.tev[8], param, 16);
+            }
+            if (mask & 0x200) {
+                memcpy(memo.tev[9], color, 16);
+            }
+            memo.tev_raw_ok |= 0x100;
+            memo.tev_new |= mask & 0x300;
+            memo.consts_ok = false;
+        }
+    }
+    if ((mask & 0xFC00) &&
+        (!(memo.tev_raw_ok & 0x200) || memcmp(memo.mtx_raw, &s->bp[0x06], sizeof(memo.mtx_raw)) != 0)) {
+        memcpy(memo.mtx_raw, &s->bp[0x06], sizeof(memo.mtx_raw));
+        for (i = 0; i < 6; i++) {
+            if ((mask >> (10 + i)) & 1) {
+                ind_row(s, (int) i / 2, i & 1, memo.tev[10 + i]);
+            }
+        }
+        memo.tev_raw_ok |= 0x200;
+        memo.tev_new |= mask & 0xFC00;
+        memo.consts_ok = false;
+    }
+}
+
+#ifdef GX_TEV_CHECK
+// Host check: each draw setup builds the config as before and compares the program, mask and values.
+static void tev_check(const GpState* s, u32 numtexgens, u32 tco)
+{
+    static TevConfig cfg;
+    static float vals[XF_TEV_CONSTS][4];
+    static u32 checks, errors;
+    u32 mask;
+
+    memset(vals, 0, sizeof(vals));
+    build_tev(s, (int) numtexgens, tco, &cfg, vals, &mask);
+    checks++;
+    // The vertex program writes the rows in the order of the mask's bits: so must the fragment program read them.
+    {
+        int i, slot = FIN_TC0 + (int) numtexgens;
+
+        for (i = 0; i < 16; i++) {
+            if ((mask >> i) & 1) {
+                int pin = i < 4 ? cfg.kin[i] : i < 8 ? cfg.rin[i - 4] : i == 8 ? cfg.fog_pin : i == 9 ? cfg.fog_cin :
+                          cfg.min[(i - 10) / 2][(i - 10) & 1];
+
+                if (pin != slot++ && errors++ < 20) {
+                    ps3_log("tev check: setup %u has row %d in input %d (mask %#x)\n", checks, i, pin, mask);
+                }
+            }
+        }
+    }
+    if (fp_get(&cfg) != memo.f || mask != memo.tev_mask || memcmp(vals, memo.tev, sizeof(vals)) != 0) {
+        if (errors++ < 20) {
+            ps3_log("tev check: setup %u differs: mask %#x against %#x, program %s\n", checks, mask, memo.tev_mask,
+                    fp_get(&cfg) == memo.f ? "same" : "differs");
+        }
+    }
+    if (checks % 100000 == 0) {
+        ps3_log("tev check: %u setups, %u differ, %u fragment programs\n", checks, errors, stats.fragment_programs);
+    }
+}
+#endif
+
+// The fragment program and TEV values of the current registers. The program is found by a word compare of tev_key,
+// with the words of the values in code if the config has some; build_tev and the config hash run for a new key only.
+static void tev_setup(const GpState* s, u32 numtexgens, u32 tco)
+{
+    static TevConfig cfg;
+    static float vals[XF_TEV_CONSTS][4];
+    u32 key[TEV_KEY_WORDS], n = tev_key(s, numtexgens, tco, key), h = tev_key_hash(key, n);
+    TevKeyEntry* e = tev_lookup(key, n, h);
+    const FpEntry* f;
+    bool with_code = false;
+    u32 mask;
+
+    ps3_prof.tev_setups++;
+    if ((s->bp[0x00] >> 16) & 7) {
+        ps3_prof.indirect_tevs++;
+    }
+    if (e->used && e->code != 0) {
+        n = tev_key_code(s, e->code, key, n);
+        h = tev_key_hash(key, n);
+        e = tev_lookup(key, n, h);
+        with_code = true;
+    }
+    if (e->used) {
+        f = e->f;
+        mask = e->mask;
+    } else {
+        u16 code;
+
+        ps3_prof.tev_builds++;
+        code = build_tev(s, (int) numtexgens, tco, &cfg, vals, &mask);
+        f = fp_get(&cfg);
+        if (f == NULL) {
+            memo.tev_ok = false;
+            memo.f = NULL;
+            return;
+        }
+        // fp_get may have cleared the key table: e is then a free entry like any other.
+        if (code != 0 && !with_code) {
+            e->used = true;
+            e->code = code;
+            e->n = (u8) n;
+            e->hash = h;
+            memcpy(e->key, key, n * 4);
+            n = tev_key_code(s, code, key, n);
+            h = tev_key_hash(key, n);
+            e = tev_lookup(key, n, h);
+        }
+        e->used = true;
+        e->code = 0;
+        e->n = (u8) n;
+        e->mask = mask;
+        e->hash = h;
+        e->f = f;
+        memcpy(e->key, key, n * 4);
+    }
+    // The textures follow the program's config (bind_textures).
+    if (f != memo.f) {
+        memo.f = f;
+        memo.tex_ok = false;
+    }
+    tev_values(s, mask);
+    fog_xf(s, memo.fog_xf);
+    memo.nind = ind_words(s, memo.ind);
+    memcpy(memo.ind_mtx, &s->bp[0x06], sizeof(memo.ind_mtx));
+    memo.tev_gen = s->tev_gen;
+    memo.tev_tco = tco;
+    memo.tev_ok = true;
+}
+
+// The registers of indirect texturing outside tev_gen's as at the last tev_setup: sizes, scales and matrices.
+static bool ind_same(const GpState* s)
+{
+    u32 w[IND_WORDS];
+
+    if (((s->bp[0x00] >> 16) & 7) == 0) {
+        return true;
+    }
+    return ind_words(s, w) == memo.nind &&
+           (memo.nind == 0 || (memcmp(w, memo.ind, memo.nind * 4) == 0 &&
+                               memcmp(memo.ind_mtx, &s->bp[0x06], sizeof(memo.ind_mtx)) == 0));
+}
+
+// The fog's part of the XF registers as at the last tev_setup.
+static bool fog_same(const GpState* s)
+{
+    u32 x[FOG_XF];
+
+    if (((s->bp[0xF1] >> 21) & 7) == 0) {
+        return true;
+    }
+    fog_xf(s, x);
+    return memcmp(x, memo.fog_xf, sizeof(x)) == 0;
+}
+
+// The program that gives the constant destination alpha for f, in one pass or for the first of two. NULL when it
+// cannot be built, or when the program cache started again: f is then gone too (memo.f).
+static const FpEntry* dst_program(const FpEntry* f, u32 word, bool first)
+{
+    static TevConfig cfg;
+    u32 func = (word >> 8) & 7, value = word & 0xFF, slot, i;
+    const FpEntry* with;
+
+    word |= (u32) first << 31;
+    slot = ((u32) (f - fp_cache) * 31 + word * 2654435761u % 251) % DST_PROGRAMS;
+    if (dst_programs[slot].f == f && dst_programs[slot].word == word) {
+        return dst_programs[slot].with;
+    }
+    if (first && func == 7 && f->cfg.ztex_op == 0) {
+        // Only the alpha counts and no pixel fails the test: the constant alone.
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.nstages = 1;
+        for (i = 0; i < 4; i++) {
+            cfg.kin[i] = cfg.rin[i] = -1;
+        }
+        memset(cfg.min, -1, sizeof(cfg.min));
+        cfg.fog_pin = cfg.fog_cin = -1;
+        cfg.st[0].tex = -1;
+        cfg.st[0].ras = RAS_ZERO;
+        cfg.st[0].col.a = cfg.st[0].col.b = cfg.st[0].col.c = cfg.st[0].col.d = CC_ZERO;
+        cfg.st[0].alp.a = cfg.st[0].alp.b = cfg.st[0].alp.c = cfg.st[0].alp.d = CA_ZERO;
+    } else {
+        cfg = f->cfg;
+    }
+    cfg.dst_on = 1;
+    cfg.dst_func = (u8) func;
+    cfg.dst_ref = (u8) (word >> 16);
+    cfg.dst_mul = (word & DST_MUL) != 0;
+    // As dst_test tells them apart.
+    cfg.dst_pass = (float) value / 255.0f;
+    cfg.dst_fail = value != 0 ? 0.0f : 1.0f;
+    with = fp_get(&cfg);
+    if (with != NULL && memo.f != NULL) {
+        dst_programs[slot].f = f;
+        dst_programs[slot].word = word;
+        dst_programs[slot].with = with;
+        return with;
+    }
+    return NULL;
+}
+
+// The alpha test of a program from dst_program.
+static void dst_test(u32 word)
+{
+    bool on = ((word >> 8) & 7) != 7;
+
+    if ((word & 0xFF) != 0) {
+        dev_alpha_test(on, on ? DEV_FUNC_NEVER + 4 : 0, 0);
+    } else {
+        dev_alpha_test(on, on ? DEV_FUNC_NEVER + 1 : 0, on ? 255 : 0);
+    }
+}
+
+// Raster state
+
+static u16 blend_factor(u32 f, bool is_dst, bool efb_alpha)
+{
+    switch (f) {
+    case 0:
+        return DEV_ZERO;
+    case 1:
+        return DEV_ONE;
+    case 2:
+        return is_dst ? DEV_SRC_COLOR : DEV_DST_COLOR;
+    case 3:
+        return is_dst ? DEV_ONE_MINUS_SRC_COLOR : DEV_ONE_MINUS_DST_COLOR;
+    case 4:
+        return DEV_SRC_ALPHA;
+    case 5:
+        return DEV_ONE_MINUS_SRC_ALPHA;
+    case 6:
+        return efb_alpha ? DEV_DST_ALPHA : DEV_ONE;
+    default:
+        return efb_alpha ? DEV_ONE_MINUS_DST_ALPHA : DEV_ZERO;
+    }
+}
+
+// Marks GX compare c of 8-bit alpha against ref as a constant (*k) of value *v when every alpha gives one result.
+static void alpha_const(u32 c, u32 ref, bool* k, bool* v)
+{
+    if ((c == 6 && ref == 0) || (c == 3 && ref == 255)) {
+        *k = *v = true;
+    } else if ((c == 1 && ref == 0) || (c == 4 && ref == 255)) {
+        *k = true;
+        *v = false;
+    }
+}
+
+static void set_alpha_test(bool on, u32 func, u8 ref)
+{
+    memo.alpha.on = on;
+    memo.alpha.func = func;
+    memo.alpha.ref = ref;
+    dev_alpha_test(on, func, ref);
+}
+
+// The single-compare forms of the GX alpha test. False when no pixel can pass.
+static bool apply_alpha_test(const GpState* s)
+{
+    u32 at = s->bp[0xF3], ref0 = at & 0xFF, ref1 = (at >> 8) & 0xFF;
+    u32 c0 = (at >> 16) & 7, c1 = (at >> 19) & 7, logic = (at >> 22) & 3;
+    bool k0 = c0 == 0 || c0 == 7, k1 = c1 == 0 || c1 == 7;
+    bool v0 = c0 == 7, v1 = c1 == 7;
+    bool old = (draw_ab & 524288) != 0;
+
+    // Not in the old A/B mode: always-true or always-false compares, and two equal halves, reduce too. Melee's
+    // translucent materials use alpha > 0 AND alpha > 0 with depth writes: with no test, clear pixels wrote depth.
+    if (!old) {
+        alpha_const(c0, ref0, &k0, &v0);
+        alpha_const(c1, ref1, &k1, &v1);
+        if (!k0 && c0 == c1 && ref0 == ref1) {
+            if (logic >= 2) {
+                set_alpha_test(false, 0, 0);
+                return logic == 3;
+            }
+            // x AND true, x OR false: x.
+            k1 = true;
+            v1 = logic == 0;
+        }
+    }
+    if (k0 && k1) {
+        bool pass = logic == 0 ? v0 && v1 : logic == 1 ? v0 || v1 : logic == 2 ? v0 != v1 : v0 == v1;
+
+        set_alpha_test(false, 0, 0);
+        return pass;
+    }
+    if (logic == 0 && (k0 || k1)) {
+        if ((k0 && !v0) || (k1 && !v1)) {
+            return false;
+        }
+        set_alpha_test(true, DEV_FUNC_NEVER + (k0 ? c1 : c0), (u8) (k0 ? ref1 : ref0));
+        return true;
+    }
+    if (logic == 1 && (k0 || k1)) {
+        if ((k0 && v0) || (k1 && v1)) {
+            set_alpha_test(false, 0, 0);
+            return true;
+        }
+        set_alpha_test(true, DEV_FUNC_NEVER + (k0 ? c1 : c0), (u8) (k0 ? ref1 : ref0));
+        return true;
+    }
+    if (!old && (k0 || k1)) {
+        // x XOR false and x XNOR true are x; the other two invert x (7 - c in GX's order).
+        bool keep = (logic == 2) != (k0 ? v0 : v1);
+        u32 c = k0 ? c1 : c0;
+
+        set_alpha_test(true, DEV_FUNC_NEVER + (keep ? c : 7 - c), (u8) (k0 ? ref1 : ref0));
+        return true;
+    }
+    unsupported(U_ALPHA_TWO, "a two-compare alpha test");
+    set_alpha_test(false, 0, 0);
+    return true;
+}
+
+static bool efb_has_alpha(const GpState* s)
+{
+    return (s->bp[0x43] & 7) == 1;
+}
+
+static void scissor_offset(const GpState* s, int* ox, int* oy)
+{
+    *ox = (int) (s->bp[0x59] & 0x3FF) * 2;
+    *oy = (int) ((s->bp[0x59] >> 10) & 0x3FF) * 2;
+}
+
+static void set_blend(bool on, u16 src, u16 dst, u16 eq)
+{
+    memo.blend_src = src;
+    memo.blend_dst = dst;
+    memo.blend_eq = eq;
+    memo.blend_on = on;
+    memo.blend_over = on && (src == DEV_SRC_ALPHA || src == DEV_ONE) && dst == DEV_ONE_MINUS_SRC_ALPHA &&
+                      eq == DEV_EQ_ADD;
+    memo.blend_off = false;
+    dev_blend(on, src, dst, eq);
+}
+
+// The game draws solid things, the track and the walls too, with the blend of clear ones and an alpha of 1. The GameCube
+// has its picture in the chip, so that costs it nothing. The RSX reads the pixel from memory first: there the blend goes
+// off where it changes nothing. Returns whether it is off.
+static bool program_alpha_one(const GpState* s, const FpEntry* f);
+
+static bool solid_blend(const GpState* s, const FpEntry* f)
+{
+    bool off = memo.blend_over && memo.dst_mode == DST_OFF && (ways & GX_RSX_SOLID) && program_alpha_one(s, f);
+
+    if (off != memo.blend_off) {
+        memo.blend_off = off;
+        dev_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
+    }
+    return off;
+}
+
+static void set_depth(bool test, u32 func, bool write)
+{
+    memo.depth_test = test;
+    memo.depth_func = func;
+    memo.depth_write = write;
+    dev_depth(test, func, write);
+}
+
+// The blend of DST_BLENDED: the program has the source factor in its colour, and its alpha goes in as it is.
+static void dst_blended(void)
+{
+    dev_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255, false);
+    dst_test(memo.dst_word);
+}
+
+// After the rest of the raster state: how the constant destination alpha is drawn, and what it changes of the state.
+static void apply_dst_alpha(const GpState* s)
+{
+    u32 cm0 = s->bp[0x41], dst = s->bp[0x42];
+    // Blending that keeps the program's colour as it is needs no alpha of its own.
+    bool blended = (cm0 & (1u << 11)) || ((cm0 & 1) && !(((cm0 >> 8) & 7) == 1 && ((cm0 >> 5) & 7) == 0));
+
+    memo.dst_mode = DST_OFF;
+    if (!((dst >> 8) & 1) || !((cm0 >> 4) & 1) || !efb_has_alpha(s)) {
+        return;
+    }
+    memo.dst_word = (dst & 0xFF) | (memo.alpha.on ? memo.alpha.func - DEV_FUNC_NEVER : 7) << 8 |
+                    (u32) (memo.alpha.on ? memo.alpha.ref : 0) << 16;
+    if (blended && memo.color_write && (memo.blend_src == DEV_SRC_ALPHA || memo.blend_src == DEV_ONE) &&
+        (memo.blend_dst == DEV_ONE || memo.blend_dst == DEV_ZERO)) {
+        memo.dst_mode = DST_BLENDED;
+        if (memo.blend_src == DEV_SRC_ALPHA) {
+            memo.dst_word |= DST_MUL;
+        }
+        dst_blended();
+        return;
+    }
+    if (blended && memo.color_write) {
+        memo.dst_mode = DST_TWO_PASSES;
+        memo.dst_one_set = ONE_NONE;
+        dev_color_mask(true, false);
+        // The first pass has changed the alpha by then.
+        if (!(cm0 & (1u << 11)) && (((cm0 >> 8) & 7) >= 6 || ((cm0 >> 5) & 7) >= 6)) {
+            unsupported(U_DST_ALPHA, "a blend by the alpha a constant replaces");
+        }
+        return;
+    }
+    memo.dst_mode = DST_ONE_PASS;
+    if (blended) {
+        set_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    }
+    dst_test(memo.dst_word);
+}
+
+// Skips the viewport and the sizes of lines and points where memo.state_src has their registers.
+static bool apply_state(const GpState* s)
+{
+    const u32 *x = s->xf_regs, *m = memo.state_src;
+    u32 zmode = s->bp[0x40], cm0 = s->bp[0x41], cull = (s->bp[0x00] >> 14) & 3;
+    float scale[4], offset[4];
+    int ox, oy, x0, y0, x1, y1, i;
+    bool efb_alpha = efb_has_alpha(s);
+
+    if (!efb_bound) {
+        dev_target(veil.on ? &veil.to : &efb_target);
+        efb_bound = true;
+    }
+    scissor_offset(s, &ox, &oy);
+    if (!memo.state_ok || memo.state_olddepth != memo.vp_olddepth || m[7] != s->bp[0x59] ||
+        memcmp(&m[9], &x[0x1A], 6 * 4) != 0) {
+        // The XF viewport less the scissor offset. The program gives -z (z + w in the old A/B mode, xfgen.h), so
+        // depth is GX's far + range * z / w either way.
+        scale[0] = u2f(x[0x1A]) * efb->x;
+        scale[1] = u2f(x[0x1B]) * efb->y;
+        scale[2] = (memo.vp_olddepth ? 1.0f : -1.0f) * u2f(x[0x1C]) / 16777215.0f;
+        scale[3] = 0.0f;
+        // GX samples pixels at 7/12 of a pixel, the RSX at 1/2: as Dolphin, the image moves 1/12 pixel up and left.
+        offset[0] = (u2f(x[0x1D]) - (float) ox) * efb->x - 1.0f / 12.0f;
+        offset[1] = (u2f(x[0x1E]) - (float) oy) * efb->y - 1.0f / 12.0f;
+        offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
+        offset[3] = 0.0f;
+        if (veil.on) {
+            for (i = 0; i < 2; i++) {
+                scale[i] /= (float) veil.step;
+                offset[i] /= (float) veil.step;
+            }
+        }
+        dev_viewport(scale, offset);
+    }
+    if (!memo.state_ok || m[2] != s->bp[0x22]) {
+        dev_line_width((float) (s->bp[0x22] & 0xFF) / 6.0f * efb->line);
+        dev_point_size((float) ((s->bp[0x22] >> 8) & 0xFF) / 6.0f * efb->line);
+    }
+    x0 = (int) ((s->bp[0x20] >> 12) & 0x7FF) - ox;
+    y0 = (int) (s->bp[0x20] & 0x7FF) - oy;
+    x1 = (int) ((s->bp[0x21] >> 12) & 0x7FF) - ox + 1;
+    y1 = (int) (s->bp[0x21] & 0x7FF) - oy + 1;
+    x0 = x0 < 0 ? 0 : x0;
+    y0 = y0 < 0 ? 0 : y0;
+    x1 = x1 > EFB_WIDTH ? EFB_WIDTH : x1;
+    y1 = y1 > EFB_HEIGHT ? EFB_HEIGHT : y1;
+    if (x1 <= x0 || y1 <= y0 || glow.drop) {
+        return false;
+    }
+    x0 *= efb->x_num;
+    x1 *= efb->x_num;
+    y0 = (int) efb_line((u32) y0);
+    y1 = (int) efb_line((u32) y1);
+    if (veil.on) {
+        const int n = (int) veil.step;
+
+        veil.box[0] = x0 < veil.box[0] ? x0 : veil.box[0];
+        veil.box[1] = y0 < veil.box[1] ? y0 : veil.box[1];
+        veil.box[2] = x1 > veil.box[2] ? x1 : veil.box[2];
+        veil.box[3] = y1 > veil.box[3] ? y1 : veil.box[3];
+        // One pixel more on each side: the EFB's pixels at the edge are a mix with it.
+        x0 = x0 / n - (x0 >= n);
+        y0 = y0 / n - (y0 >= n);
+        x1 = (x1 + n - 1) / n + 1;
+        y1 = (y1 + n - 1) / n + 1;
+        x1 = x1 > veil.to.width ? veil.to.width : x1;
+        y1 = y1 > veil.to.height ? veil.to.height : y1;
+    } else {
+        efb_touch(x0, y0, x1, y1);
+    }
+    dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
+    if ((zmode & 1) && !veil.on) {
+        set_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
+    } else {
+        // As Dolphin: no depth writes without the depth test.
+        set_depth(false, DEV_FUNC_NEVER + 7, false);
+    }
+    if (cm0 & (1u << 11)) {
+        set_blend(true, DEV_ONE, DEV_ONE, DEV_EQ_REVERSE_SUBTRACT);
+    } else if (cm0 & 1) {
+        set_blend(true, blend_factor((cm0 >> 8) & 7, false, efb_alpha), blend_factor((cm0 >> 5) & 7, true, efb_alpha),
+                  DEV_EQ_ADD);
+    } else {
+        set_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    }
+    if ((cm0 & 2) && !(cm0 & 1) && ((cm0 >> 12) & 0xF) != 3) {
+        unsupported(U_LOGIC_OP, "a logic op");
+    }
+    memo.color_write = (cm0 >> 3) & 1;
+    dev_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
+    // Hardware cull values: 1 culls back faces, 2 front faces. GX front faces are clockwise on the screen.
+    dev_cull(cull == 2 || cull == 3, cull == 1 || cull == 3);
+    if (!apply_alpha_test(s)) {
+        return false;
+    }
+    apply_dst_alpha(s);
+    // A pixel with an alpha of 0 changes nothing, but the RSX would still read and write it: the test drops it. Not where the
+    // depth is written: that counts, and the RSX's early depth test goes with it.
+    if (!memo.alpha.on && memo.dst_mode == DST_OFF && memo.blend_on && !memo.depth_write && memo.blend_src == DEV_SRC_ALPHA &&
+        memo.blend_eq == DEV_EQ_ADD && (memo.blend_dst == DEV_ONE || memo.blend_dst == DEV_ONE_MINUS_SRC_ALPHA) &&
+        (ways & GX_RSX_SOLID)) {
+        set_alpha_test(true, DEV_FUNC_NEVER + 4, 0);
+    }
+    return true;
+}
+
+// What apply_state reads besides the viewport depth mode: these BP registers, the XF viewport (0x1A-0x1F), the cull
+// bits of genmode and the alpha test A/B bit. memo.state_src holds them in this order.
+static const u8 state_bps[9] = { 0x20, 0x21, 0x22, 0x40, 0x41, 0x42, 0x43, 0x59, 0xF3 };
+
+static bool state_same(const GpState* s)
+{
+    const u32* m = memo.state_src;
+    int i;
+
+    for (i = 0; i < 9; i++) {
+        if (m[i] != s->bp[state_bps[i]]) {
+            return false;
+        }
+    }
+    for (i = 0; i < 6; i++) {
+        if (m[9 + i] != s->xf_regs[0x1A + i]) {
+            return false;
+        }
+    }
+    return m[15] == (s->bp[0x00] & 0xC000) && m[16] == (draw_ab & 524288);
+}
+
+static void state_save(const GpState* s)
+{
+    u32* m = memo.state_src;
+    int i;
+
+    for (i = 0; i < 9; i++) {
+        m[i] = s->bp[state_bps[i]];
+    }
+    for (i = 0; i < 6; i++) {
+        m[9 + i] = s->xf_regs[0x1A + i];
+    }
+    m[15] = s->bp[0x00] & 0xC000;
+    m[16] = draw_ab & 524288;
+}
+
+#ifdef GX_STATE_CHECK
+// Check build (host): a draw that keeps the raster state runs apply_state again, which must change nothing.
+static void state_check(const GpState* s)
+{
+    static u8 before[256], after[256];
+    static u32 checks, errors;
+    u32 n;
+    bool pass;
+
+    if (memo.dst_one_set && memo.dst_mode == DST_TWO_PASSES) {
+        // The last draw's one pass (issue) follows its program, not the registers.
+        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        dev_color_mask(true, false);
+    }
+    if (memo.blend_off) {
+        // So does solid_blend's.
+        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+    }
+    n = dev_debug_raster(before, sizeof(before));
+    memo.state_ok = false;
+    pass = apply_state(s);
+    memo.state_ok = true;
+
+    checks++;
+    if (dev_debug_raster(after, sizeof(after)) != n || memcmp(before, after, n) != 0 || pass != memo.state_pass) {
+        if (errors++ < 20) {
+            ps3_log("state check: kept state %u differs (pass %d against %d)\n", checks, pass, memo.state_pass);
+        }
+    }
+    if (checks % 100000 == 0) {
+        ps3_log("state check: %u kept states, %u differ\n", checks, errors);
+    }
+}
+#endif
+
+// Constants
+
+// Words, not floats: a float load of a value just stored as an integer waits for the store (load-hit-store).
+// Returns 1 when the row changed; the caller gathers the bits, as vc_changed's would wait for the store too.
+static inline u64 set_row(int r, u32 x, u32 y, u32 z, u32 w)
+{
+    u32* d = (u32*) vc[r];
+
+    if (d[0] != x || d[1] != y || d[2] != z || d[3] != w) {
+        d[0] = x;
+        d[1] = y;
+        d[2] = z;
+        d[3] = w;
+        return 1;
+    }
+    return 0;
+}
+
+// The DQ and TEV rows' bits in update_constants: rows 192 to 255, one u64.
+#define C_HI 192
+_Static_assert(C_DQ >= C_HI && C_COUNT <= C_HI + 64 && C_HI % 32 == 0, "the DQ and TEV rows fit one u64");
+
+// Each run of changed rows in one upload, in row order; hi adds bits for rows C_HI and up. Runs go on across words.
+static void upload_changed(u64 hi)
+{
+    int run = -1;
+    u32 w;
+    bool barrier = (ps3_diag.gx_ab & 64) != 0;
+
+    for (w = 0; w < (C_COUNT + 31) / 32; w++) {
+        u32 x = vc_changed[w], pos = 0, m;
+
+        if (w >= C_HI / 32) {
+            x |= (u32) (hi >> (32 * (w - C_HI / 32)));
+        }
+        while (pos < 32) {
+            if (run < 0) {
+                m = x >> pos;
+                if (m == 0) {
+                    break;
+                }
+                pos += (u32) __builtin_ctz(m);
+                run = (int) (w * 32 + pos);
+            }
+            m = ~x >> pos;
+            if (m == 0) {
+                break;
+            }
+            pos += (u32) __builtin_ctz(m);
+            if (barrier) {
+                dev_barrier();
+                barrier = false;
+            }
+            dev_vp_constants((u32) run, w * 32 + pos - (u32) run, vc[run]);
+            run = -1;
+        }
+    }
+    if (run >= 0) {
+        if (barrier) {
+            dev_barrier();
+        }
+        dev_vp_constants((u32) run, (u32) (C_COUNT - run), vc[run]);
+    }
+    memset(vc_changed, 0, sizeof(vc_changed));
+}
+
+static void update_constants(GpState* s, const VtxLayout* l, float tev[XF_TEV_CONSTS][4], u32 tev_mask)
+{
+    const u32* q = (const u32*) l->dq;
+    u32 rows, i;
+    u64 hi;
+    bool xf_dirty;
+
+    if (ps3_diag.gx_ab & 4) {
+        vc_valid = false;
+    }
+    rows = (vc_valid ? memo.tev_new : 0xFFFF) & tev_mask;
+    xf_dirty = !vc_valid || s->xf_mem_any || (s->xf_reg_dirty[0] & XF_CONST_REGS_0) ||
+               (s->xf_reg_dirty[1] & XF_CONST_REGS_1);
+    // The same layout and TEV values as the last upload: the DQ and TEV rows are on the RSX.
+    if (!xf_dirty && memo.consts_ok) {
+        return;
+    }
+    if (!vc_valid) {
+        // The shadow starts unlike every value, so all of it goes up once.
+        memset(vc, 0xFF, sizeof(vc));
+        xf_constants(s, NULL, NULL, vc, vc_changed);
+        vc_valid = true;
+    } else if (xf_dirty) {
+        ps3_prof.xf_reloads++;
+        xf_constants(s, s->xf_mem_dirty, s->xf_reg_dirty, vc, vc_changed);
+    }
+    if (s->xf_mem_any) {
+        memset(s->xf_mem_dirty, 0, sizeof(s->xf_mem_dirty));
+        s->xf_mem_any = false;
+    }
+    memset(s->xf_reg_dirty, 0, sizeof(s->xf_reg_dirty));
+    hi = set_row(C_DQ, q[0], q[1], q[2], q[3]) << (C_DQ - C_HI);
+    hi |= set_row(C_DQ + 1, q[4], q[5], q[6], q[7]) << (C_DQ + 1 - C_HI);
+    hi |= set_row(C_DQ + 2, q[8], q[9], 0, 0) << (C_DQ + 2 - C_HI);
+    for (; rows != 0; rows &= rows - 1) {
+        const u32* t;
+
+        i = (u32) __builtin_ctz(rows);
+        t = (const u32*) tev[i];
+        hi |= set_row(C_TEV + (int) i, t[0], t[1], t[2], t[3]) << (C_TEV + i - C_HI);
+    }
+    memo.tev_new = 0;
+    upload_changed(hi);
+    memo.consts_ok = true;
+}
+
+// Vertex layouts
+
+static VtxLayout* get_layout(const GpState* s, int vat)
+{
+    int i, k;
+
+    for (i = 0; i < nlayouts; i++) {
+        VtxLayout* l = &layouts[i];
+
+        if (l->vcd_lo == s->vcd_lo && l->vcd_hi == s->vcd_hi && l->vat_a == s->vat_a[vat] &&
+            l->vat_b == s->vat_b[vat] && l->vat_c == s->vat_c[vat]) {
+            return l;
+        }
+    }
+    if (nlayouts < LAYOUTS) {
+        i = nlayouts++;
+    } else {
+        i = layout_next;
+        layout_next = (layout_next + 1) % LAYOUTS;
+    }
+    vtx_layout(s, vat, &layouts[i]);
+    if (bound_layout == &layouts[i]) {
+        bound_layout = NULL;
+    }
+    for (k = 0; k < 16; k++) {
+        const VtxLayout* l = &layouts[i];
+        bool on = (l->attrs >> k) & 1;
+
+        layout_attribs[i].format[k] = on ? dev_attrib_format(l->out_size, l->attr[k].count, l->attr[k].type)
+                                         : dev_attrib_format(0, 0, VTX_F32);
+        layout_attribs[i].offset[k] = on ? l->attr[k].offset : 0;
+    }
+    if ((s->vcd_lo >> 8) & 1) {
+        unsupported(U_TEX7_MTXIDX, "a texcoord 7 matrix index in the vertex");
+    }
+    return &layouts[i];
+}
+
+// Textures
+
+// GX texture data is 32-byte aligned and sized, so it hashes by words.
+static u32 tex_hash(const u8* p, u32 size)
+{
+    u32 h = 2166136261u, i, step;
+
+    if (size <= TEX_HASH_FULL) {
+        return hash_words(p, size, h);
+    }
+    h = hash_words(p, 256, h);
+    h = hash_words(p + size - 256, 256, h);
+    step = ((size - 512) / 64) & ~3u;
+    for (i = 0; i < 64; i++) {
+        h = hash_words(p + 256 + i * step, 8, h);
+    }
+    return h;
+}
+
+// Bumped each time cached textures are freed, so a texture loop that freed some starts again.
+static u32 tex_frees;
+// Every entry before tex_hint is in use, and none from tex_top on.
+static int tex_hint, tex_top;
+static u32 tex_surfaces;
+
+static u32 tex_bucket_of(u32 addr)
+{
+    return ((addr >> 5) * 2654435761u) >> 20;
+}
+
+static void tex_link(TexEntry* e)
+{
+    u32 b = tex_bucket_of(e->addr);
+
+    e->next = tex_bucket[b];
+    tex_bucket[b] = (s16) (e - tex_cache);
+    tex_top = e - tex_cache >= tex_top ? (int) (e - tex_cache) + 1 : tex_top;
+}
+
+static void tex_free(TexEntry* e)
+{
+    s16 idx = (s16) (e - tex_cache);
+    s16* p = &tex_bucket[tex_bucket_of(e->addr)];
+
+    while (*p != idx) {
+        p = &tex_cache[*p].next;
+    }
+    *p = e->next;
+    if (e->surface) {
+        dev_surface_give(e->offset);
+        tex_surfaces--;
+    } else if (e->main) {
+        dev_texture_free(e->mem);
+    } else {
+        dev_local_free(e->mem);
+    }
+    e->used = false;
+    tex_hint = idx < tex_hint ? idx : tex_hint;
+}
+
+// The bindings and lookups that may name a freed entry go; the textures they bound count as used in this frame.
+static void tex_forget(void)
+{
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        if (bound[i] != NULL) {
+            ((TexEntry*) bound[i])->frame = frame;
+        }
+    }
+    memset(bound, 0, sizeof(bound));
+    memset(tex_memo, 0, sizeof(tex_memo));
+    textures_bound = false;
+    memo.tex_ok = false;
+    tex_frees++;
+    tex_gen_now++;
+}
+
+// The RSX may still sample e: bound now, or bound in this frame (finish() waits for the RSX, then counts on).
+static bool tex_in_use(const TexEntry* e)
+{
+    int i;
+
+    if (e->frame == frame) {
+        return true;
+    }
+    for (i = 0; i < 8; i++) {
+        if (bound[i] == e) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// A unit's binding changes: its old texture counts as used in this frame.
+static void tex_bind(int unit, const TexEntry* e)
+{
+    if (bound[unit] != NULL && bound[unit] != e) {
+        ((TexEntry*) bound[unit])->frame = frame;
+    }
+    bound[unit] = e;
+}
+
+// Frees e, waiting for the RSX only when it may still sample e.
+static void tex_evict(TexEntry* e)
+{
+    if (tex_in_use(e)) {
+        dev_finish();
+        ps3_prof.tex_waits++;
+    }
+    tex_free(e);
+    tex_forget();
+    ps3_prof.tex_evictions++;
+}
+
+static void free_textures(bool keep_efb)
+{
+    int i;
+
+    dev_finish();
+    for (i = 0; i < tex_top; i++) {
+        if (tex_cache[i].used && !(keep_efb && tex_cache[i].efb)) {
+            tex_free(&tex_cache[i]);
+        }
+    }
+    tex_forget();
+}
+
+// Frees the textures that no draw used in the last age pictures (at least 1, so the RSX is done with them).
+static void free_unused(u32 age)
+{
+    u32 n = 0;
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        TexEntry* e = &tex_cache[i];
+
+        if (e->used && !e->efb && frame - e->frame > age && !tex_in_use(e)) {
+            tex_free(e);
+            n++;
+        }
+    }
+    ps3_log("backend: %u textures freed that were not used for %u pictures\n", n, age);
+    ps3_prof.tex_evictions += n;
+    if (n != 0) {
+        tex_forget();
+    }
+}
+
+static void* tex_alloc(u32 size, u32* offset)
+{
+    static const u16 ages[] = { 600, 60, 2 };
+    void* mem = dev_local_alloc(128, size, offset);
+    u32 i;
+
+    for (i = 0; mem == NULL && i < 3; i++) {
+        free_unused(ages[i]);
+        mem = dev_local_alloc(128, size, offset);
+    }
+    if (mem == NULL) {
+        free_textures(true);
+        mem = dev_local_alloc(128, size, offset);
+    }
+    return mem;
+}
+
+// A free entry, not linked; the least recently bound one goes when none is free.
+static TexEntry* tex_slot(void)
+{
+    TexEntry* pick = NULL;
+    int i;
+
+    // The caller may not use the entry after all, so the hint stays on it.
+    for (; tex_hint < TEX_CACHE; tex_hint++) {
+        if (!tex_cache[tex_hint].used) {
+            return &tex_cache[tex_hint];
+        }
+    }
+    for (i = 0; i < TEX_CACHE; i++) {
+        TexEntry* e = &tex_cache[i];
+
+        // An EFB copy cannot be decoded again from memory: it goes last.
+        if (pick == NULL || (pick->efb && !e->efb) || (pick->efb == e->efb && e->frame < pick->frame)) {
+            pick = e;
+        }
+    }
+    tex_evict(pick);
+    return pick;
+}
+
+// False when the texture's data was written since it was hashed.
+static bool tex_current(TexEntry* e)
+{
+    u32 now = ps3_mem_stamp();
+
+    if (e->efb || now == e->stamp) {
+        return true;
+    }
+    if (ps3_mem_written_since(e->addr, e->bytes, e->stamp)) {
+        return false;
+    }
+    e->stamp = now;
+    return true;
+}
+
+// The hash of n TMEM TLUT entries at byte off, kept until the next TLUT load.
+static u32 tlut_hash_at(u32 off, u32 n)
+{
+    static struct {
+        bool ok;
+        u32 off, n, loads, hash;
+    } memo_tlut[8];
+    static int next;
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        if (memo_tlut[i].ok && memo_tlut[i].off == off && memo_tlut[i].n == n && memo_tlut[i].loads == tlut_loads) {
+            return memo_tlut[i].hash;
+        }
+    }
+    i = next;
+    next = (next + 1) % 8;
+    memo_tlut[i].ok = true;
+    memo_tlut[i].off = off;
+    memo_tlut[i].n = n;
+    memo_tlut[i].loads = tlut_loads;
+    memo_tlut[i].hash = hash_words(tmem_tlut + off, n * 2, 2166136261u);
+    return memo_tlut[i].hash;
+}
+
+static u32 log2u(u32 v)
+{
+    return v <= 1 ? 0 : 32 - (u32) __builtin_clz(v - 1);
+}
+
+// The bytes of a texture's levels, as tex_size gives them; image0 has its format and size.
+static u32 tex_levels_size(u32 image0, u32 levels)
+{
+    static struct {
+        u32 image0, levels, size;
+    } known[64];
+    u32 w = (image0 & 0x3FF) + 1, h = ((image0 >> 10) & 0x3FF) + 1, fmt = (image0 >> 20) & 0xF, i;
+    u32 k = (image0 ^ image0 >> 7 ^ image0 >> 17 ^ levels << 3) % 64;
+
+    image0 &= 0xFFFFFF;
+    if (known[k].levels != levels || known[k].image0 != image0) {
+        known[k].image0 = image0;
+        known[k].levels = levels;
+        known[k].size = 0;
+        for (i = 0; i < levels; i++) {
+            known[k].size += tex_size(fmt, w >> i ? w >> i : 1, h >> i ? h >> i : 1);
+        }
+    }
+    return known[k].size;
+}
+
+static bool main_full;
+
+// Converts a texture to a form the RSX reads and sends it to local memory, or to main (GX_RSX_MAIN_TEXTURES).
+static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
+{
+    u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, &e->opaque, src, e->fmt, e->width, e->height, e->levels, tlut,
+                           e->tlut_fmt, tlut_entries);
+
+    e->mem = (ways & GX_RSX_MAIN_TEXTURES) ? dev_texture_alloc(size, &e->offset) : NULL;
+    e->main = e->mem != NULL;
+    if (e->main) {
+        memcpy(e->mem, tex_temp, size);
+    } else {
+        e->mem = tex_alloc(size, &e->offset);
+        if (e->mem == NULL) {
+            return false;
+        }
+        dev_write_local(e->mem, tex_temp, size);
+        if ((ways & GX_RSX_MAIN_TEXTURES) && !main_full) {
+            main_full = true;
+            ps3_log("backend: the main memory for textures is full at %u KB; the rest go to the RSX's\n",
+                    dev_texture_used() >> 10);
+        }
+    }
+    stats.texture_uploads++;
+    ps3_prof.upload_bytes += size;
+    return true;
+}
+
+static TexEntry* find_efb_texture(u32 addr, u32 w, u32 h)
+{
+    s16 i;
+
+    for (i = tex_bucket[tex_bucket_of(addr)]; i >= 0; i = tex_cache[i].next) {
+        TexEntry* e = &tex_cache[i];
+
+        if (e->efb && e->addr == addr && e->width == w && e->height == h) {
+            return e;
+        }
+    }
+    return NULL;
+}
+
+// The entry for this data at addr; with check, only one whose data is unwritten since, else one of that hash.
+static TexEntry* find_texture(u32 addr, u32 fmt, u32 w, u32 h, u32 levels, u32 tlut_fmt, u32 tlut_hash, bool check,
+                              u32 hash)
+{
+    s16 i;
+
+    for (i = tex_bucket[tex_bucket_of(addr)]; i >= 0; i = tex_cache[i].next) {
+        TexEntry* t = &tex_cache[i];
+
+        if (!t->efb && t->addr == addr && t->fmt == fmt && t->width == w && t->height == h && t->levels == levels &&
+            t->tlut_hash == tlut_hash && t->tlut_fmt == tlut_fmt && (check ? tex_current(t) : t->hash == hash)) {
+            return t;
+        }
+    }
+    return NULL;
+}
+
+// Data rewritten in place (animated textures) leaves a version per content: past TEX_VERSIONS the oldest goes.
+static void tex_limit_versions(u32 addr, u32 fmt, u32 w, u32 h, u32 levels, u32 tlut_fmt)
+{
+    TexEntry* oldest = NULL;
+    int n = 0;
+    s16 i;
+
+    for (i = tex_bucket[tex_bucket_of(addr)]; i >= 0; i = tex_cache[i].next) {
+        TexEntry* t = &tex_cache[i];
+
+        if (!t->efb && t->addr == addr && t->fmt == fmt && t->width == w && t->height == h && t->levels == levels &&
+            t->tlut_fmt == tlut_fmt)
+        {
+            n++;
+            oldest = oldest == NULL || t->frame < oldest->frame ? t : oldest;
+        }
+    }
+    if (n >= TEX_VERSIONS) {
+        tex_evict(oldest);
+    }
+}
+
+// The texture on GX map unit, from its BP registers; NULL when it cannot be read.
+static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
+{
+    static const u8 ids[5][8] = {
+        { 0x80, 0x81, 0x82, 0x83, 0xA0, 0xA1, 0xA2, 0xA3 }, { 0x84, 0x85, 0x86, 0x87, 0xA4, 0xA5, 0xA6, 0xA7 },
+        { 0x88, 0x89, 0x8A, 0x8B, 0xA8, 0xA9, 0xAA, 0xAB }, { 0x94, 0x95, 0x96, 0x97, 0xB4, 0xB5, 0xB6, 0xB7 },
+        { 0x98, 0x99, 0x9A, 0x9B, 0xB8, 0xB9, 0xBA, 0xBB },
+    };
+    static const u8 wrap[4] = { DEV_WRAP_CLAMP, DEV_WRAP_REPEAT, DEV_WRAP_MIRROR, DEV_WRAP_CLAMP };
+    u32 mode0 = s->bp[ids[0][unit]], mode1 = s->bp[ids[1][unit]], image0 = s->bp[ids[2][unit]];
+    u32 addr = (s->bp[ids[3][unit]] & 0xFFFFFF) << 5, tlut_reg = s->bp[ids[4][unit]];
+    u32 w = (image0 & 0x3FF) + 1, h = ((image0 >> 10) & 0x3FF) + 1, fmt = (image0 >> 20) & 0xF;
+    u32 minf = (mode0 >> 5) & 7, maxlod = (mode1 >> 8) & 0xFF, levels = 1, hash = 0, tlut_hash = 0, tlut_fmt = 0;
+    u32 tlut_entries = 0, stamp = 0;
+    const u8* tlut = NULL;
+    const u8* src;
+    TexEntry* e;
+    bool mip = (minf & 3) != 0 && maxlod > 0;
+
+    e = find_efb_texture(addr, w, h);
+    if (e == NULL) {
+        u32 size, maxlevels;
+
+        if (tex_levels_size(image0, 1) == 0 || w > MAX_TEX_SIZE || h > MAX_TEX_SIZE) {
+            unsupported(U_TEX_FORMAT, "a texture format");
+            return NULL;
+        }
+        maxlevels = log2u(w > h ? w : h) + 1;
+        if (mip && (w & (w - 1)) == 0 && (h & (h - 1)) == 0) {
+            levels = maxlod / 16 + 1;
+            levels = levels > maxlevels ? maxlevels : levels;
+        }
+        size = tex_levels_size(image0, levels);
+        src = OSPhysicalToCached(addr);
+        if (src == NULL) {
+            return NULL;
+        }
+        if (tex_is_ci(fmt)) {
+            u32 off = (tlut_reg & 0x3FF) << 9;
+
+            tlut_fmt = (tlut_reg >> 10) & 3;
+            tlut_entries = fmt == TF_C4 ? 16 : fmt == TF_C8 ? 256 : 16384;
+            if (off + tlut_entries * 2 > sizeof(tmem_tlut)) {
+                tlut_entries = (sizeof(tmem_tlut) - off) / 2;
+            }
+            tlut = tmem_tlut + off;
+            tlut_hash = tlut_hash_at(off, tlut_entries);
+        }
+        e = find_texture(addr, fmt, w, h, levels, tlut_fmt, tlut_hash, true, 0);
+        if (e == NULL) {
+            // Written since, or new: the data is hashed, and an entry with that hash is current again.
+            stamp = ps3_mem_stamp();
+            hash = tex_hash(src, size);
+            e = find_texture(addr, fmt, w, h, levels, tlut_fmt, tlut_hash, false, hash);
+            if (e != NULL) {
+                e->stamp = stamp;
+            }
+            ps3_prof.tex_hashes++;
+        }
+        if (e == NULL) {
+            tex_limit_versions(addr, fmt, w, h, levels, tlut_fmt);
+            e = tex_slot();
+            memset(e, 0, sizeof(*e));
+            e->addr = addr;
+            e->fmt = fmt;
+            e->width = w;
+            e->height = h;
+            e->levels = levels;
+            e->bytes = size;
+            e->hash = hash;
+            e->stamp = stamp;
+            e->tlut_hash = tlut_hash;
+            e->tlut_fmt = tlut_fmt;
+            if (!tex_upload(e, src, tlut, tlut_entries)) {
+                return NULL;
+            }
+            e->used = true;
+            tex_link(e);
+            stats.textures++;
+        }
+    }
+    if (e->efb && copies_unread) {
+        // The RSX must have made the copy.
+        dev_barrier();
+        copies_unread = false;
+    }
+    e->frame = frame;
+    memset(d, 0, sizeof(*d));
+    d->offset = e->offset;
+    d->pitch = e->pitch;
+    d->width = e->efb ? e->copy_w : (u16) e->width;
+    d->height = e->efb ? e->copy_h : (u16) e->height;
+    d->levels = (u8) e->levels;
+    d->swizzled = e->pitch == 0;
+    d->main = e->main;
+    d->kind = (u8) e->kind;
+    d->wrap_s = wrap[mode0 & 3];
+    d->wrap_t = wrap[(mode0 >> 2) & 3];
+    d->mag_filter = (mode0 >> 4) & 1 ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
+    if (e->levels > 1) {
+        static const u8 mins[8] = { DEV_FILTER_NEAREST, DEV_FILTER_NEAREST_MIP_NEAREST, DEV_FILTER_NEAREST_MIP_LINEAR,
+                                    DEV_FILTER_NEAREST, DEV_FILTER_LINEAR, DEV_FILTER_LINEAR_MIP_NEAREST,
+                                    DEV_FILTER_LINEAR_MIP_LINEAR, DEV_FILTER_LINEAR };
+        d->min_filter = mins[minf];
+    } else {
+        d->min_filter = (minf & 4) ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
+    }
+    // GX LODs are in 1/16, the bias in 1/32: both to 4.8.
+    d->min_lod = (u16) ((mode1 & 0xFF) << 4);
+    d->max_lod = (u16) ((e->levels - 1) << 8);
+    if (((mode1 >> 8) & 0xFF) << 4 < d->max_lod) {
+        d->max_lod = (u16) (((mode1 >> 8) & 0xFF) << 4);
+    }
+    d->lod_bias = (s16) ((s8) ((mode0 >> 9) & 0xFF) * 8);
+    // The game's own: 1, 2 or 4. Without smaller levels there is nothing to gain.
+    d->aniso = (u8) (e->levels > 1 ? 1 << ((mode0 >> 19) & 3) : 1);
+    return e;
+}
+
+#ifdef GX_TCACHE_CHECK
+// Check build (host): textures bind at each draw, and each one's data must still have the hash it was cached with.
+static void tex_check(const TexEntry* e)
+{
+    static u32 checks, errors, logged, last;
+    const u8* src = OSPhysicalToCached(e->addr);
+
+    if (e->efb || src == NULL) {
+        return;
+    }
+    if (tex_hash(src, e->bytes) != e->hash && ++errors != 0 && e->addr != last && logged++ < 200) {
+        last = e->addr;
+        ps3_log("tcache check: texture %08x (%ux%u format %u) drawn with changed data\n", e->addr, e->width,
+                e->height, e->fmt);
+    }
+    if (++checks % 1000000 == 0) {
+        ps3_log("tcache check: %u textures drawn, %u with changed data\n", checks, errors);
+    }
+}
+#endif
+
+// A/B: a white 16x16 texture with d's sampling, in place of a fighter's shadow copy; made at the first use.
+static const DevTexture* white_for(const DevTexture* d)
+{
+    static DevTexture w;
+    static u32 texels[16 * 16], off;
+    static bool made;
+
+    if (!made) {
+        void* mem = dev_local_alloc(128, sizeof(texels), &off);
+
+        if (mem == NULL) {
+            return d;
+        }
+        memset(texels, 0xFF, sizeof(texels));
+        dev_write_local(mem, texels, sizeof(texels));
+        made = true;
+    }
+    w = *d;
+    w.offset = off;
+    w.pitch = 64;
+    w.width = w.height = 16;
+    w.levels = 1;
+    w.swizzled = 0;
+    w.kind = TEX_ARGB8;
+    return &w;
+}
+
+// GX map unit's BP register k: mode 0, mode 1, image 0, image 3, TLUT.
+static u32 tex_reg(const GpState* s, int unit, int k)
+{
+    static const u8 base[2] = { 0x80, 0xA0 };
+    static const u8 off[5] = { 0x00, 0x04, 0x08, 0x14, 0x18 };
+
+    return s->bp[base[unit >> 2] + off[k] + (unit & 3)];
+}
+
+#ifdef GX_TCACHE_CHECK
+// dev_texture calls by bind_textures.
+static u32 tex_binds;
+#endif
+
+// Whether two sets of texture registers are the same. By words: memcmp may read wider than the last stores.
+static inline bool tex_words_same(const u32* a, const u32* b)
+{
+    return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2]) | (a[3] ^ b[3]) | (a[4] ^ b[4])) == 0;
+}
+
+// tex_get, or its last answer for the same registers while that texture is still in the cache and its data current.
+static TexEntry* tex_lookup(const GpState* s, int unit, const u32* regs, DevTexture* d)
+{
+    u32 k = ((regs[2] ^ regs[3] * 5 ^ regs[0] << 3) * 2654435761u) >> 24;
+    TexEntry* e = tex_lookups[k].e;
+
+    // Only colour-index formats read the TLUTs.
+    if (tex_lookups[k].gen == tex_gen_now && tex_words_same(tex_lookups[k].regs, regs) &&
+        (tex_lookups[k].tlut_loads == tlut_loads || !tex_is_ci((regs[2] >> 20) & 0xF)) && tex_current(e)) {
+#ifdef GX_TCACHE_CHECK
+        static u32 kept, errors;
+        DevTexture now;
+
+        if (tex_get(s, unit, &now) != e || memcmp(&now, &tex_lookups[k].d, sizeof(now)) != 0) {
+            errors++;
+        }
+        if (++kept % 100000 == 0) {
+            ps3_log("tcache check: %u kept lookups, %u differ\n", kept, errors);
+        }
+#endif
+        *d = tex_lookups[k].d;
+        return e;
+    }
+    e = tex_get(s, unit, d);
+    if (e != NULL) {
+        memcpy(tex_lookups[k].regs, regs, sizeof(tex_lookups[k].regs));
+        tex_lookups[k].tlut_loads = tlut_loads;
+        tex_lookups[k].gen = tex_gen_now;
+        tex_lookups[k].e = e;
+        tex_lookups[k].d = *d;
+    }
+    return e;
+}
+
+static void bind_textures(const GpState* s, u32 units)
+{
+    u32 frees = tex_frees, restarts = 0, left;
+
+    for (left = units; left != 0;) {
+        int i = __builtin_ctz(left), k;
+        u32 regs[5];
+        bool same;
+
+        left &= left - 1;
+        for (k = 0; k < 5; k++) {
+            regs[k] = tex_reg(s, i, k);
+        }
+        same = tex_memo[i].e != NULL && tex_memo[i].tlut_loads == tlut_loads &&
+               tex_words_same(tex_memo[i].regs, regs) && tex_current(tex_memo[i].e);
+        if (!same) {
+            tex_memo[i].e = tex_lookup(s, i, regs, &tex_memo[i].d);
+            if (tex_memo[i].e == NULL) {
+                // The unit is off: it samples black.
+                ps3_prof.tex_failures++;
+            }
+            memcpy(tex_memo[i].regs, regs, sizeof(regs));
+            tex_memo[i].tlut_loads = tlut_loads;
+            if (tex_frees != frees && restarts++ < 4) {
+                // The lookup freed textures, maybe ones bound for earlier units: all of them again.
+                frees = tex_frees;
+                left = units;
+                continue;
+            }
+        }
+        if (tex_memo[i].e != NULL) {
+            tex_memo[i].e->frame = frame;
+#ifdef GX_TCACHE_CHECK
+            tex_check(tex_memo[i].e);
+#endif
+        }
+        if (!same || !textures_bound || bound[i] != tex_memo[i].e) {
+            const TexEntry* e = tex_memo[i].e;
+            const DevTexture* d = e != NULL ? &tex_memo[i].d : NULL;
+            DevTexture more;
+
+            if (draw_ab & 256) {
+                dev_barrier();
+            }
+            // A/B: the fighters' shadows (lbshadow.c's 256x256 EFB copies) sample white.
+            if ((draw_ab & 262144) && e != NULL && e->efb && e->width == 256 && e->height == 256) {
+                d = white_for(d);
+            }
+#ifdef GX_TCACHE_CHECK
+            tex_binds++;
+#endif
+            if (d != NULL && d->levels > 1 && (d->aniso < aniso || (aniso == 0 && d->aniso > 1))) {
+                more = *d;
+                more.aniso = (u8) (aniso == 0 ? 1 : aniso);
+                d = &more;
+            }
+            dev_texture(i, d);
+            tex_bind(i, e);
+        }
+    }
+    // Past the last restart, a free emptied bound[]: the units count as unbound.
+    textures_bound = tex_frees == frees;
+}
+
+// The used units' texture registers as at the last bind_textures.
+static bool tex_regs_same(const GpState* s)
+{
+    u32 used = memo.tex_used;
+    int i, k;
+
+    for (i = 0; used != 0; i++, used >>= 1) {
+        if (used & 1) {
+            for (k = 0; k < 5; k++) {
+                if (tex_memo[i].regs[k] != tex_reg(s, i, k)) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+// Draws
+
+static u32 prim_type(int prim)
+{
+    static const u8 types[8] = { DEV_PRIM_QUADS, DEV_PRIM_QUADS, DEV_PRIM_TRIANGLES, DEV_PRIM_TRIANGLE_STRIP,
+                                 DEV_PRIM_TRIANGLE_FAN, DEV_PRIM_LINES, DEV_PRIM_LINE_STRIP, DEV_PRIM_POINTS };
+    return types[prim & 7];
+}
+
+// The RSX family of GX primitive prim: batches draw triangles, lines or points.
+static u32 prim_family(int prim)
+{
+    return prim <= GP_TRIANGLE_FAN ? DEV_PRIM_TRIANGLES : prim == GP_POINTS ? DEV_PRIM_POINTS : DEV_PRIM_LINES;
+}
+
+// Indices of count vertices of GX primitive prim in its family.
+static u32 index_count(int prim, u32 count)
+{
+    switch (prim) {
+    case GP_QUADS:
+    case GP_QUADS2:
+        return count / 4 * 6;
+    case GP_TRIANGLES:
+        return count / 3 * 3;
+    case GP_TRIANGLE_STRIP:
+    case GP_TRIANGLE_FAN:
+        return count >= 3 ? 3 * (count - 2) : 0;
+    case GP_LINES:
+        return count / 2 * 2;
+    case GP_LINE_STRIP:
+        return count >= 2 ? 2 * (count - 1) : 0;
+    default:
+        return count;
+    }
+}
+
+// The triangles as the RSX splits quads, strips and fans: each keeps the facing it had.
+static void put_indices(u16* d, int prim, u32 b, u32 count)
+{
+    u32 i, n;
+
+    switch (prim) {
+    case GP_QUADS:
+    case GP_QUADS2:
+        for (i = 0; i + 3 < count; i += 4, d += 6) {
+            d[0] = (u16) (b + i);
+            d[1] = (u16) (b + i + 1);
+            d[2] = (u16) (b + i + 2);
+            d[3] = (u16) (b + i);
+            d[4] = (u16) (b + i + 2);
+            d[5] = (u16) (b + i + 3);
+        }
+        break;
+    case GP_TRIANGLE_STRIP:
+        // Odd triangles swap their first two vertices.
+        for (i = 0; i + 2 < count; i++, d += 3) {
+            d[0] = (u16) (b + i + (i & 1));
+            d[1] = (u16) (b + i + 1 - (i & 1));
+            d[2] = (u16) (b + i + 2);
+        }
+        break;
+    case GP_TRIANGLE_FAN:
+        for (i = 1; i + 1 < count; i++, d += 3) {
+            d[0] = (u16) b;
+            d[1] = (u16) (b + i);
+            d[2] = (u16) (b + i + 1);
+        }
+        break;
+    case GP_LINE_STRIP:
+        for (i = 0; i + 1 < count; i++, d += 2) {
+            d[0] = (u16) (b + i);
+            d[1] = (u16) (b + i + 1);
+        }
+        break;
+    default:
+        // Triangles, lines and points in order, whole primitives only.
+        n = index_count(prim, count);
+        for (i = 0; i < n; i++) {
+            d[i] = (u16) (b + i);
+        }
+        break;
+    }
+}
+
+#ifdef GX_ATTRIB_CHECK
+// Check build (host): after each bind the device's registers must hold what the old per-slot dev_attrib calls set.
+static void attrib_check(const VtxLayout* l, u32 io)
+{
+    static u32 checks, errors;
+    u32 format[16], offset[16], i;
+
+    dev_debug_attribs(format, offset);
+    checks++;
+    for (i = 0; i < 16; i++) {
+        bool on = (l->attrs >> i) & 1;
+        u32 a = on ? io + l->attr[i].offset : 0, f = VTX_F32, o;
+
+        // As librsx's rsxBindVertexArrayAttrib encodes dev_attrib's arguments.
+        if (on) {
+            f = (u32) (u8) l->out_size << 8 | (u32) (u8) l->attr[i].count << 4 | (u8) l->attr[i].type;
+        }
+        o = (a & ~DEV_LOCAL) | ((a & DEV_LOCAL) ? 0 : 1u << 31);
+        if (format[i] != f || offset[i] != o) {
+            if (errors++ < 20) {
+                ps3_log("attrib check: bind %u slot %u: %08x %08x against %08x %08x\n", checks, i, format[i],
+                        offset[i], f, o);
+            }
+            break;
+        }
+    }
+    if (checks % 100000 == 0) {
+        ps3_log("attrib check: %u binds, %u differ\n", checks, errors);
+    }
+}
+#endif
+
+static void bind_attribs(const VtxLayout* l, u32 io)
+{
+    u32 i;
+    bool same = l == bound_layout;
+
+    // A/B: the RSX finishes its draws before the vertex format changes (offsets change at nearly every draw).
+    if ((ps3_diag.gx_ab & 32768) && !same) {
+        dev_barrier();
+    }
+    bound_layout = l;
+    if (!(ps3_diag.gx_ab & 67108864)) {
+        dev_attribs(layout_attribs[l - layouts].format, layout_attribs[l - layouts].offset, io, l->attrs, same);
+    } else {
+        // A/B: a librsx call per slot.
+        for (i = 0; i < 16; i++) {
+            if ((l->attrs >> i) & 1) {
+                dev_attrib((int) i, io + l->attr[i].offset, l->out_size, l->attr[i].count, l->attr[i].type);
+            } else {
+                dev_attrib((int) i, 0, 0, 0, VTX_F32);
+            }
+        }
+    }
+#ifdef GX_ATTRIB_CHECK
+    attrib_check(l, io);
+#endif
+}
+
+// A/B after an RSX draw (diag.h): the PPE waits for it (8); the RSX waits for its own backend after every draw (16),
+// after cached list draws (4096) or after ring draws (8192); or the commands go to the RSX at once (32).
+static void after_rsx_draw(bool cached)
+{
+    unsigned ab = ps3_diag.gx_ab;
+
+    if (ab & 8) {
+        dev_finish();
+    } else if ((ab & 16) || (ab & (cached ? 4096u : 8192u))) {
+        dev_barrier();
+    } else if (ab & 32) {
+        dev_flush();
+    }
+}
+
+// RSX draws since the last display copy, and the display copies so far (GX frames).
+static u32 frame_draws, gx_frame;
+
+// A/B: each RSX draw of a frame lies 2 depth steps nearer than the one before, so a later draw wins a near tie, as
+// GX's equal depths with "less or equal" do. Called before each RSX draw of the GX draws.
+static void before_rsx_draw(void)
+{
+    static bool on;
+
+    if (ps3_diag.gx_ab & 1048576) {
+        dev_depth_bias(-2.0f * (float) frame_draws);
+        on = true;
+    } else if (on) {
+        dev_depth_bias(0.0f);
+        on = false;
+    }
+    frame_draws++;
+}
+
+#ifdef GX_ONE_CHECK
+// Host check: some of the draws that need one pass are first drawn with two into the same EFB. Every pixel's colour, alpha
+// and depth must come out the same.
+static void issue(bool indexed, u32 prim, u32 at, u32 count);
+
+static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
+{
+    enum { BYTES = EFB_PITCH * EFB_MAX_HEIGHT };
+    static u8 before[2][BYTES], two[2][BYTES];
+    static u32 seen, checks, touched, errors;
+    static bool inside;
+    void* efb[2] = { efb_color, efb_depth };
+    const FpEntry* dst_f = memo.dst_f;
+    int mode = memo.dst_mode;
+    u32 i, n = 0;
+
+    if (inside || !dev_debug_drawing() || seen++ % 3 != 0) {
+        return false;
+    }
+    inside = true;
+    memo.dst_mode = DST_TWO_PASSES;
+    dev_finish();
+    memcpy(before[0], efb[0], BYTES);
+    memcpy(before[1], efb[1], BYTES);
+    memo.dst_one = memo.dst_cover = false;
+    memo.dst_f = dst_program(memo.f, memo.dst_word & ~DST_MUL, true);
+    issue(indexed, prim, at, count);
+    dev_finish();
+    memcpy(two[0], efb[0], BYTES);
+    memcpy(two[1], efb[1], BYTES);
+    memcpy(efb[0], before[0], BYTES);
+    memcpy(efb[1], before[1], BYTES);
+    memo.dst_one = mode == DST_TWO_PASSES;
+    memo.dst_f = dst_f;
+    memo.dst_mode = mode;
+    if (mode == DST_BLENDED) {
+        use_fp(dst_f);
+        dev_color_mask(true, true);
+        dst_blended();
+    }
+    issue(indexed, prim, at, count);
+    dev_finish();
+    checks++;
+    touched += memcmp(before[0], two[0], BYTES) != 0;
+    for (i = 0; i < BYTES / 4; i++) {
+        n += ((u32*) efb[0])[i] != ((u32*) two[0])[i] || ((u32*) efb[1])[i] != ((u32*) two[1])[i];
+    }
+    if (n != 0 && errors++ < 20) {
+        ps3_log("one pass check: draw %u, alpha %u: %u pixels differ\n", stats.draws, memo.dst_word & 0xFF, n);
+    }
+    if (checks % 20 == 0) {
+        ps3_log("one pass check: %u draws, %u changed the picture, %u wrong\n", checks, touched, errors);
+    }
+    inside = false;
+    return true;
+}
+#endif
+
+// For the RSX's times.
+static int draw_kind(void)
+{
+    return memo.nind != 0 ? DEV_KIND_SHIMMER :
+           veil.on ? DEV_KIND_CLEAR :
+           !memo.depth_test ? DEV_KIND_FLAT :
+           !memo.blend_on || memo.blend_off || (memo.dst_mode == DST_TWO_PASSES && memo.dst_one) ? DEV_KIND_SOLID :
+           memo.dst_mode == DST_TWO_PASSES ? DEV_KIND_HAZE : DEV_KIND_CLEAR;
+}
+
+// One RSX draw of a GX draw under the state of draw_setup, or two for a constant destination alpha: first the alpha
+// alone, against the depths the draw itself finds, then the colours. One will do where the program's alpha is always 1.
+static void issue(bool indexed, u32 prim, u32 at, u32 count)
+{
+#ifdef GX_ONE_CHECK
+    if (((memo.dst_mode == DST_TWO_PASSES && memo.dst_one) || memo.dst_mode == DST_BLENDED) &&
+        one_check(indexed, prim, at, count)) {
+        return;
+    }
+#endif
+    dev_time_kind(draw_kind());
+    before_rsx_draw();
+    if (memo.dst_mode == DST_TWO_PASSES && (memo.dst_one || memo.dst_cover)) {
+        // The program's own alpha of 1 is the constant 255: no blend at all.
+        int set = !memo.dst_one ? ONE_COVER :
+                  memo.blend_over && (memo.dst_word & 0xFF) == 255 && (ways & GX_RSX_SOLID) ? ONE_SOLID : ONE_ALPHA;
+
+        if (memo.dst_one_set != set) {
+            memo.dst_one_set = set;
+            if (set == ONE_SOLID) {
+                dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+            } else {
+                dev_blend_alpha(memo.blend_src, memo.blend_dst, memo.blend_eq, (u8) memo.dst_word, set == ONE_COVER);
+            }
+            dev_color_mask(true, true);
+        }
+        stats.dst_one_draws += memo.dst_one;
+        stats.dst_cover_draws += !memo.dst_one;
+        stats.solid_draws += set == ONE_SOLID;
+    } else if (memo.dst_mode == DST_TWO_PASSES) {
+        memo.dst_one_set = ONE_NONE;
+        use_fp(memo.dst_f);
+        dst_test(memo.dst_word);
+        dev_depth(memo.depth_test, memo.depth_func, false);
+        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        dev_color_mask(false, true);
+        if (indexed) {
+            dev_draw_indexed(prim, at, count);
+        } else {
+            dev_draw(prim, count);
+        }
+        stats.rsx_draws++;
+        stats.dst_alpha_draws++;
+        use_fp(memo.f);
+        dev_alpha_test(memo.alpha.on, memo.alpha.func, memo.alpha.ref);
+        dev_depth(memo.depth_test, memo.depth_func, memo.depth_write);
+        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        dev_color_mask(true, false);
+    }
+    if (indexed) {
+        dev_draw_indexed(prim, at, count);
+    } else {
+        dev_draw(prim, count);
+    }
+    stats.rsx_draws++;
+}
+
+// memcpy into the ring, where no line is in the cache: the whole lines are cleared there first, not read from memory.
+static void ring_copy(u8* dst, const void* src, u32 size)
+{
+    uintptr_t line = ((uintptr_t) dst + 127) & ~(uintptr_t) 127;
+
+    for (; line + 128 <= (uintptr_t) dst + size; line += 128) {
+        __asm__ volatile("dcbz 0,%0" : : "b"((u64) line) : "memory");
+    }
+    memcpy(dst, src, size);
+}
+
+// Sends the open batch. Each backend call that sends other RSX commands, or waits for the RSX, calls it first.
+static void batch_flush(void)
+{
+    const bool marked = gp_list_unseen;
+    u32 at;
+
+    if (!batch.open) {
+        return;
+    }
+    batch.open = false;
+    at = (batch.verts * batch.l->out_size + 15) & ~15u;
+    if (batch.nidx == 0) {
+        dev_ring_commit(0);
+        return;
+    }
+    ring_copy(batch.base + at, batch_idx, batch.nidx * 2);
+    dev_ring_commit(at + batch.nidx * 2);
+    bind_attribs(batch.l, batch.io);
+    // These came before the list that the mark is for.
+    gp_list_unseen = false;
+    issue(true, batch.family, batch.io + at, batch.nidx);
+    after_rsx_draw(false);
+    gp_list_unseen = marked;
+}
+
+static bool batch_open(const GpState* s, const VtxLayout* l, int vat, u32 count, u32 family, u32 nidx)
+{
+    batch.base = dev_ring_reserve(count * l->out_size + 16 + nidx * 2, &batch.avail, &batch.io);
+    if (batch.base == NULL) {
+        return false;
+    }
+    batch.open = true;
+    batch.family = family;
+    batch.writes = s->writes;
+    batch.vat = vat;
+    batch.l = l;
+    batch.verts = 0;
+    batch.nidx = 0;
+    return true;
+}
+
+// False when the draw does not fit in the open batch.
+static bool batch_add(const GpState* s, int prim, u32 count, const u8* data, u32 nidx)
+{
+    // The SPU writes whole 16-byte lines: each draw's vertices start on one, the vertices between go unused.
+    u32 first = vx_align(batch.verts, batch.l->out_size), verts = first + count, total = batch.nidx + nidx;
+    u8* out = batch.base + first * batch.l->out_size;
+
+    if (verts > BATCH_VERTICES || total > BATCH_INDICES ||
+        ((verts * batch.l->out_size + 15) & ~15u) + total * 2 > batch.avail) {
+        return false;
+    }
+    if (!vx_submit(batch.l, s, data, count, out) && !vtx_convert(batch.l, s, data, count, out)) {
+        stats.dropped_draws++;
+        return true;
+    }
+    put_indices(batch_idx + batch.nidx, prim, first, count);
+    batch.verts = verts;
+    batch.nidx = total;
+    return true;
+}
+
+// A draw too large for a batch, as it is.
+static void draw_direct(const GpState* s, const VtxLayout* l, int prim, u32 count, const u8* data)
+{
+    u32 io;
+    u8* out = dev_ring_alloc(count * l->out_size, &io);
+
+    if (out == NULL || !vtx_convert(l, s, data, count, out)) {
+        stats.dropped_draws++;
+        return;
+    }
+    bind_attribs(l, io);
+    issue(false, prim_type(prim), 0, count);
+    after_rsx_draw(false);
+}
+
+
+// The time of the draws' phases, from one draw in DRAW_SAMPLE: reading the time base in each costs more than it tells.
+// The time is 0 in the others.
+#define DRAW_SAMPLE 7
+
+static inline uint64_t draw_timed(void)
+{
+    static u32 next;
+
+    if (next-- != 0) {
+        return 0;
+    }
+    next = DRAW_SAMPLE - 1;
+    return ps3_prof_now();
+}
+
+static inline void draw_lap(int p, uint64_t* t)
+{
+    if (*t != 0) {
+        uint64_t now = ps3_prof_now();
+
+        ps3_prof.ticks[p] += (now - *t) * DRAW_SAMPLE;
+        *t = now;
+    }
+}
+
+// The layout of VAT vat under the current VCD, kept while VCD and VAT stay.
+static VtxLayout* current_layout(const GpState* s, int vat)
+{
+    if (!memo.layout_ok || memo.layout_cp != s->cp_gen || memo.layout_vat != vat) {
+        memo.layout = get_layout(s, vat);
+        memo.layout_cp = s->cp_gen;
+        memo.layout_vat = vat;
+        memo.layout_ok = true;
+        memo.consts_ok = false;
+    }
+    return memo.layout;
+}
+
+// The RSX state of a draw that does not join the open batch: programs, raster state, constants, textures. Its
+// layout, or NULL when the draw is not drawn (the caller counts it as dropped).
+// The texcoord offsets of a point or line draw, for the TEV config: TCO_* << 16 | the divisor << 8 | the texcoords
+// that take it (SU_SSIZE point and line offset bits). 0 when none.
+static u32 tex_offsets(const GpState* s, int prim)
+{
+    static const u8 divisor[8] = { 0, 16, 8, 4, 2, 1, 1, 1 };
+    u32 lp = s->bp[0x22], kind, d, mask = 0, bit, i;
+
+    if (prim == GP_POINTS) {
+        kind = TCO_POINT;
+        d = divisor[(lp >> 19) & 7];
+        bit = 19;
+    } else if (prim == GP_LINES || prim == GP_LINE_STRIP) {
+        kind = TCO_LINE;
+        d = divisor[(lp >> 16) & 7];
+        bit = 18;
+    } else {
+        return 0;
+    }
+    for (i = 0; i < 8; i++) {
+        mask |= ((s->bp[0x30 + 2 * i] >> bit) & 1) << i;
+    }
+    return d == 0 || mask == 0 ? 0 : kind << 16 | d << 8 | mask;
+}
+
+// The col_one (VcEntry) of the vertices the next draw_setup is for: 0 where they are not known beforehand.
+static u32 draw_col_one;
+
+// The words of fp_alpha's from that tev_alpha_one reads for cfg: 0 to 15 the constants, 16 to 19 the registers' alpha.
+// Values the config has itself go with the program.
+static u32 alpha_need(const TevConfig* cfg)
+{
+    u32 need = ALPHA_KNOWN;
+    int i, k;
+
+    for (i = 0; i < 4; i++) {
+        if (cfg->rin[i] >= 0) {
+            need |= 1u << (16 + i);
+        }
+    }
+    for (i = 0; i < cfg->nstages; i++) {
+        const TevStage* st = &cfg->st[i];
+        const u8 sel[4] = { st->alp.a, st->alp.b, st->alp.c, st->alp.d };
+
+        for (k = 0; k < 4; k++) {
+            if (sel[k] == CA_RASA) {
+                need |= ALPHA_RAS;
+            } else if (sel[k] == CA_TEXA) {
+                need |= ALPHA_TEX;
+            } else if (sel[k] == CA_KONST && st->kasel >= 0x10 && cfg->kin[st->kasel & 3] >= 0) {
+                need |= 1u << (4 * (st->kasel & 3) + ((st->kasel - 0x10) >> 2));
+            }
+        }
+    }
+    return need;
+}
+
+// Whether the draw's program gives an alpha of 1 at every pixel. The colour channels count only without lights.
+static bool program_alpha_one(const GpState* s, const FpEntry* f)
+{
+    const u32* x = s->xf_regs;
+    const TevConfig* cfg = &f->cfg;
+    float konst[4][4], reg[4], ras[2];
+    u32 need = fp_alpha[f - fp_cache].need, differs = 0, left, *was = fp_alpha[f - fp_cache].from;
+    bool one;
+    int i;
+
+    if (need == 0) {
+        need = alpha_need(cfg);
+        fp_alpha[f - fp_cache].need = need;
+        differs = 1;
+    }
+    // As words, in place: a word just stored is not read again.
+    for (left = need & 0xFFFFF; left != 0; left &= left - 1) {
+        u32 v;
+
+        i = __builtin_ctz(left);
+        v = ((const u32*) (i < 16 ? memo.tev[i >> 2] : memo.tev[i - 12]))[i < 16 ? i & 3 : 3];
+        differs |= v ^ was[i];
+        was[i] = v;
+    }
+    if (need & ALPHA_RAS) {
+        const u32 v[6] = { x[0x09] & 3, x[0x0C] & 0xFF, x[0x0D] & 0xFF, x[0x10] & 3, x[0x11] & 3, draw_col_one };
+
+        for (i = 0; i < 6; i++) {
+            differs |= v[i] ^ was[20 + i];
+            was[20 + i] = v[i];
+        }
+    }
+    if (need & ALPHA_TEX) {
+        differs |= memo.tex_opaque ^ was[26];
+        was[26] = memo.tex_opaque;
+    }
+#ifndef GX_ALPHA_CHECK
+    if (differs == 0) {
+        return fp_alpha[f - fp_cache].known;
+    }
+#endif
+    for (i = 0; i < 4; i++) {
+        memcpy(konst[i], cfg->kin[i] >= 0 ? memo.tev[i] : cfg->kval[i], sizeof(konst[i]));
+        reg[i] = cfg->rin[i] >= 0 ? memo.tev[4 + i][3] : cfg->reg[i][3];
+    }
+    for (i = 0; i < 2; i++) {
+        ras[i] = TEV_VARIES;
+        if ((u32) i < (x[0x09] & 3) && !(x[0x10 + i] & 2)) {
+            if (!(x[0x10 + i] & 1)) {
+                ras[i] = (float) (x[0x0C + i] & 0xFF) / 255.0f;
+            } else if ((draw_col_one >> i) & 1) {
+                ras[i] = 1.0f;
+            }
+        }
+    }
+    one = tev_alpha_one(cfg, konst, reg, ras, memo.tex_opaque);
+#ifdef GX_ALPHA_CHECK
+    {
+        // Check build: the kept answer is the one the config gives.
+        static u32 kept, errors;
+
+        if (differs == 0) {
+            errors += fp_alpha[f - fp_cache].known != one;
+            if (++kept % 50000 == 0) {
+                ps3_log("alpha check: %u kept, %u differ\n", kept, errors);
+            }
+        }
+    }
+#endif
+    fp_alpha[f - fp_cache].known = one;
+    return one;
+}
+
+// Whether draw_setup gave no layout as the draw's own state lets nothing show, not for a fault.
+static bool draw_hidden;
+
+static void not_drawn(u32 draws)
+{
+    if (draw_hidden) {
+        stats.hidden_draws += draws;
+    } else {
+        stats.dropped_draws += draws;
+    }
+}
+
+static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
+{
+    VtxLayout* l;
+    const FpEntry* f;
+    VpEntry* v;
+    XfKey key;
+    u32 numtexgens = s->xf_regs[0x3F] & 0xF, stamp, tex_ab, tco;
+    bool tev_hit, tex_hit, reused = true, nospec, olddepth;
+    int i;
+
+    draw_ab = ps3_diag.gx_ab;
+    draw_hidden = false;
+
+    l = current_layout(s, vat);
+    if (!(l->attrs & (1u << VA_POS))) {
+        return NULL;
+    }
+    if (((s->bp[0x00] >> 14) & 3) == 3 && prim <= 4) {
+        draw_hidden = true;
+        return NULL;
+    }
+    numtexgens = numtexgens > 8 ? 8 : numtexgens;
+    ps3_diag_at.gp_site = "draw: TEV";
+    tco = tex_offsets(s, prim);
+    tev_hit = memo.tev_ok && memo.tev_gen == s->tev_gen && memo.tev_tco == tco && ind_same(s) && fog_same(s);
+    if (!tev_hit) {
+        reused = false;
+        tev_setup(s, numtexgens, tco);
+    }
+#ifdef GX_TEV_CHECK
+    if (memo.tev_ok) {
+        tev_check(s, numtexgens, tco);
+    }
+#endif
+    f = memo.f;
+    draw_lap(PROF_DRAW_TEV, t);
+    ps3_diag_at.gp_site = "draw: XF";
+    nospec = (draw_ab & 2048) != 0;
+    olddepth = (draw_ab & 4194304) != 0;
+    if (!memo.vp_ok || memo.vp_xf != s->xf_gen || memo.vp_attrs != l->attrs || memo.vp_pos3 != l->pos3 ||
+        memo.vp_tev != memo.tev_mask || memo.vp_nospec != nospec || memo.vp_olddepth != olddepth) {
+        reused = false;
+        xf_make_key(s, l->attrs, l->pos3, memo.tev_mask, &key);
+        key.old_depth = olddepth;
+        if (nospec) {
+            // A/B: specular channels (attenuation on, spot off) light nothing and give their ambient colour.
+            for (i = 0; i < 4; i++) {
+                if (((key.chan[i] >> 9) & 3) == 1) {
+                    key.chan[i] &= ~0x783Cu;
+                }
+            }
+        }
+        memo.v = vp_get(&key);
+        memo.vp_ok = memo.v != NULL;
+        memo.vp_xf = s->xf_gen;
+        memo.vp_attrs = l->attrs;
+        memo.vp_pos3 = l->pos3;
+        memo.vp_tev = memo.tev_mask;
+        memo.vp_nospec = nospec;
+        memo.vp_olddepth = olddepth;
+    }
+    v = memo.v;
+    draw_lap(PROF_DRAW_XF, t);
+    ps3_diag_at.gp_site = "draw: state";
+    if (f == NULL || v == NULL) {
+        return NULL;
+    }
+    // The viewport's depth follows the program's depth output (apply_state). Other BP or XF writes keep the state.
+    if (!memo.state_ok || memo.state_olddepth != olddepth ||
+        ((memo.state_gen != s->raster_gen || memo.state_src[16] != (draw_ab & 524288)) && !state_same(s))) {
+        reused = false;
+        memo.state_pass = apply_state(s);
+        state_save(s);
+        memo.state_olddepth = olddepth;
+        memo.state_ok = true;
+    }
+#ifdef GX_STATE_CHECK
+    else {
+        state_check(s);
+    }
+#endif
+    memo.state_gen = s->raster_gen;
+    if (!memo.state_pass) {
+        draw_hidden = true;
+        return NULL;
+    }
+    if (reused) {
+        ps3_prof.state_reuses++;
+    }
+    draw_lap(PROF_DRAW_STATE, t);
+    ps3_diag_at.gp_site = "draw: constants";
+    update_constants(s, l, memo.tev, memo.tev_mask);
+    draw_lap(PROF_DRAW_CONST, t);
+    ps3_diag_at.gp_site = "draw: programs and textures";
+    // The textures are checked again after a write to their registers, a TLUT load or a memory write
+    // (bind_textures).
+    stamp = ps3_mem_stamp();
+    tex_ab = draw_ab & (256 | 262144);
+    tex_hit = memo.tex_ok && textures_bound && memo.tex_stamp == stamp && memo.tex_tluts == tlut_loads &&
+              memo.tex_ab == tex_ab && (memo.tex_gen == s->tex_gen || tex_regs_same(s));
+#ifdef GX_TCACHE_CHECK
+    {
+        // Check build: the textures bind at each draw; where the memo keeps them, nothing may change.
+        static u32 kept, errors;
+        const TexEntry* was[8];
+        u32 binds = tex_binds;
+
+        memcpy(was, bound, sizeof(was));
+        bind_textures(s, f->units);
+        memo.tex_used = f->units;
+        if (tex_hit && (tex_binds != binds || memcmp(was, bound, sizeof(was)) != 0) && errors++ < 20) {
+            ps3_log("tcache check: kept bindings %u changed\n", kept);
+        }
+        if (tex_hit && ++kept % 100000 == 0) {
+            ps3_log("tcache check: %u kept bindings, %u changed\n", kept, errors);
+        }
+        tex_hit = false;
+    }
+#endif
+    if (!tex_hit) {
+        u32 left;
+
+#ifndef GX_TCACHE_CHECK
+        bind_textures(s, f->units);
+        memo.tex_used = f->units;
+#endif
+        memo.tex_opaque = 0;
+        for (left = f->units; left != 0; left &= left - 1) {
+            i = __builtin_ctz(left);
+            memo.tex_opaque |= (u32) (tex_memo[i].e != NULL && tex_memo[i].e->opaque) << i;
+        }
+        memo.tex_stamp = stamp;
+        memo.tex_tluts = tlut_loads;
+        memo.tex_ab = tex_ab;
+        // A free after bind_textures' last pass cleared bound[]: bind again at the next draw.
+        memo.tex_ok = textures_bound;
+    }
+    memo.tex_gen = s->tex_gen;
+    draw_lap(PROF_DRAW_TEX, t);
+    use_vp(v);
+    memo.dst_f = f;
+    memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
+    memo.dst_cover = memo.dst_mode == DST_TWO_PASSES && !memo.dst_one && memo.blend_over && (ways & GX_RSX_COVER);
+    if (memo.dst_mode != DST_OFF && !memo.dst_one && !memo.dst_cover) {
+        bool first = memo.dst_mode == DST_TWO_PASSES;
+
+        memo.dst_f = dst_program(f, memo.dst_word, first);
+        if (memo.f == NULL) {
+            // The program cache started again for it: both programs anew.
+            tev_setup(s, numtexgens, tco);
+            f = memo.f;
+            memo.dst_f = f != NULL ? dst_program(f, memo.dst_word, first) : NULL;
+        }
+        if (memo.dst_f == NULL) {
+            return NULL;
+        }
+    }
+    if (memo.dst_mode == DST_OFF && memo.blend_over) {
+        stats.solid_draws += solid_blend(s, f);
+    }
+    use_fp(memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED ? memo.dst_f : f);
+    dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
+    if (trace_left != 0) {
+        trace_left--;
+        ps3_log("backend: draw %u prim %d vat %d count %u attrs %#x size %u vp %u fp %u\n", stats.draws, prim,
+                vat, count, l->attrs, l->out_size, v->n, f->offset);
+    }
+    return l;
+}
+
+static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
+{
+    const VtxLayout* l;
+    u32 family = prim_family(prim), nidx = index_count(prim, count);
+    uint64_t t0 = draw_timed(), t = t0;
+
+    stats.draws++;
+    stats.vertices += count;
+    if (nidx == 0) {
+        return;
+    }
+    ps3_diag.gp_draw = stats.draws;
+    if (batch.open && batch.writes == s->writes && batch.vat == vat && batch.family == family &&
+        !(ps3_diag.gx_ab & 1)) {
+        ps3_diag_at.gp_site = "draw: batch";
+        ps3_prof.batched++;
+        if (!batch_add(s, prim, count, data, nidx)) {
+            // The reservation is full: the batch so far goes, the state stays for the next one.
+            const VtxLayout* bl = batch.l;
+
+            batch_flush();
+            if (!batch_open(s, bl, vat, count, family, nidx) || !batch_add(s, prim, count, data, nidx)) {
+                stats.dropped_draws++;
+            }
+        }
+        draw_lap(PROF_DRAW_VTX, &t);
+        ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
+        return;
+    }
+    batch_flush();
+    draw_col_one = 0;
+    l = draw_setup(s, prim, vat, count, &t);
+    if (l == NULL) {
+        not_drawn(1);
+        return;
+    }
+    ps3_diag_at.gp_site = "draw: vertices";
+    if (count > BATCH_VERTICES || nidx > BATCH_INDICES || (ps3_diag.gx_ab & 1)) {
+        draw_direct(s, l, prim, count, data);
+    } else if (!batch_open(s, l, vat, count, family, nidx) || !batch_add(s, prim, count, data, nidx)) {
+        stats.dropped_draws++;
+    }
+    draw_lap(PROF_DRAW_VTX, &t);
+    ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
+}
+
+// Display list cache
+
+// The vertices and indices of a display list made only of draws, converted once into local memory and drawn from
+// there while the list, its arrays and the state they were read with stay. The memory is a ring: the oldest go.
+#define VC_HEAP (16u << 20)
+#define VC_ENTRIES 4096
+#define VC_BUCKETS 4096
+// Fountain of Dreams' star field is one list of 1,852 point draws.
+#define VC_MAX_DRAWS 4096
+// The largest entry: vertices, then indices.
+#define VC_STAGE (1u << 20)
+
+// What a draw of a cached list reads comes first, in one cache line; the ranges of its arrays are in the next.
+typedef struct VcEntry {
+    u32 paddr, size;
+    // used: the slot is taken; linked: in its hash chain. A stale cached entry keeps its slot until its heap
+    // space goes.
+    bool used, linked;
+    // false: a list run as commands (other commands, several VATs or families, too large)
+    bool cached;
+    u8 vat, prim;
+    // The arrays the vertices were converted with (the rest of that state is in its VcKey).
+    u16 arrays;
+    u32 base[VTX_ARRAYS];
+    u32 family;
+    u32 stamp; // the ps3_mem_stamp the list and the arrays were read at
+    // Local memory: off from the heap start, the indices at off + idx_at.
+    u32 off, bytes, idx_at;
+    u32 nidx, ndraws, nverts;
+    // Bit j: the vertices give colour channel j an alpha of 1, all of them.
+    u32 col_one;
+    u32 frame; // last drawn in this frame
+    // The flicker detector's GX frame and draw count of this list in it.
+    u32 watch_frame;
+    u16 watch_occ;
+    // The entry drawn after this one the last time: vc_find's first guess, fetched ahead.
+    u16 after;
+    // The physical bytes read from each array.
+    u32 read_at[VTX_ARRAYS] __attribute__((aligned(128)));
+    u32 read_len[VTX_ARRAYS];
+} VcEntry;
+_Static_assert(offsetof(VcEntry, read_at) == 128 && sizeof(VcEntry) == 256, "a cached draw reads one line of these");
+
+static VcEntry vc_entries[VC_ENTRIES];
+// What vc_find compares of each entry, apart, so a chain walk reads a few lines. The VAT words and default matrix
+// indices only as far as the conversion read them (vc_masks).
+typedef struct VcKey {
+    u32 paddr, size, vcd_lo, vcd_hi;
+    u32 vat_a, vat_b, vat_c, mtx_a, mtx_b;
+    s32 next; // hash chain
+    bool cached;
+    u8 vat;
+    u8 stride[VTX_ARRAYS];
+} __attribute__((aligned(64))) VcKey;
+static VcKey vc_keys[VC_ENTRIES];
+static s32 vc_bucket[VC_BUCKETS];
+static s32 vc_free[VC_ENTRIES];
+static u32 vc_nfree;
+// The entries in use that are not cached: lists run as commands, and one that vc_build works on.
+static u32 vc_nuncached;
+// The entries in the heap, oldest first.
+static s32 vc_order[VC_ENTRIES];
+static u32 vc_order_first, vc_order_count;
+// The entry of the last cached list drawn.
+static u32 vc_last;
+static void* vc_mem;
+static u32 vc_mem_off, vc_head;
+static u8* vc_stage;
+static GpListDraw vc_draws[VC_MAX_DRAWS];
+
+static u32 vc_hash(u32 paddr, u32 size)
+{
+    return ((paddr >> 5) ^ (size * 2654435761u)) % VC_BUCKETS;
+}
+
+static void vc_reset(void)
+{
+    u32 i;
+
+    for (i = 0; i < VC_BUCKETS; i++) {
+        vc_bucket[i] = -1;
+    }
+    for (i = 0; i < VC_ENTRIES; i++) {
+        vc_entries[i].used = false;
+        vc_free[i] = (s32) (VC_ENTRIES - 1 - i);
+    }
+    vc_nfree = VC_ENTRIES;
+    vc_nuncached = 0;
+    vc_order_first = vc_order_count = 0;
+    vc_head = 0;
+}
+
+static void vc_unlink(VcEntry* e)
+{
+    s32 idx = (s32) (e - vc_entries);
+    s32* p = &vc_bucket[vc_hash(e->paddr, e->size)];
+
+    while (*p != idx) {
+        p = &vc_keys[*p].next;
+    }
+    *p = vc_keys[idx].next;
+    e->linked = false;
+}
+
+static void vc_release(VcEntry* e)
+{
+    if (e->linked) {
+        vc_unlink(e);
+    }
+    vc_nuncached -= !e->cached;
+    e->used = false;
+    vc_free[vc_nfree++] = (s32) (e - vc_entries);
+}
+
+// A list that no longer matches its memory: a cached one keeps its heap space until vc_evict_oldest.
+static void vc_drop(VcEntry* e)
+{
+    if (e->cached) {
+        vc_unlink(e);
+    } else {
+        vc_release(e);
+    }
+}
+
+// The oldest entry in the heap goes. True when the RSX may still read it.
+static bool vc_evict_oldest(void)
+{
+    VcEntry* e = &vc_entries[vc_order[vc_order_first]];
+    bool busy = e->frame == frame;
+
+    vc_order_first = (vc_order_first + 1) % VC_ENTRIES;
+    vc_order_count--;
+    vc_release(e);
+    ps3_prof.list_evictions++;
+    return busy;
+}
+
+// A free slot for a list, linked into its chain.
+static VcEntry* vc_new(u32 paddr, u32 size)
+{
+    u32 h = vc_hash(paddr, size), i;
+    VcEntry* e;
+    VcKey* k;
+
+    // Not without a reason: the table is 1 MB, and a full one stays full.
+    if (vc_nfree == 0 && vc_nuncached != 0) {
+        // The lists run as commands go first: they are found again with one parse each.
+        for (i = 0; i < VC_ENTRIES; i++) {
+            if (vc_entries[i].used && !vc_entries[i].cached) {
+                vc_release(&vc_entries[i]);
+            }
+        }
+    }
+    if (vc_nfree == 0 && vc_evict_oldest()) {
+        // Its heap space leaves the order, so no later allocation waits for it.
+        dev_finish();
+    }
+    e = &vc_entries[vc_free[--vc_nfree]];
+    k = &vc_keys[e - vc_entries];
+    memset(e, 0, sizeof(*e));
+    memset(k, 0, sizeof(*k));
+    e->paddr = k->paddr = paddr;
+    e->size = k->size = size;
+    e->used = true;
+    vc_nuncached++;
+    e->linked = true;
+    k->next = vc_bucket[h];
+    vc_bucket[h] = (s32) (e - vc_entries);
+    return e;
+}
+
+// size bytes of heap at *off, 16-byte aligned; the entries there go.
+static bool vc_alloc(u32 size, u32* off)
+{
+    u32 at = vc_head;
+    bool busy = false;
+
+    if (size > VC_HEAP) {
+        return false;
+    }
+    if (at + size > VC_HEAP) {
+        // The tail is too short: its entries, the oldest, go, and the heap starts again at 0.
+        while (vc_order_count != 0 && vc_entries[vc_order[vc_order_first]].off >= at) {
+            busy |= vc_evict_oldest();
+        }
+        at = 0;
+    }
+    // The oldest entry is the first one at or after at; there are none ahead before the first wrap.
+    while (vc_order_count != 0) {
+        const VcEntry* o = &vc_entries[vc_order[vc_order_first]];
+
+        if (o->off < at || o->off >= at + size) {
+            break;
+        }
+        busy |= vc_evict_oldest();
+    }
+    if (busy) {
+        dev_finish();
+    }
+    *off = at;
+    vc_head = (at + size + 15) & ~15u;
+    return true;
+}
+
+// The VAT A, B and C bits and the default matrix indices (XF 0x18, 0x19) that converting vertices under this VCD
+// reads: the counts and formats of the attributes present. Fractions only scale, in the constants (vtx.c dq).
+static const u32* vc_masks(u32 lo, u32 hi)
+{
+    static const u8 word[8] = { 0, 1, 1, 1, 1, 2, 2, 2 };
+    static const u8 shift[8] = { 21, 0, 9, 18, 27, 5, 14, 23 };
+    static u32 last_lo, last_hi, m[5];
+    static bool ok;
+    u32 i;
+
+    if (ok && lo == last_lo && hi == last_hi) {
+        return m;
+    }
+    ok = true;
+    last_lo = lo;
+    last_hi = hi;
+    memset(m, 0, sizeof(m));
+    m[0] |= ((lo >> 9) & 3) ? 0xFu : 0;
+    // Normal: NBT and format; NBT3 only with indices.
+    m[0] |= ((lo >> 11) & 3) ? 0x1E00u : 0;
+    m[0] |= ((lo >> 11) & 3) >= 2 ? 0x80000000u : 0;
+    m[0] |= ((lo >> 13) & 3) ? 0x1C000u : 0;
+    m[0] |= ((lo >> 15) & 3) ? 0x1C0000u : 0;
+    for (i = 0; i < 8; i++) {
+        if ((hi >> (2 * i)) & 3) {
+            m[word[i]] |= 0xFu << shift[i];
+        }
+    }
+    // As vtx_layout: MIDX_A (position, texcoords 0-2) goes out when any index is in the vertex, MIDX_B (texcoords
+    // 3-6) when one of its own is; a missing index takes its default.
+    for (i = 0; i < 8; i++) {
+        if (!((lo >> i) & 1) && (lo & (i < 4 ? 0xFFu : 0xF0u)) != 0) {
+            if (i < 5) {
+                m[3] |= 0x3Fu << (6 * i);
+            } else {
+                m[4] |= 0x3Fu << (6 * (i - 5));
+            }
+        }
+    }
+    return m;
+}
+
+// Whether entry i is the list's under the current state; m from vc_masks.
+static inline bool vc_matches(const GpState* s, u32 i, u32 paddr, u32 size, const u32* m)
+{
+    const VcKey* c = &vc_keys[i];
+    const VcEntry* e = &vc_entries[i];
+    u32 left;
+
+    if (c->paddr != paddr || c->size != size || c->vcd_lo != s->vcd_lo || c->vcd_hi != s->vcd_hi) {
+        return false;
+    }
+    if (!c->cached) {
+        return true;
+    }
+    if (c->vat_a != (s->vat_a[c->vat] & m[0]) || c->vat_b != (s->vat_b[c->vat] & m[1]) ||
+        c->vat_c != (s->vat_c[c->vat] & m[2]) || c->mtx_a != (s->xf_regs[0x18] & m[3]) ||
+        c->mtx_b != (s->xf_regs[0x19] & m[4])) {
+        return false;
+    }
+    for (left = e->arrays; left != 0; left &= left - 1) {
+        u32 k = (u32) __builtin_ctz(left);
+
+        if (e->base[k] != s->array_base[k] || c->stride[k] != s->array_stride[k]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The entry for the list under the current state: its VCD, the VAT, arrays and default matrix indices it read.
+static VcEntry* vc_find(const GpState* s, u32 paddr, u32 size)
+{
+    const u32* m = vc_masks(s->vcd_lo, s->vcd_hi);
+    s32 i = vc_entries[vc_last].after;
+
+    // Pictures mostly draw their lists in the order of the last one.
+    if (vc_entries[i].linked && vc_keys[i].cached && vc_matches(s, (u32) i, paddr, size, m)) {
+        return &vc_entries[i];
+    }
+    for (i = vc_bucket[vc_hash(paddr, size)]; i >= 0; i = vc_keys[i].next) {
+        if (vc_matches(s, (u32) i, paddr, size, m)) {
+            return &vc_entries[i];
+        }
+    }
+    return NULL;
+}
+
+// e is drawn: it comes after the last one, and the lines that the one after it needs are fetched meanwhile.
+static inline void vc_follow(VcEntry* e)
+{
+    u32 i = (u32) (e - vc_entries);
+
+    if (vc_entries[vc_last].after != i) {
+        vc_entries[vc_last].after = (u16) i;
+    }
+    vc_last = i;
+    __builtin_prefetch(&vc_keys[e->after]);
+    __builtin_prefetch(&vc_entries[e->after]);
+    __builtin_prefetch(vc_entries[e->after].read_at);
+}
+
+// False when the list or the array bytes it read were written since it was converted.
+static bool vc_current(VcEntry* e)
+{
+    u32 now = ps3_mem_stamp(), left;
+
+    if (now == e->stamp) {
+        return true;
+    }
+    if (ps3_mem_written_since(e->paddr, e->size, e->stamp)) {
+        return false;
+    }
+    for (left = e->arrays; left != 0; left &= left - 1) {
+        u32 k = (u32) __builtin_ctz(left);
+
+        if (ps3_mem_written_since(e->read_at[k], e->read_len[k], e->stamp)) {
+            return false;
+        }
+    }
+    e->stamp = now;
+    return true;
+}
+
+// Converts the n list draws in vc_draws into vc_stage: the vertices, then at *idx_at the indices. Their sizes,
+// or false when an array maps to nothing.
+static bool vc_convert(GpState* s, const VtxLayout* l, u32 n, u32* nverts, u32* nidx, u32* idx_at, u32* bytes)
+{
+    u32 v = 0, x = 0, i, at;
+
+    for (i = 0; i < n; i++) {
+        v += vc_draws[i].count;
+        x += index_count(vc_draws[i].prim, vc_draws[i].count);
+    }
+    at = (v * l->out_size + 15) & ~15u;
+    *nverts = v;
+    *nidx = x;
+    *idx_at = at;
+    *bytes = at + ((x * 2 + 15) & ~15u);
+    if (v > BATCH_VERTICES || *bytes > VC_STAGE) {
+        return false;
+    }
+    // The padding too, so a check build compares equal bytes.
+    memset(vc_stage, 0, *bytes);
+    v = 0;
+    x = 0;
+    for (i = 0; i < n; i++) {
+        const GpListDraw* d = &vc_draws[i];
+
+        if (!vtx_convert(l, s, d->data, d->count, vc_stage + v * l->out_size)) {
+            return false;
+        }
+        put_indices((u16*) (vc_stage + at) + x, d->prim, v, d->count);
+        v += d->count;
+        x += index_count(d->prim, d->count);
+    }
+    return true;
+}
+
+// VcEntry's col_one of converted vertices. A channel without a colour of its own takes the first, or else white, as the
+// vertex programs do (xfgen.c).
+static u32 colours_one(const VtxLayout* l, const u8* verts, u32 count)
+{
+    u32 one[2] = { 1, 1 }, i, j;
+
+    for (j = 0; j < 2; j++) {
+        if ((l->attrs >> (VA_COL0 + j)) & 1) {
+            const u8* alpha = verts + l->attr[VA_COL0 + j].offset + 3;
+
+            for (i = 0; i < count && *alpha == 255; i++) {
+                alpha += l->out_size;
+            }
+            one[j] = i == count;
+        } else if (j == 1) {
+            one[1] = one[0];
+        }
+    }
+    return one[0] | one[1] << 1;
+}
+
+// The box of e's positions, for the command reader: with it, a list with nothing in the picture does not come here.
+static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, const u8* verts)
+{
+    const u32 count = l->attr[VA_POS].count, type = l->attr[VA_POS].type;
+    float lo[3] = { 0 }, hi[3] = { 0 };
+    FeBox b = { e->paddr, e->size };
+    u32 i, k;
+
+    // Lines and points are wider than their positions.
+    if (e->family != DEV_PRIM_TRIANGLES || (type != VTX_F32 && type != VTX_S16)) {
+        return;
+    }
+    for (i = 0; i < e->nverts; i++, verts += l->out_size) {
+        const u8* at = verts + l->attr[VA_POS].offset;
+
+        for (k = 0; k < 3 && k < (l->pos3 ? 3u : 2u) && k < count; k++) {
+            float v = (type == VTX_F32 ? ((const float*) at)[k] : (float) ((const s16*) at)[k]) * l->dq[0];
+
+            lo[k] = i == 0 || v < lo[k] ? v : lo[k];
+            hi[k] = i == 0 || v > hi[k] ? v : hi[k];
+        }
+        if (s->vcd_lo & 1) {
+            u32 row = verts[l->attr[VA_MIDX_A].offset] & 0x3F;
+
+            if (row % 3 != 0) {
+                return;
+            }
+            b.matrices |= 1u << (row / 3);
+        }
+    }
+    if (!(s->vcd_lo & 1)) {
+        b.matrices = FE_BOX_ANY_MATRIX;
+    }
+    for (k = 0; k < 3; k++) {
+        b.center[k] = (lo[k] + hi[k]) * 0.5f;
+        // A little more than the rounding of the two.
+        b.half[k] = (hi[k] - lo[k]) * 0.500001f + fabsf(b.center[k]) * 1e-6f;
+    }
+    b.format = fe_format(s->vcd_lo, s->vcd_hi, s->vat_a[e->vat], s->vat_b[e->vat], s->vat_c[e->vat]);
+    b.stride_vat = e->vat;
+    if (e->arrays & 1) {
+        if (e->base[0] == 0) {
+            return;
+        }
+        b.base = e->base[0];
+        b.stride_vat |= s->array_stride[0] << 3;
+        b.read_at = e->read_at[0];
+        b.read_size = e->read_len[0];
+    }
+    b.stamp = e->stamp;
+    fe_put_box(&b);
+}
+
+// A new entry for the list: cached when it holds only draws of one VAT and family that fit; NULL when its arrays
+// map to nothing or no slot is free.
+static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
+{
+    u32 n, i, k, nverts, nidx, idx_at, bytes, off;
+    u32 lo[VTX_ARRAYS], hi[VTX_ARRAYS];
+    const VtxLayout* l;
+    const u32* m;
+    VcEntry* e = vc_new(paddr, size);
+    VcKey* c;
+
+    if (e == NULL) {
+        return NULL;
+    }
+    c = &vc_keys[e - vc_entries];
+    c->vcd_lo = s->vcd_lo;
+    c->vcd_hi = s->vcd_hi;
+    // Read before the memory, so a write during the conversion makes the entry stale.
+    e->stamp = ps3_mem_stamp();
+    n = gp_list_draws(s, list, size, vc_draws, VC_MAX_DRAWS);
+    for (i = 1; i < n; i++) {
+        if (vc_draws[i].vat != vc_draws[0].vat || prim_family(vc_draws[i].prim) != prim_family(vc_draws[0].prim)) {
+            break;
+        }
+    }
+    if (n == 0 || i < n) {
+        return e;
+    }
+    l = current_layout(s, vc_draws[0].vat);
+    if (!(l->attrs & (1u << VA_POS))) {
+        return e;
+    }
+    if (!vc_convert(s, l, n, &nverts, &nidx, &idx_at, &bytes)) {
+        if (nverts > BATCH_VERTICES || bytes > VC_STAGE) {
+            return e;
+        }
+        vc_release(e);
+        return NULL;
+    }
+    if (nidx == 0 || !vc_alloc(bytes, &off)) {
+        return e;
+    }
+    for (k = 0; k < VTX_ARRAYS; k++) {
+        lo[k] = ~0u;
+        hi[k] = 0;
+    }
+    for (i = 0; i < n; i++) {
+        vtx_index_range(l, vc_draws[i].data, vc_draws[i].count, lo, hi);
+    }
+    for (k = 0; k < VTX_ARRAYS; k++) {
+        if (l->extent[k] != 0 && lo[k] <= hi[k]) {
+            e->arrays |= (u16) (1u << k);
+            e->base[k] = s->array_base[k];
+            c->stride[k] = (u8) s->array_stride[k];
+            e->read_at[k] = s->array_base[k] + lo[k] * s->array_stride[k];
+            e->read_len[k] = (hi[k] - lo[k]) * s->array_stride[k] + l->extent[k];
+        }
+    }
+    dev_write_local((u8*) vc_mem + off, vc_stage, bytes);
+    e->col_one = colours_one(l, vc_stage, nverts);
+    e->cached = true;
+    vc_nuncached--;
+    e->vat = vc_draws[0].vat;
+    e->prim = vc_draws[0].prim;
+    e->family = prim_family(e->prim);
+    m = vc_masks(s->vcd_lo, s->vcd_hi);
+    c->cached = true;
+    c->vat = e->vat;
+    c->vat_a = s->vat_a[e->vat] & m[0];
+    c->vat_b = s->vat_b[e->vat] & m[1];
+    c->vat_c = s->vat_c[e->vat] & m[2];
+    c->mtx_a = s->xf_regs[0x18] & m[3];
+    c->mtx_b = s->xf_regs[0x19] & m[4];
+    e->off = off;
+    e->bytes = bytes;
+    e->idx_at = idx_at;
+    e->nidx = nidx;
+    e->ndraws = n;
+    e->nverts = nverts;
+    vc_order[(vc_order_first + vc_order_count++) % VC_ENTRIES] = (s32) (e - vc_entries);
+    vc_put_box(s, l, e, vc_stage);
+    return e;
+}
+
+#ifdef GX_VCACHE_CHECK
+// Check build (host): each cached draw converts its list again and compares the bytes with the cached ones.
+static void vc_check(GpState* s, const VcEntry* e, const u8* list, u32 size)
+{
+    static u32 hits, errors;
+    u32 n = gp_list_draws(s, list, size, vc_draws, VC_MAX_DRAWS), nverts = 0, nidx = 0, idx_at = 0, bytes = 0;
+    bool same = n == e->ndraws && vc_convert(s, current_layout(s, e->vat), n, &nverts, &nidx, &idx_at, &bytes) &&
+                bytes == e->bytes && nidx == e->nidx && memcmp(vc_stage, (u8*) vc_mem + e->off, bytes) == 0;
+
+    hits++;
+    if (!same && ++errors <= 20) {
+        ps3_log("vcache check: list %08x size %u differs (%u draws, %u bytes; cached %u, %u)\n", e->paddr, e->size, n,
+                bytes, e->ndraws, e->bytes);
+    }
+    if (hits % 100000 == 0) {
+        ps3_log("vcache check: %u cached draws, %u differ\n", hits, errors);
+    }
+}
+#endif
+
+// A/B, the black flicker detector: each cached list draw's setup, less the matrices, keyed by list and its count in
+// the GX frame. A setup that changes for one frame and then comes back goes to the log with what changed.
+#define WATCH_SLOTS 8192
+enum { W_DRAWN, W_VP, W_FP, W_TEX, W_ZMODE, W_CMODE, W_ALPHA, W_CULL, W_VIEW, W_CHAN, W_LIGHT, W_TEV, W_COUNT };
+
+typedef struct WatchEntry {
+    u32 paddr, size, occ, frame;
+    u32 s[2][W_COUNT]; // two frames back, then the last frame
+    float tev[2][XF_TEV_CONSTS][4];
+    u8 n; // setups held
+} WatchEntry;
+
+static WatchEntry watch[WATCH_SLOTS];
+
+static void watch_setup(const GpState* s, bool drawn, u32* w)
+{
+    u32 h = 2166136261u;
+    int i;
+
+    memset(w, 0, sizeof(u32) * W_COUNT);
+    w[W_DRAWN] = drawn;
+    if (!drawn) {
+        return;
+    }
+    w[W_VP] = (u32) (uintptr_t) memo.v;
+    w[W_FP] = (u32) (uintptr_t) memo.f;
+    w[W_TEX] = hash_words(bound, sizeof(bound), h);
+    w[W_ZMODE] = s->bp[0x40] & 0xFFFFFF;
+    w[W_CMODE] = s->bp[0x41] & 0xFFFFFF;
+    w[W_ALPHA] = s->bp[0xF3] & 0xFFFFFF;
+    w[W_CULL] = (s->bp[0x00] >> 14) & 3;
+    w[W_VIEW] = hash_words(&s->xf_regs[0x1A], 24, hash_words(&s->bp[0x20], 8, h ^ s->bp[0x59]));
+    w[W_CHAN] = hash_words(vc[C_CHAN], 64, h);
+    for (i = 0; i < 8; i++) {
+        h = hash_words(vc[C_LIGHT + LIGHT_STRIDE * i], 16, h);
+    }
+    w[W_LIGHT] = h;
+    w[W_TEV] = hash_words(memo.tev, sizeof(memo.tev), 2166136261u ^ memo.tev_mask);
+}
+
+static void watch_draw(const GpState* s, VcEntry* e, bool drawn)
+{
+    static const char* const names[W_COUNT] = { "drawn", "VP",   "FP",   "textures", "zmode",  "cmode0",
+                                                "alpha", "cull", "view", "channels", "lights", "TEV values" };
+    static u32 found, lines, last;
+    u32 cur[W_COUNT], occ, h, i, k;
+    WatchEntry* w = NULL;
+
+    if (!(ps3_diag.gx_ab & 2097152)) {
+        return;
+    }
+    if (e->watch_frame != gx_frame) {
+        e->watch_frame = gx_frame;
+        e->watch_occ = 0;
+    }
+    occ = e->watch_occ++;
+    h = (e->paddr >> 5) * 2654435761u ^ e->size * 40503u ^ occ * 2246822519u;
+    for (i = 0; i < 64; i++) {
+        WatchEntry* c = &watch[(h + i) % WATCH_SLOTS];
+
+        if (c->n == 0 && c->frame == 0) {
+            c->paddr = e->paddr;
+            c->size = e->size;
+            c->occ = occ;
+            w = c;
+            break;
+        }
+        if (c->paddr == e->paddr && c->size == e->size && c->occ == occ) {
+            w = c;
+            break;
+        }
+    }
+    if (w == NULL || w->frame == gx_frame) {
+        return;
+    }
+    watch_setup(s, drawn, cur);
+    if (w->n > 0 && w->frame + 1 != gx_frame) {
+        w->n = 0;
+    }
+    if (w->n == 2) {
+        if (memcmp(cur, w->s[0], sizeof(cur)) == 0 && memcmp(w->s[1], w->s[0], sizeof(cur)) != 0) {
+            char buf[400];
+            int len;
+
+            found++;
+            // Fighters' colour animations alone give about 20 lines a second (host).
+            if (lines < 60) {
+                lines++;
+                len = snprintf(buf, sizeof(buf), "watch: frame %u list %08x (at %p) size %u #%u, for one frame:",
+                               gx_frame - 1, e->paddr, OSPhysicalToCached(e->paddr), e->size, occ);
+                for (k = 0; k < W_COUNT && len < (int) sizeof(buf) - 40; k++) {
+                    if (w->s[1][k] != w->s[0][k]) {
+                        len += snprintf(buf + len, sizeof(buf) - len, " %s %x->%x", names[k], w->s[0][k], w->s[1][k]);
+                    }
+                }
+                ps3_log("%s\n", buf);
+                // The TEV value rows that changed (K0-K3, PREV and REG0-REG2 start values, fog), in 1/255 steps.
+                for (k = 0; k < XF_TEV_CONSTS; k++) {
+                    const float* a = w->tev[0][k];
+                    const float* b = w->tev[1][k];
+
+                    if (memcmp(a, b, 16) != 0) {
+                        ps3_log("watch:   TEV row %u: %d %d %d %d -> %d %d %d %d\n", k, (int) (a[0] * 255.0f),
+                                (int) (a[1] * 255.0f), (int) (a[2] * 255.0f), (int) (a[3] * 255.0f),
+                                (int) (b[0] * 255.0f), (int) (b[1] * 255.0f), (int) (b[2] * 255.0f),
+                                (int) (b[3] * 255.0f));
+                    }
+                }
+            }
+        }
+        memcpy(w->s[0], w->s[1], sizeof(cur));
+        memcpy(w->s[1], cur, sizeof(cur));
+        memcpy(w->tev[0], w->tev[1], sizeof(w->tev[0]));
+        memcpy(w->tev[1], memo.tev, sizeof(w->tev[1]));
+    } else {
+        memcpy(w->tev[w->n], memo.tev, sizeof(w->tev[0]));
+        memcpy(w->s[w->n++], cur, sizeof(cur));
+    }
+    w->frame = gx_frame;
+    if (gx_frame - last >= 60) {
+        ps3_log("watch: %u one-frame setup changes in the last %u frames\n", found, gx_frame - last);
+        found = lines = 0;
+        last = gx_frame;
+    }
+}
+
+static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draws, u32* vertices)
+{
+    const VtxLayout* l;
+    VcEntry* e;
+    uint64_t t0, t;
+
+    if (vc_mem == NULL || (ps3_diag.gx_ab & (1 | 1024))) {
+        return false;
+    }
+    t0 = t = draw_timed();
+    e = vc_find(s, paddr, size);
+    if (e != NULL && !vc_current(e)) {
+        vc_drop(e);
+        e = NULL;
+    }
+    if (e == NULL) {
+        // A heap eviction may wait for the RSX: the open batch goes first.
+        batch_flush();
+        e = vc_build(s, paddr, list, size);
+        ps3_prof.list_builds++;
+    }
+    if (e == NULL || !e->cached) {
+        ps3_prof.list_runs++;
+        return false;
+    }
+#ifdef GX_VCACHE_CHECK
+    vc_check(s, e, list, size);
+#endif
+    vc_follow(e);
+    batch_flush();
+    stats.draws += e->ndraws;
+    stats.vertices += e->nverts;
+    *draws += e->ndraws;
+    *vertices += e->nverts;
+    ps3_diag.gp_draw = stats.draws;
+    ps3_prof.list_hits++;
+    // The lookup and any conversion count as vertex work.
+    draw_lap(PROF_DRAW_VTX, &t);
+    draw_col_one = e->col_one;
+    l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
+    watch_draw(s, e, l != NULL);
+    if (l == NULL) {
+        not_drawn(e->ndraws);
+        return true;
+    }
+    ps3_diag_at.gp_site = "draw: cached list";
+    bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
+    issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
+    e->frame = frame;
+    after_rsx_draw(true);
+    draw_lap(PROF_DRAW_VTX, &t);
+    ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
+    return true;
+}
+
+// EFB copies
+
+// The colour matrix of a copy to texture format fmt (copy_gen): columns per output channel, then add, mask, 1/mask.
+static bool copy_colmat(u32 fmt, bool intensity, float m[28])
+{
+    static const float ky[3] = { 0.257f, 0.504f, 0.098f };
+    float bits = 255.0f;
+    int ch, k;
+
+    memset(m, 0, 28 * sizeof(float));
+    if (intensity && fmt <= 3) {
+        bits = (fmt == 0 || fmt == 2) ? 15.0f : 255.0f;
+        for (ch = 0; ch < 4; ch++) {
+            if (ch == 3 && fmt >= 2) {
+                m[12 + 3] = 1.0f;
+                continue;
+            }
+            for (k = 0; k < 3; k++) {
+                m[4 * ch + k] = ky[k];
+            }
+            m[16 + ch] = 16.0f / 255.0f;
+        }
+    } else {
+        switch (fmt) {
+        case 6: // RGBA8
+        case 5: // RGB5A3
+            for (ch = 0; ch < 4; ch++) {
+                m[5 * ch] = 1.0f;
+            }
+            bits = fmt == 5 ? 31.0f : 255.0f;
+            break;
+        case 4: // RGB565
+            for (ch = 0; ch < 3; ch++) {
+                m[5 * ch] = 1.0f;
+            }
+            m[19] = 1.0f;
+            bits = 31.0f;
+            break;
+        case 0: // R4
+        case 1: // R8
+        case 8:
+            for (ch = 0; ch < 4; ch++) {
+                m[4 * ch] = 1.0f;
+            }
+            bits = fmt == 0 ? 15.0f : 255.0f;
+            break;
+        case 2: // RA4
+        case 3: // RA8
+            for (ch = 0; ch < 3; ch++) {
+                m[4 * ch] = 1.0f;
+            }
+            m[15] = 1.0f;
+            bits = fmt == 2 ? 15.0f : 255.0f;
+            break;
+        case 7: // A8
+        case 9: // G8
+        case 10: // B8
+            for (ch = 0; ch < 4; ch++) {
+                m[4 * ch + (fmt == 7 ? 3 : fmt == 9 ? 1 : 2)] = 1.0f;
+            }
+            break;
+        case 11: // RG8
+        case 12: // GB8
+            for (ch = 0; ch < 3; ch++) {
+                m[4 * ch + fmt - 11] = 1.0f;
+            }
+            m[12 + fmt - 10] = 1.0f;
+            break;
+        default:
+            return false;
+        }
+    }
+    for (ch = 0; ch < 4; ch++) {
+        m[20 + ch] = bits;
+        m[24 + ch] = 1.0f / bits;
+    }
+    if (fmt == 4 && !intensity) {
+        m[21] = 63.0f;
+        m[25] = 1.0f / 63.0f;
+    }
+    return true;
+}
+
+static const FpEntry* copy_program(const float colmat[28], bool depth)
+{
+    static struct {
+        float m[28];
+        bool depth;
+        FpEntry e;
+        bool used;
+    } cache[16];
+    static int next;
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        if (cache[i].used && cache[i].depth == depth && memcmp(cache[i].m, colmat, sizeof(cache[i].m)) == 0) {
+            return &cache[i].e;
+        }
+    }
+    i = next;
+    next = (next + 1) % 16;
+    if (cache[i].used) {
+        dev_finish();
+        dev_local_free(cache[i].e.mem);
+        cache[i].used = false;
+    }
+    memcpy(cache[i].m, colmat, sizeof(cache[i].m));
+    cache[i].depth = depth;
+    if (fp_build(&cache[i].e, copy_gen(colmat, depth, &fp_scratch)) == NULL) {
+        return NULL;
+    }
+    cache[i].used = true;
+    return &cache[i].e;
+}
+
+// Draws a rectangle of the linear picture src, from (u0, v0) to (u1, v1), over the whole of dst, with the blend that is set.
+// Only the box at (x, y) of w x h changes.
+static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, float v0, float u1, float v1, const FpEntry* fp,
+                      u32 x, u32 y, u32 w, u32 h, u32 func, float z)
+{
+    static const float clip[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } };
+    float scale[4] = { dst->width * 0.5f, dst->height * -0.5f, 1.0f, 0.0f };
+    float offset[4] = { dst->width * 0.5f, dst->height * 0.5f, 0.0f, 0.0f };
+    const float tc[4][2] = { { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 } };
+    CopyVertex* q;
+    u32 io;
+    int i;
+
+    q = dev_ring_alloc(4 * sizeof(CopyVertex), &io);
+    if (q == NULL) {
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        q[i].pos[0] = clip[i][0];
+        q[i].pos[1] = clip[i][1];
+        q[i].pos[2] = z;
+        q[i].pos[3] = 1.0f;
+        q[i].tc[0] = tc[i][0];
+        q[i].tc[1] = tc[i][1];
+    }
+    dev_target(dst);
+    dev_viewport(scale, offset);
+    dev_scissor(x, y, w, h);
+    dev_depth(func != 7, DEV_FUNC_NEVER + func, false);
+    dev_alpha_test(false, 0, 0);
+    dev_color_mask(true, true);
+    dev_cull(false, false);
+    dev_texture(0, src);
+    tex_bind(0, NULL);
+    use_vp(&copy_vp);
+    use_fp(fp);
+    for (i = 0; i < 16; i++) {
+        dev_attrib(i, 0, 0, 0, VTX_F32);
+    }
+    dev_attrib(VA_POS, io, sizeof(CopyVertex), 4, VTX_F32);
+    dev_attrib(VA_TEX0, io + 16, sizeof(CopyVertex), 2, VTX_F32);
+    bound_layout = NULL;
+    dev_draw(DEV_PRIM_QUADS, 4);
+}
+
+// Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh).
+static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, const FpEntry* fp, bool linear,
+                      bool depth)
+{
+    DevTexture t;
+    int i;
+
+    dev_time_kind(DEV_KIND_COPY);
+    memset(&t, 0, sizeof(t));
+    t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
+    t.pitch = EFB_PITCH;
+    t.width = efb->width;
+    t.height = efb->height;
+    t.levels = 1;
+    t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
+    // Depth bytes cannot be filtered.
+    t.min_filter = t.mag_filter = linear && !depth ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
+    // The EFB is read as a texture: the draws into it must be done.
+    dev_barrier();
+    copies_unread = false;
+    // A/B: no texture unit holds the destination while the copy renders into it, as Dolphin's PR 1689 (D3D).
+    if (ps3_diag.gx_ab & 65536) {
+        for (i = 1; i < 8; i++) {
+            dev_texture(i, NULL);
+        }
+    }
+    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    pass_quad(dst, &t, (float) sx / efb->width, (float) sy / efb->height, (float) (sx + sw) / efb->width,
+              (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
+    efb_bound = false;
+    copies_unread = true;
+}
+
+static Xfb* xfb_for(u32 addr)
+{
+    Xfb* x;
+    int i;
+
+    for (i = 0; i < XFBS; i++) {
+        if (xfbs[i].mem != NULL && xfbs[i].addr == addr) {
+            return &xfbs[i];
+        }
+    }
+    x = &xfbs[xfb_next];
+    xfb_next = (xfb_next + 1) % XFBS;
+    x->addr = addr;
+    return x;
+}
+
+// A/B: reads a fighter's shadow copy back once the RSX wrote it, as the black floor's suspect. Its 2-pixel border is
+// always white on the GameCube; the inside is white but for the fighter. The PPE waits for the RSX at each one.
+static void check_shadow(const TexEntry* e)
+{
+    static u32 copies, dark, dark_edge, lines, last;
+    const volatile u8* m = e->mem;
+    u32 x, y, in = 0, in_dark = 0, edge = 0, edge_dark = 0, sum = 0;
+
+    dev_finish();
+    for (y = 8; y < 248; y += 8) {
+        for (x = 8; x < 248; x += 8) {
+            u32 r = (*(const volatile u32*) (m + y * e->pitch + x * 4) >> 16) & 0xFF;
+
+            in++;
+            in_dark += r < 64;
+            sum += r;
+        }
+    }
+    for (x = 0; x < 256; x += 8) {
+        u32 r[4] = { *(const volatile u32*) (m + x * 4), *(const volatile u32*) (m + 255 * e->pitch + x * 4),
+                     *(const volatile u32*) (m + x * e->pitch), *(const volatile u32*) (m + x * e->pitch + 255 * 4) };
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            edge++;
+            edge_dark += ((r[k] >> 16) & 0xFF) < 64;
+        }
+    }
+    copies++;
+    dark += in_dark * 2 > in;
+    dark_edge += edge_dark * 10 > edge;
+    if ((in_dark * 2 > in || edge_dark * 10 > edge) && lines < 30) {
+        lines++;
+        ps3_log("shadow check: present %u copy to %08x dark: inside %u of %u (mean %u), border %u of %u\n",
+                stats.presents, e->addr, in_dark, in, sum / in, edge_dark, edge);
+    }
+    if (stats.presents - last >= 60) {
+        ps3_log("shadow check: %u copies, %u mostly dark inside, %u with a dark border\n", copies, dark, dark_edge);
+        copies = dark = dark_edge = lines = 0;
+        last = stats.presents;
+    }
+}
+
+// The depth buffer in main memory for gx_rsx_peek_z: every second line, every fourth at 1280x720 and every eighth at
+// 1920x1080, for a smaller transfer (570 KB to 1 MB). One copy is enough: when the RSX writes it during a read, the reader gets this picture's depth or the last one's.
+#define PEEK_BYTES (1u << 20)
+#define PEEK_PICTURES 3 // the pictures copied after a peek: the GP thread may be two behind the game
+static const volatile u32* peek_mem;
+static volatile u32 peek_left;
+static volatile bool peek_ready;
+static u32 peek_count, peek_range[2]; // for the log
+
+static void peek_copy(u32 lines)
+{
+    stats.peeks = peek_count;
+    stats.peek_min = peek_range[0];
+    stats.peek_max = peek_range[1];
+    peek_count = 0;
+    if (peek_left == 0 || peek_mem == NULL) {
+        peek_ready = false;
+        return;
+    }
+    peek_left--;
+    lines = (lines + efb->peek_step - 1) / efb->peek_step;
+    lines = lines > PEEK_BYTES / (efb->width * 4u) ? PEEK_BYTES / (efb->width * 4u) : lines;
+    dev_read_local((void*) peek_mem, efb->width * 4u, efb_target.depth_offset, EFB_PITCH * efb->peek_step,
+                   efb->width * 4u, lines);
+    peek_ready = true;
+}
+
+u32 gx_rsx_peek_z(u32 x, u32 y)
+{
+    const EfbSize* size = efb;
+    u32 z, at;
+
+    peek_left = PEEK_PICTURES;
+    // Nothing read yet: the far plane.
+    if (!peek_ready || x >= EFB_WIDTH || y >= EFB_HEIGHT) {
+        return 0xFFFFFF;
+    }
+    at = y * size->y_num / size->y_den / size->peek_step * size->width + x * size->x_num;
+    if (at >= PEEK_BYTES / 4) {
+        return 0xFFFFFF;
+    }
+    z = peek_mem[at] >> 8;
+    if (peek_count++ == 0) {
+        peek_range[0] = peek_range[1] = z;
+    }
+    peek_range[0] = z < peek_range[0] ? z : peek_range[0];
+    peek_range[1] = z > peek_range[1] ? z : peek_range[1];
+    return z;
+}
+
+// Between two pictures: a new size or other ways, with an EFB as gx_rsx_init leaves it.
+static void efb_change(void)
+{
+    const unsigned w = ways_wanted;
+
+    if (aniso != aniso_wanted) {
+        aniso = aniso_wanted;
+        textures_bound = false;
+    }
+    if (efb == efb_wanted && ways == w) {
+        return;
+    }
+    if ((ways ^ w) & GX_RSX_SHORT_PROGRAMS) {
+        const bool on = (w & GX_RSX_SHORT_PROGRAMS) != 0;
+
+        tev_set_simplify(on);
+        fp_set_propagation(on);
+        fp_set_peephole(on);
+        fp_set_compaction(on);
+        clear_fp_cache();
+    }
+    if ((ways ^ w) & GX_RSX_MAIN_TEXTURES) {
+        // Each goes to the other memory when it is next drawn with.
+        free_textures(true);
+        textures_bound = false;
+        main_full = false;
+        ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
+    }
+    ways = w;
+    dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);
+    if (efb != efb_wanted) {
+        dev_zcull(efb_target.depth_offset, efb_wanted->width, efb_wanted->height);
+    }
+    efb = efb_wanted;
+    peek_ready = false;
+    efb_target.width = efb->width;
+    efb_target.height = efb->height;
+    dev_target(&efb_target);
+    efb_bound = true;
+    dev_scissor(0, 0, efb->width, efb->height);
+    dev_color_mask(true, true);
+    dev_clear(true, true, true, 0xFF000000, 0xFFFFFF);
+    efb_box[2] = efb_box[0];
+    efb_base = 0xFF000000;
+    ps3_log("backend: the EFB is %ux%u\n", efb->width, efb->height);
+}
+
+void gx_rsx_set_size(int size)
+{
+    efb_wanted = &efb_sizes[size];
+}
+
+void gx_rsx_set_ways(unsigned w)
+{
+    ways_wanted = w;
+}
+
+void gx_rsx_set_aniso(int samples)
+{
+    aniso_wanted = samples;
+}
+
+void gx_rsx_set_wide(bool wide)
+{
+    wide_wanted = wide;
+}
+
+// Moves the texture that kept an EFB's memory (copy_by_swap) and was not drawn for longest to memory of its own size.
+static bool surface_settle(void)
+{
+    TexEntry* e = NULL;
+    DevTexture src;
+    void* mem;
+    u32 offset, pitch;
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        if (tex_cache[i].used && tex_cache[i].surface && (e == NULL || tex_cache[i].frame < e->frame)) {
+            e = &tex_cache[i];
+        }
+    }
+    if (e == NULL || frame - e->frame < 2) {
+        return false;
+    }
+    pitch = (e->copy_w * 4u + 63) & ~63u;
+    mem = dev_local_alloc(128, pitch * e->copy_h, &offset);
+    if (mem == NULL) {
+        return false;
+    }
+    memset(&src, 0, sizeof(src));
+    src.offset = e->offset;
+    src.pitch = e->pitch;
+    src.width = e->copy_w;
+    src.height = e->copy_h;
+    src.levels = 1;
+    src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
+    src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
+    dev_time_kind(DEV_KIND_COPY);
+    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    {
+        DevTarget dst = { offset, pitch, 0, 0, e->copy_w, e->copy_h };
+
+        pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height, 7, 0.5f);
+    }
+    dev_surface_give(e->offset);
+    tex_surfaces--;
+    e->surface = false;
+    e->mem = mem;
+    e->offset = offset;
+    e->pitch = pitch;
+    tex_gen_now++;
+    return true;
+}
+
+// A copy of a large part of the EFB that clears it: the EFB's memory becomes the texture, and the EFB gets other memory with
+// what it would hold, so nothing is copied. The menus draw a pilot and a machine each in a picture of its own this way. Only
+// where the EFB has nothing outside the rectangle, and the format keeps every bit. At most SWAPS textures: each keeps
+// 11 MB.
+#define SWAPS 4
+static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 ch)
+{
+    TexEntry* e = find_efb_texture(addr, w, h);
+    void* next;
+    u32 offset;
+
+    if (cw * ch * 4 < (u32) efb->width * efb_line(448) || !((s->bp[0x41] >> 3) & 1) ||
+        (!((s->bp[0x41] >> 4) & 1) && efb_has_alpha(s)) || !efb_only_in(0, 0, cw, ch)) {
+        return false;
+    }
+    if (e != NULL && e->surface) {
+        // Draws so far may read it: the barrier below comes before the new ones into it.
+        dev_surface_give(e->offset);
+    } else {
+        if (tex_surfaces == SWAPS && !surface_settle()) {
+            return false;
+        }
+        if (e != NULL) {
+            tex_evict(e);
+        }
+        e = tex_slot();
+        memset(e, 0, sizeof(*e));
+        e->used = e->efb = e->surface = true;
+        e->addr = addr;
+        e->width = w;
+        e->height = h;
+        e->levels = 1;
+        e->pitch = EFB_PITCH;
+        tex_link(e);
+        tex_gen_now++;
+        tex_surfaces++;
+    }
+    next = dev_surface_take(&offset);
+    e->copy_w = (u16) cw;
+    e->copy_h = (u16) ch;
+    e->mem = efb_color;
+    e->offset = efb_target.color_offset;
+    e->frame = frame;
+    efb_color = next;
+    efb_target.color_offset = offset;
+    // Its draws are done before one reads it, and those that read the older picture before the new ones.
+    dev_barrier();
+    copies_unread = false;
+    dev_target(&efb_target);
+    efb_bound = true;
+    dev_time_kind(DEV_KIND_COPY);
+    dev_scissor(0, 0, efb->width, efb->height);
+    dev_color_mask(true, true);
+    dev_clear(true, true, false, efb_base, 0);
+    stats.copy_swaps++;
+    return true;
+}
+
+static void efb_copy(GpState* s)
+{
+    u32 v = s->bp[BP_EFB_COPY], tl = s->bp[0x49], wh = s->bp[0x4A];
+    u32 sx = tl & 0x3FF, sy = (tl >> 10) & 0x3FF, sw = (wh & 0x3FF) + 1, sh = ((wh >> 10) & 0x3FF) + 1;
+    u32 addr = (s->bp[0x4B] & 0xFFFFFF) << 5;
+    uint64_t t = ps3_prof_now();
+
+    batch_flush();
+    stats.efb_copies++;
+    if (trace_left != 0) {
+        trace_left--;
+        ps3_log("backend: EFB copy %#x from (%u, %u) %ux%u to %08x\n", v, sx, sy, sw, sh, addr);
+    }
+    if (sx + sw > EFB_WIDTH) {
+        sw = EFB_WIDTH - sx;
+    }
+    if (sy + sh > EFB_HEIGHT) {
+        sh = EFB_HEIGHT - sy;
+    }
+    // The rectangle in the RSX's EFB.
+    u32 rx = sx * efb->x_num, ry = efb_line(sy), rw = sw * efb->x_num, rh = efb_line(sy + sh) - ry;
+    bool fresh = false;
+    if ((v >> 14) & 1) {
+        // The GX frame ends here, not at the present, which may come during the next frame's draws.
+        frame_draws = 0;
+        gx_frame++;
+        peek_copy(ry + rh);
+        // Display copy: an RSX surface for the XFB at addr, the lines scaled as the copy's Y scale says.
+        u32 ys = s->bp[0x4E] & 0x1FF;
+        float yscale = ys == 0 ? 1.0f : ((v >> 10) & 1) ? 256.0f / (float) ys : (float) ys / 256.0f;
+        u32 lines = (u32) (1.0f + (float) (sh - 1) * yscale);
+        Xfb* x = xfb_for(addr);
+
+        lines = efb_line(lines > XFB_MAX_HEIGHT ? XFB_MAX_HEIGHT : lines);
+        {
+            static const float ident[28] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
+                                             255, 255, 255, 255, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f };
+            void* next;
+            u32 next_offset;
+
+            // The older picture at this address goes back; the screen may still show it.
+            if (x->mem != NULL) {
+                dev_surface_give(x->offset);
+            }
+            next = dev_surface_take(&next_offset);
+            x->width = (u16) rw;
+            x->height = (u16) lines;
+            x->wide = wide_wanted;
+            // The whole EFB, cleared next: it becomes the picture itself, and another surface the EFB.
+            if (rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
+                ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s))) {
+                x->mem = efb_color;
+                x->offset = efb_target.color_offset;
+                efb_color = next;
+                efb_target.color_offset = next_offset;
+                fresh = true;
+                stats.xfb_swaps++;
+                // Earlier draws may still read the older picture.
+                dev_barrier();
+            } else {
+                const FpEntry* fp = copy_program(ident, false);
+                DevTarget t = { next_offset, EFB_PITCH, 0, 0, (u16) rw, (u16) lines };
+
+                x->mem = next;
+                x->offset = next_offset;
+                if (fp != NULL) {
+                    copy_pass(&t, rx, ry, rw, rh, fp, lines != rh, false);
+                }
+            }
+            stats.xfb_copies++;
+        }
+    } else if (!((v >> 23) & 1)) { // bit 23: only the clear (ps3_gx_clear_only in GXFrameBuf.c)
+        // Texture copy: an RSX texture registered for addr, which texture loads at addr then use.
+        u32 tpf = (v >> 3) & 0xF, fmt = tpf / 2 + (tpf & 1) * 8;
+        bool intensity = (v >> 15) & 1, half = (v >> 9) & 1;
+        u32 dw = half ? (sw + 1) / 2 : sw, dh = half ? (sh + 1) / 2 : sh;
+        u32 cw = half ? (rw + 1) / 2 : rw, ch = half ? (rh + 1) / 2 : rh;
+        float colmat[28];
+        TexEntry* e;
+        // PE pixel format Z24: GXCopyTex of a z format, the formats as for colour (Dolphin).
+        bool depth = (s->bp[0x43] & 7) == 3;
+
+        if (fmt == 6 && !intensity && !half && !depth && ((v >> 11) & 1) && rx == 0 && ry == 0 &&
+            copy_by_swap(s, addr, dw, dh, cw, ch)) {
+            // Done.
+        } else if (!copy_colmat(fmt, intensity && !depth, colmat)) {
+            unsupported(depth ? U_DEPTH_COPY : U_COPY_FORMAT, depth ? "a depth copy format" : "an EFB copy format");
+        } else {
+            const FpEntry* fp = copy_program(colmat, depth);
+
+            e = find_efb_texture(addr, dw, dh);
+            if (e != NULL && (e->copy_w != cw || e->copy_h != ch || e->surface)) {
+                tex_evict(e);
+                e = NULL;
+            }
+            if (e == NULL) {
+                e = tex_slot();
+                memset(e, 0, sizeof(*e));
+                e->pitch = (cw * 4 + 63) & ~63u;
+                e->mem = tex_alloc(e->pitch * ch, &e->offset);
+                if (e->mem != NULL) {
+                    e->used = true;
+                    e->efb = true;
+                    e->addr = addr;
+                    e->width = dw;
+                    e->height = dh;
+                    e->copy_w = (u16) cw;
+                    e->copy_h = (u16) ch;
+                    e->levels = 1;
+                    tex_link(e);
+                    tex_gen_now++;
+                }
+            }
+            if (e != NULL && e->used && fp != NULL) {
+                DevTarget t = { e->offset, e->pitch, 0, 0, (u16) cw, (u16) ch };
+
+                e->frame = frame;
+                copy_pass(&t, rx, ry, rw, rh, fp, half, depth);
+                // lbshadow.c's shadows are 256x256.
+                if ((ps3_diag.gx_ab & 131072) && dw == 256 && dh == 256) {
+                    check_shadow(e);
+                }
+            }
+        }
+    }
+    if ((v >> 11) & 1) {
+        u32 ar = s->bp[0x4F], gb = s->bp[0x50], cm0 = s->bp[0x41];
+        u32 argb = ((ar >> 8) & 0xFF) << 24 | (ar & 0xFF) << 16 | ((gb >> 8) & 0xFF) << 8 | (gb & 0xFF);
+
+        if (!efb_has_alpha(s)) {
+            argb |= 0xFF000000;
+        }
+        dev_target(&efb_target);
+        efb_bound = true;
+        dev_scissor(rx, ry, rw, rh);
+        if (fresh) {
+            // An EFB without alpha reads as 1, whatever this memory had.
+            dev_color_mask(true, true);
+        }
+        dev_time_kind(DEV_KIND_COPY);
+        dev_clear((cm0 >> 3) & 1, fresh || (((cm0 >> 4) & 1) && efb_has_alpha(s)), (s->bp[0x40] >> 4) & 1, argb,
+                  s->bp[0x51] & 0xFFFFFF);
+        if (((cm0 >> 3) & 1) && (((cm0 >> 4) & 1) || !efb_has_alpha(s))) {
+            efb_cleared(rx, ry, rw, rh, argb, rx == 0 && ry == 0 && rw == efb->width && rh >= efb_line(448));
+        } else {
+            efb_touch((int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh));
+        }
+    }
+    if ((v >> 14) & 1) {
+        efb_change();
+    }
+    // The pass changed the RSX state the GX draws keep, and a texture at addr may now be the copy.
+    fp_current = NULL;
+    memo.state_ok = false;
+    tex_forget();
+    ps3_prof_lap(PROF_COPY, &t);
+}
+
+static void tlut_load(GpState* s)
+{
+    u32 addr = (s->bp[0x64] & 0xFFFFFF) << 5, t = s->bp[BP_LOAD_TLUT1];
+    u32 off = (t & 0x3FF) << 9, bytes = ((t >> 10) & 0x7FF) << 5;
+    const u8* src = OSPhysicalToCached(addr);
+
+    if (src == NULL || off >= sizeof(tmem_tlut)) {
+        return;
+    }
+    if (off + bytes > sizeof(tmem_tlut)) {
+        bytes = sizeof(tmem_tlut) - off;
+    }
+    memcpy(tmem_tlut + off, src, bytes);
+    tlut_loads++;
+}
+
+static void tex_invalidate(GpState* s)
+{
+    // Textures are found by content, so a TMEM invalidate changes nothing here.
+    (void) s;
+}
+
+// The textures read from [addr, addr + size) go, so the next use decodes the new data (movie frames).
+static void mem_changed(GpState* s, u32 addr, u32 size)
+{
+    bool waited = false;
+    int i;
+
+    (void) s;
+    batch_flush();
+    for (i = 0; i < tex_top; i++) {
+        TexEntry* e = &tex_cache[i];
+
+        if (!e->used || e->efb || e->addr >= addr + size || addr >= e->addr + e->bytes) {
+            continue;
+        }
+        // Earlier draws may still sample it.
+        if (!waited) {
+            dev_finish();
+            waited = true;
+        }
+        tex_free(e);
+    }
+    if (waited) {
+        tex_forget();
+    }
+}
+
+// The next draws go into the small picture, which is cleared for the part box of the EFB.
+static void veil_open(const int box[4])
+{
+    int x0, y0, x1, y1, n;
+
+    veil.on = true;
+    veil.step = efb->veil_step;
+    veil.to.width = (u16) ((efb->width + veil.step - 1) / veil.step);
+    veil.to.height = (u16) ((efb->height + veil.step - 1) / veil.step);
+    veil.draws = stats.rsx_draws;
+    veil.box[0] = efb->width;
+    veil.box[1] = efb->height;
+    veil.box[2] = veil.box[3] = 0;
+    n = (int) veil.step;
+    x0 = box[0] / n - 2;
+    y0 = box[1] / n - 2;
+    x1 = box[2] / n + 3;
+    y1 = box[3] / n + 3;
+    x0 = x0 < 0 ? 0 : x0;
+    y0 = y0 < 0 ? 0 : y0;
+    x1 = x1 > veil.to.width ? veil.to.width : x1;
+    y1 = y1 > veil.to.height ? veil.to.height : y1;
+    dev_time_kind(DEV_KIND_CLEAR);
+    dev_target(&veil.to);
+    dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
+    dev_color_mask(true, true);
+    dev_clear(true, true, false, 0, 0);
+    efb_bound = true;
+}
+
+// Lays it over the part box of the EFB, where the depth passes func (7: everywhere) against z.
+static void veil_lay(const int box[4], u16 src, u32 func, float z)
+{
+    veil.on = false;
+    efb_bound = false;
+    if (stats.rsx_draws != veil.draws) {
+        const float w = (float) (veil.to.width * veil.step), h = (float) (veil.to.height * veil.step);
+        DevTexture t;
+
+        memset(&t, 0, sizeof(t));
+        t.offset = veil.to.color_offset;
+        t.pitch = VEIL_PITCH;
+        t.width = veil.to.width;
+        t.height = veil.to.height;
+        t.levels = 1;
+        t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
+        t.min_filter = t.mag_filter = DEV_FILTER_LINEAR;
+        dev_barrier();
+        copies_unread = false;
+        // Where a draw wrote no alpha the veil's is 0, which leaves the EFB's.
+        dev_blend(true, src, DEV_ONE, DEV_EQ_ADD);
+        pass_quad(&efb_target, &t, 0.0f, 0.0f, (float) efb->width / w, (float) efb->height / h, &plain, (u32) box[0],
+                  (u32) box[1], (u32) (box[2] - box[0]), (u32) (box[3] - box[1]), func, z);
+        efb_bound = true;
+        efb_touch(box[0], box[1], box[2], box[3]);
+        stats.rsx_draws++;
+        stats.veils++;
+        fp_current = NULL;
+        tex_forget();
+    }
+}
+
+static void veil_set(GpState* s, bool on)
+{
+    const int all[4] = { 0, 0, efb->width, efb->height };
+
+    (void) s;
+    batch_flush();
+    if (on == veil.on || (on && (veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS)))) {
+        return;
+    }
+    if (on) {
+        veil_open(all);
+    } else {
+        veil_lay(veil.box, DEV_ONE_MINUS_DST_COLOR, 7, 0.5f);
+    }
+    memo.state_ok = false;
+}
+
+// The window depth (0 to 1) of an eye depth, as the vertex program and the viewport give it.
+static float window_depth(const GpState* s, float eye)
+{
+    const u32* x = s->xf_regs;
+
+    return (float) (((double) u2f(x[0x1F]) + (double) u2f(x[0x1C]) * ((double) u2f(x[0x25]) / eye - (double) u2f(x[0x24]))) /
+                    16777215.0);
+}
+
+// Whether the layers can be joined: they add to the picture (its alpha too, but not a fixed one) and write no depth, and
+// their depth test, if any, is "nearer".
+static bool glow_joins(const GpState* s, const float bounds[6])
+{
+    const u32 *x = s->xf_regs, zmode = s->bp[0x40], cm0 = s->bp[0x41], func = (zmode >> 1) & 7, src = (cm0 >> 8) & 7;
+    const bool test = zmode & 1;
+    float sx, sy, cx, cy, at[4];
+    int ox, oy, i;
+
+    if (veil.on || veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS) || (x[0x26] & 1) || bounds[0] <= 0.0f ||
+        !(cm0 & 1) || (cm0 & (1u << 11)) || (src != 4 && src != 1) || ((cm0 >> 5) & 7) != 1 ||
+        (((cm0 >> 4) & 1) && efb_has_alpha(s) && ((s->bp[0x42] >> 8) & 1)) || (test && (zmode & 16)) || (test && func != 1 && func != 3 && func != 7)) {
+        return false;
+    }
+    // The part of the EFB, as apply_state and the projection place it.
+    scissor_offset(s, &ox, &oy);
+    sx = u2f(x[0x1A]) * efb->x;
+    sy = u2f(x[0x1B]) * efb->y;
+    cx = (u2f(x[0x1D]) - (float) ox) * efb->x;
+    cy = (u2f(x[0x1E]) - (float) oy) * efb->y;
+    for (i = 0; i < 2; i++) {
+        at[2 * i] = cx + sx * (u2f(x[0x20]) * bounds[2 + 2 * i] - u2f(x[0x21]));
+        // The window's y goes down.
+        at[3 - 2 * i] = cy + sy * (u2f(x[0x22]) * bounds[3 + 2 * i] - u2f(x[0x23]));
+    }
+    glow.box[0] = at[0] > 2.0f ? (int) at[0] - 2 : 0;
+    glow.box[1] = at[1] > 2.0f ? (int) at[1] - 2 : 0;
+    glow.box[2] = at[2] < (float) efb->width - 3.0f ? (int) at[2] + 3 : efb->width;
+    glow.box[3] = at[3] < (float) efb->height - 3.0f ? (int) at[3] + 3 : efb->height;
+    glow.tested = test && func != 7;
+    glow.near = window_depth(s, bounds[0]);
+    glow.far = window_depth(s, bounds[1]);
+    return glow.box[2] > glow.box[0] && glow.box[3] > glow.box[1] && glow.far > glow.near && glow.near >= 0.0f &&
+           glow.far < 1.0f;
+}
+
+static void glow_step(GpState* s, u32 step, const float bounds[6])
+{
+    int box[4], i;
+
+    batch_flush();
+    glow.drop = false;
+    if (step == GLOW_JOIN) {
+        glow.joined = glow_joins(s, bounds);
+        if (glow.joined) {
+            veil_open(glow.box);
+        }
+    } else if (step == GLOW_REST) {
+        glow.drop = !glow.joined || !glow.tested;
+        if (glow.joined) {
+            // Not outside the scissor of its draws either.
+            for (i = 0; i < 2; i++) {
+                box[i] = glow.box[i] > veil.box[i] ? glow.box[i] : veil.box[i];
+                box[2 + i] = glow.box[2 + i] < veil.box[2 + i] ? glow.box[2 + i] : veil.box[2 + i];
+            }
+            if (box[2] <= box[0] || box[3] <= box[1]) {
+                veil.draws = stats.rsx_draws;
+            }
+            veil_lay(box, DEV_ONE, glow.tested ? 3 : 7, glow.far);
+        }
+        if (!glow.drop) {
+            dev_depth_bounds(true, glow.near, glow.far);
+        }
+    } else if (glow.joined) {
+        dev_depth_bounds(false, 0.0f, 1.0f);
+        glow.joined = false;
+    }
+    memo.state_ok = false;
+}
+
+static void finish(GpState* s)
+{
+    (void) s;
+    batch_flush();
+    if (trace_left != 0) {
+        ps3_log("backend: finish %u waits for the RSX\n", frame);
+    }
+    dev_finish();
+    if (trace_left != 0) {
+        ps3_log("backend: finish %u done\n", frame);
+    }
+    frame++;
+}
+
+static void present(GpState* s, u32 xfb)
+{
+    gx_rsx_present(xfb);
+}
+
+static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
+                                   call_list, dev_shutdown, veil_set, glow_step };
+
+const GpBackend* gx_rsx_backend(void)
+{
+    return &backend;
+}
+
+bool gx_rsx_init(void)
+{
+    u32 off;
+    VpSrc z;
+
+    if (initialized) {
+        return true;
+    }
+    if (!dev_init()) {
+        return false;
+    }
+    fp_set_text(false);
+    vp_set_text(false);
+    // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
+    efb_color = dev_surface_take(&efb_target.color_offset);
+    efb_depth = dev_target_alloc(EFB_PITCH * XFB_MAX_LINES, EFB_PITCH, true, &off);
+    tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
+    if (efb_color == NULL || efb_depth == NULL || tex_temp == NULL) {
+        OSReport("GX RSX: no memory for the EFB and texture buffers\n");
+        return false;
+    }
+    memset(tex_bucket, 0xFF, sizeof(tex_bucket));
+    // Without its memory the display list cache stays off: lists run as commands.
+    vc_reset();
+    unorm_init();
+    vc_mem = dev_local_alloc(128, VC_HEAP, &vc_mem_off);
+    vc_stage = memalign(128, VC_STAGE);
+    if (vc_mem == NULL || vc_stage == NULL) {
+        OSReport("GX RSX: no memory for the display list cache\n");
+        dev_local_free(vc_mem);
+        vc_mem = NULL;
+    }
+    efb_target.color_pitch = EFB_PITCH;
+    efb_target.depth_offset = off;
+    efb_target.depth_pitch = EFB_PITCH;
+    efb_target.width = efb->width;
+    efb_target.height = efb->height;
+    dev_zcull(off, efb->width, efb->height);
+    peek_mem = dev_main_alloc(PEEK_BYTES);
+    // The copy pass program: position and texcoord 0 as they are.
+    z = vp_t(0, NULL);
+    vp_init(&vp_scratch);
+    vp_op(&vp_scratch, VOP_MOV, VP_OUT(VO_POS), 0xF, false, vp_in(VA_POS, NULL), z, z);
+    vp_op(&vp_scratch, VOP_MOV, VP_OUT(VO_TC0), 0xF, false, vp_in(VA_TEX0, NULL), z, z);
+    vp_end(&vp_scratch);
+    copy_vp.ucode = malloc(16u * vp_scratch.n);
+    memcpy(copy_vp.ucode, vp_scratch.w, 16u * vp_scratch.n);
+    copy_vp.n = (u16) vp_scratch.n;
+    copy_vp.slot = -1;
+    copy_vp.regs = 1;
+    copy_vp.inputs = vp_scratch.input_mask;
+    copy_vp.outputs = vp_scratch.output_mask;
+    {
+        if (fp_build(&plain, plain_gen(&fp_scratch)) == NULL) {
+            return false;
+        }
+        dev_set_present_programs((const u32(*)[4]) copy_vp.ucode, copy_vp.n, copy_vp.inputs, copy_vp.outputs,
+                                 plain.offset, plain.regs, plain.texcoords, plain.half);
+    }
+    if (dev_local_alloc(128, VEIL_PITCH * VEIL_HEIGHT, &veil.to.color_offset) != NULL) {
+        veil.to.color_pitch = VEIL_PITCH;
+    }
+    // A black EFB with the far depth, alpha 1, as an RGB8 EFB reads.
+    dev_target(&efb_target);
+    efb_bound = true;
+    dev_scissor(0, 0, efb->width, efb->height);
+    dev_color_mask(true, true);
+    dev_clear(true, true, true, 0xFF000000, 0xFFFFFF);
+    efb_base = 0xFF000000;
+    // The ring draws' vertices from the SPU, written before the RSX may read them.
+    vx_init();
+    dev_set_flush_hook(vx_drain);
+    initialized = true;
+    return true;
+}
+
+void gx_rsx_present(u32 xfb)
+{
+    uint64_t t = ps3_prof_now();
+    GxRsxScreen screen = { { 0, 0, 0, 0, false } };
+    int i;
+
+    batch_flush();
+    if (screen_fn != NULL) {
+        screen_fn(&screen);
+    }
+    for (i = 0; i < XFBS; i++) {
+        if (xfbs[i].mem != NULL && xfbs[i].addr == xfb) {
+            dev_barrier();
+#ifdef PS3_DUMP_FRAMES
+            if ((stats.presents + 1) % PS3_DUMP_FRAMES == 0 && stats.presents < 6 * PS3_DUMP_FRAMES) {
+                dev_debug_dump("xfb", stats.presents + 1, xfbs[i].mem, EFB_PITCH, xfbs[i].width, xfbs[i].height);
+            }
+#endif
+            dev_time_kind(DEV_KIND_SHOW);
+            dev_present(xfbs[i].offset, EFB_PITCH, xfbs[i].width, xfbs[i].height, xfbs[i].wide, &screen.overlay);
+            if (ps3_diag.gx_ab & 512) {
+                dev_finish();
+            }
+            stats.presents++;
+            // The present pass leaves its own state, and the console's flip runs gcm's state reset (all texture units
+            // off). The present can come mid-frame, so every binding goes; A/B: the old way, which drew those black.
+            efb_bound = false;
+            fp_current = NULL;
+            vp_current = NULL;
+            bound_layout = NULL;
+            if (ps3_diag.gx_ab & 16777216) {
+                textures_bound = false;
+            } else {
+                tex_forget();
+            }
+            vc_valid = false;
+            memo.state_ok = false;
+            // The XMB draws at the flip with its own vertex program, over the loaded ones (the libgcm way loads
+            // the program at each set, so the system need not keep them); the constants go up again already.
+            if (overlay_on) {
+                overlay_presents = OVERLAY_TAIL;
+            }
+            if (overlay_presents != 0) {
+                overlay_presents--;
+                vp_forget();
+            }
+            ps3_prof_lap(PROF_PRESENT, &t);
+            return;
+        }
+    }
+}
+
+void gx_rsx_set_overlay(bool on)
+{
+    overlay_on = on;
+}
+
+void gx_rsx_set_screen(void (*fn)(GxRsxScreen* out))
+{
+    screen_fn = fn;
+}
+
+void gx_rsx_get_stats(GxRsxStats* out)
+{
+    *out = stats;
+}

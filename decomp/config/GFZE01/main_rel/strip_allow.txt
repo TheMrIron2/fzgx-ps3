@@ -1,0 +1,139 @@
+# Local symbols that the dead-stripping link may remove (tools/rel_strip_check.py).
+# Each entry is a static helper that MWCC inlined at every call. Retail holds the inlined copy.
+disp_model_info  # car_test.c, inlined two times in car_test_draw_hud
+disp_tex_info  # car_test.c, inlined two times in car_test_draw_hud
+fn_1_D0428_course_name  # enemy_ctrl_b.c, inlined one time in fn_1_D0428
+game_debug_scenario  # game.c, WARNING: compiler-diff device. Dead function that holds the four debug strings of .data 0x5F0C. Retail has no copy
+game_slot_table_fill  # game.c, inlined in fn_1_304A8 and in the 14 inlined copies of fn_1_304A8
+game_copy_names  # game.c, inlined in fn_1_3A044, fn_1_3AEC4, fn_1_3C880 and fn_1_3DB9C
+game_set_pause_port  # game.c, inlined in fn_1_320A4 and fn_1_3CDB0
+game_keep_goal_record  # game.c, inlined in fn_1_32A40 and two times in fn_1_3A330
+game_goal_slot  # game.c, inlined in fn_1_32A40
+game_goal_flag  # game.c, inlined in fn_1_32A40
+game_set_rival_machines  # game.c, inlined one time in fn_1_3522C
+game_message_box_reset  # game.c, inlined in ticket_control and fn_1_3522C
+game_start_burner  # game.c, inlined in fn_1_3522C and fn_1_39420
+game_goto_setting  # game.c, inlined in fn_1_33A20, fn_1_3B7D4 and fn_1_3CE94
+game_goto_next_stage  # game.c, inlined in fn_1_33A20, fn_1_3B7D4 and fn_1_3CE94
+game_restart  # game.c, inlined in fn_1_33A20, fn_1_3B7D4 and fn_1_3CE94
+game_draw_sprite_strip  # game.c, inlined one time in fn_1_37AA8
+game_start_gameover_event  # game.c, inlined in fn_1_3CE94, fn_1_33A20 and fn_1_3B7D4
+apply_handicap  # game.c, inlined one time in fn_1_331EC
+game_save_heap_free  # game.c, inlined five times in fn_1_36330
+game_replay_menu_place  # game.c, inlined one time in fn_1_36B10
+cell_index  # coli.c, inlined in fn_1_15578 and fn_1_163BC
+stcoli_restart  # coli_b.c, inlined in fn_1_2BF8C
+stcoli_param_unknown  # coli_b.c, owner-accepted placeholder: recreates the unread literals 8A0..8BC, retail body not known
+stcoli_update_speed  # coli_b.c, inlined in fn_1_24A4C
+stcoli_damage_timer  # coli_b.c, inlined in fn_1_24A4C
+stcoli_slide  # coli_b.c, inlined in fn_1_266A8
+stcoli_fallback_axis  # coli_b.c, inlined in fn_1_290E8
+stcoli_align_to_ground  # coli_b.c, inlined in fn_1_290E8
+font_advance  # font.c, plain static helper inlined at every call in fn_1_4A0D8
+get_tex_id  # font.c, no retail caller: reconstructed from its own error string (.data 1C39C)
+font_clip_reset  # font.c, inlined in fn_1_4C16C, fn_1_4D0A0 and fn_1_4D494
+font_set_saved  # font.c, inlined in fn_1_4DC20 and fn_1_4DC6C
+font_test  # font.c, no retail caller: reconstructed from its strings ("%s", "It's Font\nTest.") and .rodata 26E8..26F4
+SprBufChg  # not GFZP01: sprite.c, only called in PAL (profile.c); its assert string is in the .data of all regions
+SprBufUnChg  # not GFZP01: sprite.c, the other half of SprBufChg
+sprite_scale_80_60  # sprite.c, placeholder for a stripped retail function (its trace: .rodata 283C/2840 80.0f 60.0f)
+depth_fade_far  # car.c, removed helper inferred from the unread .rodata 3528 f64 0.1 (body inferred), before fn_1_7EB8C
+fn_1_80294_share  # car.c, auto-inlined in fn_1_80294 (out-of-line copy stripped)
+clamp_01  # car.c, auto-inlined two times in fn_1_84860 (out-of-line copy stripped)
+fn_1_8A1B4_clear  # car.c, auto-inlined two times in fn_1_8A1B4 (out-of-line copy stripped)
+sign_of  # car.c, auto-inlined in fn_1_8B9B8 (out-of-line copy stripped)
+rob_open_lip  # rob.c, inlined in RobExec
+rob_set_blink_wait  # rob.c, inlined in RobExec
+rob_load_coin_models  # rob.c, no retail caller: reconstruction from the unread .gma strings at .data 27C50 only
+pulse_color  # memcard.c, static helper inlined in fn_1_B5310/fn_1_B5654/fn_1_B5A3C (out-of-line copy stripped)
+draw_question  # memcard.c, static helper inlined in fn_1_BC310 via draw_confirm (out-of-line copy stripped)
+draw_confirm  # memcard.c, static helper inlined in fn_1_BC310 (out-of-line copy stripped)
+memcard_restore_backup  # memcard.c, static helper inlined in fn_1_AECCC (out-of-line copy stripped)
+accessory_node_fall  # accessory.c, plain static helper (rope node gravity step) inlined by -inline auto in fn_1_10D7D4; the link drops the out-of-line copy
+draw_no_entry_placeholder  # sel_static_disp_b.c, placeholder: retail body unknown, its .rodata/.data literals have no reader. Retail has no copy
+panel_placeholder_a  # sel_static_disp_b.c, placeholder: retail body unknown, its .rodata literals have no reader. Retail has no copy
+panel_placeholder_b  # sel_static_disp_b.c, placeholder: retail body unknown, its .rodata/.data literals have no reader. Retail has no copy
+draw_time_placeholder  # sel_static_disp_b.c, placeholder: retail body unknown, its .data format string has no reader. Retail has no copy
+_half$localstatic3$sqrtf  # msl/math.h, the weak constants of sqrtf
+_three$localstatic4$sqrtf  # msl/math.h
+camera_c_stripped_pers  # camera_c.c, WARNING: compiler-diff device. Dead function that places 55.0f at .rodata 0x40C. Retail has no copy
+camera_c_stripped_half  # camera_c.c, WARNING: compiler-diff device. Dead function that places 0.5f at .rodata 0x4A0. Retail has no copy
+get_line_pos  # get_line.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+bg_lig_b_stripped_spawner_a  # bg_lig_b.c, WARNING: compiler-diff device. Dead function for retail .rodata 0x63C8..0x642F from stripped spawner. Retail has no copy
+bg_lig_b_stripped_spawner_b  # bg_lig_b.c, WARNING: compiler-diff device. Dead function for retail .rodata 0x6430..0x643B from stripped spawner. Retail has no copy
+snap_to_grid  # ranking_c.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+spline_set_spawn_pos  # bg_cas.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+spline_set_spawn_rot_scale  # bg_cas.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+cpu_line_scan  # enemy_ctrl.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+cpu_outside_ranges  # enemy_ctrl.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+cpu_deal_slots  # enemy_ctrl.c: out-of-line copy of an auto-inlined static helper (-inline auto emits it; nothing calls it)
+prolog_stripped_file_name  # _prolog.c, WARNING: compiler-diff device. Dead function that places "main.c" at .data 0x418. Retail has no copy
+bg_aur_motes_start  # bg_aur.c, no GX caller: draws and moves ten motes, reconstructed from its .rodata and the same three functions of spline_b.c and bg_cas_d.c. Retail has no copy
+bg_aur_motes_update  # bg_aur.c, as bg_aur_motes_start
+bg_aur_motes_draw  # bg_aur.c, as bg_aur_motes_start
+effect_car_stripped_0  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_1  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_2  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_3  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_throw_debris  # effect_car.c, no GX caller: starts effect kind 26, reconstructed from its .rodata and the kind 26 handlers. Retail has no copy
+effect_car_stripped_5  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_6  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+effect_car_stripped_7  # effect_car.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+fn_1_6AF70_slide  # effect_car.c, auto-inlined in fn_1_6AF70 (out-of-line copy stripped)
+fn_1_6AF70_trail_length  # effect_car.c, auto-inlined in fn_1_6AF70 (out-of-line copy stripped)
+fn_1_6AF70_trail_count  # effect_car.c, auto-inlined in fn_1_6AF70 (out-of-line copy stripped)
+fn_1_6AF70_life  # effect_car.c, auto-inlined in fn_1_6AF70 (out-of-line copy stripped)
+fn_1_6B8A4_limit  # effect_car.c, auto-inlined in fn_1_6B8A4 (out-of-line copy stripped)
+fn_1_6B8A4_size  # effect_car.c, auto-inlined in fn_1_6B8A4 (out-of-line copy stripped)
+custom_memcard_set_loaded  # custom_memcard.c, auto-inlined in fn_1_1317C4 and fn_1_1318D4 (out-of-line copy stripped)
+bg_cas_c_stripped_1  # bg_cas_c.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+bg_cas_c_stripped_2  # bg_cas_c.c, WARNING: compiler-diff device. Stub for code retail stripped; creates unread .rodata literals in retail order. Retail has no copy
+spline_print_shop_state  # spline_d.c, USA and PAL, no GX caller: debug print of the shop state, reconstructed from its format strings (.data 0x3E910..0x3E9B0). Retail has no copy
+update_mode  # live_camera.c, inlined two times in LiveCameraExec; its 9350.0f and 1800.0f pool before the 210.0 compare
+phys_vec_flip  # phys.c, inlined at the -1.0f sites of DDF80..E1A00; defined first because retail pools -1.0f at the TU start
+unit_sign  # phys.c, inlined in fn_1_DEDC4; defined first because retail pools its limits at the TU start
+phys_dir_tiny  # phys.c, inlined at the direction-vector draws of DCFA4 and DD4DC; defined first because retail pools the 2^-23 double there
+phys_dir_scale  # phys.c, inlined at the same draws; retail pools 0.0f and 5.0f here
+phys_draw_color  # phys.c, inlined in DCFA4; retail pools 1.0f here, before the color table
+# Layout stubs of live_camera.c (marked compiler-diff devices): their code is stripped, their literals fix the retail .rodata order.
+live_camera_layout_rodata_cc   # live_camera.c, fn_1_10AF0 case-3 literals at .rodata 0xCC..0xF7
+live_camera_layout_rodata_130  # live_camera.c, removed-code literals at .rodata 0x130..0x14F
+live_camera_layout_rodata_1c8  # live_camera.c, removed-code literal at .rodata 0x1C8
+input_update_buttons  # _prolog_b.c, inlined into pad_update_connections; MWCC also keeps the out-of-line copy of a plain static helper
+is_pressed  # _prolog_b.c, inlined through button_combo into pad_update_axes
+input_update_floats  # _prolog_b.c, inlined into pad_update_connections
+input_update_replay  # _prolog_b.c, inlined into pad_update_connections
+bg_common_start_records  # bg_common.c, inlined one time in Starter
+bg_win_c_layout_rodata_DD68  # bg_win_c.c, WARNING: compiler-diff device. Layout stub holding the unread .rodata 0xDD68..0xDDBC (a stripped helper). Retail has no copy
+fn_1_9AF80_restart  # background.c, inlined two times in fn_1_9AF80
+ghost_probe_7E9E8  # ghost.c, WARNING: compiler-diff device. Stands in for a stripped function that first used lbl_1_bss_7E9E8 (.bss first-use order); retail has no copy
+ghost_debug_strings  # ghost.c, WARNING: compiler-diff device. Keeps the .data strings of stripped printing functions; retail has no copy
+phys_move  # phys.c, inlined in fn_1_E3C38 and fn_1_E5CC4; defined right after fn_1_DD890 because retail pools the gravity constant there
+phys_print_vec  # phys.c, no retail caller: reconstructed from its three format strings (.data, after those of fn_1_E52F8)
+phys_stripped_model_names  # phys.c, WARNING: compiler-diff device. Stripped-function stand-in (the last two model-name strings); retail has no copy
+phys_stripped_axis  # phys.c, WARNING: compiler-diff device. Stripped-function stand-in (the trailing {0, 0, 1}, green colours and 200.0f); retail has no copy
+phys_stripped_yellow  # phys.c, WARNING: compiler-diff device. Stripped-function stand-in (the trailing yellow colour image); retail has no copy
+fn_1_10AF0_shake  # live_camera.c, inlined one time in fn_1_10AF0
+fn_1_CFF94  # enemy_ctrl_b.c, GFZJ01 only: static there and inlined one time in fn_1_D0428
+fn_1_A5F44  # prog.c, PAL only: the progressive scan prompt PAL no longer calls (its strings and tables are in the retail data)
+fn_1_A6480  # prog.c, PAL only: the input half of the same prompt
+to_wide  # sel_static_disp_c.c, static helper USA and PAL; inlined in fn_1_14C35C (out-of-line copy stripped)
+change_mode  # sel_static_disp_c.c, static helper inlined wherever a list opens (out-of-line copy stripped)
+scroll_to_place  # sel_static_disp_c.c, static helper inlined wherever a list opens (out-of-line copy stripped)
+jump_to_place  # sel_static_disp_c.c, static helper inlined wherever a list opens (out-of-line copy stripped)
+open_race_places  # sel_static_disp_c.c, static helper inlined in fn_1_14A328 and the replay functions (out-of-line copy stripped)
+open_series_places  # sel_static_disp_c.c, static helper inlined in the series functions (out-of-line copy stripped)
+load_emblems  # sel_static_disp_d.c, static helper inlined in fn_1_1502BC (out-of-line copy stripped)
+fn_1_7B2E8_bounds  # screen_effect_b.c, inlined in fn_1_7B2E8
+draw_course  # screen_effect_b.c, inlined in fn_1_7B558
+face_set_projection  # face.c, inlined into FaceDisp; MWCC also keeps the out-of-line copy of a plain static helper
+face_draw_model  # face.c, inlined into FaceDisp
+screen_effect_create_heap  # screen_effect.c, no caller; inferred from its unread string, its size word and the paired free
+bg_win_banner_init  # bg_win_c.c, inlined into fn_1_15EFEC; MWCC also keeps the out-of-line copy of a plain static helper
+bg_win_banner_open  # bg_win_c.c, inlined into fn_1_15EFEC; MWCC also keeps the out-of-line copy of a plain static helper
+bg_win_draw_split_time  # bg_win_c.c, inlined into fn_1_15EFEC; MWCC also keeps the out-of-line copy of a plain static helper
+camera_b_stripped_literals  # camera_b.c, WARNING: compiler-diff device. Dead function that places 0.02, 64.0f and 135.0 at .rodata 0x3B0. Retail has no copy
+camera_b_stripped_vectors  # camera_b.c, the same device: two zero vectors at .rodata 0x3C8. Retail has no copy
+screen_effect_b_data_tail  # screen_effect_b.c, WARNING: compiler-diff device. Holds the unread "FC"/"ROAD_MDL_NOCOLI" .data strings (lost code, docs/LOST_CODE.md)
+sel_static_disp_stripped_head  # sel_static_disp.c, WARNING: compiler-diff device. Stripped-function stand-in (the literals at the head of .rodata, before fn_1_13198C); retail has no copy
+sel_static_disp_stripped_scales  # sel_static_disp.c, WARNING: compiler-diff device. Stripped-function stand-in (the 0.87f/9.0f/0.65f pool words after fn_1_136CC4); retail has no copy

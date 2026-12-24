@@ -1,0 +1,76 @@
+{
+ "module": "profile",
+ "unassigned_prefix": [],
+ "tus": [
+  {
+   "file": "profile.c",
+   "text": [0, 9568],
+   "rodata": [0, 88],
+   "data_sec": 5,
+   "data": [0, 535984],
+   "bss": [0, 549064],
+   "anchor_refs": [0, 1764],
+   "functions": [
+    "_prolog",
+    "_epilog",
+    "fn_16_910",
+    "fn_16_96C",
+    "fn_16_9EC",
+    "fn_16_A34",
+    "fn_16_A38",
+    "fn_16_AA8",
+    "fn_16_B10",
+    "fn_16_B24",
+    "fn_16_CAC",
+    "fn_16_DC8",
+    "fn_16_E20",
+    "fn_16_1038",
+    "fn_16_14D4",
+    "fn_16_18CC",
+    "fn_16_1A24",
+    "fn_16_1D18",
+    "fn_16_1F1C",
+    "fn_16_2054",
+    "fn_16_20F4",
+    "fn_16_2328",
+    "fn_16_23A8",
+    "fn_16_24A4",
+    "fn_16_24FC",
+    "fn_16_2528"
+   ],
+   "notes": [
+    "GFZE01 files/fze.profile.rel, SHA-1 3477c1c3a491545aaeb38647746c6eef9bac3f1e: profile.c at section 5 +0x82BF8.",
+    "Every .rodata reader in _prolog..fn_16_2528 addresses pool base 0x0 (0x0..0x58); every .data reader addresses pool base 0x0 (0x0..0x82DB0, ending at MovieProfileDisp); owns all 13 .bss globals (0x0..0x860C8)."
+   ]
+  },
+  {
+   "file": "profile_b.c",
+   "text": [9568, 27976],
+   "rodata": [88, 572],
+   "data_sec": 5,
+   "data": [535984, 537914],
+   "bss": [0, 0],
+   "functions": [
+    "profile_draw_title_bar",
+    "profile_draw_selection_footer",
+    "profile_draw_machine_emblem_panel",
+    "profile_draw_pilot_bio_panel",
+    "profile_draw_machine_specs_panel",
+    "profile_draw_pilot_card",
+    "ProfileMenuDisp",
+    "profile_render_turntable_machine",
+    "profile_render_pilot_model",
+    "profile_draw_pilot_portrait_or_model",
+    "DriverProfileDisp",
+    "profile_get_machine_model_height",
+    "profile_render_machine_preview",
+    "MachineProfileDisp",
+    "MovieProfileDisp"
+   ],
+   "notes": [
+    "Original filename unknown (placeholder profile_b.c). Every .rodata reader in profile_draw_title_bar..MovieProfileDisp addresses pool base 0x58 (0x58..0x23C), duplicating 0.0f, 0.5f, 1.0f, 0.625f, 2.0f, 240.0f, 320.0f, and 480.0f from profile.c.",
+    "Every .data reader addresses pool base 0x82DB0 (0x82DB0..0x8353A, starting at NO. and the localized profile UI string table). No .bss objects of its own (reads extern BSS from profile.c)."
+   ]
+  }
+ ]
+}

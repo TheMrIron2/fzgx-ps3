@@ -13,7 +13,7 @@ Handoff: [HANDOFF.md](../HANDOFF.md). Read it first.
 1. The work runs in **phases**. Each phase must pass its exit gate before the next phase starts.
 2. Each phase holds one or more **sprints**. The sprint dates and story points are placeholders, not a measured schedule.
 3. Each phase ends at a **milestone** (`M0` to `M10`). A milestone is a hard checkpoint.
-4. Work is cut into **tasks** (`GXP-1` to `GXP-48`). Every task has acceptance criteria (AC).
+4. Work is cut into **tasks** (`GXP-1` to `GXP-52`). Every task has acceptance criteria (AC).
 5. Story points use the scale 1, 2, 3, 5, 8, 13.
 6. If a gate fails, go back to the phase that caused the failure and add a task there.
 
@@ -41,9 +41,10 @@ Use **Blocked** when a dependency stalls a task.
 ## 2. Ground rules
 
 1. Target: PlayStation 3 homebrew, USA version of the game (`GFZE01`).
-2. SDK: PSL1GHT and other open-source tools. Never use Sony's SDK.
+2. SDK: PSL1GHT and the ps3dev toolchain. Never use Sony's SDK. Record each shortcoming in
+   [docs/PSL1GHT-fixes.md](../docs/PSL1GHT-fixes.md).
 3. All builds run in Docker. See section 6 of the handoff.
-4. Port code goes in `ps3/`. Game files change only inside `#ifdef TARGET_PS3`.
+4. Port code goes in `ps3/`. Game files are in `decomp/` and change only inside `#ifdef TARGET_PS3`.
 5. Game data is never committed or shared. The player supplies the disc.
 6. Keep no more than two tasks in progress.
 7. Record a measured result for each finished task.
@@ -73,6 +74,20 @@ Use **Blocked** when a dependency stalls a task.
 | P9 | Full game | S18–S20 | **M9**: Every mode is complete, with no known crash |
 | P10 | Release | S21 | **M10**: The owner approves the release |
 
+### Speed targets
+
+The owner set three targets on 2026-12-22. They come one after the other, and each has a task.
+
+| Target | Resolution | Speed | Task |
+|---|---|---|---|
+| **T1** | 640x448, as the original | Sustained 60 FPS | GXP-50 |
+| **T2** | 1280x720 | Sustained 60 FPS | GXP-51 |
+| **T3** | 1920x1080, the final goal | Sustained 60 FPS | GXP-52 |
+
+- "Sustained" means 60 pictures in every second of a race with 30 machines, in the console's log. Loading does not count.
+- Only a real PS3 passes a target. RPCS3 compares builds while the console is off.
+- When a target is not met: profile, find the cause, change one thing, and measure again on the same scene.
+
 ---
 
 ## 4. Tasks and acceptance criteria
@@ -99,14 +114,14 @@ Record what can stop or slow the port. Proof: a written decision or file. Depend
 
 ### P1: Setup (M1)
 
-**GXP-4: Make the first decisions** · S2 · 2 pts · Critical
+**GXP-4: Make the first decisions** · S2 · 2 pts · Critical · **Done**
 
 Settle the decisions in section 7 of HANDOFF.md. Also review the number limits in this plan. They are proposals. Proof: a written decision or file. Depends on: GXP-3.
 
 - AC1: Repository, licence, game version and first-release scope are written down.
 - AC2: The number limits in this plan are approved or changed.
 
-**GXP-5: Create the port repository** · S2 · 3 pts · Critical
+**GXP-5: Create the port repository** · S2 · 3 pts · Critical · **Done**
 
 Start from a fixed commit of the decompilation. Port code goes in ps3/. Proof: a check on the PC, in Docker. Depends on: GXP-4.
 
@@ -114,14 +129,14 @@ Start from a fixed commit of the decompilation. Port code goes in ps3/. Proof: a
 - AC2: It ignores game data and build output.
 - AC3: The original build still ends with "16 files OK".
 
-**GXP-6: Set up Docker** · S2 · 2 pts · Critical
+**GXP-6: Set up Docker** · S2 · 2 pts · Critical · **Done**
 
 Follow section 6 of HANDOFF.md. Proof: a check on the PC, in Docker.
 
 - AC1: Both images run.
 - AC2: The compile check gives 503 OK and 2 FAIL for the whole tree.
 
-**GXP-7: Set up the PS3** · S2 · 3 pts · Critical
+**GXP-7: Set up the PS3** · S2 · 3 pts · Critical · **Done**
 
 Prove the path from the PC to the console before any game code runs. Proof: a check on a real console. Depends on: GXP-6.
 
@@ -131,41 +146,49 @@ Prove the path from the PC to the console before any game code runs. Proof: a ch
 
 ### P2: Compile and link (M2)
 
-**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical
+**GXP-8: Copy the Melee platform layer** · S3 · 8 pts · Critical · **Done**
 
 Take ps3/ from https://github.com/Mayo1970/melee-ps3 and adapt it to GX's SDK. Proof: a check on the PC, in Docker. Depends on: GXP-5, GXP-6.
 
 - AC1: gx, os, dvd, pad, vi, audio and sdk compile with GX's SDK headers.
 - AC2: Licence notices are kept.
 
-**GXP-9: Fix the last 2 source files** · S3 · 2 pts · High
+**GXP-9: Fix the last 2 source files** · S3 · 2 pts · High · **Done**
 
 boot_picture.c needs a boot image. dsp_task.c has a parameter with no name on line 31. Proof: a check on the PC, in Docker. Depends on: GXP-5.
 
 - AC1: 505 of 505 files compile.
-- AC2: The boot image comes from the user's disc at build time.
+- AC2: The boot image comes from the user's disc, and the program does not hold it.
 
-**GXP-10: Write the 24 maths functions in C** · S3 · 8 pts · Critical
+**GXP-10: Write the 24 maths functions in C** · S3 · 8 pts · Critical · **Done**
 
 They are extra entry points inside assembly in src/dol/av/mathutil.c. Proof: a check on the PC, in Docker. Depends on: GXP-5.
 
 - AC1: Each function has a test against the behaviour of the original assembly, with normal and edge values.
 - AC2: All tests pass.
 
-**GXP-11: Join the RELs into one program** · S4 · 3 pts · High
+**GXP-11: Join the RELs into one program** · S4 · 3 pts · High · **Done**
 
 The game ships as one DOL and 15 REL modules. The port links them as one program. Proof: a check on the PC, in Docker. Depends on: GXP-5.
 
 - AC1: Each module has its own _prolog and _epilog names.
 - AC2: The loader calls them in the original order.
 
-**GXP-12: Link the game** · S4 · 5 pts · Critical
+**GXP-12: Link the game** · S4 · 5 pts · Critical · **Done**
 
-Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker. Depends on: GXP-8, GXP-9, GXP-10, GXP-11.
+Make the first complete PS3 and PC host programs. Proof: a check on the PC, in Docker. Depends on: GXP-8, GXP-9, GXP-10, GXP-11, GXP-49.
 
 - AC1: The link has 0 undefined symbols and 0 unintended duplicates.
 - AC2: Each stub is in a list.
 - AC3: .got is below 64 KB with 0 r2off stubs.
+
+**GXP-49: Fix the calls that only work on the GameCube** · S4 · 5 pts · Critical · **Done**
+
+Some game files call a function with missing arguments, use the result of a function that returns none, or declare its floats in another order. The GameCube's registers hid this; the PS3's calling convention does not. tools/callcheck.py lists the places. Proof: a check on the PC, in Docker. Depends on: GXP-5.
+
+- AC1: tools/callcheck.py reports no call with missing arguments and no floats in another order.
+- AC2: Each use of the result of a function that returns none is fixed, or is in a list with the reason that it is harmless.
+- AC3: The matching build still passes.
 
 ### P3: Data and pointers (M3)
 
@@ -175,9 +198,9 @@ GameCube pointers use 4 bytes. PS3 pointers in this toolchain use 8. Proof: a wr
 
 - AC1: Models, textures, courses, skeletons, motion and tables are listed, each with its loader.
 
-**GXP-14: Test 4-byte pointers on one model struct** · S5 · 3 pts · Critical
+**GXP-14: Test 4-byte pointers on one model struct** · S5 · 3 pts · Critical · **In progress**
 
-Try __attribute__((mode(SI))) on a real game struct. If it fails, choose another method before GXP-15. Proof: a check on the PC, in Docker. Depends on: GXP-13.
+Give the game 4-byte pointers with -mptr32, a new option of ps3dev's GCC. Proof: a check on the PC, in Docker. Depends on: GXP-13.
 
 - AC1: The struct has its GameCube size.
 - AC2: A model file loads with correct values.
@@ -211,28 +234,28 @@ ppu-gcc reports 3,689 pointer and integer cast warnings in 214 files. Proof: a c
 
 ### P4: Boot on the PC (M4)
 
-**GXP-19: Start the main loop** · S8 · 5 pts · Critical
+**GXP-19: Start the main loop** · S8 · 5 pts · Critical · **Done**
 
 Run the host program in ppc64-qemu-test:2. Proof: a check on the PC, in Docker. Depends on: GXP-18.
 
 - AC1: The game starts and makes its memory heaps.
 - AC2: It runs 1,000 frames without a fault.
 
-**GXP-20: Read the disc** · S8 · 3 pts · Critical
+**GXP-20: Read the disc** · S8 · 3 pts · Critical · **Done**
 
 Read files from the user's disc image. Proof: a check on the PC, in Docker. Depends on: GXP-19.
 
 - AC1: The game opens files from the disc image.
 - AC2: Compressed files unpack correctly.
 
-**GXP-21: Reach the title screen** · S9 · 5 pts · Critical
+**GXP-21: Reach the title screen** · S9 · 5 pts · Critical · **Done**
 
 Use scripted input and the software renderer. Proof: a check on the PC, in Docker. Depends on: GXP-20.
 
 - AC1: Scripted input passes the boot screens.
 - AC2: A saved image shows the title.
 
-**GXP-22: Reach a race** · S9 · 8 pts · Critical
+**GXP-22: Reach a race** · S9 · 8 pts · Critical · **Done**
 
 Use scripted input to start a race with one machine. Proof: a check on the PC, in Docker. Depends on: GXP-21.
 
@@ -299,6 +322,14 @@ If the speed is not met, accept a lower frame rate, reduce the scope, or end the
 
 - AC1: A written decision is based on the measurements.
 
+**GXP-50: T1: 60 FPS at 640x448** · S12 · 13 pts · Critical · **Done**
+
+The original experience at its own resolution. Set by the owner. Proof: a check on a real console. Depends on: GXP-28.
+
+- AC1: The console log shows 60 pictures in every second of a full race with 30 machines, from the countdown to the finish, on at least 3 courses.
+- AC2: No seconds are left out but loading, and the log has no dropped draws.
+- AC3: A person confirms it on a real PS3.
+
 ### P7: Graphics (M7)
 
 **GXP-31: List the missing effects** · S13 · 3 pts · Critical
@@ -340,20 +371,18 @@ Compare the port with the original game. Proof: a check on a real console. Depen
 
 ### P8: Sound and movies (M8)
 
-**GXP-36: Play sound effects** · S16 · 5 pts · Critical
+**GXP-36: Play sound effects** · S16 · 5 pts · Critical · **In progress**
 
 Use the Melee AX program on an SPU. Proof: a check on a real console. Depends on: GXP-35.
 
 - AC1: Engine, boost and menu sounds play with correct pitch and position.
 - AC2: A person confirms it on a real PS3.
 
-**GXP-37: Add the low-pass filter** · S16 · 3 pts · High
+**GXP-37: Find out if the game uses the low-pass filter** · S16 · 3 pts · High · **Done**
 
-GX USA uses DSP program 07f88145. Its voices carry filter data that the Melee code does not use. Proof: a check on a real console. Depends on: GXP-36.
+Not needed for the USA game: its DSP program 07f88145 has the filter's code but always jumps over it. Only the PAL library gives a voice filter data. Proof: the original program. Depends on: GXP-36.
 
-- AC1: A filter test passes on the PC.
-- AC2: Filtered sounds match the original by ear.
-- AC3: A person confirms it on a real PS3.
+- AC1: The original program shows whether the filter runs.
 
 **GXP-38: Play streamed music and voices** · S17 · 5 pts · Critical
 
@@ -408,6 +437,22 @@ Find freezes and memory loss. Proof: a check on a real console. Depends on: GXP-
 - AC1: A 2-hour session has no freeze and no steady memory loss.
 - AC2: A person confirms it on a real PS3.
 
+**GXP-51: T2: 60 FPS at 1280x720** · S20 · 13 pts · High · **In progress**
+
+High definition. Starts when T1 has passed. Proof: a check on a real console. Depends on: GXP-50.
+
+- AC1: The game draws at 1280x720, not a scaled 640x448 picture.
+- AC2: The T1 test passes at this resolution.
+- AC3: A person confirms it on a real PS3.
+
+**GXP-52: T3: 60 FPS at 1920x1080** · S20 · 13 pts · High
+
+The final goal. Starts when T2 has passed. Proof: a check on a real console. Depends on: GXP-51.
+
+- AC1: The game draws at 1920x1080, not a scaled picture.
+- AC2: The T1 test passes at this resolution.
+- AC3: A person confirms it on a real PS3.
+
 ### P10: Release (M10)
 
 **GXP-45: Build from clean** · S21 · 2 pts · Critical
@@ -447,3 +492,162 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-21 | GXP-1 | Claude | Done: reuse levels set for the Melee platform layer (melee-ps3 401e6a2ac). See HANDOFF.md section 4. |
 | 2026-12-21 | GXP-2 | Claude | Done: 503 OK, 2 FAIL (decompilation 8da551c26, image ps3dev-latest:latest). See HANDOFF.md section 3. |
 | 2026-12-21 | GXP-3 | Claude | Done: 6 risks recorded. See HANDOFF.md section 5. |
+| 2026-12-21 | GXP-4 | Claude | Toolchain decided by the owner: PSL1GHT and ps3dev only. Shortcomings go in docs/PSL1GHT-fixes.md. |
+| 2026-12-21 | GXP-14 | Claude | Early test: mode(SI) pointers keep a 4-byte layout on GCC 7.2 and 13.2 in a small struct. Not tested on a game struct. |
+| 2026-12-21 | GXP-7 | Claude | The owner confirms on a real PS3: the RSX test package (title ID FZGX00099, image fzgx-ps3dev:1) starts and draws the whole test frame correctly. AC1 and AC3 are met. Still open: AC2, the log on the PC. |
+| 2026-12-21 | GXP-5 | Claude | Done: decompilation 8da551c26 is merged into decomp/ with its history. A clean clone of this repository still builds 16 files OK in WSL. Game data and build output are ignored. |
+| 2026-12-21 | GXP-6 | Claude | Done: old image gives 503 OK, 2 FAIL as in the handoff. New image fzgx-ps3dev:1 (docker/ps3, GCC 13.2, PSL1GHT 939fba25e) gives 505 OK with the boot picture from the disc, 504 without it. ppc64-qemu-test:2 runs, and 8 Melee host tests pass in it. |
+| 2026-12-21 | GXP-4 | Claude | Done: the owner approves USA only (GFZE01), single player and split screen without netplay, GPL-2.0-or-later for ps3/ (the root LICENSE is GPLv3, the decompilation is CC0), and the number limits of this plan, with the original 60 Hz target. |
+| 2026-12-21 | GXP-7 | Claude | Done: the logging build of the RSX test package ran on the owner's PS3 and its log reached the PC over UDP port 18194: 1920x1080, 0 dropped draws, 0 unknown opcodes, 60 presents a second for 42 seconds. |
+| 2026-12-21 | GXP-4 | Claude | The owner sets the bring-up resolution: 640x448, as the original renders, so its picture can serve as the reference. HD comes after that works well, most likely 1280x720 first. ps3/gx already renders 1:1 into a 640x528 surface, the size of the GameCube EFB, and scales only at presentation. |
+| 2026-12-21 | GXP-8 | Claude | Done: the platform layer of melee-ps3 401e6a2ac is adapted to F-Zero's SDK headers. All 34 objects of gx, os, dvd, pad, vi, audio and sdk (with 2 game files) compile with no undeclared functions, and both SPU programs build. Threads are new: the SDK's priorities and run queues, one thread at a time, each on its own PS3 thread. Host tests pass: threads with the game's own ADX manager, alarms, the game's heap, shaders, and 355 disc files (116 MB) equal to an independent reader. Each test fails when its code is broken on purpose. The matching build still gives 16 files OK. LICENSE and the notices are unchanged. Not yet adapted: the Melee tests of GX, audio and pads. Nothing here has run on a PS3 yet. |
+| 2026-12-21 | GXP-12 | Claude | Found for the link: 5 SDK files are left out because ps3/os replaces them (OSCache, OSContext, OSError, OSInterrupt, OSThread). The game still needs the locked cache calls (LCEnable, LCLoadBlocks, LCStoreBlocks, LCQueueWait) in avsystem.c and avcopy.c. Some game code calls functions without their arguments and relies on values left in registers: fixed in adx_mgc.c, still open for DVDOpen in avsupport.c. The THP functions fn_8003BCE4 and fn_8003BD78 are empty outside the original compiler. |
+| 2026-12-21 | GXP-36 | Claude | Risk: the Melee SPU program copies DSP program 4e8a8b21, but F-Zero USA uses 07f88145. The mixer settings and the filter may have another layout, so compare them before using the Melee mixer. Not checked yet. |
+| 2026-12-21 | GXP-24 | Claude | The game's GX library now draws through the PS3 renderer, in host tests only. All of its writes to the graphics pipe go through one hook, and the compiled game has no other write to the pipe's address. The test scene uses the game's NTSC mode, 640x448, and its picture is correct in the software renderer: colours, textures, a palette, lighting, skinning, blending, fog and an EFB copy. Three tests pass, and 8 deliberate faults are all found. The matching build still gives 16 files OK. Not run on a PS3 yet. |
+| 2026-12-21 | GXP-24 | Claude | Still open in the renderer: the copy filter that softens the interlaced picture has no effect, reads of single EFB pixels (GXPeekARGB, GXPeekZ in background_c.c and enemy_ctrl_c.c) give black and the far plane, and the software renderer of the tests always uses mip level 0. |
+| 2026-12-21 | GXP-13 | Claude | The GX library has pointers in its own objects too: the 8-byte user pointer in GXTexObj moved the fields after it and made GXInitTexObj write past the caller's 32 bytes, so palette textures were black. Fixed with PTR32 in types.h, a 4-byte pointer field, and size checks at compile time. So this list must cover structures that files declare in different ways, not only file formats. |
+| 2026-12-21 | GXP-10 | Claude | Larger than planned: mathutil.c has about 56 empty functions outside the original compiler, not 24. Others are in mathutil_vec.c (fn_8006FC1C, fn_8006FC5C), avdisp.c (fn_80078538, the 8-weight skinning), the reverb effects and the THP video code. Seven graphics functions of avdisp.c and gxutil.c are now in C, with tests. |
+| 2026-12-21 | GXP-49 | Claude | New task. tools/callcheck.py finds 135 calls with missing arguments (87 functions), 215 uses of a result that does not exist (62), 48 declarations with floats in another order (28) and 10 with a float result against an integer (4). Fixed so far: GXInitLightPos and GXInitLightDir. |
+| 2026-12-21 | GXP-14 | Claude | The owner approves a 4-byte pointer mode for ps3dev's GCC as an upstream patch, if it is good for the toolchain. A prototype, -mptr32, is about 35 lines. Its test passes in QEMU at every optimisation level, 437 of the game's 500 files compile with it, and pointer cast warnings go from 3,942 to 62. Not done: C++, second builds of the libraries, PSL1GHT itself, and a run on a PS3. |
+| 2026-12-21 | GXP-49 | Claude | In progress. 42 declarations with floats in another order are fixed with a macro that the original compiler does not see, and sin, acos, log, log10 and pow pass their arguments. The checker now also finds structures passed by value on one side and by pointer on the other: 54 places in 19 functions, and 9 places with such a result. Left: those, 131 calls with missing arguments, and 196 uses of a result that does not exist. The matching build still gives 16 files OK. The fixes compile, but no test runs these game functions yet. |
+| 2026-12-22 | GXP-49 | Claude | All known call problems in the game's files are fixed, except where the called function is still empty (GXP-10). Fixed under TARGET_PS3: the 54 places with a structure on one side and a pointer on the other, the missing arguments that the called function reads, and results that a wrapper dropped. Each missing value was read from the original's instructions before the call. The checker now ignores arguments that are never read, and has a list of the harmless places with the reasons. With seven old faults put back in a copy, it reported six; the seventh did not compile. It now reports only 83 uses of a result from 6 empty maths functions. Matching build: 16 files OK. All host tests pass, but none of them runs most of the changed game functions, and nothing ran on a PS3. |
+| 2026-12-22 | GXP-10 | Claude | __cvt_fp2unsigned, __div2i and __shl2i are in C. runtime_test compares the first and the last with the original's instructions, about 1 million cases, and __div2i with 3 values worked out by hand. It showed that a NaN converts to 0xFFFFFFFF, not 0 as ps3_msl_math.h had it (the header comes from melee-ps3). To check: game files that cast a negative float to an unsigned get 0 on the GameCube, but not from GCC. |
+| 2026-12-22 | GXP-10 | Claude | Done. All empty maths and assembly functions of the game's files are in C, and a new kind of test checks them: ps3/tests/gekko.c interprets the original's machine code, read from the user's disc when the test runs, beside the port's code. mathutil_test: 110 functions, 484,000 calls, every result the same bit for bit, except that the GameCube replaces denormal results with 0 and a NaN can have other bits. kernels_test: both reverbs, cross talk, chorus, 8-weight skinning, the JPEG decoder and the movie player's two colour converters, which wrote rows and not GX tiles before. 16 of 17 faults put into copies were found; the last was in a function that the test does not run. A search for functions that are empty in the port and not in the original finds only hardware, debugger and unused ones. |
+| 2026-12-22 | GXP-10 | Claude | Compiler settings that the game needs, found by these tests: signed char, wrapping integers, and a multiply and add fused within one expression but not across statements. GCC 13 does not have the last, so docker/ps3 now builds the C compiler with upstream/ps3toolchain/gcc-13.2.0-fp-contract-on.patch. Bugs found on the way and fixed: tan was wrong above 45 degrees (so the camera's projection too), acos and pow gave 0 and not NaN for a bad argument (long has 8 bytes), a shift by more than 31 was removed, and floats below 0 became a large unsigned number and not 0 (9 files use F32_TO_U32 now). |
+| 2026-12-22 | GXP-10 | Claude | Kept as in the original: the hi reverb's delay is one sample whatever its setting, because the original stores its pointer in the wrong place, and the chorus takes its filter row from the wrong bits. Not the same: the GameCube replaces denormal results with 0 and the port does not; no effect is known. |
+| 2026-12-22 | GXP-49 | Claude | Done. With the maths functions in C the checker found 5 more files with floats in another order: phys.c and effect_car.c (lbl_8006D5F0), accessory.c, bg_san.c and cloth.c (lbl_8006D118). They are fixed and tools/callcheck.py reports nothing. Matching build: 16 files OK. |
+| 2026-12-22 | GXP-14 | Claude | For the decision on 4-byte pointers before P3: more code that only works with them. avdisp.c allocates its pointer table as count * 4 and THPDec.c uses fixed byte offsets into a structure with pointers. The ADX sound library uses long for 4-byte fields, which -mptr32 does not change. |
+| 2026-12-22 | GXP-9 | Claude | Done. All 505 source files are accounted for: 498 compile and the port replaces 7 (6 SDK files, and the loader of the encrypted main module). dsp_task.c needed no change with GCC 13.2. Changed: the boot picture comes from main.dol on the user's disc each time the program starts, not at build time, so the program never holds it. module_test compares it with the disc, byte for byte. |
+| 2026-12-22 | GXP-11 | Claude | Done. All modules are compiled into the program, each with entry points and variables of its own. The game's loader is unchanged: it still reads each module's file from the disc and calls OSLink, and ps3/os/module.c then resets that module's variables and returns its entry points. module_test loads all 13 module files from the disc with the game's own code, 12 modes and 3 rounds, and checks the order of the calls and that the variables are fresh each time. It found 6 of 6 faults put into copies. A PS3 link with ps3/melee.ld puts the variables in the right place. The modules' own code does not run in this test, and nothing ran on a PS3. |
+| 2026-12-22 | GXP-12 | Claude | Found for the link: the game reads past the end of one variable into the next, at 275 places in 29 files (GCC's -Warray-bounds and -Wstringop warnings; car.c has 62, som.c 30, camera.c 25). It needs the original order and distance of the variables, which GCC and the linker do not keep. Most names hold their original offset (lbl_1_data_1F1D8), so a linker script can put each one back. That is only exact if variables keep their size, so it needs the 4-byte pointers of GXP-14 first. |
+| 2026-12-22 | GXP-14 | Claude | More evidence for -mptr32 across the whole game: the 275 places in GXP-12 need the original distances between variables, and an 8-byte pointer in a table moves all that follows. Recommended: make -mptr32 complete enough for the game before P3. |
+| 2026-12-22 | GXP-14 | Claude | In progress, with a better method than mode(SI). ps3dev's GCC now has -mptr32 (4-byte pointers and size_t) and -mlong32 (4-byte long), and the game's files and the layer that shares their structures use them. Compared with the same compiler's real 32-bit mode, every structure of the 498 files has the same layout; before, about 20 more differed because long has 8 bytes. The *_cell.c files keep 8-byte pointers for PSL1GHT, and tools/abicheck.py (make abicheck) finds a structure or variable that differs between the two kinds: none does, and it found 2 of 2 faults put into a copy. All host tests pass in the new mode, and the matching build gives 16 files OK. Left: load a model file (AC2), and a run on a PS3. |
+| 2026-12-22 | GXP-14 | Claude | Testing the option with GCC's own tests (about 1,650 C programs, in QEMU) found faults in the prototype, now fixed: a compiler crash for 64-bit constants (123 tests at -O0), constructors, thread-local variables and their debug information. Two tests still fail only with -mptr32: they give __builtin_setjmp a buffer of 5 pointers, which is too small. The same tests showed that the patch for -Os, listed as ready, was wrong: a function that keeps a float over a call never returned. It is fixed too. build/gcc-tests.pkg runs the patches' tests on a PS3; it has not run yet. |
+| 2026-12-22 | GXP-12 | Claude | ax/DSPCode.c, the program of the GameCube's sound chip, is left out: audio/ax_spu.c replaces it, and both defined axDspSlave. |
+| 2026-12-22 | GXP-14 | Claude | On 2026-12-22 the user ran build/gcc-tests.pkg on a PS3 (CECHH00): all 8 tests of the -mptr32, -mlong32 and -Os patches passed. These three are ready to submit, and so is -ffp-contract=on, which only changes generated code and was checked in QEMU. The board has a Patches tab with the state of each upstream fix. |
+| 2026-12-22 | GXP-12 | Claude | Done. make eboot (PS3) and make TOOLCHAIN=linux game_host (PC) link the whole game: 0 undefined symbols, 0 duplicates, .got 12 KB, 0 r2off stubs. sdk/stubs.c is the list of the calls that do nothing. The PS3 program has not run. |
+| 2026-12-22 | GXP-12 | Claude | tools/layout.py puts 8,111 variables at their original distances from each other, and checks each linked program: 0 are elsewhere. ps3/layout.txt has the offsets, from the matching build. 90 have no place: 65 are not in the original (GCC's switch tables, for example), and 25 are local constants with the same name. Still open: GCC may assume that an access past the end of one variable does not reach the next one, and change the order of such accesses. |
+| 2026-12-22 | GXP-12 | Claude | Found and fixed on the way: files had a copy of __OSBusClock and __OSCoreClock each, with the value 0; the game's strlen called itself; sinf with cosf, and malloc with memset, became calls to the system's library; som.c returned the address of a local variable, which GCC makes NULL; the game writes to a string (ja.gmo becomes en.gmo). The game's C library now has names of its own (msl_), and the build fails if the game uses another function of the system's than memcpy and memset. |
+| 2026-12-22 | GXP-19 | Claude | First run of the whole game on the PC: it starts, draws 5 frames, loads the strings, the font, bmp_com.tpl.lz and cardata.lz, and stops when the sound starts (see GXP-36). |
+| 2026-12-22 | GXP-36 | Claude | The mixer (audio/ax_spu.c, from Melee) reads a voice's parameters as 192 bytes, 16-byte aligned. F-Zero's AX has 236 bytes for each voice, so most are not aligned, and the SPU cannot read them that way. The rest of the structure needs a comparison too. This stops the start of the game, so it comes before GXP-19. |
+| 2026-12-22 | GXP-6 | Claude | Development environment brought up to date. WSL: ps3dev nightly-2026-12-18 with PSL1GHT 4c139d963 in /usr/local/ps3dev (GCC 7.2 before, 13.2 now); all 45 samples build. Docker: fzgx-ps3dev:4 and ppc64-qemu-test:6 with the same PSL1GHT. All checks and both links give the same results as before. New upstream finding: entry 16 of docs/PSL1GHT-fixes.md. |
+| 2026-12-22 | GXP-6 | Claude | The owner tested the msgdialog patch on a PS3 and opened PSL1GHT pull request 204. The Patches tab has buttons for the PS3 result and the pull request, and saves to plan/patches.js. |
+| 2026-12-22 | GXP-36 | Claude | The mixer now does exactly what the game's own sound program does. tests/dsp.c runs that original program (after Dolphin's DSP interpreter, GPL-2.0-or-later), and tests/ax_test.c gives both the same random voices and commands: 120 cases of 12 frames in 13 groups, every buffer and voice the same bit for bit. The SPU program has 41 KB. Not heard on a PS3 yet. |
+| 2026-12-22 | GXP-36 | Claude | What F-Zero's program does differently from Melee's: voices of 236 bytes, other mixer bits, samples between the two newest ones, a delay of up to 32 samples between the ears, a compressor for loud frames, and the Pro Logic 2 commands. The filter type of the resampler (type 0) is not there, as no call for it was found in the game. |
+| 2026-12-22 | GXP-37 | Claude | Not needed. The original USA sound program has the filter's code but always jumps over it, and the USA library has no filter fields in a voice; only the PAL version has them. |
+| 2026-12-22 | GXP-19 | Claude | Done. The whole game runs on the PC with sound: 2,397 frames in 110 seconds, no fault, 0 dropped draws, 200 sound command lists a second and no silent ones. The PC build now plays sound at real speed, and FZGX_HOST_SOUND=file saves it. |
+| 2026-12-22 | GXP-20 | Claude | Done. The game opens its files from the disc image, and the compressed ones unpack: the logo, the menus and the name entry screen are drawn from them. |
+| 2026-12-22 | GXP-21 | Claude | In progress. With scripted buttons the game passes the logo and the memory card questions and reaches the name entry screen, which looks right in the software renderer. The menu sounds play. Next: finish the name and reach the title. |
+| 2026-12-22 | GXP-21 | Claude | Done. A saved image shows the title: the 3D scene, the logo and PRESS START. The name can be entered and registered, the save file is written, and a second start loads it without asking again. |
+| 2026-12-22 | GXP-22 | Claude | Done. Scripted buttons go from the title through Grand Prix to Mute City: Twist Road, with 30 machines. One run stayed on the grid while the others raced: 109 seconds of race, 8,593 frames, no fault, 0 dropped draws. In another the player raced at 840 km/h and retired after 49 seconds. Pictures of the course view, the grid and the race look right, less the effects of GXP-24. All on the PC; nothing of this has run on a PS3 yet. |
+| 2026-12-22 | GXP-22 | Claude | What stopped the race before: a colour passed as a structure where its address is expected (fn_1_49514, fn_800736C0), text and a float in another order (fn_1_52968, fn_1_4CF3C), and a wrong bit in the C version of the JPEG bit reader, which spoiled the pictures on the course's screens. kernels_test now decodes 6 of those pictures beside the original program: the same bit for bit. |
+| 2026-12-22 | GXP-49 | Claude | tools/callcheck.py looks at more: functions with variable arguments, and 8-bit or 16-bit arguments and results. The GameCube's compiler extends these again on the other side; on the PS3 each side trusts the other. 281 declarations had another width than the definition and are fixed. It reports nothing now. Matching build: 16 files OK. |
+| 2026-12-22 | GXP-24 | Claude | Still open, seen in the race: indirect texturing, a TEV compare stage and the constant destination alpha are not drawn as on the GameCube. The near plane does not clip on the RSX, as the depth is clamped; the GameCube clips there. |
+| 2026-12-22 | GXP-24 | Claude | The three missing effects of the race are drawn: TEV compare stages, indirect texturing and the constant destination alpha. Machines now cast shadows in their own shape, and the machine select screen shows the machine in its dial, which was empty. On the title, in the menus and in a race the renderer reports nothing it cannot draw. prog_test compares 12,000 random TEV setups and 20,000 indirect ones with integer arithmetic; all match, and three deliberate faults are found. All on the PC; not run on a PS3 yet. |
+| 2026-12-22 | GXP-24 | Claude | Cost to measure on the console: the RSX cannot blend by one alpha and write another, so a blended draw with a constant alpha is drawn twice, first the alpha alone. In a race that is up to 550 more RSX draws a frame, about a third of all. The heartbeat log counts them as alpha passes. |
+| 2026-12-22 | GXP-32 | Claude | Drawn since the work on GXP-24, except the bump alpha and matrices taken from a texture coordinate, which the source does not use. The renderer says so in the log if one comes. Open: reference images and a real PS3. |
+| 2026-12-22 | GXP-33 | Claude | The destination alpha is drawn since the work on GXP-24. Logic operations are not. Open: reference images and a real PS3. |
+| 2026-12-22 | GXP-22 | Claude | For pictures from the PC build: textures the game copies from the screen once and keeps, such as the 30 shadows, need their frame drawn too. FZGX_HOST_ALSO=from-to does that; without it they show old memory. |
+| 2026-12-22 | GXP-23 | Claude | The package is ready for the console. `make pkg LOG_IP=<address>` builds it with the network log. In the RPCS3 emulator it boots with 185 MB free (137 MB after the game's own memory), and a button script drives it from the save question through the menus into a race on Mute City. In 225 seconds there were 0 dropped draws, no silent audio and no crash. This is an emulator on a PC, not a PS3, so the task stays open. |
+| 2026-12-22 | GXP-23 | Claude | The first start crashed at its first system call: the linker script was older than PSL1GHT's import tables. melee.ld follows them now, and the link fails if imports are left out. Entry 17 of PSL1GHT-fixes.md has a fix for everyone. |
+| 2026-12-22 | GXP-23 | Claude | Speed in the emulator: 60 frames a second in the menus and about 33 at the start of the race with all 30 machines, where the thread that prepares the RSX's commands is busy 75% of the time. Loading converts about 10 MB of textures a second. A PS3 will differ, so its log comes before any work on speed. |
+| 2026-12-22 | GXP-23 | Claude | Runs on a real PS3 (CECHH00), checked by the user: the game starts from the package and plays, looks correct, and lighter scenes run at full speed. The console's network log works too, but nobody was listening when it started, so the lines with the boot and the free memory are still to be seen from a console. |
+| 2026-12-22 | GXP-23 | Claude | From the console's log, about a minute of play: mostly 50 to 60 pictures a second, with short drops, 0 dropped draws and no silent audio. |
+| 2026-12-22 | GXP-23 | Claude | Fixed: music stuck on a short piece of sound while a new scene loaded. The game waited for the graphics in a loop with no system call, and the port can only change threads at one, so the music thread stood still: up to 3.3 seconds on the console. The wait sleeps now and lets the other threads run. In RPCS3 the longest wait went from 2.8 s to 0.05 s, and a search of the recorded sound finds the 0.19 s loop 5 and 6 times before and 0 times after. To be confirmed on the PS3. |
+| 2026-12-22 | GXP-23 | Claude | The user first heard no music on the title screen, then it played on the same package. It also played in every emulator run that reached the title. Not treated as a fault. |
+| 2026-12-22 | GXP-24 | Claude | On a real PS3 (CECHH00) the title screen shows, checked by the user. One fault: the Green Plant demo had no road. |
+| 2026-12-22 | GXP-24 | Claude | Fixed: the missing Green Plant road. Two functions that choose models by distance read their constants from behind another table, where the original compiler had put them. In this build they read zeros, so every model that fades with distance was missing: the road and all the trees. A search of all 497 game objects found no other constant table read this way. Seen in RPCS3; a PS3 check is still needed. |
+| 2026-12-22 | GXP-25 | Claude | On a real PS3 the user drove a whole race with the controller. |
+| 2026-12-22 | GXP-23 | Claude | From the console's log of that race: 60 pictures a second for most of it, 39 to 53 at the start with 30 machines, and 41 to 43 where most of the course is visible in the final lap. No silent audio. 887 draws were counted as dropped after the finish; the log now separates draws that the game itself hides from real failures. |
+| 2026-12-22 | GXP-23 | Claude | Less drawing for the same picture: at the start of the race 900 of 2,100 draws a frame were second passes that only wrote a fixed alpha. Opaque surfaces now need one pass, which removes about 80% of them in a race and 90% in the title demo. The host check drew 729 visible items both ways: no pixel differs in colour, alpha or depth. The gain on a PS3 is not measured yet. |
+| 2026-12-22 | GXP-23 | Claude | Open: in a race, one draw a frame uses two textures at address 0. The music can still stop for up to 0.37 s in two places. |
+| 2026-12-22 | GXP-50 | Claude | The owner set three speed targets, to be met in order: T1 is 640x448, T2 is 1280x720 and T3 is 1920x1080, each at a sustained 60 pictures a second. The owner calls them M1 to M3; the plan already uses those names. When a target is not met: profile, find the cause, change one thing, measure again. |
+| 2026-12-22 | GXP-50 | Claude | Until the PS3 is available again, RPCS3 gives the figures. They compare two builds and find wasted work, but they do not pass a target. |
+| 2026-12-22 | GXP-52 | Claude | Duskdega reaches 60 pictures a second at 1080p, but its game runs at 30 Hz and an SPU makes every second picture. F-Zero GX runs its game code 60 times a second, so only part of that method applies. |
+| 2026-12-22 | GXP-50 | Claude | A benchmark plays the title demo's races one after the other (`bench.txt` in USRDIR: pictures a course, then the courses) and reports each course's times and slowest pictures. It covers 20 courses, among them both of Sand Ocean. The start of a race with 30 machines is measured apart, as the demo does not show it. |
+| 2026-12-22 | GXP-50 | Claude | The next picture is now built while the graphics thread draws the last one. From the console's log before that change, the main thread needs about 16.8 ms a picture at the race start, so it is the limit there. `tools/ppeprof` estimates the PPE's cost of each function in QEMU. Its times are too low for a console: use it to compare two builds only. |
+| 2026-12-22 | GXP-50 | Claude | Done to cut that work: textures kept in the RSX's own formats, one pass for additive blends (RPCS3: 5 to 18% less waiting for the RSX), and matrices loaded as floats (ppeprof: main thread 6.4 to 5.5 ms a picture at the race start). One pass for opaque textures gave no gain that RPCS3 can show. |
+| 2026-12-22 | GXP-50 | Claude | GCC now lays out the game by counts from a real race and 20 courses (`ps3/profile.tar.xz`). ppeprof at the race start: main thread 5.47 to 4.83 ms a picture, graphics thread 7.12 to 6.37 ms. RPCS3 on courses 15, 10 and 26, two runs of each build: main thread 6 to 7% less, graphics thread 9 to 14% less. Record the counts again before a release: changed code has none. |
+| 2026-12-22 | GXP-50 | Claude | The profile brought out seven local buffers in the game that are too small for what is written to them. They can overwrite saved registers, and two of them crashed the game. All seven have the right size in the port. A check of every saved register then found no more in a full race and on the 20 courses. |
+| 2026-12-22 | GXP-50 | Claude | The graphics thread skips checks for registers that did not change (ppeprof at the race start: 6.4 to 5.6 ms a picture), and the game scales material colours in integers (main thread 5.07 to 4.96 ms). Four self checks found no difference over a race. |
+| 2026-12-22 | GXP-50 | Claude | The game now uses three SPUs: sound, vertices, and a new one that reads the GX commands. That one passes on only the register writes that change something: 60% of them in the demo races. Random streams give the same draws both ways (210,000 compared), and so do 25 pictures on 4 courses. ppeprof: graphics thread 5.68 to 5.22 ms a picture at the race start. RPCS3 shows no gain: its graphics thread takes 3 to 7% longer with the reader. Only a console can decide. |
+| 2026-12-22 | GXP-50 | Claude | For the next console session: the package is `build/fzgx.pkg`. The file `options.txt` in USRDIR takes `no-reader` (the graphics thread reads the commands) and `no-overlap` (the game waits for each picture's drawing). Run the benchmark (`bench.txt`: `900 15,10,26`) with no options, then with each one, and the race start once with and once without the reader. |
+| 2026-12-22 | GXP-50 | Claude | The port has an options menu: SELECT, or Z and START on a GameCube pad. The game stands still while it is open, but its sound goes on. It has three options so far: the SPU command reader (off at first), frame overlap (on) and a panel with the frame rate and times. They change at once, also in a race, and are kept in `options.txt`. Checked in the host build and in RPCS3; not yet on a PS3. |
+| 2026-12-22 | GXP-50 | Claude | The tests of the live switch found an old fault from the Melee port's code: the game could wait forever for room in the command ring if the graphics thread emptied it at the wrong moment. A test with an added delay hangs the old code each time, and not the new code. |
+| 2026-12-22 | GXP-50 | Claude | For the next console session, in place of the earlier note (`no-reader` and `no-overlap` are gone): set the options in the SELECT menu. Run the benchmark (`bench.txt`: `900 15,10,26`) with the menu's first settings, then with SPE commands on, then with frame overlap off. Watch the race start with SPE commands off and on, with the times panel shown. |
+| 2026-12-22 | GXP-50 | Claude | Materials are recorded once and replayed: the original setup ran for each of about 900 materials a picture. ppeprof: main thread 4.95 to 4.56 ms a picture at the race start, 3.80 to 3.31 ms in the race intro. RPCS3, main thread: 7 to 10% less on courses 15, 10 and 26. The registers at each draw are the same as before in 1,135 demo race pictures on 20 courses. Not yet on a PS3. |
+| 2026-12-22 | GXP-50 | Claude | Open: course 25 of the benchmark does not always give the same pictures. In about 1 run of 7, the last part of its first picture has 44 fewer draws. The build before the material change does it too, so something in the game there depends on timing. The cause is not known. |
+| 2026-12-23 | GXP-50 | Claude | GX writes that change nothing are left out: in a race 85% of the texture matrices, 54% of the position matrices and 87% of the TEV colours were already loaded. ppeprof, a picture: graphics thread 4.97 to 4.61 ms at the race start and 5.29 to 4.75 ms in the intro; main thread unchanged at the start (4.56 and 4.59 ms), 3.31 to 3.18 ms in the intro. The registers at each draw are the same as before in 1,135 demo race pictures; two self checks found no difference in 250,000 cases each. Not yet on a PS3. |
+| 2026-12-23 | GXP-50 | Claude | For the next console session: build/fzgx.pkg has the options menu, the recorded materials and the skipped writes. First the race start with the times panel, with SPE commands off and then on. Then the benchmark (bench.txt: 900 15,10,26) with the menu's first settings, with SPE commands on, and with frame overlap off. |
+| 2026-12-23 | GXP-50 | Claude | On the PS3, a race on Mute City runs at 59.94 FPS nearly throughout, seen by a person and in the log. The start with all 30 machines falls to 52 FPS for about two seconds (SPE commands on). There the main thread works 10.6 ms a picture and the graphics thread 13.6 ms on average, both under the 16.7 ms limit, so single long pictures are the likely cause. The averages cannot show them. T1 is not met yet. |
+| 2026-12-23 | GXP-50 | Claude | The heartbeat now logs each picture that misses a retrace, with the time of each part of the game's frame and of the drawing (ps3/os/late.c). It works in RPCS3. For the next console session: the race start with SPE commands off, then on. |
+| 2026-12-23 | GXP-50 | Claude | Correction to the note on the race start: the log of late pictures shows no long picture there. On the PS3 the game's thread works a steady 8.5 to 10 ms, but each picture takes about 19.2 ms, so it starts about 2.5 ms later after each retrace until it misses one: about every fifth retrace. It starts on time when the GP thread is idle at the retrace. So the wake-up seems to wait for the GP thread. The cause is not proven yet. |
+| 2026-12-23 | GXP-50 | Claude | A test of that is in build/fzgx.pkg: the option FAST WAKE-UP (on at first) runs the interrupt threads and the game's thread before the GP thread. The log has the time from each retrace to the game. In RPCS3 it is about 0.1 ms with the option on and off, so only a console can decide. SPE commands are on at first now: on the PS3's starting grid the GP thread needs 6.0 us a draw with them and 7.1 us without. |
+| 2026-12-23 | GXP-50 | Claude | PS3 and RPCS3 in matched scenes (Mute City, SPE commands on), ms a picture. Course introduction: main thread 4.7 to 6.4 and 1.1 to 1.5, GP thread 3.6 to 7.8 and 1.1 to 2.4. Starting grid: main thread 7.3 and 1.7, GP thread 11.1 and 3.4. So the PS3 takes 3 to 5 times as long. |
+| 2026-12-23 | GXP-50 | Claude | Open: the course introduction on the PS3 has 2 or 3 stops of 30 to 60 ms, when a new view brings about 100 display lists to convert in one picture (0.6 ms each). A limit of 8 KB of lists a picture was tried on the host and taken out: it spreads the work over about a second, and the cost of the unconverted lists was not measured. Better: convert them while the course loads, or on an SPU. |
+| 2026-12-23 | GXP-50 | Claude | For the next console session: the start of a Mute City race with FAST WAKE-UP on, then again with it off (SELECT menu), with the logger running. |
+| 2026-12-23 | GXP-50 | Claude | Open: one host run in ten drew course 17 differently from picture 2453 on (61 fewer draws). Older builds did not in 12 runs, so a fault in the new code is not ruled out; it looks like the timing variation known from course 25. |
+| 2026-12-23 | GXP-50 | Claude | The stops of 30 to 60 ms in the course introduction: found and fixed on the host. Once 4,096 display lists had been converted, each new one read the whole table of lists (500 KB) for entries that were not there to find. Modelled time of the list calls in that scene: 820 to 211 us a picture. This replaces the plan to convert the lists while the course loads. It needs a check on the PS3. |
+| 2026-12-23 | GXP-50 | Claude | Drawing thread: the last 256 texture lookups are kept by their registers, and what a draw of a cached display list reads is in one cache line, with the next list's fetched ahead. Modelled: 3.50 to 3.23 us a draw on the starting grid, 3.37 to 3.08 us in the course introduction. The gain of the fetch ahead is not in the model, and none of this has run on a PS3. All 1,135 race pictures compared on 20 courses are the same as before. |
+| 2026-12-23 | GXP-50 | Claude | Next console session, with build/fzgx.pkg: the Mute City start with FAST WAKE-UP on, then off (SELECT menu, about 15 s after GO each); whether the stops in the course introduction are gone; then the benchmark (bench.txt: 900 15,10,26). Look at reflections, shadows, the Green Plant road and the opening movie. |
+| 2026-12-23 | GXP-50 | Claude | PS3 result, one lap of Mute City with FAST WAKE-UP on: the course introduction had no late pictures, so the stops of 30 to 60 ms are gone. After GO two seconds were at 56 and 58 FPS (6 late pictures); the rest of the lap was at 60. Before, the start fell to 52. The game's thread still starts up to 6.9 ms after the retrace in those two seconds, so the thread priorities are not the whole cause. FAST WAKE-UP off was not measured. |
+| 2026-12-23 | GXP-50 | Claude | Fixed: Quit in the race's menu stopped the game with a black screen. Not caused by FAST WAKE-UP. The first picture of the menu module (sel) reads memory from before its course table, as no sub-mode is set yet. On the GameCube that is the module's block for its variables, which OSLink clears; the port's OSLink did not clear it, so data of the race was called as functions. It is cleared now, for every module, and module_test checks it. Race, quit, race, quit works on the host and in RPCS3. It needs a check on the PS3. |
+| 2026-12-23 | GXP-50 | Claude | Quit in the race's menu works on the PS3: back to the menu, and a second race after it. Seen by a person, with nothing wrong in the picture or the behaviour. |
+| 2026-12-23 | GXP-50 | Claude | PS3, FAST WAKE-UP on and off, one start of Mute City each: the slowest second after GO is 54 FPS on and 55 off, and both course introductions stay at 60. Off, the late pictures come when the game's thread starts 6 to 9 ms after its wake-up. On, it mostly starts in time, but the drawing thread needs 14.4 ms a picture, not 12.0, and the game waits about 7 ms for it. The order of the two threads only moves the delay, so the start needs less work in them. Next: the drawing thread's vertex and texture work, and the game's step of 9 to 10 ms. |
+| 2026-12-23 | GXP-50 | Claude | SPE commands are no longer an option: an SPU always reads the graphics commands first. The GP thread still reads them if the SPU does not answer. An old options.txt with the setting is accepted, and the setting ignored. |
+| 2026-12-23 | GXP-50 | Claude | FAST WAKE-UP is taken out, as it did not help: the threads have their earlier priorities again (interrupts and the GP thread 1001, the game's threads 1100). The log of late pictures stays. The options left are FRAME OVERLAP and PERFORMANCE. |
+| 2026-12-23 | GXP-50 | Claude | The drawing thread writes the frequent RSX commands itself (gx/rsxcmd.h), not through librsx: about 20,000 calls a picture after GO, which the profiles on the PC did not show, as the test device there has none. A new host test, rsxcmd_test, compares 120,000 commands with librsx's own code, word for word: no difference. Their gain is only known after a PS3 test. |
+| 2026-12-23 | GXP-50 | Claude | A draw with the vertex layout of the last one sends one base offset (RSX method 0x1738), not up to 16 attribute offsets. Modelled at the race start, per picture: 0.30 to 0.08 ms. The command buffer and the indices in the ring are cleared in the cache before they are written, so the PPE does not read their old contents from memory, and only one draw in 7 is timed. 752 race pictures on 16 courses equal the references, and 1.1 million attribute checks show no difference. (Full races differ from run to run, so they cannot be compared; two ran without an error.) Courses 25, 27, 28 and 29 took the known other variant in one run; three more runs equal the reference. A race runs in RPCS3. To check on the PS3. |
+| 2026-12-23 | GXP-50 | Claude | PS3 result, one Mute City start with the direct RSX commands: a draw after GO takes 4.8 to 5.1 us, not 5.5 to 6.5. The slowest two seconds after GO are at 58 and 57 FPS in the log (56 seen on the screen), before 54 or 55. The rest of the drive is at 60, but for one late picture 17 seconds after GO. No fault was reported with the vertex base offset, so it works on the PS3. |
+| 2026-12-23 | GXP-50 | Claude | Why the start still drops pictures, corrected: with the drawing thread first, the game's thread starts 6.6 to 8.5 ms after its wake-up, when the last picture is drawn. With FAST WAKE-UP it ran first and then waited 6.7 to 7 ms for the drawing. So the two take turns, as if on one hardware thread, although the PPE has two. Probably lv2 gives the woken thread the busy one; not proven. A new option, STAY AWAKE (on at first), lets the game's thread wait without sleep while the drawing thread works, and take the retrace itself. thread_test runs with it off, on and changing. It works in RPCS3, which does not show the problem. Next console session: a Mute City start with STAY AWAKE on, then off. |
+| 2026-12-23 | GXP-50 | Claude | PS3 result, a Mute City start with STAY AWAKE on: no gain. The slowest seconds are at 59, 54 and 59 FPS, and the game still starts 6.4 to 7.3 ms after the retrace in late pictures. The idea that lv2 holds up the game's thread was wrong; STAY AWAKE is taken out. |
+| 2026-12-23 | GXP-50 | Claude | The cause of the dip at the start: the video on the screens over the start line. The game decodes one JPEG of 128x128 for each picture, in a thread of low priority. The original interrupts that thread at any point. The port's scheduler (ps3/os/thread.c) switches only at an OS call, so the game waited for the end of the decoding, and this took it past the retrace once its own work grew long. Found with a new line in the log: how long each game thread waits for its turn, and how long it keeps it. |
+| 2026-12-23 | GXP-50 | Claude | The video is now decoded on an SPU (ps3/gx/jpegspu.c, 136 KB with its buffers), with the game's own decoder compiled as it is but for one table that needs an aligned address. The thread remains for a console where the SPU does not answer. RPCS3, 361 pictures decoded on both sides: about 17 bytes of 65536 differ, by 2 at most, from the SPU's rounding. 720 pictures in two races with a quit between: all ready for the next frame. Not measured on the PS3 yet. Next console session: a Mute City start. |
+| 2026-12-23 | GXP-50 | Claude | For later: nucleus-ps3 (ps3dev) runs its SPU work as short jobs on a libspumars queue, so that many kinds of work share the SPUs. The port gives each program an SPU of its own and so reserves 4 of 6, which is not the same as using them: the video's decoder works for about 7 seconds at the start of a race and only waits after that and in the menus. Its SPU is free for other work then, and is the first candidate for a shared queue. How busy the other three are is not measured. A queue is worth a try when more work moves there for T2 and T3. Its licence is MIT since 2026-12-23 (shagkur added it for this), so its code may be used in ps3/ with its copyright and licence text kept. |
+| 2026-12-23 | GXP-50 | Claude | PS3 result with the start line's video on an SPU: the hitch at the start is gone, by the log and by the tester. Mute City, a full race with 30 machines: 60 pictures in each of 85 seconds and none late. Casino Palace, about one lap, until a fall off the course: 60 in each of 67 seconds and none late. The game's thread takes 10.9 ms at most in a second's mean, the drawing thread 10.3. All 840 pictures of the video were decoded; 2 were not ready for the next frame. Late pictures remain only at scene changes and loading. T1 has 1 of its 3 full races; two other courses are left, Sand Ocean among them. |
+| 2026-12-23 | GXP-50 | Claude | T1 has passed. The owner played the five races of the Ruby Cup on the PS3 (CECHH00) and confirmed the speed. The console's log agrees: no dropped draws, and seconds below 60 pictures at loading, scene changes and course introductions. Beside those, a few single seconds of 59 were not traced one by one. |
+| 2026-12-23 | GXP-50 | Claude | The game stopped on a black screen after the cup's results. The winner's interview asked for a texture file with a wrong name when the winner's machine has another colour than the first: the original leaves out an argument, and our build got a random number. Fixed, and checked in RPCS3 with the old and the new code. |
+| 2026-12-23 | GXP-50 | Claude | Lightning's walls turned solid green. A material with both fog and texture distortion read the fog's values as the distortion's, and the reverse. Fixed, and checked in RPCS3. |
+| 2026-12-23 | GXP-50 | Claude | Sand Ocean was blurry close to the machine. The game reads the depth of 66 points of the picture to limit the heat shimmer to the distance, and our function always answered "far away". The RSX now copies the depth to main memory while the game asks for it. In RPCS3 the picture is sharp in front of the machine. RPCS3 needs its option "Write Depth Buffer" for this. This needs a check on the PS3. |
+| 2026-12-23 | GXP-50 | Claude | A cause of the short crackles in the sound is fixed. After a late moment the sound program could play the last 5 ms again and leave out the next 5 ms, as it did not wait for the game to name the next buffer. A new test of a plain tone had 720 breaks before and has none now. The log counts these moments, so a race on the PS3 can show whether other causes remain. |
+| 2026-12-23 | GXP-51 | Claude | For T2 the short SPE jobs go to one shared queue with libspumars, part of our toolchain. An SPE is then free as soon as its job ends. The start line's video decoder is the first job. Sound and the command reader keep their own SPEs. The load of each SPE is measured first. |
+| 2026-12-23 | GXP-51 | Claude | The SELECT menu has RESOLUTION: 640X448, the default, or 1280X720. At 1280x720 the RSX draws every pixel of that size; the picture is not enlarged. The game's own 16:9 mode goes on with it, for the views, the menus and the text, and the saved setting stays as it was. The change works during a race, in both directions. Copies of the picture to textures (shadows, heat shimmer) have the larger size too. |
+| 2026-12-23 | GXP-51 | Claude | A picture in the game's own 16:9 mode, chosen in the game's options, now fills a 16:9 screen at 640x448 too. Before, it was shown at 4:3. |
+| 2026-12-23 | GXP-51 | Claude | PERFORMANCE shows a third time, RSX: how long the graphics chip works on a picture, without its waits. The log and the benchmark have it as well. In RPCS3 the number includes the emulator's own work, so only the console's number counts. |
+| 2026-12-23 | GXP-51 | Claude | Checked: all host tests, with the test scene at both sizes; in RPCS3 the menus, a Mute City race with the size changed in it, Sand Ocean and Lightning at 1280x720. Not checked: split screen at 1280x720, the 16:9 mode at 640x448, and anything of this on the PS3. |
+| 2026-12-23 | GXP-51 | Claude | Next console session, with build/fzgx.pkg and PERFORMANCE on. First at 640x448, the four repairs: the end of a cup, Lightning's walls, Sand Ocean's shimmer, the sound. Then the same courses at 1280x720. An RSX time above 16.6 ms with GAME and DRAW below it means that the graphics chip is the limit. |
+| 2026-12-23 | GXP-50 | Claude | The four repairs work on the PS3 (CECHH00). The owner played the whole Ruby Cup at 640x448: no wrong pictures, no slowdown, no crackle, and the interview led back to the main menu. The log of 14 minutes has no dropped draws and no silent sound periods. Seconds below 59 pictures are at loading and scene changes, and one hitch of about 0.1 s at each finish line, where the result screen's files load. |
+| 2026-12-23 | GXP-51 | Claude | The RSX's time at 640x448 on the PS3, a picture: median 7.4 to 8.5 ms in the five races, most 11.8 ms (Sand Ocean; the mean of one second). The limit is 16.6 ms. 1280x720 has 3.2 times the pixels, so the graphics chip will probably be the limit in the heaviest places. The console shows 1920x1080, so the last step enlarges the 1280x720 picture there. |
+| 2026-12-23 | GXP-51 | Claude | Also checked at 1280x720 in RPCS3, with test builds: the interview after a cup, and four players' views in one race. Both are right. A true game with several players is not tested yet. |
+| 2026-12-23 | GXP-51 | User | The whole Ruby Cup at 1280x720 on the PS3, called flawless in performance. The RSX's time a picture: median 7.5 ms, 95% under 9.2 ms, most 11.6 ms. The run before had a median of 16.7 ms and up to 30.7 ms. Short shaders, tiled memory, ZCull and one full-screen copy less a picture made the difference. The dips left were at course loads. |
+| 2026-12-23 | GXP-52 | User | First 1920x1080 on the PS3. Mute City stays at 60 (RSX median 9.3 ms, most 12.7 ms), Casino Palace too (11.8 and 15.4 ms). Sand Ocean loses one to three pictures a second in one dusty corner of each lap (up to 16.7 ms, the mean of one second). |
+| 2026-12-23 | GXP-52 | User | Parked in that corner in a time trial, RSX a picture: 17.2 ms. With one thing off at a time: ZCull 17.7 ms, short shaders 22.3 ms, tiled memory 40 ms. So the memory's bandwidth is the limit there: pixels written and blended, more than the work on each. Quitting to the XMB with tiled memory in use is clean. |
+| 2026-12-23 | GXP-52 | Claude | Lesson: the GameCube blends inside its chip, so the game draws even the track and walls with blending on, and it can write a constant to the picture's alpha while it blends. The RSX reads memory for each blend, and has no such constant, so we drew each sheet of dust twice. |
+| 2026-12-23 | GXP-52 | Claude | SOLID DRAWS: no blending where a material's alpha is 1 at every pixel. The picture is the same bit for bit in the PC renderer. HAZE AND GLASS, the first choice of ORIGINAL or NATIVE: NATIVE mixes the constant in by the material's own alpha, in one pass. In a dusty picture 6.4 screens of pixels became 4.5 and the picture did not change; in Aeropolis a few pixels at the engines' glow did. |
+| 2026-12-23 | GXP-52 | Claude | The SELECT menu has a GRAPHICS page for these. Checked: all host tests, and the menu and Sand Ocean at 1920x1080 in RPCS3. Not yet run on the PS3, so the time saved is not known. |
+| 2026-12-23 | GXP-52 | User | ORIGINAL means the game's own picture, not its own method: a change that leaves the picture the same is in both modes. Native comes first: no work on making a GameCube interface faster where a native form is to replace it. |
+| 2026-12-23 | GXP-52 | Claude | Whole Ruby Cup at 1920x1080 on the second PS3, a picture: game thread 8.5 ms (median), graphics thread 5 ms, about 800 RSX draws, of which some 520 are display lists. All lists come from the model functions of avdisp.c, so a native renderer can take over there. |
+| 2026-12-23 | GXP-52 | Claude | docs/native-design.md: how the port is to use the PS3, and the order of the work. A converter on the PC makes a pack of native models, materials and textures from the user's disc image. SPEs share short jobs on one libspumars queue; sound keeps its own. The game's simulation stays on the PPE, as an SPE rounds numbers another way. |
+| 2026-12-23 | GXP-52 | Claude | Step 1 is done: with PERFORMANCE on, the log has the RSX's time for each kind of work (solid, haze, clear, shimmer, flat, copies, show). It works in RPCS3, where the numbers do not count. SOLID DRAWS, SHORT SHADERS, TILED MEMORY and ZCULL are always on and no longer in the menu; options.txt can still turn them off to measure them. |
+| 2026-12-23 | GXP-52 | User | Ambition after 1080p: a locked 60 with antialiasing on top, with a choice of ways in the GRAPHICS menu (MSAA, SSAA, FXAA or SMAA on SPEs, perhaps TAA). And a HUD at whole multiples of its size, by groups, so that it is sharp without larger textures. |
+| 2026-12-23 | GXP-52 | Claude | Both are in docs/native-design.md, after the native renderer. First to try: MSAA 2x on the RSX, and MLAA or SMAA on the SPEs. The HUD is laid out on 640x480 units, 2.25 pixels each at 1080 lines; at exactly 2 it is sharp and 89% of its size. Nothing is measured yet. |
+| 2026-12-23 | GXP-52 | Claude | GRAPHICS has two more choices. RACE DISPLAY draws the race's HUD at exactly 2x2 pixels a texel at 1920x1080, 89% of its size, smooth or sharp. ANISOTROPIC gives 2 to 16 samples; ORIGINAL now follows the game's own 4 on a few textures, which the port ignored. Both work in the PC renderer or RPCS3. Their cost needs the PS3. |
+| 2026-12-23 | GXP-52 | Claude | A wish for later, in docs/native-design.md: 4:3 or 16:9 at any resolution from the overlay, with only that shape drawn (960x720, 1440x1080), and 480 lines at full width in 16:9. |
+| 2026-12-23 | GXP-52 | Claude | PS3 at 1920x1080. Mute City with 16X anisotropic: RSX 9.6 ms median, 10.9 at 95%, never over 16.6 in the race. Sand Ocean, parked at a harder angle than before: 17.7 ms with 16X, 17.1 with NONE; the solid draws, which it is for, 2.4 against 1.6. HAZE AND GLASS: haze 0.35 ms ORIGINAL, 0.19 NATIVE. At that angle the see-through draws take 10.4 of the 17.7 ms, showing the finished picture 2.4, the game's copies 1.4, shimmer 1.0. |
+| 2026-12-23 | GXP-52 | Claude | The screen shows the game's picture itself when it has the screen's size and shape, not a copy. All full-size pictures are from one pool, which never gives out one that the screen shows. RPCS3 at 1920x1080: 0.1 ms in place of 2.3 to 2.8. The PC renderer's picture is the same, and a race there never drew into a picture on the screen. On the PS3 the copy took 2.4 ms; this needs a check there. |
+| 2026-12-24 | GXP-52 | User | The screen shows the pictures themselves on the PS3 without a fault. Showing one takes 0.1 to 0.5 ms, before 2.4. Parked in the dusty corner of Sand Ocean with 16X: about 16.2 ms and 55 to 59 FPS, of which see-through draws take 10.5. A saved replay of the cup race, in the game camera, is the test from now on: 7.0 ms median, 12.1 at 95%, 16.8 in the worst second (50 FPS, see-through draws 11.7), 15 late pictures. |
+| 2026-12-24 | GXP-52 | Claude | The cost of that corner is up to 15 clouds of dust just in front of the camera, each often larger than the screen. They ignore depth, and their blend can be done in any order, so the RSX now joins them in a picture of a quarter of the size, across and down, and lays it over the screen once. In a dusty picture at 1920x1080 on the PC, the see-through draws without depth writes went from 7.7 screens of pixels to 0.5; 99.7% of the values are within 3 of 255. Not yet run on the PS3; RPCS3 shows no fault, but no thick dust was seen there. |
+| 2026-12-24 | GXP-52 | User | PS3, the same replay at 1920x1080 with 16X, with the joined dust: the slowdown is gone and the dust looks natural. The dusty corner takes 8.2 ms, before 16.8 (see-through draws 2.6, before 11.7), at 60 FPS. Over the whole replay: 7.0 ms median, 12.4 in the worst second, and no late picture after the first two seconds (2 there). Two seconds had some 5 ms more for showing the picture, with none late; this is taken for a fault of the timer, not confirmed. |
+| 2026-12-24 | GXP-52 | User | PS3 at 1920x1080 through the next cup. The machine settings menu takes 13.5 to 13.9 ms, Big Blue loses pictures (12.5 ms median, 16 late in the race), and Port Town Long Pipe falls to 14 to 17 FPS for 12 seconds on the grid. |
+| 2026-12-24 | GXP-52 | Claude | Causes: the menu copies two large pictures (5.2 ms). The grid needs more than the 512 textures we kept, so about 100 were converted again each picture. Big Blue's water runs 35 instructions on up to a whole screen. Now: 4096 textures; a large copy that clears takes the memory itself, with nothing copied; the portraits of a race are copied once, not twice; fog in 6 instructions, not 10; the water in about 20. On the PC the pictures differ by 1 of 255 at most. Not yet run on the PS3. |
+| 2026-12-24 | GXP-52 | Claude | A rare freeze is fixed: the command reader said it had read everything with its last registers half sent, and the GP thread then slept for good. Nearly half of the runs of fe_test hung on a loaded PC; now none of 48. |
+| 2026-12-24 | GXP-52 | Claude | tools/drawaudit.py finds drawing that may be needless, over the demos of 20 courses. The most: layers of engine glow close to the camera (Sand Ocean Lateral Shift, 6 of 8.6 screens of pixels), the fences of Lightning (33 instructions), and Big Blue's sky, which the game draws twice. Pixels with an alpha of 0, 7 % of all, no longer touch memory. |
+| 2026-12-24 | GXP-52 | Claude | The layers of an engine's flame, up to 21 behind each engine, are added up at a smaller size when they cover more than 1.5 screens, and laid over the picture once. Sand Ocean Lateral Shift at its worst: 6.5 screens of additive pixels, now about 3.8. The largest difference is 3 of 255. Not yet run on the PS3. |
+| 2026-12-24 | GXP-52 | Claude | Big Blue has a sky for the camera above the water and one for below, and shows both near the start. Their dome is now drawn once: 0.4 screens less, and every pixel the same. Not yet run on the PS3. |
+| 2026-12-24 | GXP-52 | Claude | A trial: GRAPHICS, TEXTURES IN puts the game's textures in 64 MB of main memory, so that the RSX's own memory is for the picture. Off at first. The PC renderer gives the same pictures, and RPCS3 runs it at 1920x1080. Whether it is faster only the PS3 can say. |
+| 2026-12-24 | GXP-52 | Claude | What could be thrown away before the RSX sees it (tools/lostwork.py, 15 pictures of 8 courses' demos): 56 % of the draws, with 51 % of the vertices, shade no pixel. 40 % of the draws are not even hidden, but outside the picture, facing away or too small. Of the pixels, 14.5 % are solid ones that a later solid draw covers: 2.2 % in draws covered whole, 12.3 % in others, which drawing near things first would save. See-through draws that change nothing: 0.1 %. |
+| 2026-12-24 | GXP-52 | User | PS3, a Sand Ocean Surface Slide replay at 1920x1080 with 16X, twice, compared second by second (114 s). RSX with the textures in its own memory: 7.04 ms mean, 10.1 at 95 %, 11.2 in the worst second. In main memory: 7.01, 9.9 and 11.1. No difference: reading textures is not what limits this course. Main memory can hold them at no cost, which leaves the RSX's own for antialiasing. |
+| 2026-12-24 | GXP-52 | User | PS3 at 1920x1080 with 16X. Machine settings: 10.2 ms, before 13.5 to 13.9; copies 2.7, see-through 2.8, 2D 2.5, solid 2.1. Machine select: about 11 ms. Big Blue Drift Highway, a whole race: RSX 10.5 ms median (12.5 before), 12.0 at 95 %, 12.3 in the worst second, no late picture until the finish (one there). Its flyover before the race still has 48 late pictures in 13 seconds: 2,700 draws a picture, some 15 ms of the graphics thread, with 12 to 14 ms of the RSX. |
+| 2026-12-24 | GXP-52 | User | PS3 at 1920x1080 with 16X, Port Town Long Pipe, a whole race: the fall to 14 to 17 FPS on the grid is gone. RSX 7.2 ms median, 9.2 at 95 %, 9.9 in the worst second. 3 late pictures in 172 seconds, all within 4 seconds of the start: there the game takes 11 to 13 ms a picture (once 23) and the graphics thread about 12, so the PPE is the limit, not the RSX. No visual faults seen there or on Big Blue. |
+| 2026-12-24 | GXP-52 | Claude | An SPE now drops the parts of models that are outside the picture, before the graphics thread or the RSX sees them (ps3/gx/fe_unseen.h, fespu.c). The GP thread makes a box around each display list when it converts it; the SPE tests the box against the view, and draws as before when any memory behind it was written since. On the PC every list called unseen was drawn anyway in 8 courses' demos and the menus: none had a pixel. 200,000 random boxes: none wrong. Pictures with and without differ no more than two runs of the same setting. 13 to 66 % of the lists go, by course. RPCS3 at 1920x1080, Big Blue's demo: graphics thread 0.87 ms median, before 1.32; register writes 3,530 a picture, before 5,310; the SPE works about 0.5 ms more at most. Not yet run on the PS3. TEXTURES IN is no longer in the menu. |
+| 2026-12-22 | GXP-23 | Claude | The opening movie no longer stops the game in RPCS3. This needs a check on the PS3. |

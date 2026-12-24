@@ -1,0 +1,81 @@
+// The command reader on an SPU (fespu.c) between the GX library's ring and the GP thread's (fifo.c). Both sides are
+// big-endian; stdint types only. Every address is below 4 GB, as all user addresses on the PS3.
+#ifndef PS3_GX_FE_SHARED_H
+#define PS3_GX_FE_SHARED_H
+
+#include <stdint.h>
+
+#include "gx_regs.h"
+
+// The port's own commands, opcodes the GameCube does not have: the reader starts or stops (gp_use_reader), a copy into
+// game memory (gp_post_copy), a memory range the CPU rewrote (gp_post_mem_changed), and the start and end of a group of
+// draws (ps3_gx_veil, ps3_gx_glow).
+// 0x79, only from the reader (FE_UNSEEN_MARK): the list after it has nothing in the picture.
+#define OP_PS3_UNSEEN 0x79
+#define OP_PS3_GLOW 0x7A
+#define OP_PS3_VEIL 0x7B
+#define OP_PS3_READER 0x7C
+#define OP_PS3_COPY 0x7D
+#define OP_PS3_MEM_CHANGED 0x7E
+
+#define FE_REGIONS 8
+
+// Positions count the bytes of a stream, modulo 2^32. Each 128-byte line has one side that writes it.
+typedef struct FeShared {
+    // PPU.
+    uint32_t in_head;  // bytes the game wrote
+    uint32_t out_tail; // bytes the GP thread is done with
+    uint32_t in_ea, in_size, out_ea, out_size; // the rings; their sizes are powers of two
+    uint32_t regions_ea; // mem.c's table of the game's memory
+    // Odd: the reader runs, from in_head at the change on, with the registers at registers_ea; even: it rests. The PPU adds
+    // one to change it, and the SPU answers in done.
+    uint32_t turn, registers_ea;
+    uint32_t boxes_ea; // FeBox[2 << FE_BOX_LINE_BITS]
+    uint32_t pages_ea; // the number of the last write to each 4 KB of physical memory (mem.c)
+    uint32_t unseen;   // FE_UNSEEN_*
+    uint32_t ppu_pad[20];
+
+    // SPU. Written after the output it counts.
+    uint32_t in_tail;  // bytes read. Equal to in_head only once all they change is in the output
+    uint32_t out_head; // bytes of output
+    uint32_t commands, kept; // register writes read, and passed on
+    uint32_t idle_us;        // waits for the game or the GP thread
+    uint32_t bad;            // commands dropped: an address that maps to nothing, or a size no command has
+    uint32_t done;           // the turn that the SPU has taken up
+    uint32_t lists, unseen_lists; // lists called, and those with nothing in the picture
+    uint32_t spu_pad[23];
+} __attribute__((aligned(128))) FeShared;
+
+typedef struct FeRegion {
+    uint32_t base, size, phys;
+} FeRegion;
+
+// What the reader does with a list that has nothing in the picture: passes it on like any, drops it, or, to check itself,
+// says so in front of it.
+enum { FE_UNSEEN_DRAW, FE_UNSEEN_DROP, FE_UNSEEN_MARK };
+
+// The box around the positions of a display list of triangles, which the GP thread makes when it converts the list. Two
+// lists share a 128-byte line, so that the SPU gets both in one piece; check says whether it was half written.
+#define FE_BOX_LINE_BITS 12
+#define FE_BOX_ANY_MATRIX 0x80000000u // the matrix that XF register 0x18 names
+typedef struct FeBox {
+    uint32_t paddr, size;
+    uint32_t format; // fe_format
+    uint32_t base, stride_vat; // the position's array, 0 when the list has the positions; the stride, times 8, and the VAT
+    uint32_t stamp;  // no write to the memory it was made from has a later number
+    uint32_t read_at, read_size; // what was read of the array
+    uint32_t matrices; // bit n: matrix 3n is used by some vertex
+    float center[3], half[3];
+    uint32_t check;
+} FeBox;
+
+// The registers as the reader keeps them (fespu.c).
+#define FE_BP_SLOTS 272 // 256-271: the TEV registers 0xE0-0xE7 by their set, then register
+#define FE_XF_WORDS (XF_MEM_SIZE + XF_REG_COUNT)
+typedef struct FeRegisters {
+    uint32_t bp[256], slots[FE_BP_SLOTS], cp[256], xf[FE_XF_WORDS];
+    uint32_t bp_mask;
+    uint32_t pad[27];
+} __attribute__((aligned(128))) FeRegisters;
+
+#endif

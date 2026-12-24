@@ -1,3 +1,5 @@
 /reference
 *.iso
 *.rvz
+/build
+*.xcf

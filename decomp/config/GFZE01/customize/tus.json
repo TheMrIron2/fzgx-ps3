@@ -1,0 +1,485 @@
+{
+ "module": "customize",
+ "unassigned_prefix": [],
+ "tus": [
+  {
+   "file": "customize.c",
+   "text": [
+    0,
+    48536
+   ],
+   "data_sec": 5,
+   "data": [
+    0,
+    6488
+   ],
+   "anchor_refs": [
+    44276,
+    47732,
+    48224
+   ],
+   "functions": [
+    "fn_3_0",
+    "_prolog",
+    "fn_3_844",
+    "fn_3_8F8",
+    "_epilog",
+    "fn_3_AF8",
+    "fn_3_B30",
+    "fn_3_B68",
+    "fn_3_BA0",
+    "fn_3_BFC",
+    "fn_3_CB4",
+    "fn_3_E64",
+    "fn_3_10A4",
+    "fn_3_12D4",
+    "fn_3_131C",
+    "fn_3_14C4",
+    "fn_3_14E4",
+    "fn_3_15A0",
+    "fn_3_33A0",
+    "fn_3_3438",
+    "fn_3_368C",
+    "fn_3_381C",
+    "fn_3_39F0",
+    "fn_3_3AE8",
+    "fn_3_3E58",
+    "fn_3_3F20",
+    "fn_3_41B0",
+    "fn_3_4218",
+    "fn_3_4380",
+    "fn_3_4538",
+    "fn_3_48E0",
+    "fn_3_4A84",
+    "fn_3_4BEC",
+    "fn_3_4C58",
+    "fn_3_4F08",
+    "fn_3_5070",
+    "fn_3_5500",
+    "fn_3_5A50",
+    "fn_3_5B9C",
+    "fn_3_5C4C",
+    "fn_3_5C8C",
+    "fn_3_5CBC",
+    "fn_3_5CE4",
+    "fn_3_5D84",
+    "fn_3_5E88",
+    "fn_3_5F28",
+    "fn_3_60C8",
+    "fn_3_61B8",
+    "fn_3_6270",
+    "fn_3_6540",
+    "fn_3_65B0",
+    "fn_3_679C",
+    "fn_3_680C",
+    "fn_3_6AC4",
+    "fn_3_6D2C",
+    "fn_3_6E14",
+    "fn_3_6F90",
+    "fn_3_7038",
+    "fn_3_7360",
+    "fn_3_7594",
+    "fn_3_7688",
+    "fn_3_7770",
+    "fn_3_77B0",
+    "fn_3_7864",
+    "fn_3_7868",
+    "fn_3_786C",
+    "fn_3_7870",
+    "fn_3_78C8",
+    "fn_3_7A08",
+    "fn_3_7A30",
+    "fn_3_7B94",
+    "fn_3_7CF8",
+    "fn_3_7E5C",
+    "fn_3_837C",
+    "fn_3_83CC",
+    "fn_3_8A90",
+    "fn_3_968C",
+    "fn_3_9710",
+    "fn_3_9800",
+    "fn_3_990C",
+    "fn_3_9CA8",
+    "fn_3_A12C",
+    "fn_3_AC4C",
+    "fn_3_ACF4",
+    "fn_3_AE74",
+    "fn_3_B270",
+    "fn_3_B5FC",
+    "fn_3_B6E4",
+    "fn_3_B984",
+    "fn_3_BA74",
+    "fn_3_BC60",
+    "fn_3_BD00",
+    "fn_3_BD30"
+   ],
+   "confidence": {
+    "text+data": 10,
+    "text-range": 9,
+    "data-vote": 1
+   }
+  },
+  {
+   "file": "emb_memcard.c",
+   "text": [
+    48536,
+    50176
+   ],
+   "data_sec": 5,
+   "data": [
+    6704,
+    13020
+   ],
+   "anchor_refs": [
+    49960
+   ],
+   "functions": [
+    "emb_memcard_start_save",
+    "emb_memcard_start_load",
+    "emb_memcard_update",
+    "emb_memcard_cleanup",
+    "emb_memcard_draw_preview",
+    "emb_memcard_wait_ready",
+    "emb_memcard_prepare_buffer",
+    "emb_memcard_wait_done",
+    "emb_memcard_finish_load",
+    "emb_memcard_finish_save",
+    "emb_memcard_close"
+   ],
+   "confidence": {
+    "text+data": 2,
+    "text-range": 7,
+    "data-vote": 4
+   }
+  },
+  {
+   "file": "emb_paste_editor.c",
+   "text": [
+    50176,
+    77948
+   ],
+   "data_sec": 5,
+   "data": [
+    13020,
+    13684
+   ],
+   "anchor_refs": [
+    63876,
+    76564
+   ],
+   "functions": [
+    "fn_3_C400",
+    "fn_3_CE94",
+    "fn_3_D9A0",
+    "fn_3_E5D4",
+    "emblem_paste_disp",
+    "fn_3_F044",
+    "fn_3_F878",
+    "fn_3_F948",
+    "fn_3_F984",
+    "fn_3_FD30",
+    "fn_3_10260",
+    "fn_3_104C4",
+    "fn_3_106FC",
+    "fn_3_10B68",
+    "fn_3_10CB8",
+    "fn_3_113AC",
+    "fn_3_1180C",
+    "fn_3_118BC",
+    "fn_3_11930",
+    "fn_3_11974",
+    "fn_3_11994",
+    "fn_3_11A38",
+    "fn_3_11F60",
+    "fn_3_11FA0",
+    "fn_3_11FB4",
+    "fn_3_11FD0",
+    "fn_3_11FF0",
+    "fn_3_12910",
+    "fn_3_12B14",
+    "fn_3_12E4C",
+    "fn_3_12FD4",
+    "fn_3_1304C",
+    "fn_3_13050",
+    "fn_3_13054",
+    "fn_3_13058",
+    "fn_3_1305C",
+    "fn_3_13060",
+    "fn_3_13064",
+    "fn_3_13068",
+    "fn_3_1306C",
+    "fn_3_13070",
+    "fn_3_13074",
+    "fn_3_13078"
+   ],
+   "confidence": {
+    "text+data": 3,
+    "text-range": 32,
+    "data-vote": 1
+   }
+  },
+  {
+   "file": "emblem.c",
+   "text": [
+    77948,
+    83648
+   ],
+   "data_sec": 5,
+   "data": [
+    13684,
+    13744
+   ],
+   "anchor_refs": [
+    78732,
+    81304,
+    81572,
+    82048,
+    82628
+   ],
+   "functions": [
+    "fn_3_1307C",
+    "fn_3_1308C",
+    "fn_3_130A8",
+    "fn_3_130C8",
+    "fn_3_1338C",
+    "fn_3_1349C",
+    "emblem_maker_calc",
+    "emblem_maker_disp",
+    "fn_3_139F0",
+    "fn_3_13D98",
+    "fn_3_13EA4",
+    "fn_3_14008",
+    "fn_3_1401C",
+    "fn_3_1402C",
+    "fn_3_14064",
+    "fn_3_14074",
+    "fn_3_14080",
+    "fn_3_141A8",
+    "fn_3_142C4",
+    "fn_3_1441C",
+    "fn_3_1443C",
+    "fn_3_1445C",
+    "fn_3_14600",
+    "fn_3_146BC"
+   ],
+   "confidence": {
+    "text+data": 0,
+    "text-range": 27,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "emblem_canvas.c",
+   "text": [
+    83648,
+    87340
+   ],
+   "data_sec": 5,
+   "data": [
+    13744,
+    13744
+   ],
+   "anchor_refs": [],
+   "functions": [
+    "emblem_canvas_draw_hline_clipped",
+    "emblem_canvas_init",
+    "emblem_canvas_set_pixel",
+    "emblem_canvas_get_pixel",
+    "emblem_canvas_draw_hline",
+    "emblem_canvas_swap_pixels",
+    "emblem_canvas_swap_hline",
+    "emblem_canvas_fill_rect"
+   ],
+   "confidence": {
+    "text+data": 0,
+    "text-range": 0,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "editor.c",
+   "text": [
+    87340,
+    94360
+   ],
+   "data_sec": 5,
+   "data": [
+    13744,
+    13760
+   ],
+   "anchor_refs": [
+    87340,
+    87612
+   ],
+   "functions": [
+    "customize_editor_init",
+    "customize_editor_open",
+    "customize_editor_close",
+    "customize_editor_free_previews",
+    "customize_editor_cycle_zoom",
+    "customize_editor_refresh_preview",
+    "customize_editor_draw_window",
+    "customize_editor_draw_checkerboard",
+    "customize_editor_draw_grid",
+    "customize_editor_draw_cursor",
+    "customize_editor_update_canvas"
+   ],
+   "confidence": {
+    "text+data": 6,
+    "text-range": 12,
+    "data-vote": 2
+   }
+  },
+  {
+   "file": "editor_b.c",
+   "text": [
+    94360,
+    99708
+   ],
+   "data_sec": 5,
+   "data": [
+    13760,
+    13848
+   ],
+   "anchor_refs": [],
+   "functions": [
+    "color_picker_init",
+    "color_picker_update",
+    "color_picker_handle_input",
+    "color_picker_set_color",
+    "color_picker_get_color",
+    "color_picker_reset_blend",
+    "color_picker_draw"
+   ],
+   "confidence": {
+    "text+data": 7,
+    "text-range": 0,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "toolkit.c",
+   "text": [
+    99708,
+    115320
+   ],
+   "data_sec": 5,
+   "data": [
+    13848,
+    19380
+   ],
+   "anchor_refs": [
+    99708,
+    105552
+   ],
+   "functions": [
+    "fn_3_1857C",
+    "fn_3_18614",
+    "fn_3_18960",
+    "fn_3_19C50",
+    "fn_3_19C94",
+    "fn_3_19CA4",
+    "fn_3_19CB8",
+    "fn_3_19CCC",
+    "fn_3_19CE0",
+    "fn_3_19D14",
+    "fn_3_19D50",
+    "fn_3_19D88",
+    "fn_3_19DC8",
+    "fn_3_19E40",
+    "fn_3_19EB8",
+    "fn_3_19EFC",
+    "fn_3_19F40",
+    "fn_3_19F7C",
+    "fn_3_19F9C",
+    "fn_3_19FE0",
+    "fn_3_1A024",
+    "fn_3_1A068",
+    "fn_3_1A0F4",
+    "fn_3_1A1B8",
+    "fn_3_1A1D8",
+    "fn_3_1A264",
+    "fn_3_1A2EC",
+    "fn_3_1A488",
+    "fn_3_1A648",
+    "fn_3_1AB34",
+    "fn_3_1ABD8",
+    "fn_3_1ACE4",
+    "fn_3_1ADA4",
+    "fn_3_1AE40",
+    "fn_3_1AEE4",
+    "fn_3_1B008",
+    "fn_3_1B130",
+    "fn_3_1B4BC",
+    "fn_3_1BA20",
+    "fn_3_1BF08"
+   ],
+   "confidence": {
+    "text+data": 13,
+    "text-range": 66,
+    "data-vote": 0
+   }
+  },
+  {
+   "file": "toolkit_b.c",
+   "text": [
+    115320,
+    182508
+   ],
+   "data_sec": 5,
+   "data": [
+    19380,
+    19380
+   ],
+   "anchor_refs": [],
+   "functions": [
+    "fn_3_1C278",
+    "fn_3_1C8D0",
+    "fn_3_1D338",
+    "fn_3_1EC2C",
+    "fn_3_1EFE4",
+    "fn_3_1F81C",
+    "fn_3_1F958",
+    "fn_3_1FF7C",
+    "fn_3_20374",
+    "fn_3_20748",
+    "fn_3_20B3C",
+    "fn_3_21300",
+    "fn_3_225F8",
+    "CD_PartsShopDisp",
+    "fn_3_23724",
+    "fn_3_23A1C",
+    "fn_3_2406C",
+    "fn_3_240A4",
+    "fn_3_240DC",
+    "fn_3_24138",
+    "fn_3_24BC0",
+    "CD_PartsSelDisp",
+    "fn_3_268D0",
+    "fn_3_26A34",
+    "CD_ColChgDisp",
+    "fn_3_278F8",
+    "fn_3_28378",
+    "CD_CarShopDisp",
+    "fn_3_28EBC",
+    "CD_FZCarSelDisp",
+    "CD_SaveNoSel",
+    "fn_3_2A2F8",
+    "CD_ShopTopDisp",
+    "CD_ItemShopDisp",
+    "fn_3_2B750",
+    "fn_3_2B774",
+    "fn_3_2B778",
+    "CustomizeMemcardDisp",
+    "CustomizeTopDisp",
+    "fn_3_2C290",
+    "fn_3_2C73C"
+   ],
+   "confidence": {
+    "text+data": 41,
+    "text-range": 0,
+    "data-vote": 0
+   }
+  }
+ ]
+}
