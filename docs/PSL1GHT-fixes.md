@@ -326,6 +326,19 @@ leave out the check only.
 **Fix to propose:** inline functions in a header that take and return the write pointer, with one reservation by the
 caller. `ps3/gx/rsxcmd.h` has the ones this port needs. `ps3/tests/rsxcmd_test.c` compares them with librsx, word for word.
 
+### 20. The RSX heap's lists are in RSX memory
+
+`rsxHeapInit` (`ppu/librsx/mm.c`) gives `heapInit` the RSX's local memory, so each block's size and links are stored in
+front of the block there. `rsxMemalign` walks the free blocks from the first one, and `rsxFree` reads the neighbours. The
+PPU's reads of that memory are uncached and very slow. A program that allocates once at its start does not notice. One
+that loads and frees textures does: after 15 minutes of F-Zero GX and some thousand freed textures, the time spent on one
+new texture rose from 0.6 ms to between 40 and 80 ms (PS3, 2026-12-24). That the heap is the cause follows from its source
+and from when the rise began; the calls have not been timed by themselves.
+
+**Fix to propose:** keep the blocks' records in main memory, and the free ones in lists by size. The functions stay as they
+are. `ps3/gx/ranges.h` does this for the port, and `ps3/tests/ranges_test.c` tests it. **Hardware test to write:** fill the
+heap with blocks of 4 KB, free every second one, and time `rsxMemalign` of 8 KB before and after.
+
 ## Not shortcomings
 
 - `ppu-gcc` turns on `-fdata-sections` and `-ffunction-sections` by default. Renaming `.data` or `.bss` with `objcopy` then

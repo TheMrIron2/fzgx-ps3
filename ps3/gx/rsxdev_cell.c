@@ -17,6 +17,7 @@
 #include "../os/sys.h"
 #include "../os/udplog.h"
 #include "pool.h"
+#include "ranges.h"
 #include "rsxcmd.h"
 #include "smooth_shared.h"
 
@@ -360,22 +361,52 @@ static bool wait_label(u8 index, u32 value)
     return true;
 }
 
+// All of the RSX's memory that librsx has left, as one block of its heap: that heap's lists are in the RSX's memory, and
+// slow to read (ranges.h).
+#define LOCAL_ALIGN 0x10000u
+static Ranges local;
+static u8* local_mem;
+static u32 local_offset;
+
+static void local_init(void)
+{
+    gcmConfiguration config;
+    u32 size;
+
+    gcmGetConfiguration(&config);
+    for (size = config.localSize & ~(LOCAL_ALIGN - 1); local_mem == NULL && size > LOCAL_ALIGN; ) {
+        size -= LOCAL_ALIGN;
+        local_mem = rsxMemalign(LOCAL_ALIGN, size);
+    }
+    if (local_mem == NULL) {
+        return;
+    }
+    rsxAddressToOffset(local_mem, &local_offset);
+    ranges_init(&local, size);
+    ps3_log("rsxdev: %u KB of the RSX's memory from %08x, of %u KB\n", size >> 10, local_offset, config.localSize >> 10);
+}
+
 void* dev_local_alloc(u32 align, u32 size, u32* offset)
 {
-    void* p = rsxMemalign(align < 64 ? 64 : align, size);
+    u32 at;
 
-    if (p == NULL) {
-        ps3_log("rsxdev: no local memory for %u bytes\n", size);
+    if (local_mem == NULL) {
+        local_init();
+    }
+    at = local_mem != NULL ? ranges_take(&local, size, align) : RANGES_NONE;
+    if (at == RANGES_NONE) {
+        ps3_log("rsxdev: no local memory for %u bytes; %u KB in %u blocks are taken or between them\n", size, local.used >> 10,
+                local.count);
         return NULL;
     }
-    rsxAddressToOffset(p, offset);
-    return p;
+    *offset = local_offset + at;
+    return local_mem + at;
 }
 
 void dev_local_free(void* ptr)
 {
-    if (ptr != NULL) {
-        rsxFree(ptr);
+    if (ptr != NULL && !ranges_give(&local, (u32) ((u8*) ptr - local_mem))) {
+        ps3_log("rsxdev: %p is not a block of the RSX's memory\n", ptr);
     }
 }
 
