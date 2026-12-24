@@ -5191,7 +5191,9 @@ static void scene_end(GpState* s)
 // mean. All of the picture is drawn there, the flat part too: where both samples are the same, the mean is what was drawn.
 static void multi_change(bool on)
 {
-    const u32 pitch = dev_target_pitch(efb->width * 8u), bytes = pitch * efb->height;
+    // The RSX clears whole blocks of lines: a clear of 1273 went at least 3 lines past the end, over the copies' fragment
+    // program, and each copy took 3.6 s. The size of a block is not known; ZCull's areas are 64 lines.
+    const u32 pitch = dev_target_pitch(efb->width * 8u), bytes = pitch * ((efb->height + 63u) & ~63u);
     u32 offset;
     int tries;
 

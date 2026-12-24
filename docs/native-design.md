@@ -109,7 +109,7 @@ The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA,
 
 - **Built, and at 60 on the PS3:** OFF, MLAA and MSAA 2X. In a Sand Ocean replay at 1920x1080 with 16X, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2X 2.3 ms.
 - MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and three SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.8 ms on three SPEs, a hard one 7.4 ms; after 13 ms the rest stays as it was. MLAA NOW has no delay: the RSX waits for the SPEs, 6 ms at the most, which costs about 3 ms more of each picture.
-- Open: MSAA 2X already on when the game starts makes the PS3's RSX take about 3 s a picture. From the menu it works.
+- The RSX clears whole blocks of lines, so a clear can write past the end of a target with two samples: here over the copies' fragment program. Such a target has a multiple of 64 lines of memory. RPCS3 does not show this.
 - MSAA 2X: the EFB has two samples in each pixel, and every copy of it, for shimmer, glow, shadows and the screen, takes the mean with one filtered read. The HUD is drawn there too: its two samples are the same, so it stays as sharp. The EFB's memory cannot become the picture on the screen, as it does without MSAA, so there is one copy more in each picture.
 - Post antialiasing runs before the HUD too, so text stays sharp.
 - TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
