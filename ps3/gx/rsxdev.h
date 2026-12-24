@@ -84,6 +84,11 @@ void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t* offs
 void* dev_surface_take(uint32_t* offset);
 // The holder is done with it. The screen may still show it.
 void dev_surface_give(uint32_t offset);
+// Antialiasing by SPUs. dev_smooth: the picture at offset, of w x h pixels, goes to them once the draws so far are in it, and they
+// write what changes into it while the RSX goes on with others. False when there is no memory or no SPU for it. Only one is
+// worked on: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.
+bool dev_smooth(uint32_t offset, uint32_t w, uint32_t h);
+void dev_smooth_wait(void);
 // The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
 // of a draw's pixels away before the RSX shades them.
 void dev_zcull(uint32_t offset, uint32_t w, uint32_t h);

@@ -18,6 +18,7 @@ enum {
     OPT_LAYERS,        // GX_RSX_COVER
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
     OPT_ANISO,         // gx_rsx_set_aniso
+    OPT_SMOOTH,        // antialiasing: GX_RSX_SMOOTH
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_PERFORMANCE,   // the times in a corner of the screen

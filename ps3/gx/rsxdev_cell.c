@@ -18,6 +18,7 @@
 #include "../os/udplog.h"
 #include "pool.h"
 #include "rsxcmd.h"
+#include "smooth_shared.h"
 
 // Main memory mapped for the RSX: the command buffer, the vertex ring, then what the RSX writes for the PPE. The samples'
 // 32 MB wastes RAM.
@@ -29,6 +30,7 @@
 // Labels below 64 belong to the system.
 #define LABEL_SYNC 200
 #define LABEL_RING 201
+#define LABEL_SMOOTH 202
 #define WAIT_US 2000000
 // Unverified on hardware: the GCM front face whose triangles are clockwise on the screen (window y down).
 #define SCREEN_CW_FRONTFACE GCM_FRONTFACE_CW
@@ -280,8 +282,29 @@ bool dev_debug_dump_stall(void)
     return now;
 }
 
+// The picture for the SPUs, and what they share. NULL until the first dev_smooth.
+#define SMOOTH_SIZE (9u << 20)
+#define SMOOTH_PICTURE 65536u // behind the shared block; a tile also reads a row before and behind the picture
+#define SMOOTH_THRESHOLD 24
+#define SMOOTH_LIMIT_US 13000
+static SmoothShared* smooth;
+static u32 smooth_off, smooth_asked, smooth_late;
+bool smooth_start(SmoothShared* shared);
+
 static void on_vblank(const u32 head)
 {
+    if (smooth != NULL) {
+        volatile u32* label = (volatile u32*) gcmGetLabelAddress(LABEL_SMOOTH);
+        static u32 last;
+        const u32 done = *(volatile u32*) &smooth->done;
+
+        // The SPU writes the label itself. Were that lost, the RSX would wait for good.
+        if (done == last && (s32) (done - *label) > 0) {
+            *label = done;
+            smooth_late++;
+        }
+        last = done;
+    }
     if (vblank_fn != NULL) {
         vblank_fn();
     }
@@ -1107,6 +1130,105 @@ void dev_barrier(void)
 {
     rsxSetWriteBackendLabel(ctx, LABEL_SYNC, ++sync_value);
     rsxSetWaitLabel(ctx, LABEL_SYNC, sync_value);
+}
+
+static bool smooth_open(void)
+{
+    static bool tried;
+    u8 *mem, *bits;
+    const u32 rows = (SMOOTH_DOWN + 2) * SMOOTH_BLOCK, columns = (SMOOTH_DOWN + 4) * SMOOTH_BLOCK;
+
+    if (tried) {
+        return smooth != NULL;
+    }
+    tried = true;
+    mem = memalign(1 << 20, SMOOTH_SIZE);
+    bits = memalign(128, rows + columns);
+    if (mem == NULL || bits == NULL || gcmMapMainMemory(mem, SMOOTH_SIZE, &smooth_off) != 0) {
+        ps3_log("rsxdev: no memory for antialiasing\n");
+        free(mem);
+        free(bits);
+        return false;
+    }
+    memset(mem, 0, SMOOTH_SIZE);
+    memset(bits, 0, rows + columns);
+    smooth = (SmoothShared*) mem;
+    smooth->from = (u32) (uintptr_t) (mem + SMOOTH_PICTURE);
+    smooth->to_pitch = DEV_SURFACE_PITCH;
+    smooth->rows = (u32) (uintptr_t) bits + SMOOTH_BLOCK;
+    smooth->columns = (u32) (uintptr_t) bits + rows + 2 * SMOOTH_BLOCK;
+    smooth->threshold = SMOOTH_THRESHOLD;
+    smooth->label = (u32) (uintptr_t) gcmGetLabelAddress(LABEL_SMOOTH);
+    smooth->limit = (u32) ((u64) ps3_sys_timebase_freq() * SMOOTH_LIMIT_US / 1000000);
+    *(volatile u32*) gcmGetLabelAddress(LABEL_SMOOTH) = 0;
+    if (!smooth_start(smooth)) {
+        ps3_log("rsxdev: no SPU for antialiasing\n");
+        smooth = NULL;
+        return false;
+    }
+    ps3_log("rsxdev: antialiasing on %u SPUs, picture at %p, IO offset %08x\n", smooth->workers, mem, smooth_off);
+    return true;
+}
+
+// Every 5 seconds: how long the pictures took from the RSX's copy to the last tile, and the tiles left.
+static void smooth_log(void)
+{
+    static u32 ticks, pictures, left;
+    const double ms = 1000.0 / ps3_sys_timebase_freq();
+    const u32 n = smooth->done - pictures, t = smooth->ticks;
+    u32 now = 0, i;
+
+    for (i = 0; i < SMOOTH_WORKERS; i++) {
+        now += smooth->worker[i].left;
+    }
+    ps3_log("smooth: %u pictures, %.2f ms each, %.2f the longest so far; %u SPUs; %u half rows of tiles left; label by the PPU %u times\n", n,
+            n != 0 ? (t - ticks) * ms / n : 0.0, smooth->most * ms, smooth->workers, now - left, smooth_late);
+    ticks = t;
+    pictures += n;
+    left = now;
+}
+
+void dev_smooth_wait(void)
+{
+    if (smooth != NULL && smooth_asked != 0) {
+        rsxSetWaitLabel(ctx, LABEL_SMOOTH, smooth_asked);
+    }
+}
+
+bool dev_smooth(u32 offset, u32 w, u32 h)
+{
+    const int i = surface_at(offset);
+    u32 *number, at;
+
+    if (i < 0 || w > SMOOTH_WIDTH || h > SMOOTH_HEIGHT || !smooth_open()) {
+        return false;
+    }
+    if (w != smooth->width || h != smooth->height) {
+        dev_smooth_wait();
+        dev_finish();
+        smooth->width = w;
+        smooth->height = h;
+        memset((void*) (uintptr_t) (smooth->rows - SMOOTH_BLOCK), 0, (2 * SMOOTH_DOWN + 6) * SMOOTH_BLOCK);
+    }
+    number = dev_ring_alloc(16, &at);
+    if (number == NULL) {
+        return false;
+    }
+    dev_smooth_wait();
+    *number = ++smooth_asked;
+    smooth->to[smooth_asked % 4] = (u32) (uintptr_t) surfaces[i].mem;
+    __asm__ volatile("sync" ::: "memory");
+    dev_barrier();
+    // The blit takes 1.0 ms for 1920x1080, the plain copy (rsxSetTransferData) 2.8 and a drawn one 3.6: tools/aabench.
+    rsxSetTransferImage(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_PICTURE, w * 4, 0, 0, offset, DEV_SURFACE_PITCH, 0, 0,
+                        w, h, 4);
+    dev_barrier();
+    rsxSetTransferData(ctx, GCM_TRANSFER_MAIN_TO_MAIN, smooth_off, 16, at, 16, 4, 1);
+    flush();
+    if (smooth_asked % 300 == 0) {
+        smooth_log();
+    }
+    return true;
 }
 
 void* dev_main_alloc(u32 size)

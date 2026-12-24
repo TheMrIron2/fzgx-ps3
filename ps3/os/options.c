@@ -19,6 +19,7 @@ static const char* const memories[] = { "RSX MEMORY", "MAIN MEMORY" };
 static const char* const unseen[] = { "DRAWN", "DROPPED", "MARKED" };
 static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
 static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
+static const char* const smooth_ways[] = { "OFF", "MLAA" };
 static const char* const button_sets[] = { "AUTO", "GAMECUBE", "PLAYSTATION" };
 static const char* const off_on[] = { "OFF", "ON" };
 
@@ -47,6 +48,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                   { "AT 1920X1080, 2X DRAWS A TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 1 },
     [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
                     { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
+    [OPT_SMOOTH] = { "antialiasing", "ANTIALIASING",
+                     { "SPES SMOOTH THE EDGES. THE 3D IS", "SHOWN ONE PICTURE LATER." }, smooth_ways, 2, 0 },
     [OPT_BUTTONS] = { "buttons", "BUTTONS",
                       { "THE BUTTONS THAT TEXTS SHOW. AUTO:", "THOSE OF THE PAD USED LAST." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
@@ -60,7 +63,7 @@ static bool loaded;
 
 static void load(void)
 {
-    char text[256];
+    char text[384];
     bool any = ps3_sys_setting("options", text, sizeof(text));
     int i;
 
@@ -95,7 +98,7 @@ void ps3_option_set(int option, int v)
 
 void ps3_options_save(void)
 {
-    char text[256];
+    char text[384];
     int i, n = 0;
 
     for (i = 0; i < OPT_COUNT; i++) {
@@ -156,7 +159,8 @@ void ps3_options_apply(void)
     gx_rsx_set_ways((ps3_option(OPT_SHADERS) ? GX_RSX_SHORT_PROGRAMS : 0) | (ps3_option(OPT_TILES) ? GX_RSX_TILED : 0) |
                     (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0) | (ps3_option(OPT_SOLID) ? GX_RSX_SOLID : 0) |
                     (ps3_option(OPT_LAYERS) ? GX_RSX_COVER : 0) | (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) |
-                    (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0));
+                    (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
+                    (ps3_option(OPT_SMOOTH) ? GX_RSX_SMOOTH : 0));
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);

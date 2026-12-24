@@ -75,6 +75,8 @@ typedef struct GpBackend {
     void (*glow)(GpState* s, u32 step, const float bounds[6]);
     // ps3_gx_wipe.
     void (*wipe)(GpState* s, u32 argb);
+    // ps3_gx_scene_end.
+    void (*scene_end)(GpState* s);
 } GpBackend;
 
 // One draw of a display list (gp_list_draws).
@@ -105,6 +107,8 @@ void ps3_gx_veil(int on);
 // The game thread only, not in a display list: a rectangle of one colour at the far plane over the whole viewport, as far as
 // the scissor goes, written as the colour and depth modes say but whatever the depth test. Without a draw.
 void ps3_gx_wipe(u32 argb);
+// The game thread only, not in a display list: the 3D of the picture is done. What follows is flat and lies over it.
+void ps3_gx_scene_end(void);
 // Additive layers close behind each other, as an engine's flame, for the RSX to add up at a smaller size. The game draws the
 // same layers twice: after GLOW_JOIN and again after GLOW_REST, then GLOW_END. The first are added up, and laid over
 // the picture in one draw where it is behind all of them; the second only count where it is between them, so that every

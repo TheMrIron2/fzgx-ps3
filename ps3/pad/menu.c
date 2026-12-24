@@ -78,7 +78,7 @@ static const struct {
     int n, rows[6];
 } pages[] = {
     { "PS3 OPTIONS", 5, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE } },
-    { "GRAPHICS", 3, { OPT_LAYERS, OPT_HUD, OPT_ANISO } },
+    { "GRAPHICS", 4, { OPT_LAYERS, OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 

@@ -5072,6 +5072,92 @@ u32 gx_rsx_peek_z(u32 x, u32 y)
     return z;
 }
 
+// GX_RSX_SMOOTH. Where the 3D of a picture ends (ps3_gx_scene_end), it goes to the SPUs, and the EFB takes the 3D of the picture
+// before, which they have done by now. The flat part of the new picture is drawn over that one: it is as early as without
+// antialiasing, the 3D is one picture later, and the RSX need not wait.
+static struct {
+    void* mem; // NULL: none
+    u32 offset;
+    u16 width, height;
+    u32 at; // stats.xfb_copies when it was made
+} scene;
+
+static void scene_drop(void)
+{
+    if (scene.mem != NULL) {
+        // The SPUs may be writing to it still.
+        dev_smooth_wait();
+        dev_surface_give(scene.offset);
+        scene.mem = NULL;
+    }
+}
+
+static void scene_end(GpState* s)
+{
+    void* next;
+    u32 offset;
+    // The lines that are shown: the EFB has more.
+    const u16 height = (u16) efb_line(448);
+
+    (void) s;
+    batch_flush();
+    // Nothing drawn: a flat picture has nothing to smooth, and need not come later.
+    if (!(ways & GX_RSX_SMOOTH) || veil.on || efb_box[2] <= efb_box[0]) {
+        scene_drop();
+        return;
+    }
+    // A scene of some pictures ago would flash up.
+    if (scene.mem != NULL && (scene.width != efb->width || scene.height != height || scene.at + 1 != stats.xfb_copies)) {
+        scene_drop();
+    }
+    wipes_due(0, 0, efb->width, height);
+    dev_time_kind(DEV_KIND_COPY);
+    if (!dev_smooth(efb_target.color_offset, efb->width, height)) {
+        scene_drop();
+        return;
+    }
+    if (scene.mem != NULL) {
+        next = scene.mem;
+        offset = scene.offset;
+        dev_barrier();
+    } else {
+        // The first: this scene is shown twice, and the RSX waits for it this once.
+        DevTexture src;
+
+        next = dev_surface_take(&offset);
+        memset(&src, 0, sizeof(src));
+        src.offset = efb_target.color_offset;
+        src.pitch = EFB_PITCH;
+        src.width = efb->width;
+        src.height = height;
+        src.levels = 1;
+        src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
+        src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
+        dev_smooth_wait();
+        dev_barrier();
+        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        {
+            DevTarget dst = { offset, EFB_PITCH, 0, 0, efb->width, height };
+
+            pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height, 7, 0.5f);
+        }
+        dev_barrier();
+        fp_current = NULL;
+        tex_forget();
+    }
+    scene.mem = efb_color;
+    scene.offset = efb_target.color_offset;
+    scene.width = efb->width;
+    scene.height = height;
+    scene.at = stats.xfb_copies;
+    efb_color = next;
+    efb_target.color_offset = offset;
+    copies_unread = false;
+    efb_bound = false;
+    memo.state_ok = false;
+    efb_touch(0, 0, efb->width, height);
+}
+
 // Between two pictures: a new size or other ways, with an EFB as gx_rsx_init leaves it.
 static void efb_change(void)
 {
@@ -5678,7 +5764,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown, veil_set, glow_step, wipe };
+                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end };
 
 const GpBackend* gx_rsx_backend(void)
 {

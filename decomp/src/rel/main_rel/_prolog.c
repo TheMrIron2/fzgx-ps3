@@ -105,6 +105,7 @@ extern void fn_8006FEFC(void);
 extern u32 fn_1_A8DC4(void);
 #ifdef TARGET_PS3
 extern void ps3_bench_seed(u32 *seed); /* ps3/os/bench.h */
+extern void ps3_gx_scene_end(void); /* ps3/gx/gp.h */
 #include "../../../../ps3/os/late.h"
 #endif
 extern void fn_8006FFC4(s32);
@@ -503,6 +504,9 @@ void _prolog(void) {
             bg_cas_noop_a();
             bg_cas_noop_b();
         }
+#ifdef TARGET_PS3
+        ps3_gx_scene_end();
+#endif
         if (lbl_801A66BB == 0) {
             fn_1_79654();
         }

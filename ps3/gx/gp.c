@@ -660,6 +660,12 @@ static bool run_command(Src* s, bool in_list)
     case OP_PS3_UNSEEN:
         gp_list_unseen = true;
         break;
+    case OP_PS3_SCENE_END:
+        if (backend->scene_end != NULL) {
+            ps3_diag_at.gp_site = "scene end";
+            backend->scene_end(&state);
+        }
+        break;
     case OP_PS3_WIPE:
         if ((p = take(s, 4)) == NULL) {
             return false;
@@ -810,6 +816,11 @@ void gp_post_mem_changed(const void* p, u32 size)
     __GXPipe_u8(OP_PS3_MEM_CHANGED);
     __GXPipe_u32(paddr);
     __GXPipe_u32(size);
+}
+
+void ps3_gx_scene_end(void)
+{
+    __GXPipe_u8(OP_PS3_SCENE_END);
 }
 
 void ps3_gx_wipe(u32 argb)

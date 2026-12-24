@@ -422,6 +422,16 @@ static bool surface_busy(int i)
     return surfaces[i].shown != 0 && surfaces[i].shown + 2 > surface_shown;
 }
 
+// The picture stays as it is: here it only counts that each comes one later.
+bool dev_smooth(u32 offset, u32 w, u32 h)
+{
+    return true;
+}
+
+void dev_smooth_wait(void)
+{
+}
+
 void* dev_surface_take(u32* offset)
 {
     int i, best = -1;
