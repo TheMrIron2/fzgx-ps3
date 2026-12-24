@@ -3617,7 +3617,12 @@ void fn_4_4DF8(void) {
                 fn_1_4AE0C("%s%s\n", OPTION_ROW_TEXT(lbl_4_data_182C[i]), name);
             } else {
                 fn_1_4AE0C(lbl_4_data_1210, OPTION_ROW_TEXT(lbl_4_data_182C[i]), name);
+#ifdef TARGET_PS3
+                /* The table's whole numbers let the dots, 16.8 wide each, end up to 0.8 apart: 2 pixels at 1080 lines. */
+                fn_1_496FC(348.8f - 43.0f - 16.8f * (strlen(lbl_4_data_16B4[i].text) / 2), lbl_4_data_16B4[i].y);
+#else
                 fn_1_496FC(lbl_4_data_16B4[i].x - 43, lbl_4_data_16B4[i].y);
+#endif
                 fn_1_4AE0C(lbl_4_data_1210, lbl_4_data_16B4[i].text);
                 fn_1_4955C(0.7f, 0.8333333f);
                 fn_1_4AE0C("%s\n", name);
