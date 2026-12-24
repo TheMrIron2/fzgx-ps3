@@ -33,8 +33,8 @@ enum { ROWS_SIZE = (DOWN + 2) * BLOCK, COLUMNS_SIZE = (DOWN + 4) * BLOCK };
 extern const u8 aa_spu_elf[], quad_vpo[], quad_fpo[];
 static gcmContextData* context;
 static videoResolution screen;
-static u32 *buffers[2], offsets[2], local, frame, label;
-static void* local_picture;
+static u32 *buffers[2], offsets[2], local, tiled, frame, label;
+static void* tiled_picture;
 static u32 *scene, *copied, *done;
 static u8 *rows, *columns;
 static Job jobs[MOST];
@@ -48,7 +48,7 @@ static volatile int quit, closed;
 
 static void note(int show, const char* fmt, ...)
 {
-    char s[256];
+    char s[600];
     va_list ap;
 
     va_start(ap, fmt);
@@ -83,7 +83,7 @@ static double milliseconds(u64 ticks)
 }
 
 // The scene with n SPUs, the changed pixels to a picture that holds the scene already. The milliseconds for a picture.
-static double run(u32* to, int n, int threshold, char* parts, size_t size)
+static double run(void* to, u32 to_pitch, int n, int threshold, char* parts, size_t size)
 {
     sysSpuThreadGroupAttribute group_attr = { 0 };
     sys_spu_group_t group;
@@ -91,7 +91,7 @@ static double run(u32* to, int n, int threshold, char* parts, size_t size)
     u32 cause, status, slowest = 0;
     Job sum = { 0 };
     double scale;
-    int i;
+    int i, k;
     s32 r;
 
     memset(shared, 0, sizeof(shared));
@@ -103,7 +103,7 @@ static double run(u32* to, int n, int threshold, char* parts, size_t size)
         sysSpuThreadArgument arg = { 0 };
 
         jobs[i] = (Job) { (u32) (uintptr_t) scene, (u32) (uintptr_t) to, (u32) (uintptr_t) (rows + BLOCK),
-                          (u32) (uintptr_t) (columns + 2 * BLOCK), (u32) (uintptr_t) shared, threshold, REPEATS };
+                          (u32) (uintptr_t) (columns + 2 * BLOCK), (u32) (uintptr_t) shared, to_pitch, threshold, REPEATS };
         sysSpuThreadAttributeInitialize(attr);
         sysSpuThreadAttributeName(attr, "aa");
         sysSpuThreadArgumentInitialize(arg);
@@ -126,10 +126,15 @@ static double run(u32* to, int n, int threshold, char* parts, size_t size)
         sum.read += jobs[i].read;
         sum.written += jobs[i].written;
         sum.runs += jobs[i].runs;
+        sum.blended += jobs[i].blended;
+        for (k = 0; k < 5; k++) {
+            sum.parts[k] += jobs[i].parts[k];
+        }
     }
     scale = milliseconds(1000000) / 1000000 / REPEATS;
-    snprintf(parts, size, "work of all: edges %.2f ms, tiles %.2f ms, DMA waits in them %.2f ms; tiles read %u of %u, written %u KB, runs %u",
-             sum.edges * scale, sum.tiles * scale, sum.wait * scale, sum.read, ACROSS * DOWN, sum.written / 4, sum.runs);
+    snprintf(parts, size, "work of all: edges %.2f ms, tiles %.2f ms, DMA waits in them %.2f ms; tiles read %u of %u, written %u KB, runs %u, vectors %u; rows %.2f, columns %.2f, turning %.2f, reading %.2f, blending %.2f",
+             sum.edges * scale, sum.tiles * scale, sum.wait * scale, sum.read, ACROSS * DOWN, sum.written / 4, sum.runs, sum.blended,
+             sum.parts[0] * scale, sum.parts[1] * scale, sum.parts[2] * scale, sum.parts[3] * scale, sum.parts[4] * scale);
     return slowest * scale;
 }
 
@@ -207,7 +212,7 @@ static void finish(void)
 }
 
 // A picture drawn as a texture on a quad.
-static void draw_copy(u8 to_location, u32 to, u8 from_location, u32 from, u32 width, u32 height, u32 to_pitch)
+static void draw_copy(u8 to_location, u32 to, u32 to_pitch, u8 format, u32 from, u32 from_pitch, u32 width, u32 height)
 {
     static const f32 corners[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } };
     static u32 fp_offset;
@@ -227,7 +232,7 @@ static void draw_copy(u8 to_location, u32 to, u8 from_location, u32 from, u32 wi
         memcpy(p, ucode, size);
         rsxAddressToOffset(p, &fp_offset);
     }
-    sf.colorFormat = GCM_SURFACE_X8R8G8B8;
+    sf.colorFormat = format;
     sf.colorTarget = GCM_SURFACE_TARGET_0;
     sf.colorLocation[0] = to_location;
     sf.colorOffset[0] = to;
@@ -261,8 +266,8 @@ static void draw_copy(u8 to_location, u32 to, u8 from_location, u32 from, u32 wi
     t.width = width;
     t.height = height;
     t.depth = 1;
-    t.location = from_location;
-    t.pitch = PITCH;
+    t.location = GCM_LOCATION_RSX;
+    t.pitch = from_pitch;
     t.offset = from;
     rsxInvalidateTextureCache(context, GCM_INVALIDATE_TEXTURE);
     rsxLoadTexture(context, 0, &t);
@@ -284,26 +289,77 @@ static void draw_copy(u8 to_location, u32 to, u8 from_location, u32 from, u32 wi
     rsxDrawVertexEnd(context);
 }
 
-// The RSX's copy of a picture, in milliseconds; mode DRAWN: from local memory to main memory, by drawing it.
-enum { DRAWN = 100 };
-static double copy_time(int mode, u32 to, u32 from)
+// The ways for the RSX to copy a picture from local memory to main memory.
+enum { COPIED, LONG_LINES, BLITTED, DRAWN, TILED, TILED_DRAWN, BYTES, SCENE, SCENE_AND_COPY, WAYS };
+enum { TILE_PITCH = 8192, TILE_SIZE = TILE_PITCH * 1088 };
+static const char* const ways[WAYS] = { "plain copy", "copied in lines of 2 MB", "blitted", "drawn", "copied from a tiled region",
+                                        "drawn from a tiled region", "drawn as one byte a pixel", "(4 pictures drawn in video memory)",
+                                        "(those and a plain copy)" };
+
+static void copy(int way, u32 to)
 {
-    const volatile gcmReportData* r = gcmGetReportDataAddress(0);
     int i;
 
-    finish();
-    rsxSetTimeStamp(context, 0);
-    for (i = 0; i < REPEATS; i++) {
-        if (mode == DRAWN) {
-            draw_copy(GCM_LOCATION_CELL, to, GCM_LOCATION_RSX, from, WIDTH, HEIGHT, PITCH);
-        } else {
-            rsxSetTransferData(context, mode, to, PITCH, from, PITCH, PITCH, HEIGHT);
+    switch (way) {
+    case LONG_LINES:
+        for (i = 0; i < SIZE; i += 2 << 20) {
+            rsxSetTransferData(context, GCM_TRANSFER_LOCAL_TO_MAIN, to + i, 2 << 20, local + i, 2 << 20,
+                               SIZE - i < 2 << 20 ? SIZE - i : 2 << 20, 1);
         }
+        break;
+    case BLITTED:
+        rsxSetTransferImage(context, GCM_TRANSFER_LOCAL_TO_MAIN, to, PITCH, 0, 0, local, PITCH, 0, 0,
+                            WIDTH, HEIGHT, 4);
+        break;
+    case DRAWN:
+        draw_copy(GCM_LOCATION_CELL, to, PITCH, GCM_SURFACE_X8R8G8B8, local, PITCH, WIDTH, HEIGHT);
+        break;
+    case TILED:
+        rsxSetTransferData(context, GCM_TRANSFER_LOCAL_TO_MAIN, to, PITCH, tiled, TILE_PITCH, PITCH, HEIGHT);
+        break;
+    case TILED_DRAWN:
+        draw_copy(GCM_LOCATION_CELL, to, PITCH, GCM_SURFACE_X8R8G8B8, tiled, TILE_PITCH, WIDTH, HEIGHT);
+        break;
+    case BYTES:
+        draw_copy(GCM_LOCATION_CELL, to, WIDTH, GCM_SURFACE_B8, local, PITCH, WIDTH, HEIGHT);
+        break;
+    case SCENE:
+    case SCENE_AND_COPY:
+        // Does the copy go on beside drawing?
+        for (i = 0; i < 4; i++) {
+            draw_copy(GCM_LOCATION_RSX, offsets[0], screen.width * 4, GCM_SURFACE_X8R8G8B8, local, PITCH, screen.width < WIDTH ? screen.width : WIDTH, screen.height);
+        }
+        if (way == SCENE) {
+            break;
+        }
+        // Fall through.
+    default:
+        rsxSetTransferData(context, GCM_TRANSFER_LOCAL_TO_MAIN, to, PITCH, local, PITCH, PITCH, HEIGHT);
     }
-    rsxSetWaitForIdle(context);
-    rsxSetTimeStamp(context, 1);
-    finish();
-    return (r[1].timer - r[0].timer) / 1e6 / REPEATS;
+}
+
+static void time_copies(void)
+{
+    const volatile gcmReportData* r = gcmGetReportDataAddress(0);
+    u32 to;
+    int way, i, differ;
+
+    rsxAddressToOffset(copied, &to);
+    for (way = 0; way < WAYS; way++) {
+        memset(copied, 0, SIZE);
+        finish();
+        rsxSetTimeStamp(context, 0);
+        for (i = 0; i < REPEATS; i++) {
+            copy(way, to);
+        }
+        rsxSetWaitForIdle(context);
+        rsxSetTimeStamp(context, 1);
+        finish();
+        for (i = 0, differ = 0; i < WIDTH * HEIGHT; i++) {
+            differ += ((copied[i] ^ scene[i]) & 0xFFFFFF) != 0;
+        }
+        note(0, "aa: RSX to main memory, %s: %.2f ms, %d pixels differ", ways[way], (r[1].timer - r[0].timer) / 1e6 / REPEATS, differ);
+    }
 }
 
 static void show(const u32* picture)
@@ -348,48 +404,55 @@ static void init_screen(void* io)
         rsxAddressToOffset(buffers[i], &offsets[i]);
         gcmSetDisplayBuffer(i, offsets[i], config.pitch, screen.width, screen.height);
     }
-    local_picture = rsxMemalign(4096, SIZE);
-    rsxAddressToOffset(local_picture, &local);
+    rsxAddressToOffset(rsxMemalign(4096, SIZE), &local);
+    tiled_picture = rsxMemalign(65536, TILE_SIZE);
+    rsxAddressToOffset(tiled_picture, &tiled);
+    i = gcmSetTileInfo(0, GCM_LOCATION_RSX, tiled, TILE_SIZE, TILE_PITCH, GCM_COMPMODE_DISABLED, 0, 0);
+    i = i != 0 ? i : gcmBindTile(0);
+    if (i != 0) {
+        note(1, "No tiled region: %08x", i);
+    }
 }
 
-// The scene to where the RSX finds it, and the SPUs' changes on top: done in main memory, or the picture in local memory.
-static void hand_over(u32* to)
+// The scene to where the SPUs' changes go on top.
+static void hand_over(int mode, u32 to, u32 pitch)
 {
-    u32 a, b;
+    u32 a;
 
     rsxAddressToOffset(scene, &a);
-    if (to == done) {
-        rsxAddressToOffset(done, &b);
-        rsxSetTransferData(context, GCM_TRANSFER_MAIN_TO_MAIN, b, PITCH, a, PITCH, PITCH, HEIGHT);
-    } else {
-        rsxSetTransferData(context, GCM_TRANSFER_MAIN_TO_LOCAL, local, PITCH, a, PITCH, PITCH, HEIGHT);
-    }
+    rsxSetTransferData(context, mode, to, pitch, a, PITCH, PITCH, HEIGHT);
     finish();
 }
 
 static void measure(const char* name)
 {
-    char parts[256];
-    int n;
+    char parts[512];
+    int n, i, differ;
+    double ms;
+    u32 to;
 
-    hand_over(done);
-    note(0, "aa: %s, 1 SPU, no edges: %.2f ms; %s", name, run(done, 1, NEVER, parts, sizeof(parts)), parts);
+    rsxAddressToOffset(done, &to);
+    hand_over(GCM_TRANSFER_MAIN_TO_MAIN, to, PITCH);
+    ms = run(done, PITCH, 1, NEVER, parts, sizeof(parts));
+    note(0, "aa: %s, 1 SPU, no edges: %.2f ms; %s", name, ms, parts);
     for (n = 1; n <= MOST; n++) {
-        const double ms = run(done, n, 24, parts, sizeof(parts));
-
+        ms = run(done, PITCH, n, 24, parts, sizeof(parts));
         note(n != 2 && n != 4, "%s, %d SPU%s: %.1f ms", name, n, n > 1 ? "s" : "", ms);
         note(0, "aa: %.2f ms; %s", ms, parts);
         sysUtilCheckCallback();
     }
-    for (n = 1; n <= MOST; n += 2) {
-        double ms;
-
-        hand_over(local_picture);
-        ms = run(local_picture, n, 24, parts, sizeof(parts));
-        note(n == 3, "%s, %d SPU%s, to video memory: %.1f ms", name, n, n > 1 ? "s" : "", ms);
-        note(0, "aa: %.2f ms; %s", ms, parts);
-        sysUtilCheckCallback();
+    // Where the game draws: is a tiled region in order for the SPUs too?
+    hand_over(GCM_TRANSFER_MAIN_TO_LOCAL, tiled, TILE_PITCH);
+    ms = run(tiled_picture, TILE_PITCH, 3, 24, parts, sizeof(parts));
+    rsxAddressToOffset(copied, &to);
+    memset(copied, 0, SIZE);
+    copy(TILED, to);
+    rsxSetWaitForIdle(context);
+    finish();
+    for (i = 0, differ = 0; i < WIDTH * HEIGHT; i++) {
+        differ += ((copied[i] ^ done[i]) & 0xFFFFFF) != 0;
     }
+    note(0, "aa: 3 SPUs, to a tiled region: %.2f ms, %d pixels differ; %s", ms, differ, parts);
 }
 
 int main(int argc, char** argv)
@@ -398,7 +461,7 @@ int main(int argc, char** argv)
     char path[256];
     FILE* f;
     s32 r;
-    u32 in, i;
+    u32 in;
 
     sysModuleLoad(SYSMODULE_NET);
     netInitialize();
@@ -423,17 +486,10 @@ int main(int argc, char** argv)
     memset(columns, 0, COLUMNS_SIZE);
     note(0, "aa: test of antialiasing on SPUs, 1920x1080, %d pictures each", REPEATS);
 
-    rsxAddressToOffset(copied, &in);
     draw_scene(300, 0);
-    hand_over(local_picture);
-    note(1, "RSX copy to main memory: %.2f ms", copy_time(GCM_TRANSFER_LOCAL_TO_MAIN, in, local));
-    note(0, "aa: the copy is %s", memcmp(copied, scene, SIZE) == 0 ? "the same" : "NOT the same");
-    memset(copied, 0, SIZE);
-    note(1, "The same, drawn: %.2f ms", copy_time(DRAWN, in, local));
-    for (r = 0, i = 0; i < WIDTH * HEIGHT; i++) {
-        r += (copied[i] ^ scene[i]) << 8 != 0;
-    }
-    note(0, "aa: drawn, %d pixels differ", r);
+    hand_over(GCM_TRANSFER_MAIN_TO_LOCAL, local, PITCH);
+    hand_over(GCM_TRANSFER_MAIN_TO_LOCAL, tiled, TILE_PITCH);
+    time_copies();
 
     r = sysSpuInitialize(6, 0);
     r = sysSpuImageImport(&image, aa_spu_elf, SPU_IMAGE_PROTECT);

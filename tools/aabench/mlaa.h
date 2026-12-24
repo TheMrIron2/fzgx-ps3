@@ -18,10 +18,12 @@ typedef struct Job {
     uint32_t from, to;            // the picture in main memory, X8R8G8B8, and where the changed pixels go
     uint32_t rows, columns;       // the bits: rows of tiles 0 on; a zero one before and behind for rows, two for columns
     uint32_t shared;              // a Shared for each repeat, zero
-    uint32_t threshold, repeats;
+    uint32_t to_pitch, threshold, repeats;
     // Out, for all repeats: timebase ticks in all, for edges, for tiles, waiting for DMA; and of the last: tiles read, rows of
     // tiles written, runs.
     uint32_t ticks, edges, tiles, wait, read, written, runs;
-    uint32_t pad[18];
+    uint32_t blended;             // vectors of four pixels
+    uint32_t parts[5];            // of the ticks for tiles: weights along rows, along columns, turning, reading, blending
+    uint32_t pad[11];
 } __attribute__((aligned(128))) Job;
 #endif

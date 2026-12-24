@@ -402,7 +402,7 @@ static inline uint32_t word_of(V v)
     return spu_extract(spu_orx((vec_uint4) v), 0);
 }
 
-// Row r of the tile, blended.
+// A row of the tile, blended. The weights have a byte for each pixel: 4 vectors for each neighbour.
 static inline void blend(const V* in, V* out, const V* down, const V* up, const V* right, const V* left)
 {
     const V high = { 16, 0, 16, 1, 16, 2, 16, 3, 16, 4, 16, 5, 16, 6, 16, 7 };
@@ -411,58 +411,63 @@ static inline void blend(const V* in, V* out, const V* down, const V* up, const 
     const V first = { 16, 0, 16, 0, 16, 0, 16, 0, 16, 1, 16, 1, 16, 1, 16, 1 };
     const V before = { 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27 };
     const V behind = { 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19 };
-    int k, i;
+    const V none = spu_splats((uint8_t) 0);
+    V w[4][4], much = none;
+    uint32_t todo = 0;
+    int k;
 
-    for (k = 0; k < 4; k++, in += 4, out += 4) {
-        V wd = down[k], wu = up[k], wr = right[k], wl = left[k];
-        const V rows = spu_or(wd, wu), columns = spu_or(wr, wl), any = spu_or(rows, columns);
-        V much;
-        uint32_t left_over;
-        int in_rows, in_columns;
+#pragma GCC unroll 4
+    for (k = 0; k < 4; k++) {
+        const V d = down[k], u = up[k], r = right[k], l = left[k];
 
-        out[0] = in[0], out[1] = in[1], out[2] = in[2], out[3] = in[3];
-        if (word_of(any) == 0) {
-            continue;
-        }
-        // Together at most a whole pixel.
-        much = spu_cmpgt(spu_avg(spu_avg(wd, wu), spu_avg(wr, wl)), 62);
-        if (__builtin_expect(word_of(much) != 0, 0)) {
-            const V halved = spu_splats((uint8_t) 0x7F);
+        w[k][0] = d, w[k][1] = u, w[k][2] = r, w[k][3] = l;
+        out[k * 4] = in[k * 4], out[k * 4 + 1] = in[k * 4 + 1], out[k * 4 + 2] = in[k * 4 + 2], out[k * 4 + 3] = in[k * 4 + 3];
+        // A bit for each vector of four pixels with nothing to do.
+        todo = todo << 4 | spu_extract(spu_gather(spu_cmpeq((vec_uint4) spu_or(spu_or(d, u), spu_or(r, l)), 0)), 0);
+        much = spu_or(much, spu_cmpgt(spu_avg(spu_avg(d, u), spu_avg(r, l)), 62));
+    }
+    // Together at most a whole pixel.
+    if (__builtin_expect(word_of(much) != 0, 0)) {
+        const V halved = spu_splats((uint8_t) 0x7F);
 
-#define HALVE(w) w = spu_sel(w, spu_and((V) spu_rlmask((vec_ushort8) w, -1), halved), much)
-            HALVE(wd);
-            HALVE(wu);
-            HALVE(wr);
-            HALVE(wl);
-        }
-        in_rows = word_of(rows) != 0;
-        in_columns = word_of(columns) != 0;
-        // A bit for each vector of four pixels with anything to do.
-        left_over = ~spu_extract(spu_gather(spu_cmpeq((vec_uint4) any, 0)), 0) & 15;
-        while (left_over != 0) {
-            V c, w0, w1;
-            vec_short8 a, b;
-
-            i = leading(left_over) - 28;
-            left_over &= ~(8u >> i);
-            c = in[i];
-            w0 = (V) spu_add((vec_ushort8) first, spu_splats((uint16_t) (i * 4)));
-            w1 = (V) spu_add((vec_ushort8) w0, spu_splats((uint16_t) 2));
-            a = spu_add(spu_sl((vec_short8) spu_shuffle(c, spu_splats((uint8_t) 0), high), 8), spu_splats((int16_t) 128));
-            b = spu_add(spu_sl((vec_short8) spu_shuffle(c, spu_splats((uint8_t) 0), low), 8), spu_splats((int16_t) 128));
-            if (in_rows) {
-                a = taken(a, c, in[i + IN], in[i - IN], wd, wu, high, w0);
-                b = taken(b, c, in[i + IN], in[i - IN], wd, wu, low, w1);
-            }
-            if (in_columns) {
-                const V n = spu_shuffle(c, in[i + 1], behind), p = spu_shuffle(in[i - 1], c, before);
-
-                a = taken(a, c, n, p, wr, wl, high, w0);
-                b = taken(b, c, n, p, wr, wl, low, w1);
-            }
-            out[i] = spu_shuffle((V) a, (V) b, tops);
+        for (k = 0; k < 4; k++) {
+            much = spu_cmpgt(spu_avg(spu_avg(down[k], up[k]), spu_avg(right[k], left[k])), 62);
+#define HALVE(n) w[k][n] = spu_sel(w[k][n], spu_and((V) spu_rlmask((vec_ushort8) w[k][n], -1), halved), much)
+            HALVE(0);
+            HALVE(1);
+            HALVE(2);
+            HALVE(3);
         }
     }
+    todo = ~todo & 0xFFFF;
+    do {
+        const int i = leading(todo) - 16;
+        const V *p = in + i, *v = w[i >> 2];
+        const V c = p[0], n = spu_shuffle(c, p[1], behind), b = spu_shuffle(p[-1], c, before);
+        const V w0 = (V) spu_add((vec_ushort8) first, spu_splats((uint16_t) ((i & 3) * 4)));
+        const V w1 = (V) spu_add((vec_ushort8) w0, spu_splats((uint16_t) 2));
+        const vec_short8 half = spu_splats((int16_t) 128);
+        vec_short8 s0 = spu_add(spu_sl((vec_short8) spu_shuffle(c, none, high), 8), half);
+        vec_short8 s1 = spu_add(spu_sl((vec_short8) spu_shuffle(c, none, low), 8), half);
+
+        todo &= ~(0x8000u >> i);
+        s0 = taken(s0, c, p[IN], p[-IN], v[0], v[1], high, w0);
+        s0 = taken(s0, c, n, b, v[2], v[3], high, w0);
+        s1 = taken(s1, c, p[IN], p[-IN], v[0], v[1], low, w1);
+        s1 = taken(s1, c, n, b, v[2], v[3], low, w1);
+        out[i] = spu_shuffle((V) s0, (V) s1, tops);
+        job.blended++;
+    } while (todo != 0);
+}
+
+// Ticks since the last call go to a part.
+static uint32_t last;
+static inline void part(int i)
+{
+    const uint32_t now = spu_read_decrementer();
+
+    job.parts[i] += last - now;
+    last = now;
 }
 
 static void tiles(int unit)
@@ -487,6 +492,7 @@ static void tiles(int unit)
         uint64_t some = 0;
         int in_rows = 0, in_columns = 0;
 
+        last = spu_read_decrementer();
         for (r = 0; r <= TILE; r++) {
             some |= *(const uint64_t*) ((const uint8_t*) m.t.rows[r + 1][0] + x / 8);
         }
@@ -496,6 +502,7 @@ static void tiles(int unit)
                                 (const uint32_t*) m.t.rows[r + 1][1], x, r > 0 ? m.t.down[r - 1] : m.t.down[TILE], m.t.up[r]);
             }
         }
+        part(0);
         for (c = 0; c <= TILE; c++) {
             const int j = n * TILE + 2 + c;
 
@@ -523,6 +530,7 @@ static void tiles(int unit)
                 p[0] = p[1] = p[2] = p[3] = none;
             }
         }
+        part(1);
         if (!in_rows && !in_columns) {
             continue;
         }
@@ -553,7 +561,9 @@ static void tiles(int unit)
                 }
             }
         }
+        part(2);
         wait(1 << 0 | 1 << (at + 1));
+        part(3);
         for (r = 0, k = 0; r < TILE; r++) {
             const V *d = m.t.down[r], *u = m.t.up[r], *o = m.t.turned[0][r], *l = m.t.turned[1][r];
             V any = spu_or(spu_or(spu_or(d[0], d[1]), spu_or(d[2], d[3])), spu_or(spu_or(u[0], u[1]), spu_or(u[2], u[3])));
@@ -564,7 +574,7 @@ static void tiles(int unit)
                 put_list[at][k].notify = 0;
                 put_list[at][k].reserved = 0;
                 put_list[at][k].size = TILE * 4;
-                put_list[at][k].eal = job.to + (t * TILE + r) * PITCH + x * 4;
+                put_list[at][k].eal = job.to + (t * TILE + r) * job.to_pitch + x * 4;
                 k++;
             }
         }
@@ -573,6 +583,7 @@ static void tiles(int unit)
             job.written += k;
             at ^= 1;
         }
+        part(4);
     }
     wait(1 << 1 | 1 << 2);
 }
@@ -593,7 +604,7 @@ int main(uint64_t arg)
     for (n = 0; n < job.repeats; n++) {
         const uint32_t shared = job.shared + n * sizeof(Shared);
 
-        job.read = job.written = job.runs = 0;
+        job.read = job.written = job.runs = job.blended = 0;
         a = spu_read_decrementer();
         while ((u = take(shared, 0)) < DOWN) {
             edges(u, threshold);
