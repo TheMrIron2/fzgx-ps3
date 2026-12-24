@@ -109,6 +109,7 @@ static void time_begin(void)
 static void time_end(void)
 {
     static u64 last; // the end of the piece before
+    static u32 slow;
     const volatile gcmReportData* report;
 
     if (!time_open || ctx->current + 2 > ctx->end) {
@@ -129,6 +130,11 @@ static void time_end(void)
             to = (to - from) * ps3_sys_timebase_freq() / 1000000000;
             ps3_prof.ticks[PROF_RSX] += to;
             ps3_prof.rsx_kinds[piece_kind[time_read % TIMED]] += to;
+        } else if (from < to && from >= last && slow < 20) {
+            slow++;
+            last = to;
+            ps3_log("rsxdev: %u ms for one piece of kind %u, not counted\n", (u32) ((to - from) / 1000000),
+                    piece_kind[time_read % TIMED]);
         }
         time_read++;
     }
@@ -465,8 +471,16 @@ void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32 samples, u32* offset
     void* p;
     u32 i;
 
+    // Below compressed memory nothing else may lie: with a fragment program in the last 64 bytes before two-sample depths,
+    // each draw with it took the RSX about 3 s. It seems to fetch past a program's end.
+    const u32 guard = depth || samples == 2 ? TILE_ALIGN : 0;
+
     size = (size + TILE_ALIGN - 1) & ~(TILE_ALIGN - 1);
-    p = dev_local_alloc(TILE_ALIGN, size, offset);
+    p = dev_local_alloc(TILE_ALIGN, size + guard, offset);
+    if (p != NULL) {
+        p = (u8*) p + guard;
+        *offset += guard;
+    }
     for (i = 0; i < ntiles && tiles[i].size != 0; i++) {
     }
     if (p == NULL || i == TILES || gcmGetTiledPitchSize(pitch) != pitch) {
@@ -509,7 +523,8 @@ void dev_target_free(void* ptr, u32 offset)
             tiles[i].size = 0;
         }
     }
-    dev_local_free(ptr);
+    // Only targets with two samples are freed: all have the guard.
+    dev_local_free((u8*) ptr - TILE_ALIGN);
 }
 
 static bool surface_add(void)
