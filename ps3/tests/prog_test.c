@@ -91,6 +91,11 @@ static void xf_case(int n)
             nconst++;
         }
     }
+    if ((key.tev_consts & 0x300) == 0x300 && (n & 2)) {
+        // Both of fog in one output.
+        key.tev_consts |= XF_FOG_LINE;
+        nconst--;
+    }
     for (i = 0; i < C_COUNT; i++) {
         for (k = 0; k < 4; k++) {
             c[i][k] = frand(-1.0f, 1.0f);
@@ -302,11 +307,14 @@ static void tev_case(int n)
             cfg.fog_color[k] = frand(0.0f, 1.0f);
         }
         cfg.fog_pin = cfg.fog_cin = -1;
-        if ((rnd() & 1) && slot < 7) {
+        if (!cfg.fog_ortho && slot < 7 && rnd() % 3 == 0) {
+            // The vertex program's fog. Its depth comes below.
+            cfg.fog_line = 1;
+        } else if ((rnd() & 1) && slot < 7) {
             cfg.fog_pin = (s8) (FIN_TC0 + slot);
             memcpy(in[FIN_TC0 + slot++], cfg.fog_param, 16);
         }
-        if ((rnd() & 1) && slot < 7) {
+        if ((cfg.fog_line || (rnd() & 1)) && slot < 7) {
             cfg.fog_cin = (s8) (FIN_TC0 + slot);
             memcpy(in[FIN_TC0 + slot++], cfg.fog_color, 16);
         }
@@ -325,6 +333,10 @@ static void tev_case(int n)
     }
     depth = frand(0.0f, 0.9f);
     in[FIN_WPOS][2] = depth;
+    if (cfg.fog_line) {
+        in[cfg.fog_cin][3] = cfg.fog_param[0] / (cfg.fog_param[1] - depth * 16777216.0f * cfg.fog_param[2]) - cfg.fog_param[3];
+        in[FIN_WPOS][2] = 0.0f;
+    }
     if (cfg.dst_on && rnd() & 1) {
         // A reference at the alpha itself, or 1 beside it.
         cfg.dst_on = 0;
@@ -604,6 +616,32 @@ static void ind_case(int n)
         st->ind_size[1] = (float) (8 << (rnd() % 6));
         st->ind_inv[0] = 1.0f / 64.0f;
         st->ind_inv[1] = 1.0f / 32.0f;
+        if (rnd() % 3 != 0) {
+            // As most stages of the games: the short way of gen_indirect_short, with a matrix that only scales in half of them.
+            st->texcoord = st->proj = st->ind_fmt = st->ind_wrap[0] = st->ind_wrap[1] = st->ind_prev = 0;
+            st->ind_mtx = (u8) (1 + rnd() % 3);
+            st->ind_inv[0] = 1.0f / st->ind_size[0];
+            st->ind_inv[1] = 1.0f / st->ind_size[1];
+            cfg.ind[st->ind - 1].texcoord = cfg.ind[st->ind - 1].proj = 0;
+            if (rnd() & 1) {
+                cfg.ind[st->ind - 1].scale[0] = cfg.ind[st->ind - 1].scale[1] = 1.0f;
+            }
+            if (rnd() & 1) {
+                for (k = 0; k < 2; k++) {
+                    int keep = (int) (rnd() % 3);
+
+                    for (j = 0; j < 3; j++) {
+                        if (j != keep) {
+                            mtx[st->ind_mtx - 1][k][j] = 0;
+                            cfg.mval[st->ind_mtx - 1][k][j] = 0.0f;
+                        }
+                    }
+                    if (cfg.min[st->ind_mtx - 1][k] >= 0) {
+                        memcpy(in[cfg.min[st->ind_mtx - 1][k]], cfg.mval[st->ind_mtx - 1][k], 16);
+                    }
+                }
+            }
+        }
     }
     if (tev_gen(&cfg, &fp) < 0) {
         printf("ind case %d: generation failed (error %d)\n", n, fp.err);

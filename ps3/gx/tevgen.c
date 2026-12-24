@@ -656,10 +656,12 @@ u32 tev_konst_read(const TevConfig* cfg)
 // depth: the window depth in 0..1.
 static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
 {
-    FpSrc z = fp_t(0, NULL), f = fp_t(RT_F, "x"), prm, col;
-    int k24 = fp_const(p, 16777216.0f, 0.0f, 0.0f, 0.0f);
+    FpSrc z = fp_t(0, NULL), f = fp_t(RT_F, "x"), prm = z, col, c = fp_t(1, NULL);
+    bool rev = cfg->fog == FOG_REV_EXP || cfg->fog == FOG_REV_EXP2;
+    bool sq = cfg->fog == FOG_EXP2 || cfg->fog == FOG_REV_EXP2;
 
-    if (cfg->fog_pin >= 0) {
+    if (cfg->fog_line) {
+    } else if (cfg->fog_pin >= 0) {
         prm = fp_in(cfg->fog_pin, NULL);
     } else {
         prm = fp_c(fp_const(p, cfg->fog_param[0], cfg->fog_param[1], cfg->fog_param[2], cfg->fog_param[3]), NULL);
@@ -670,8 +672,13 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
         col = fp_c(fp_const(p, cfg->fog_color[0], cfg->fog_color[1], cfg->fog_color[2], 0.0f), NULL);
     }
     // zs: the window depth as a 24-bit value.
-    fp_op(p, FOP_MUL, RT_F, 1, false, depth, fp_c(k24, "x"), z);
-    if (cfg->fog_ortho) {
+    if (cfg->fog_line) {
+        fp_op(p, FOP_MOV, RT_F, 1, true, fp_in(cfg->fog_cin, "w"), z, z);
+    } else {
+        fp_op(p, FOP_MUL, RT_F, 1, false, depth, fp_c(fp_const(p, 16777216.0f, 0.0f, 0.0f, 0.0f), "x"), z);
+    }
+    if (cfg->fog_line) {
+    } else if (cfg->fog_ortho) {
         fp_op(p, FOP_MAD, RT_F, 1, true, f, replicated(prm, 0), fp_neg(replicated(prm, 3)));
     } else {
         // ze = A / (B - zs >> shift) - C
@@ -680,24 +687,25 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
         fp_op(p, FOP_MAD, RT_F, 1, true, fp_t(RT_F, "y"), replicated(prm, 0), fp_neg(replicated(prm, 3)));
     }
     if (cfg->fog != FOG_LINEAR) {
-        int k = fp_const(p, -8.0f, 1.0f, 0.0f, 0.0f);
-        bool rev = cfg->fog == FOG_REV_EXP || cfg->fog == FOG_REV_EXP2;
-        bool sq = cfg->fog == FOG_EXP2 || cfg->fog == FOG_REV_EXP2;
-
         if (rev) {
-            fp_op(p, FOP_ADD, RT_F, 1, false, fp_neg(f), fp_c(k, "y"), z);
+            fp_op(p, FOP_ADD, RT_F, 1, false, fp_neg(f), fp_c(fp_const(p, 1.0f, 0.0f, 0.0f, 0.0f), "x"), z);
         }
         if (sq) {
-            fp_op(p, FOP_MUL, RT_F, 1, false, f, f, z);
+            fp_op(p, FOP_MUL, RT_F, 1, false, fp_neg(f), f, z);
         }
-        fp_op(p, FOP_MUL, RT_F, 1, false, f, fp_c(k, "x"), z);
+        if (!sq || !fp_scale_last(p, RT_F, RT_F, 1, 8.0f, false)) {
+            fp_op(p, FOP_MUL, RT_F, 1, false, f, fp_c(fp_const(p, sq ? 8.0f : -8.0f, 0.0f, 0.0f, 0.0f), "x"), z);
+        }
         fp_op(p, FOP_EX2, RT_F, 1, false, f, z, z);
-        if (!rev) {
-            fp_op(p, FOP_ADD, RT_F, 1, false, fp_neg(f), fp_c(k, "y"), z);
-        }
     }
-    fp_op(p, FOP_ADD, RT_G, 7, false, col, fp_neg(fp_t(1, NULL)), z);
-    fp_op(p, FOP_MAD, 1, 7, false, fp_t(RT_G, NULL), f, fp_t(1, NULL));
+    if (cfg->fog != FOG_LINEAR && !rev) {
+        // f is what stays of the colour.
+        fp_op(p, FOP_ADD, RT_G, 7, false, c, fp_neg(col), z);
+        fp_op(p, FOP_MAD, 1, 7, false, fp_t(RT_G, NULL), f, col);
+    } else {
+        fp_op(p, FOP_ADD, RT_G, 7, false, col, fp_neg(c), z);
+        fp_op(p, FOP_MAD, 1, 7, false, fp_t(RT_G, NULL), f, c);
+    }
 }
 
 // The depth from the last texel sampled, unswapped, as Dolphin's PixelShaderGen: its bytes weighted by the type,
@@ -778,6 +786,81 @@ static void scaled_coord(FpProg* p, int c, bool proj, float x, float y)
         // xyxy: only s and t are interpolated.
         fp_op(p, FOP_MUL, RT_F, 3, false, fp_in(FIN_TC0 + c, "xyxy"), fp_c(k, "xyxy"), z);
     }
+}
+
+// The offset of an indirect stage without wraps, small fields or a sum with other stages: the lookup's own coordinates, into
+// RT_F, straight from the texel. It stays unrounded, where the GameCube has whole 1/256 of its range. *have: as gen_indirect, plus
+// 16 for a texel as it was sampled.
+static bool gen_indirect_short(const TevConfig* cfg, FpProg* p, const TevStage* st, bool last, int* have)
+{
+    const TevIndirect* in = &cfg->ind[st->ind - 1];
+    const float bias = -128.0f / 255.0f;
+    FpSrc z = fp_t(0, NULL), t = fp_t(RT_IND, "wzyw");
+    float k[2][3], add[2] = { 0, 0 };
+    const s8* row;
+    int i, j, at[2] = { 0, 0 };
+
+    if (!simplify || st->tex < 0 || st->proj || in->proj || st->ind_mtx == 0 || st->ind_fmt != ITF_8 || st->ind_prev ||
+        !last || st->ind_wrap[0] != ITW_OFF || st->ind_wrap[1] != ITW_OFF || st->ind_size[0] * st->ind_inv[0] != 1.0f ||
+        st->ind_size[1] * st->ind_inv[1] != 1.0f) {
+        return false;
+    }
+    row = cfg->min[st->ind_mtx - 1];
+    if (*have != st->ind - 1 + 16) {
+        if (in->scale[0] == 1.0f && in->scale[1] == 1.0f) {
+            fp_tex(p, RT_IND, in->texcoord, in->tex);
+        } else {
+            scaled_coord(p, in->texcoord, false, in->scale[0], in->scale[1]);
+            fp_tex_t(p, RT_IND, RT_F, in->tex);
+        }
+        *have = st->ind - 1 + 16;
+    }
+    if (row[0] < 0 && row[1] < 0) {
+        int terms = 0;
+
+        // One texel component at most for each coordinate, as a rule: a single multiply and add.
+        for (i = 0; i < 2; i++) {
+            const float* m = cfg->mval[st->ind_mtx - 1][i];
+            int n = 0;
+
+            for (j = 0; j < 3; j++) {
+                k[i][j] = m[j] * 255.0f * st->ind_inv[i];
+                if (k[i][j] != 0.0f) {
+                    n++;
+                    at[i] = j;
+                    add[i] += st->ind_bias >> j & 1 ? k[i][j] * bias : 0.0f;
+                }
+            }
+            terms = n > terms ? n : terms;
+        }
+        if (terms <= 1) {
+            static const char from[] = "wzy";
+            char swz[5] = { from[at[0]], from[at[1]], from[at[1]], from[at[1]], 0 };
+
+            fp_op(p, FOP_MAD, RT_F, 3, false, fp_t(RT_IND, swz),
+                  fp_c(fp_const(p, k[0][at[0]], k[1][at[1]], 0.0f, 0.0f), "xyxy"), fp_in(FIN_TC0 + st->texcoord, "xyxy"));
+            if (add[0] != 0.0f || add[1] != 0.0f) {
+                fp_op(p, FOP_ADD, RT_F, 3, false, fp_t(RT_F, NULL), fp_c(fp_const(p, add[0], add[1], 0.0f, 0.0f), "xyxy"), z);
+            }
+            return true;
+        }
+    }
+    if (st->ind_bias != 0) {
+        fp_op(p, FOP_ADD, RT_F, 7, false, t,
+              fp_c(fp_const(p, st->ind_bias & 1 ? bias : 0.0f, st->ind_bias & 2 ? bias : 0.0f,
+                            st->ind_bias & 4 ? bias : 0.0f, 0.0f), NULL), z);
+        t = fp_t(RT_F, NULL);
+    }
+    for (i = 0; i < 2; i++) {
+        const float* m = cfg->mval[st->ind_mtx - 1][i];
+
+        fp_op(p, FOP_DP3, RT_G, 1 << i, false, t,
+              row[i] >= 0 ? fp_in(row[i], NULL) : fp_c(fp_const(p, m[0], m[1], m[2], 0.0f), NULL), z);
+    }
+    fp_op(p, FOP_MAD, RT_F, 3, false, fp_t(RT_G, NULL),
+          fp_c(fp_const(p, 255.0f * st->ind_inv[0], 255.0f * st->ind_inv[1], 0.0f, 0.0f), "xyxy"),
+          fp_in(FIN_TC0 + st->texcoord, "xyxy"));
+    return true;
 }
 
 // The stage's coordinates in texels, into RT_TC, as Dolphin's PixelShaderGen but without its rounding down to 1/128
@@ -937,11 +1020,16 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
     for (i = 0; i < cfg->nstages; i++) {
         const TevStage* st = &cfg->st[i];
 
-        if (st->ind != 0) {
+        bool ready = st->ind != 0 &&
+                     gen_indirect_short(cfg, p, st, i + 1 >= cfg->nstages || !cfg->st[i + 1].ind_prev, &have);
+
+        if (st->ind != 0 && !ready) {
             gen_indirect(cfg, p, st, &have);
         }
         if (st->tex >= 0) {
-            if (st->ind != 0) {
+            if (ready) {
+                fp_tex_t(p, RT_TEX, RT_F, st->tex);
+            } else if (st->ind != 0) {
                 fp_op(p, FOP_MUL, RT_F, 3, false, fp_t(RT_TC, NULL),
                       fp_c(fp_const(p, st->ind_inv[0], st->ind_inv[1], 0.0f, 0.0f), "xyxy"), z);
                 fp_tex_t(p, RT_TEX, RT_F, st->tex);

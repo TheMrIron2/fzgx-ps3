@@ -70,7 +70,7 @@ void dev_local_free(void* ptr);
 // so that a block of pixels is in one place of the memory, and depths compressed. The RSX reads and writes it as if its
 // lines were plain; the PPE must not. It stays until the program ends.
 void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t* offset);
-// The full-size pictures: what the game draws into, its finished ones, and what the screen shows are all from one pool, so
+// The full-size pictures: what the game draws into, large textures it makes that way, its finished ones, and what the screen shows are all from one pool, so
 // that a finished picture goes to the screen as it is.
 #define DEV_SURFACE_PITCH 8192
 #define DEV_SURFACE_LINES 1389 // the tallest display copy at the largest size (backend.c)

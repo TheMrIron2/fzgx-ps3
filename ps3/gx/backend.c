@@ -30,8 +30,9 @@
 #define FP_CACHE 2048
 #define VP_CACHE 1024
 #define LAYOUTS 64
-#define TEX_CACHE 512
-#define TEX_BUCKETS 1024
+// The starting grid alone needs more than 512: 30 machines and the course.
+#define TEX_CACHE 4096
+#define TEX_BUCKETS 4096
 #define TEX_VERSIONS 4
 #define XFBS 4
 #define XFB_MAX_HEIGHT 576
@@ -75,6 +76,7 @@ typedef struct VpEntry {
 
 typedef struct TexEntry {
     bool used, efb;
+    bool surface; // an EFB copy that is the EFB's old memory itself (copy_by_swap)
     s16 next; // chain of the entries at one address hash (tex_bucket)
     u32 addr, fmt, width, height, levels, tlut_fmt;
     u16 copy_w, copy_h; // efb: the size in memory, which the EFB's size changes
@@ -125,6 +127,45 @@ static struct {
 #define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
 #define VEIL_PITCH 2048
 static FpEntry plain; // the texel as it is
+// Copies made since the last barrier: the first draw that reads one waits for them.
+static bool copies_unread;
+// What the EFB may hold besides efb_base, the colour it was last cleared to: left, top, right, bottom.
+static int efb_box[4];
+static u32 efb_base;
+
+static void efb_touch(int x0, int y0, int x1, int y1)
+{
+    if (efb_box[2] <= efb_box[0]) {
+        efb_box[0] = x0;
+        efb_box[1] = y0;
+        efb_box[2] = x1;
+        efb_box[3] = y1;
+        return;
+    }
+    efb_box[0] = x0 < efb_box[0] ? x0 : efb_box[0];
+    efb_box[1] = y0 < efb_box[1] ? y0 : efb_box[1];
+    efb_box[2] = x1 > efb_box[2] ? x1 : efb_box[2];
+    efb_box[3] = y1 > efb_box[3] ? y1 : efb_box[3];
+}
+
+static bool efb_only_in(u32 x, u32 y, u32 w, u32 h)
+{
+    return efb_box[2] <= efb_box[0] || (efb_box[0] >= (int) x && efb_box[1] >= (int) y && efb_box[2] <= (int) (x + w) &&
+                                        efb_box[3] <= (int) (y + h));
+}
+
+// Cleared to argb in this rectangle.
+static void efb_cleared(u32 x, u32 y, u32 w, u32 h, u32 argb, bool all)
+{
+    if (all) {
+        efb_base = argb;
+    }
+    if (efb_base == argb && efb_only_in(x, y, w, h)) {
+        efb_box[2] = efb_box[0];
+    } else {
+        efb_touch((int) x, (int) y, (int) (x + w), (int) (y + h));
+    }
+}
 static const TexEntry* bound[8];
 
 // The constants as the RSX has them (float bits), and the rows changed since the last upload.
@@ -151,13 +192,15 @@ static const FpEntry* fp_current;
 // then those of indirect texturing (ind_words) and of the values in the program's code, if any (tev_key_code).
 #define IND_WORDS (4 + 16 + 8 + 8)
 #define TEV_KEY_WORDS (54 + IND_WORDS + 21 + 9)
+// Of the fog's eye depth, relative.
+#define FOG_LINE_ERROR (1.0 / 1024.0)
 #define TEV_KEY_BITS 10
 #define TEV_KEYS (1 << TEV_KEY_BITS)
 
 typedef struct TevKeyEntry {
     bool used;
     u8 n;
-    u16 mask;
+    u32 mask;
     // The value rows in the code (build_tev): this entry only says so, the key with their words names the program.
     u16 code;
     u32 hash;
@@ -276,6 +319,9 @@ static struct {
     u32 word;
 } dst_programs[DST_PROGRAMS];
 
+// The XF registers the fog's line needs (fog_xf).
+#define FOG_XF 5
+
 // What the last draw derived from the registers, valid while the GpState generations it read stay.
 static struct {
     bool layout_ok, tev_ok, vp_ok, state_ok, tex_ok, consts_ok;
@@ -286,14 +332,16 @@ static struct {
     const FpEntry* f;
     float tev[XF_TEV_CONSTS][4];
     // tev_new: the rows converted since the last upload (update_constants).
-    u16 tev_mask, tev_new;
+    u16 tev_new;
+    u32 tev_mask;
     // The register words the TEV value rows were converted from (tev_values): K0-K3, PREV and REG0-REG2, fog.
-    u32 tev_raw[8][2], fog_raw[5], mtx_raw[9];
+    u32 tev_raw[8][2], fog_raw[5], fog_xf[FOG_XF], mtx_raw[9];
     // The indirect texturing registers of the TEV config: none while it is off.
     u32 ind[IND_WORDS], nind, ind_mtx[9];
     u16 tev_raw_ok;
     u32 vp_xf;
-    u16 vp_attrs, vp_tev;
+    u16 vp_attrs;
+    u32 vp_tev;
     bool vp_pos3, vp_nospec, vp_olddepth;
     VpEntry* v;
     // The RSX raster state as apply_state left it, its result, and the register words it read (state_same).
@@ -676,6 +724,51 @@ static void fog_values(const GpState* s, float param[4], float color[4], bool* o
     color[3] = 0.0f;
 }
 
+// The viewport's and the projection's depth: 0 without fog.
+static void fog_xf(const GpState* s, u32 x[FOG_XF])
+{
+    if (((s->bp[0xF1] >> 21) & 7) == 0) {
+        memset(x, 0, FOG_XF * 4);
+        return;
+    }
+    x[0] = s->xf_regs[0x1C];
+    x[1] = s->xf_regs[0x1F];
+    x[2] = s->xf_regs[0x24];
+    x[3] = s->xf_regs[0x25];
+    x[4] = s->xf_regs[0x26];
+}
+
+// The GameCube takes the fog from the depth: a / (b - zs * c) - d, with the 24-bit zs = far + range * z / w and z = p * -w + q
+// of a perspective projection. With the projection's own planes, as the games give them, w goes out of the divisor and the
+// fog is a line in w, the eye depth, that the vertex program can give: line[0] * w + line[1]. False when it is not, by more
+// than a small part of a colour step where the fog is full.
+static bool fog_line(const GpState* s, float line[4])
+{
+    float param[4], color[4];
+    u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3;
+    double k, l;
+    bool ortho;
+
+    if (zop == ZT_ADD || zop == ZT_REPLACE) {
+        return false;
+    }
+    fog_values(s, param, color, &ortho);
+    fog_xf(s, x);
+    if (ortho || (x[4] & 1) || param[0] <= 0.0f) {
+        return false;
+    }
+    // a * w / (k * w + l) - d
+    k = (double) param[1] - (double) param[2] * ((double) u2f(x[1]) - (double) u2f(x[0]) * (double) u2f(x[2]));
+    l = -(double) param[2] * (double) u2f(x[0]) * (double) u2f(x[3]);
+    if (!(l > 0.0) || fabs(k) * (1.0 + (double) param[3]) > (double) param[0] * FOG_LINE_ERROR) {
+        return false;
+    }
+    line[0] = (float) ((double) param[0] / l);
+    line[1] = -param[3];
+    line[2] = line[3] = 0.0f;
+    return true;
+}
+
 static u32 tex_reg(const GpState* s, int unit, int k);
 
 // The registers of indirect texturing, only those the stages read, for the program key: none while it is off.
@@ -812,7 +905,7 @@ static u32 build_indirect(const GpState* s, TevConfig* cfg)
 // The TEV config for the current BP registers, with the per-draw values on free texcoord interpolants. Returns the
 // value rows with no free interpolant, which went into the config (the rows of mask).
 static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, float vals[XF_TEV_CONSTS][4],
-                     u16* mask)
+                     u32* mask)
 {
     u8 tables[4][4];
     float kval[4][4], reg[4][4], fog_param[4], fog_color[4];
@@ -923,18 +1016,26 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
     if (cfg->fog != FOG_NONE) {
         fog_values(s, fog_param, fog_color, &ortho);
         cfg->fog_ortho = ortho;
-        if (slot < 8) {
+        if (slot < 8 && fog_line(s, vals[8])) {
+            cfg->fog_ortho = false;
+            cfg->fog_line = true;
+            cfg->fog_cin = (s8) (FIN_TC0 + slot++);
+            memcpy(vals[9], fog_color, 16);
+            *mask |= XF_TEV_FOG | XF_TEV_FOG_COLOR | XF_FOG_LINE;
+        } else if (slot < 8) {
             cfg->fog_pin = (s8) (FIN_TC0 + slot++);
             memcpy(vals[8], fog_param, 16);
-            *mask |= 1u << 8;
+            *mask |= XF_TEV_FOG;
         } else {
             memcpy(cfg->fog_param, fog_param, 16);
             code |= 1u << 8;
         }
-        if (slot < 8) {
+        if (cfg->fog_line) {
+            // Both are out.
+        } else if (slot < 8) {
             cfg->fog_cin = (s8) (FIN_TC0 + slot++);
             memcpy(vals[9], fog_color, 16);
-            *mask |= 1u << 9;
+            *mask |= XF_TEV_FOG_COLOR;
         } else {
             memcpy(cfg->fog_color, fog_color, 16);
             code |= 1u << 9;
@@ -1002,6 +1103,11 @@ static u32 tev_key(const GpState* s, u32 numtexgens, u32 tco, u32 key[TEV_KEY_WO
     key[3] = key[2] != 0 ? s->bp[0xF4] & 0xFFFFFF : 0;
     key[4] = tco;
     key[5] = key[2] != 0 ? s->bp[0x43] & 0x40 : 0;
+    if (((s->bp[0xF1] >> 21) & 7) != 0) {
+        float line[4];
+
+        key[5] |= fog_line(s, line);
+    }
     return n + ind_words(s, key + n);
 }
 
@@ -1068,14 +1174,14 @@ static TevKeyEntry* tev_lookup(const u32* key, u32 n, u32 h)
 
 // The TEV value rows of mask from their registers, converted again only when a register word changed; the other
 // rows are 0. A changed row sends the constants again.
-static void tev_values(const GpState* s, u16 mask)
+static void tev_values(const GpState* s, u32 mask)
 {
     u32 i;
 
     if (mask != memo.tev_mask) {
         memset(memo.tev, 0, sizeof(memo.tev));
         memo.tev_mask = mask;
-        memo.tev_new = mask;
+        memo.tev_new = (u16) mask;
         memo.tev_raw_ok = 0;
         memo.consts_ok = false;
     }
@@ -1094,15 +1200,19 @@ static void tev_values(const GpState* s, u16 mask)
         memo.consts_ok = false;
     }
     if (mask & 0x300) {
-        u32* raw = memo.fog_raw;
+        u32 *raw = memo.fog_raw, x[FOG_XF];
 
-        if (!(memo.tev_raw_ok & 0x100) || memcmp(raw, &s->bp[0xEE], sizeof(memo.fog_raw)) != 0) {
+        fog_xf(s, x);
+        if (!(memo.tev_raw_ok & 0x100) || memcmp(raw, &s->bp[0xEE], sizeof(memo.fog_raw)) != 0 ||
+            ((mask & XF_FOG_LINE) && memcmp(x, memo.fog_xf, sizeof(x)) != 0)) {
             float param[4], color[4];
             bool ortho;
 
             memcpy(raw, &s->bp[0xEE], sizeof(memo.fog_raw));
             fog_values(s, param, color, &ortho);
-            if (mask & 0x100) {
+            if (mask & XF_FOG_LINE) {
+                fog_line(s, memo.tev[8]);
+            } else if (mask & 0x100) {
                 memcpy(memo.tev[8], param, 16);
             }
             if (mask & 0x200) {
@@ -1134,7 +1244,7 @@ static void tev_check(const GpState* s, u32 numtexgens, u32 tco)
     static TevConfig cfg;
     static float vals[XF_TEV_CONSTS][4];
     static u32 checks, errors;
-    u16 mask;
+    u32 mask;
 
     memset(vals, 0, sizeof(vals));
     build_tev(s, (int) numtexgens, tco, &cfg, vals, &mask);
@@ -1144,6 +1254,9 @@ static void tev_check(const GpState* s, u32 numtexgens, u32 tco)
         int i, slot = FIN_TC0 + (int) numtexgens;
 
         for (i = 0; i < 16; i++) {
+            if (i == 8 && (mask & XF_FOG_LINE)) {
+                continue;
+            }
             if ((mask >> i) & 1) {
                 int pin = i < 4 ? cfg.kin[i] : i < 8 ? cfg.rin[i - 4] : i == 8 ? cfg.fog_pin : i == 9 ? cfg.fog_cin :
                           cfg.min[(i - 10) / 2][(i - 10) & 1];
@@ -1176,7 +1289,7 @@ static void tev_setup(const GpState* s, u32 numtexgens, u32 tco)
     TevKeyEntry* e = tev_lookup(key, n, h);
     const FpEntry* f;
     bool with_code = false;
-    u16 mask;
+    u32 mask;
 
     ps3_prof.tev_setups++;
     if ((s->bp[0x00] >> 16) & 7) {
@@ -1227,6 +1340,7 @@ static void tev_setup(const GpState* s, u32 numtexgens, u32 tco)
         memo.tex_ok = false;
     }
     tev_values(s, mask);
+    fog_xf(s, memo.fog_xf);
     memo.nind = ind_words(s, memo.ind);
     memcpy(memo.ind_mtx, &s->bp[0x06], sizeof(memo.ind_mtx));
     memo.tev_gen = s->tev_gen;
@@ -1245,6 +1359,18 @@ static bool ind_same(const GpState* s)
     return ind_words(s, w) == memo.nind &&
            (memo.nind == 0 || (memcmp(w, memo.ind, memo.nind * 4) == 0 &&
                                memcmp(memo.ind_mtx, &s->bp[0x06], sizeof(memo.ind_mtx)) == 0));
+}
+
+// The fog's part of the XF registers as at the last tev_setup.
+static bool fog_same(const GpState* s)
+{
+    u32 x[FOG_XF];
+
+    if (((s->bp[0xF1] >> 21) & 7) == 0) {
+        return true;
+    }
+    fog_xf(s, x);
+    return memcmp(x, memo.fog_xf, sizeof(x)) == 0;
 }
 
 // The program that gives the constant destination alpha for f, in one pass or for the first of two. NULL when it
@@ -1567,6 +1693,8 @@ static bool apply_state(const GpState* s)
         y1 = (y1 + n - 1) / n + 1;
         x1 = x1 > veil.to.width ? veil.to.width : x1;
         y1 = y1 > veil.to.height ? veil.to.height : y1;
+    } else {
+        efb_touch(x0, y0, x1, y1);
     }
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
     if ((zmode & 1) && !veil.on) {
@@ -1735,7 +1863,7 @@ static void upload_changed(u64 hi)
     memset(vc_changed, 0, sizeof(vc_changed));
 }
 
-static void update_constants(GpState* s, const VtxLayout* l, float tev[XF_TEV_CONSTS][4], u16 tev_mask)
+static void update_constants(GpState* s, const VtxLayout* l, float tev[XF_TEV_CONSTS][4], u32 tev_mask)
 {
     const u32* q = (const u32*) l->dq;
     u32 rows, i;
@@ -1745,7 +1873,7 @@ static void update_constants(GpState* s, const VtxLayout* l, float tev[XF_TEV_CO
     if (ps3_diag.gx_ab & 4) {
         vc_valid = false;
     }
-    rows = vc_valid ? memo.tev_new & tev_mask : tev_mask;
+    rows = (vc_valid ? memo.tev_new : 0xFFFF) & tev_mask;
     xf_dirty = !vc_valid || s->xf_mem_any || (s->xf_reg_dirty[0] & XF_CONST_REGS_0) ||
                (s->xf_reg_dirty[1] & XF_CONST_REGS_1);
     // The same layout and TEV values as the last upload: the DQ and TEV rows are on the RSX.
@@ -1840,10 +1968,13 @@ static u32 tex_hash(const u8* p, u32 size)
 
 // Bumped each time cached textures are freed, so a texture loop that freed some starts again.
 static u32 tex_frees;
+// Every entry before tex_hint is in use, and none from tex_top on.
+static int tex_hint, tex_top;
+static u32 tex_surfaces;
 
 static u32 tex_bucket_of(u32 addr)
 {
-    return ((addr >> 5) * 2654435761u) >> 22;
+    return ((addr >> 5) * 2654435761u) >> 20;
 }
 
 static void tex_link(TexEntry* e)
@@ -1852,6 +1983,7 @@ static void tex_link(TexEntry* e)
 
     e->next = tex_bucket[b];
     tex_bucket[b] = (s16) (e - tex_cache);
+    tex_top = e - tex_cache >= tex_top ? (int) (e - tex_cache) + 1 : tex_top;
 }
 
 static void tex_free(TexEntry* e)
@@ -1863,8 +1995,14 @@ static void tex_free(TexEntry* e)
         p = &tex_cache[*p].next;
     }
     *p = e->next;
-    dev_local_free(e->mem);
+    if (e->surface) {
+        dev_surface_give(e->offset);
+        tex_surfaces--;
+    } else {
+        dev_local_free(e->mem);
+    }
     e->used = false;
+    tex_hint = idx < tex_hint ? idx : tex_hint;
 }
 
 // The bindings and lookups that may name a freed entry go; the textures they bound count as used in this frame.
@@ -1927,7 +2065,7 @@ static void free_textures(bool keep_efb)
     int i;
 
     dev_finish();
-    for (i = 0; i < TEX_CACHE; i++) {
+    for (i = 0; i < tex_top; i++) {
         if (tex_cache[i].used && !(keep_efb && tex_cache[i].efb)) {
             tex_free(&tex_cache[i]);
         }
@@ -1935,10 +2073,37 @@ static void free_textures(bool keep_efb)
     tex_forget();
 }
 
+// Frees the textures that no draw used in the last age pictures (at least 1, so the RSX is done with them).
+static void free_unused(u32 age)
+{
+    u32 n = 0;
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        TexEntry* e = &tex_cache[i];
+
+        if (e->used && !e->efb && frame - e->frame > age && !tex_in_use(e)) {
+            tex_free(e);
+            n++;
+        }
+    }
+    ps3_log("backend: %u textures freed that were not used for %u pictures\n", n, age);
+    ps3_prof.tex_evictions += n;
+    if (n != 0) {
+        tex_forget();
+    }
+}
+
 static void* tex_alloc(u32 size, u32* offset)
 {
+    static const u16 ages[] = { 600, 60, 2 };
     void* mem = dev_local_alloc(128, size, offset);
+    u32 i;
 
+    for (i = 0; mem == NULL && i < 3; i++) {
+        free_unused(ages[i]);
+        mem = dev_local_alloc(128, size, offset);
+    }
     if (mem == NULL) {
         free_textures(true);
         mem = dev_local_alloc(128, size, offset);
@@ -1952,12 +2117,15 @@ static TexEntry* tex_slot(void)
     TexEntry* pick = NULL;
     int i;
 
+    // The caller may not use the entry after all, so the hint stays on it.
+    for (; tex_hint < TEX_CACHE; tex_hint++) {
+        if (!tex_cache[tex_hint].used) {
+            return &tex_cache[tex_hint];
+        }
+    }
     for (i = 0; i < TEX_CACHE; i++) {
         TexEntry* e = &tex_cache[i];
 
-        if (!e->used) {
-            return e;
-        }
         // An EFB copy cannot be decoded again from memory: it goes last.
         if (pick == NULL || (pick->efb && !e->efb) || (pick->efb == e->efb && e->frame < pick->frame)) {
             pick = e;
@@ -2182,6 +2350,11 @@ static TexEntry* tex_get(const GpState* s, int unit, DevTexture* d)
             tex_link(e);
             stats.textures++;
         }
+    }
+    if (e->efb && copies_unread) {
+        // The RSX must have made the copy.
+        dev_barrier();
+        copies_unread = false;
     }
     e->frame = frame;
     memset(d, 0, sizeof(*d));
@@ -2991,7 +3164,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     numtexgens = numtexgens > 8 ? 8 : numtexgens;
     ps3_diag_at.gp_site = "draw: TEV";
     tco = tex_offsets(s, prim);
-    tev_hit = memo.tev_ok && memo.tev_gen == s->tev_gen && memo.tev_tco == tco && ind_same(s);
+    tev_hit = memo.tev_ok && memo.tev_gen == s->tev_gen && memo.tev_tco == tco && ind_same(s) && fog_same(s);
     if (!tev_hit) {
         reused = false;
         tev_setup(s, numtexgens, tco);
@@ -4030,6 +4203,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     t.min_filter = t.mag_filter = linear && !depth ? DEV_FILTER_LINEAR : DEV_FILTER_NEAREST;
     // The EFB is read as a texture: the draws into it must be done.
     dev_barrier();
+    copies_unread = false;
     // A/B: no texture unit holds the destination while the copy renders into it, as Dolphin's PR 1689 (D3D).
     if (ps3_diag.gx_ab & 65536) {
         for (i = 1; i < 8; i++) {
@@ -4040,8 +4214,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     pass_quad(dst, &t, (float) sx / efb->width, (float) sy / efb->height, (float) (sx + sw) / efb->width,
               (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height);
     efb_bound = false;
-    // Later draws may sample dst.
-    dev_barrier();
+    copies_unread = true;
 }
 
 static Xfb* xfb_for(u32 addr)
@@ -4188,6 +4361,8 @@ static void efb_change(void)
     dev_scissor(0, 0, efb->width, efb->height);
     dev_color_mask(true, true);
     dev_clear(true, true, true, 0xFF000000, 0xFFFFFF);
+    efb_box[2] = efb_box[0];
+    efb_base = 0xFF000000;
     ps3_log("backend: the EFB is %ux%u\n", efb->width, efb->height);
 }
 
@@ -4209,6 +4384,111 @@ void gx_rsx_set_aniso(int samples)
 void gx_rsx_set_wide(bool wide)
 {
     wide_wanted = wide;
+}
+
+// Moves the texture that kept an EFB's memory (copy_by_swap) and was not drawn for longest to memory of its own size.
+static bool surface_settle(void)
+{
+    TexEntry* e = NULL;
+    DevTexture src;
+    void* mem;
+    u32 offset, pitch;
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        if (tex_cache[i].used && tex_cache[i].surface && (e == NULL || tex_cache[i].frame < e->frame)) {
+            e = &tex_cache[i];
+        }
+    }
+    if (e == NULL || frame - e->frame < 2) {
+        return false;
+    }
+    pitch = (e->copy_w * 4u + 63) & ~63u;
+    mem = dev_local_alloc(128, pitch * e->copy_h, &offset);
+    if (mem == NULL) {
+        return false;
+    }
+    memset(&src, 0, sizeof(src));
+    src.offset = e->offset;
+    src.pitch = e->pitch;
+    src.width = e->copy_w;
+    src.height = e->copy_h;
+    src.levels = 1;
+    src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
+    src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
+    dev_time_kind(DEV_KIND_COPY);
+    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    {
+        DevTarget dst = { offset, pitch, 0, 0, e->copy_w, e->copy_h };
+
+        pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height);
+    }
+    dev_surface_give(e->offset);
+    tex_surfaces--;
+    e->surface = false;
+    e->mem = mem;
+    e->offset = offset;
+    e->pitch = pitch;
+    tex_gen_now++;
+    return true;
+}
+
+// A copy of a large part of the EFB that clears it: the EFB's memory becomes the texture, and the EFB gets other memory with
+// what it would hold, so nothing is copied. The menus draw a pilot and a machine each in a picture of its own this way. Only
+// where the EFB has nothing outside the rectangle, and the format keeps every bit. At most SWAPS textures: each keeps
+// 11 MB.
+#define SWAPS 4
+static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 ch)
+{
+    TexEntry* e = find_efb_texture(addr, w, h);
+    void* next;
+    u32 offset;
+
+    if (cw * ch * 4 < (u32) efb->width * efb_line(448) || !((s->bp[0x41] >> 3) & 1) ||
+        (!((s->bp[0x41] >> 4) & 1) && efb_has_alpha(s)) || !efb_only_in(0, 0, cw, ch)) {
+        return false;
+    }
+    if (e != NULL && e->surface) {
+        // Draws so far may read it: the barrier below comes before the new ones into it.
+        dev_surface_give(e->offset);
+    } else {
+        if (tex_surfaces == SWAPS && !surface_settle()) {
+            return false;
+        }
+        if (e != NULL) {
+            tex_evict(e);
+        }
+        e = tex_slot();
+        memset(e, 0, sizeof(*e));
+        e->used = e->efb = e->surface = true;
+        e->addr = addr;
+        e->width = w;
+        e->height = h;
+        e->levels = 1;
+        e->pitch = EFB_PITCH;
+        tex_link(e);
+        tex_gen_now++;
+        tex_surfaces++;
+    }
+    next = dev_surface_take(&offset);
+    e->copy_w = (u16) cw;
+    e->copy_h = (u16) ch;
+    e->mem = efb_color;
+    e->offset = efb_target.color_offset;
+    e->frame = frame;
+    efb_color = next;
+    efb_target.color_offset = offset;
+    // Its draws are done before one reads it, and those that read the older picture before the new ones.
+    dev_barrier();
+    copies_unread = false;
+    dev_target(&efb_target);
+    efb_bound = true;
+    dev_time_kind(DEV_KIND_COPY);
+    dev_scissor(0, 0, efb->width, efb->height);
+    dev_color_mask(true, true);
+    dev_clear(true, true, false, efb_base, 0);
+    stats.copy_swaps++;
+    return true;
 }
 
 static void efb_copy(GpState* s)
@@ -4282,7 +4562,7 @@ static void efb_copy(GpState* s)
             }
             stats.xfb_copies++;
         }
-    } else {
+    } else if (!((v >> 23) & 1)) { // bit 23: only the clear (ps3_gx_clear_only in GXFrameBuf.c)
         // Texture copy: an RSX texture registered for addr, which texture loads at addr then use.
         u32 tpf = (v >> 3) & 0xF, fmt = tpf / 2 + (tpf & 1) * 8;
         bool intensity = (v >> 15) & 1, half = (v >> 9) & 1;
@@ -4293,13 +4573,16 @@ static void efb_copy(GpState* s)
         // PE pixel format Z24: GXCopyTex of a z format, the formats as for colour (Dolphin).
         bool depth = (s->bp[0x43] & 7) == 3;
 
-        if (!copy_colmat(fmt, intensity && !depth, colmat)) {
+        if (fmt == 6 && !intensity && !half && !depth && ((v >> 11) & 1) && rx == 0 && ry == 0 &&
+            copy_by_swap(s, addr, dw, dh, cw, ch)) {
+            // Done.
+        } else if (!copy_colmat(fmt, intensity && !depth, colmat)) {
             unsupported(depth ? U_DEPTH_COPY : U_COPY_FORMAT, depth ? "a depth copy format" : "an EFB copy format");
         } else {
             const FpEntry* fp = copy_program(colmat, depth);
 
             e = find_efb_texture(addr, dw, dh);
-            if (e != NULL && (e->copy_w != cw || e->copy_h != ch)) {
+            if (e != NULL && (e->copy_w != cw || e->copy_h != ch || e->surface)) {
                 tex_evict(e);
                 e = NULL;
             }
@@ -4350,6 +4633,11 @@ static void efb_copy(GpState* s)
         dev_time_kind(DEV_KIND_COPY);
         dev_clear((cm0 >> 3) & 1, fresh || (((cm0 >> 4) & 1) && efb_has_alpha(s)), (s->bp[0x40] >> 4) & 1, argb,
                   s->bp[0x51] & 0xFFFFFF);
+        if (((cm0 >> 3) & 1) && (((cm0 >> 4) & 1) || !efb_has_alpha(s))) {
+            efb_cleared(rx, ry, rw, rh, argb, rx == 0 && ry == 0 && rw == efb->width && rh >= efb_line(448));
+        } else {
+            efb_touch((int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh));
+        }
     }
     if ((v >> 14) & 1) {
         efb_change();
@@ -4391,7 +4679,7 @@ static void mem_changed(GpState* s, u32 addr, u32 size)
 
     (void) s;
     batch_flush();
-    for (i = 0; i < TEX_CACHE; i++) {
+    for (i = 0; i < tex_top; i++) {
         TexEntry* e = &tex_cache[i];
 
         if (!e->used || e->efb || e->addr >= addr + size || addr >= e->addr + e->bytes) {
@@ -4452,6 +4740,7 @@ static void veil_set(GpState* s, bool on)
                       (u32) veil.box[0], (u32) veil.box[1], (u32) (veil.box[2] - veil.box[0]),
                       (u32) (veil.box[3] - veil.box[1]));
             efb_bound = true;
+            efb_touch(veil.box[0], veil.box[1], veil.box[2], veil.box[3]);
             stats.rsx_draws++;
             stats.veils++;
             fp_current = NULL;
@@ -4556,6 +4845,7 @@ bool gx_rsx_init(void)
     dev_scissor(0, 0, efb->width, efb->height);
     dev_color_mask(true, true);
     dev_clear(true, true, true, 0xFF000000, 0xFFFFFF);
+    efb_base = 0xFF000000;
     // The ring draws' vertices from the SPU, written before the RSX may read them.
     vx_init();
     dev_set_flush_hook(vx_drain);

@@ -329,13 +329,14 @@ void* dev_target_alloc(u32 size, u32 pitch, bool depth, u32* offset)
     return dev_local_alloc(128, size, offset);
 }
 
+#define SURFACES 11
 // As rsxdev_cell.c's pool, where the last two pictures shown are the one on the screen and the one to come.
 static struct {
     void* mem;
     u32 offset;
     u32 shown;
     bool held;
-} surfaces[7];
+} surfaces[SURFACES];
 static u32 surface_shown;
 
 static bool surface_busy(int i)
@@ -347,7 +348,7 @@ void* dev_surface_take(u32* offset)
 {
     int i, best = -1;
 
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < SURFACES; i++) {
         if (surfaces[i].mem == NULL) {
             surfaces[i].mem = dev_local_alloc(128, DEV_SURFACE_PITCH * DEV_SURFACE_LINES, &surfaces[i].offset);
         }
@@ -368,7 +369,7 @@ void dev_surface_give(u32 offset)
 {
     int i;
 
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < SURFACES; i++) {
         surfaces[i].held &= surfaces[i].offset != offset;
     }
 }
@@ -377,7 +378,7 @@ static void surface_check(u32 offset)
 {
     int i;
 
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < SURFACES; i++) {
         if (surfaces[i].mem != NULL && surfaces[i].offset == offset && (!surfaces[i].held || surface_busy(i))) {
             fprintf(stderr, "rsxdev: a draw into a picture on the screen\n");
             abort();
@@ -1269,7 +1270,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     dev_attrib(0, 0, 24, 4, 2);
     dev_attrib(8, 16, 24, 2, 2);
     surface_shown++;
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < SURFACES; i++) {
         if (surfaces[i].offset == src_offset && surfaces[i].mem != NULL) {
             surfaces[i].shown = surface_shown;
         }

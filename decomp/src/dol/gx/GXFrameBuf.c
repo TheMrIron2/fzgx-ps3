@@ -455,6 +455,11 @@ void GXCopyDisp(void* dest, GXBool clear) {
 
 void GXCopyTex(void *dest, GXBool doClear);
 
+#ifdef TARGET_PS3
+/* While set, GXCopyTex only clears (ps3/gx/backend.c, efb_copy). */
+int ps3_gx_clear_only;
+#endif
+
 void GXCopyTex(void* dest, GXBool clear) {
     u32 reg;
     u32 tempPeCtrl;
@@ -503,7 +508,11 @@ void GXCopyTex(void* dest, GXBool clear) {
     SET_REG_FIELD(gx->cpTex, 1, 11, clear);
     SET_REG_FIELD(gx->cpTex, 1, 14, 0);
     SET_REG_FIELD(gx->cpTex, 8, 24, 0x52);
+#ifdef TARGET_PS3
+    GX_WRITE_RAS_REG(gx->cpTex | (ps3_gx_clear_only ? 1u << 23 : 0));
+#else
     GX_WRITE_RAS_REG(gx->cpTex);
+#endif
 
     if (clear) {
         GX_WRITE_RAS_REG(gx->zmode);

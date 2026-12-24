@@ -395,7 +395,15 @@ int xf_gen(const XfKey* key, VpProg* p)
         gen_texgen(p, key, i, (keep >> i) & 1);
     }
     for (i = 0, slot = key->tev_first; i < XF_TEV_CONSTS; i++) {
-        if ((key->tev_consts >> i) & 1) {
+        if ((key->tev_consts & XF_FOG_LINE) && i == 8) {
+            continue;
+        }
+        if ((key->tev_consts & XF_FOG_LINE) && i == 9) {
+            vp_op(p, VOP_MOV, VP_OUT(VO_TC0 + slot), 7, false, vp_c(C_TEV + 9, NULL), z, z);
+            vp_op(p, VOP_MAD, VP_OUT(VO_TC0 + slot), 8, false, vp_t(T_CLIP, "wwww"), vp_c(C_TEV + 8, "xxxx"),
+                  vp_c(C_TEV + 8, "yyyy"));
+            slot++;
+        } else if ((key->tev_consts >> i) & 1) {
             vp_op(p, VOP_MOV, VP_OUT(VO_TC0 + slot), 0xF, false, vp_c(C_TEV + i, NULL), z, z);
             slot++;
         }
@@ -404,7 +412,7 @@ int xf_gen(const XfKey* key, VpProg* p)
     return p->err ? -1 : p->n;
 }
 
-void xf_make_key(const GpState* s, u16 attrs, bool pos3, u16 tev_consts, XfKey* key)
+void xf_make_key(const GpState* s, u16 attrs, bool pos3, u32 tev_consts, XfKey* key)
 {
     int i;
 
@@ -864,8 +872,14 @@ void xf_ref(const XfKey* key, const float c[C_COUNT][4], const XfIn* in, XfOut* 
         out->tc[i][3] = proj ? tc[2] : 1.0f;
     }
     for (i = 0, slot = key->tev_first; i < XF_TEV_CONSTS; i++) {
+        if ((key->tev_consts & XF_FOG_LINE) && i == 8) {
+            continue;
+        }
         if ((key->tev_consts >> i) & 1) {
             memcpy(out->tc[slot], c[C_TEV + i], sizeof(float) * 4);
+            if ((key->tev_consts & XF_FOG_LINE) && i == 9) {
+                out->tc[slot][3] = out->pos[3] * c[C_TEV + 8][0] + c[C_TEV + 8][1];
+            }
             slot++;
         }
     }

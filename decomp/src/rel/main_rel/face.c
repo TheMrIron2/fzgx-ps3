@@ -941,7 +941,18 @@ void FaceDisp(void) {
                 size = 64.0;
                 fn_80074438(size, size, 5, 1);
                 face_set_color();
+#ifdef TARGET_PS3
+                /* The copy is for its clear: with a model, the one below replaces the texture. */
+                {
+                    extern int ps3_gx_clear_only;
+
+                    ps3_gx_clear_only = model != NULL;
+                    GXCopyTex(e->unk60, 1);
+                    ps3_gx_clear_only = 0;
+                }
+#else
                 GXCopyTex(e->unk60, 1);
+#endif
                 fn_80007C2C();
                 if (model != NULL) {
                     face_draw_model(model, e->id);

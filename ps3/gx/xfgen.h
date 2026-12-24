@@ -36,6 +36,11 @@ enum {
 #define LIGHT_STRIDE 5
 // K0-K3, the start values of PREV and REG0-REG2, fog parameters, fog colour, two rows of each indirect matrix.
 #define XF_TEV_CONSTS 16
+#define XF_TEV_FOG 0x100
+#define XF_TEV_FOG_COLOR 0x200
+// In the mask of the rows, with both of fog: the parameters are (a, b), and a times the eye depth (clip w) plus b goes out as
+// the colour's w. They take one output then.
+#define XF_FOG_LINE 0x10000u
 
 typedef struct XfKey {
     u16 attrs; // bit n: RSX attribute n present
@@ -46,13 +51,13 @@ typedef struct XfKey {
     // First texcoord output of the TEV constants. The RSX has texcoord outputs 0-7 only: tev_first plus the
     // number of TEV constants must stay within 8.
     u8 tev_first;
-    u16 tev_consts; // bit n: TEV constant n goes out, in order from tev_first
+    u32 tev_consts; // bit n: TEV constant n goes out, in order from tev_first; XF_FOG_LINE
     u32 chan[4];    // XF colour 0, colour 1, alpha 0, alpha 1 control
     u32 texinfo[8], postinfo[8];
 } XfKey;
 
 // The key for the current XF registers. attrs and pos3 come from the vertex layout.
-void xf_make_key(const GpState* s, u16 attrs, bool pos3, u16 tev_consts, XfKey* key);
+void xf_make_key(const GpState* s, u16 attrs, bool pos3, u32 tev_consts, XfKey* key);
 // Returns the instruction count, or -1.
 int xf_gen(const XfKey* key, VpProg* p);
 // The XF registers the constants read: 0x0A-0x0D, 0x18-0x19 and the viewport 0x1A-0x1F in xf_reg_dirty[0],

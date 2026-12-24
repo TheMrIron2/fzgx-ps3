@@ -588,7 +588,7 @@ void fp_set_peephole(bool on)
 
 bool fp_scale_last(FpProg* p, int src, int dst, int mask, float scale, bool sat)
 {
-    u32* w, bits = scale == 1.0f ? 0 : scale == 2.0f ? 1 : scale == 4.0f ? 2 : scale == 0.5f ? 5 : 8;
+    u32* w, bits = scale == 1.0f ? 0 : scale == 2.0f ? 1 : scale == 4.0f ? 2 : scale == 8.0f ? 3 : scale == 0.5f ? 5 : 8;
 
     if (!s_peephole || s_text || p->err || p->n == 0 || bits == 8) {
         return false;

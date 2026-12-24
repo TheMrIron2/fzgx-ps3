@@ -44,10 +44,13 @@ static bool cull_cw_on, cull_ccw_on;
 static u32 disp_w, disp_h, disp_aspect;
 static volatile u32 flips_done;
 static u32 flips_queued;
-// The pool of dev_surface_take; the index is the display buffer's number, of which gcm has 8. The game's picture, its two
-// finished ones and three for the screen; one more when the game uses more addresses for its finished pictures.
+// The pool of dev_surface_take. The game's picture, its two finished ones and three for the screen; one more when the game
+// uses more addresses for its finished pictures, and one for each large texture that it draws (backend.c, SWAPS).
 #define SURFACES_FIRST 6
-#define SURFACES 7
+#define SURFACES 11
+// gcm's display buffers, and the surface that each is now.
+#define DISPLAY_BUFFERS 8
+static u8 display[DISPLAY_BUFFERS];
 static struct {
     void* mem;
     u32 offset;
@@ -331,7 +334,7 @@ void dev_local_free(void* ptr)
 // on the console.
 
 #define TILE_ALIGN 0x10000u
-#define TILES 8
+#define TILES (SURFACES + 1) // the RSX has 15
 static struct {
     u32 offset, size, pitch;
     bool depth, bound;
@@ -422,9 +425,29 @@ static bool surface_add(void)
     }
     surfaces[nsurfaces].mem = p;
     surfaces[nsurfaces].offset = offset;
-    gcmSetDisplayBuffer((u8) nsurfaces, offset, DEV_SURFACE_PITCH, disp_w, disp_h);
+    if (nsurfaces < DISPLAY_BUFFERS) {
+        display[nsurfaces] = (u8) nsurfaces;
+        gcmSetDisplayBuffer((u8) nsurfaces, offset, DEV_SURFACE_PITCH, disp_w, disp_h);
+    }
     nsurfaces++;
     return true;
+}
+
+// The display buffer that surface b is. When it is none, it takes the place of the one shown longest ago: at most three are on
+// the screen or wait for it.
+static u8 display_buffer(u32 b)
+{
+    u32 i, oldest = 0;
+
+    for (i = 0; i < DISPLAY_BUFFERS; i++) {
+        if (display[i] == b) {
+            return (u8) i;
+        }
+        oldest = surfaces[display[i]].flip < surfaces[display[oldest]].flip ? i : oldest;
+    }
+    display[oldest] = (u8) b;
+    gcmSetDisplayBuffer((u8) oldest, surfaces[b].offset, DEV_SURFACE_PITCH, disp_w, disp_h);
+    return (u8) oldest;
 }
 
 static int surface_at(u32 offset)
@@ -1300,7 +1323,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     if (cmd_begin(8) != NULL) {
         time_end();
     }
-    gcmSetFlip(ctx, (u8) b);
+    gcmSetFlip(ctx, display_buffer(b));
     // The flip runs gcm's state reset.
     attribs.valid = false;
     rsxSetZCullEnable(ctx, GCM_FALSE, GCM_FALSE);
