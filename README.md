@@ -12,7 +12,7 @@ We're using libspumars to dynamically spread work to all the SPEs in queues, whi
 
 ### Thanks & Acknowledgements
 
-Mayo1970: Initial porting assistance, documentation and plans; Melee-PS3 reference
-Gadega: Duskdega reference
-shagkur: nucleus-PS3 reference
-ps3dev: ps3toolchain, PSL1GHT, and the tireless work of maintainers throughout the years to make the PS3 development environment possible
+- Mayo1970: Initial porting assistance, documentation and plans; Melee-PS3 reference
+- Gadega: Duskdega reference
+- shagkur: nucleus-PS3 reference
+- ps3dev: ps3toolchain, PSL1GHT, and the tireless work of maintainers throughout the years to make the PS3 development environment possible
