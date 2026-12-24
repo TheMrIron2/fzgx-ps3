@@ -424,6 +424,16 @@ void dev_depth(bool test, u32 func, bool write)
     depth_write = write;
 }
 
+static bool bounds_on;
+static float bounds_min, bounds_max;
+
+void dev_depth_bounds(bool on, float min, float max)
+{
+    bounds_on = on;
+    bounds_min = min;
+    bounds_max = max;
+}
+
 void dev_depth_bias(float units)
 {
     depth_bias = units;
@@ -772,6 +782,14 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     int i, k;
 
     z = clamp01(b0 * v0->z + b1 * v1->z + b2 * v2->z + depth_bias / 16777215.0f);
+    if (bounds_on && zp != NULL) {
+        float there = (float) (*zp >> 8) / 16777215.0f;
+
+        if (there < bounds_min || there > bounds_max) {
+            row_hidden++;
+            return 0;
+        }
+    }
     // With depth export the test waits for the program's depth.
     if (!fp_depth && zp != NULL && depth_test && !compare(depth_func, z, (float) (*zp >> 8) / 16777215.0f)) {
         row_hidden++;

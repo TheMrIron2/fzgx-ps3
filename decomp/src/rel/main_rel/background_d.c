@@ -37,7 +37,11 @@ extern u32 lbl_8006D7B0(void);
 #include "dolphin/gx.h"
 #include "dolphin/GXVert.h"
 
+#ifdef TARGET_PS3
+static void sprite_list(s32 count, BgSprite *list) {
+#else
 void bg_draw_sprite_list(s32 count, BgSprite *list) {
+#endif
     BgSprite *sprites;
     s32 remaining;
     f32 v[4][3];
@@ -142,6 +146,102 @@ void bg_draw_sprite_list(s32 count, BgSprite *list) {
         sprites = last + 1;
     }
 }
+
+#ifdef TARGET_PS3
+/* The flame behind an engine: up to 20 additive sprites, each a little farther. Close to the camera each can cover the screen,
+ * and then the RSX adds them up at a smaller size first (ps3_gx_glow, ps3/gx/gp.h). */
+enum { GLOW_END, GLOW_JOIN, GLOW_REST };
+extern void ps3_gx_glow(int step, const f32 *bounds);
+extern f32 get_perspective_tan(void);
+
+/* From here on, in screens of pixels, it is faster. */
+#define GLOW_SCREENS 1.5f
+/* The screen's width over its height, for the estimate. */
+#define GLOW_ASPECT 1.5f
+/* Half of a sprite over half of the screen's height: below, a smaller size would lose some of the texture's 64 pixels. */
+#define GLOW_SMALLEST 0.18f
+/* The near plane. */
+#define GLOW_NEAR 0.1f
+#define GLOW_MOST 21
+
+static f32 glow_overlap(f32 at, f32 half, f32 limit) {
+    f32 a = at - half < -limit ? -limit : at - half;
+    f32 b = at + half > limit ? limit : at + half;
+
+    return b > a ? (b - a) / (2.0f * half) : 0.0f;
+}
+
+/* Puts the large ones of the visible sprites in large, the others in small. Returns the number of large ones, or 0 when
+ * joining those is not worth it. */
+static s32 glow_split(s32 count, const BgSprite *s, BgSprite *large, BgSprite *small, s32 *small_count, f32 *bounds) {
+    f32 tan = get_perspective_tan(), screens = 0.0f;
+    f32 near = 1e30f, far = 0.0f, x0 = 1e30f, y0 = 1e30f, x1 = -1e30f, y1 = -1e30f;
+    s32 n = 0, m = 0;
+
+    for (; count > 0; count--, s++) {
+        const f32 *pos = (const f32 *)s->unk_0;
+        f32 v[3], d, half, x, y, r;
+
+        if (test_sphere_in_frustum((void *)s, s->size) == 0) {
+            continue;
+        }
+        lbl_8006E1D8(v, pos[0], pos[1], pos[2]);
+        d = -v[2];
+        if (d <= GLOW_NEAR) {
+            /* a sprite faces the camera: the near plane takes all of it */
+            continue;
+        }
+        half = s->size / d;
+        if (half < GLOW_SMALLEST * tan) {
+            small[m++] = *s;
+            continue;
+        }
+        large[n++] = *s;
+        x = v[0] / d;
+        y = v[1] / d;
+        /* turned by any angle */
+        r = 1.4143f * half;
+        screens += half * half / (tan * tan * GLOW_ASPECT) * glow_overlap(x, r, tan * GLOW_ASPECT) * glow_overlap(y, r, tan);
+        near = d < near ? d : near;
+        far = d > far ? d : far;
+        x0 = x - r < x0 ? x - r : x0;
+        y0 = y - r < y0 ? y - r : y0;
+        x1 = x + r > x1 ? x + r : x1;
+        y1 = y + r > y1 ? y + r : y1;
+    }
+    bounds[0] = near * 0.999f;
+    bounds[1] = far * 1.001f;
+    bounds[2] = x0;
+    bounds[3] = y0;
+    bounds[4] = x1;
+    bounds[5] = y1;
+    *small_count = m;
+    return screens > GLOW_SCREENS ? n : 0;
+}
+
+void bg_draw_sprite_list(s32 count, BgSprite *list) {
+    BgSprite large[GLOW_MOST], small[GLOW_MOST];
+    f32 bounds[6];
+    s32 n = 0, m;
+
+    if (count <= GLOW_MOST) {
+        n = glow_split(count, list, large, small, &m, bounds);
+    }
+    if (n == 0) {
+        sprite_list(count, list);
+        return;
+    }
+    /* They only add to the picture, so their order does not matter. */
+    if (m > 0) {
+        sprite_list(m, small);
+    }
+    ps3_gx_glow(GLOW_JOIN, bounds);
+    sprite_list(n, large);
+    ps3_gx_glow(GLOW_REST, NULL);
+    sprite_list(n, large);
+    ps3_gx_glow(GLOW_END, NULL);
+}
+#endif
 
 void bg_draw_sprite(BgSprite *sprite) {
     f32 v[4][3];

@@ -42,6 +42,19 @@ static inline CmdPtr cmd_depth(CmdPtr p, u32 test, u32 func, u32 write)
     return cmd_1(p, NV40TCL_DEPTH_WRITE_ENABLE, write);
 }
 
+// rsxSetDepthBoundsTestEnable and rsxSetDepthBounds: only pixels where the depth in memory is in the range.
+#define CMD_DEPTH_BOUNDS_WORDS 5
+static inline CmdPtr cmd_depth_bounds(CmdPtr p, u32 on, f32 min, f32 max)
+{
+    union {
+        f32 f;
+        u32 u;
+    } lo = { min }, hi = { max };
+
+    p = cmd_2(p, NV40TCL_DEPTH_BOUNDS_MIN, lo.u, hi.u);
+    return cmd_1(p, NV40TCL_DEPTH_BOUNDS_TEST_ENABLE, on);
+}
+
 static inline CmdPtr cmd_blend_func(CmdPtr p, u32 src, u32 dst, u32 src_alpha, u32 dst_alpha)
 {
     return cmd_2(p, NV40TCL_BLEND_FUNC_SRC, src_alpha << 16 | src, dst_alpha << 16 | dst);

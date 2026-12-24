@@ -9,7 +9,8 @@
 
 // The port's own commands, opcodes the GameCube does not have: the reader starts or stops (gp_use_reader), a copy into
 // game memory (gp_post_copy), a memory range the CPU rewrote (gp_post_mem_changed), and the start and end of a group of
-// draws (ps3_gx_veil).
+// draws (ps3_gx_veil, ps3_gx_glow).
+#define OP_PS3_GLOW 0x7A
 #define OP_PS3_VEIL 0x7B
 #define OP_PS3_READER 0x7C
 #define OP_PS3_COPY 0x7D

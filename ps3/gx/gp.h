@@ -71,6 +71,8 @@ typedef struct GpBackend {
     void (*stop)(void);
     // The draws from here on, up to the call with false, are one veil (ps3_gx_veil). May be NULL.
     void (*veil)(GpState* s, bool on);
+    // ps3_gx_glow. May be NULL.
+    void (*glow)(GpState* s, u32 step, const float bounds[6]);
 } GpBackend;
 
 // One draw of a display list (gp_list_draws).
@@ -98,6 +100,14 @@ void gp_post_mem_changed(const void* p, u32 size);
 // depth, and each blends as 1 - (1 - picture) * (1 - draw), so their order does not count: Sand Ocean's clouds of dust.
 // Their textures are far larger on the screen than in memory, so the backend may join them at a smaller size first.
 void ps3_gx_veil(int on);
+// Additive layers close behind each other, as an engine's flame, for the RSX to add up at a smaller size. The game draws the
+// same layers twice: after GLOW_JOIN and again after GLOW_REST, then GLOW_END. The first are added up, and laid over
+// the picture in one draw where it is behind all of them; the second only count where it is between them, so that every
+// edge stays as the depth has it. Without such a way the first are drawn as they are, and the second not.
+// bounds: the eye depth of the nearest and of the farthest layer, then what they cover, as x and y over the eye depth:
+// left, bottom, right, top. For GLOW_JOIN only.
+enum { GLOW_END, GLOW_JOIN, GLOW_REST };
+void ps3_gx_glow(int step, const f32* bounds);
 // The GX thread only: in stream order the GP thread copies size bytes of src (the port's memory) to dst, then tells
 // the backend dst changed. Returns the copy's number for gp_wait_copy.
 u32 gp_post_copy(void* dst, const void* src, u32 size);

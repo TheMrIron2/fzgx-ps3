@@ -66,7 +66,12 @@ static void on_present(GpState* s, u32 xfb) {}
 static void on_mem(GpState* s, u32 paddr, u32 size) { event(s, 5 + paddr + size); }
 static void on_veil(GpState* s, bool on) { event(s, 0x20000 + on); }
 
-static const GpBackend backend = { on_draw, on_copy, on_tlut, on_invalidate, on_finish, on_present, on_mem, NULL, NULL, on_veil };
+static void on_glow(GpState* s, u32 step, const float bounds[6])
+{
+    event(s, fnv(0x30000 + step, (const u8*) bounds, 24));
+}
+
+static const GpBackend backend = { on_draw, on_copy, on_tlut, on_invalidate, on_finish, on_present, on_mem, NULL, NULL, on_veil, on_glow };
 
 static u8* at; // where commands go: a list, or NULL for the pipe
 static void w8(u32 v)
@@ -142,8 +147,16 @@ static void random_command(bool in_list)
             w8(seed + i);
         }
     } else if (k < 98) {
-        w8(OP_PS3_VEIL);
-        w8(rnd(2));
+        if (rnd(2)) {
+            w8(OP_PS3_VEIL);
+            w8(rnd(2));
+        } else {
+            w8(OP_PS3_GLOW);
+            w8(rnd(3));
+            for (i = 0; i < 6; i++) {
+                w32(seed + i);
+            }
+        }
     } else {
         w8(OP_PS3_MEM_CHANGED);
         w32(rnd(0x10000));

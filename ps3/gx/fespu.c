@@ -598,7 +598,7 @@ static const uint8_t* pass(Src* s, uint32_t n)
     const uint8_t* p = peek(s, n);
 
     if (p != NULL) {
-        uint8_t c[17];
+        uint8_t c[26];
 
         memcpy(c, p, n);
         send_registers();
@@ -685,6 +685,10 @@ static void run(Src* s)
             break;
         case OP_PS3_VEIL:
             n = 2;
+            p = pass(s, n);
+            break;
+        case OP_PS3_GLOW:
+            n = 26;
             p = pass(s, n);
             break;
         case OP_PS3_MEM_CHANGED:

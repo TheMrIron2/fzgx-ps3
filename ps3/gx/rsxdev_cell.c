@@ -751,6 +751,15 @@ void dev_depth(bool test, u32 func, bool write)
     cmd_end(cmd_depth(p, test, func, write));
 }
 
+void dev_depth_bounds(bool on, float min, float max)
+{
+    CmdPtr p = cmd_begin(CMD_DEPTH_BOUNDS_WORDS);
+
+    if (p != NULL) {
+        cmd_end(cmd_depth_bounds(p, on, min, max));
+    }
+}
+
 void dev_depth_bias(float units)
 {
     if (units == 0.0f) {

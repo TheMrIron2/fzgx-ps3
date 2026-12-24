@@ -664,6 +664,18 @@ static bool run_command(Src* s, bool in_list)
             backend->veil(&state, p[0] != 0);
         }
         break;
+    case OP_PS3_GLOW:
+        if ((p = take(s, 25)) == NULL) {
+            return false;
+        }
+        if (backend->glow != NULL) {
+            float bounds[6];
+
+            memcpy(bounds, p + 1, sizeof(bounds));
+            ps3_diag_at.gp_site = "glow";
+            backend->glow(&state, p[0], bounds);
+        }
+        break;
     case OP_PS3_MEM_CHANGED:
         if ((p = take(s, 8)) == NULL) {
             return false;
@@ -790,6 +802,17 @@ void ps3_gx_veil(int on)
 {
     __GXPipe_u8(OP_PS3_VEIL);
     __GXPipe_u8((u8) on);
+}
+
+void ps3_gx_glow(int step, const f32* bounds)
+{
+    int i;
+
+    __GXPipe_u8(OP_PS3_GLOW);
+    __GXPipe_u8((u8) step);
+    for (i = 0; i < 6; i++) {
+        __GXPipe_f32(bounds != NULL ? bounds[i] : 0.0f);
+    }
 }
 
 u32 gp_post_copy(void* dst, const void* src, u32 size)

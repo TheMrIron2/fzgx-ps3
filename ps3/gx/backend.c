@@ -123,6 +123,14 @@ static struct {
     u32 draws;        // stats.rsx_draws at the start
     int box[4];       // the part of the EFB its draws may touch: left, top, right, bottom
 } veil;
+// Additive layers (ps3_gx_glow), joined in the veil's picture.
+static struct {
+    bool joined;
+    bool drop;        // the draws are the second ones, and not needed
+    bool tested;      // against the depth
+    float near, far;  // window depths, with some room
+    int box[4];       // what they cover of the EFB: left, top, right, bottom
+} glow;
 #define VEIL_WIDTH 480
 #define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
 #define VEIL_PITCH 2048
@@ -1664,7 +1672,7 @@ static bool apply_state(const GpState* s)
     y0 = y0 < 0 ? 0 : y0;
     x1 = x1 > EFB_WIDTH ? EFB_WIDTH : x1;
     y1 = y1 > EFB_HEIGHT ? EFB_HEIGHT : y1;
-    if (x1 <= x0 || y1 <= y0) {
+    if (x1 <= x0 || y1 <= y0 || glow.drop) {
         return false;
     }
     x0 *= efb->x_num;
@@ -4141,11 +4149,11 @@ static const FpEntry* copy_program(const float colmat[28], bool depth)
 // Draws a rectangle of the linear picture src, from (u0, v0) to (u1, v1), over the whole of dst, with the blend that is set.
 // Only the box at (x, y) of w x h changes.
 static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, float v0, float u1, float v1, const FpEntry* fp,
-                      u32 x, u32 y, u32 w, u32 h)
+                      u32 x, u32 y, u32 w, u32 h, u32 func, float z)
 {
     static const float clip[4][2] = { { -1, 1 }, { 1, 1 }, { 1, -1 }, { -1, -1 } };
-    float scale[4] = { dst->width * 0.5f, dst->height * -0.5f, 0.5f, 0.0f };
-    float offset[4] = { dst->width * 0.5f, dst->height * 0.5f, 0.5f, 0.0f };
+    float scale[4] = { dst->width * 0.5f, dst->height * -0.5f, 1.0f, 0.0f };
+    float offset[4] = { dst->width * 0.5f, dst->height * 0.5f, 0.0f, 0.0f };
     const float tc[4][2] = { { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 } };
     CopyVertex* q;
     u32 io;
@@ -4158,7 +4166,7 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
     for (i = 0; i < 4; i++) {
         q[i].pos[0] = clip[i][0];
         q[i].pos[1] = clip[i][1];
-        q[i].pos[2] = 0.5f;
+        q[i].pos[2] = z;
         q[i].pos[3] = 1.0f;
         q[i].tc[0] = tc[i][0];
         q[i].tc[1] = tc[i][1];
@@ -4166,7 +4174,7 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
     dev_target(dst);
     dev_viewport(scale, offset);
     dev_scissor(x, y, w, h);
-    dev_depth(false, DEV_FUNC_NEVER + 7, false);
+    dev_depth(func != 7, DEV_FUNC_NEVER + func, false);
     dev_alpha_test(false, 0, 0);
     dev_color_mask(true, true);
     dev_cull(false, false);
@@ -4211,7 +4219,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     }
     dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
     pass_quad(dst, &t, (float) sx / efb->width, (float) sy / efb->height, (float) (sx + sw) / efb->width,
-              (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height);
+              (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
     efb_bound = false;
     copies_unread = true;
 }
@@ -4420,7 +4428,7 @@ static bool surface_settle(void)
     {
         DevTarget dst = { offset, pitch, 0, 0, e->copy_w, e->copy_h };
 
-        pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height);
+        pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height, 7, 0.5f);
     }
     dev_surface_give(e->offset);
     tex_surfaces--;
@@ -4696,55 +4704,159 @@ static void mem_changed(GpState* s, u32 addr, u32 size)
     }
 }
 
+// The next draws go into the small picture, which is cleared for the part box of the EFB.
+static void veil_open(const int box[4])
+{
+    int x0, y0, x1, y1, n;
+
+    veil.on = true;
+    veil.step = efb->veil_step;
+    veil.to.width = (u16) ((efb->width + veil.step - 1) / veil.step);
+    veil.to.height = (u16) ((efb->height + veil.step - 1) / veil.step);
+    veil.draws = stats.rsx_draws;
+    veil.box[0] = efb->width;
+    veil.box[1] = efb->height;
+    veil.box[2] = veil.box[3] = 0;
+    n = (int) veil.step;
+    x0 = box[0] / n - 2;
+    y0 = box[1] / n - 2;
+    x1 = box[2] / n + 3;
+    y1 = box[3] / n + 3;
+    x0 = x0 < 0 ? 0 : x0;
+    y0 = y0 < 0 ? 0 : y0;
+    x1 = x1 > veil.to.width ? veil.to.width : x1;
+    y1 = y1 > veil.to.height ? veil.to.height : y1;
+    dev_time_kind(DEV_KIND_CLEAR);
+    dev_target(&veil.to);
+    dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
+    dev_color_mask(true, true);
+    dev_clear(true, true, false, 0, 0);
+    efb_bound = true;
+}
+
+// Lays it over the part box of the EFB, where the depth passes func (7: everywhere) against z.
+static void veil_lay(const int box[4], u16 src, u32 func, float z)
+{
+    veil.on = false;
+    efb_bound = false;
+    if (stats.rsx_draws != veil.draws) {
+        const float w = (float) (veil.to.width * veil.step), h = (float) (veil.to.height * veil.step);
+        DevTexture t;
+
+        memset(&t, 0, sizeof(t));
+        t.offset = veil.to.color_offset;
+        t.pitch = VEIL_PITCH;
+        t.width = veil.to.width;
+        t.height = veil.to.height;
+        t.levels = 1;
+        t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
+        t.min_filter = t.mag_filter = DEV_FILTER_LINEAR;
+        dev_barrier();
+        copies_unread = false;
+        // Where a draw wrote no alpha the veil's is 0, which leaves the EFB's.
+        dev_blend(true, src, DEV_ONE, DEV_EQ_ADD);
+        pass_quad(&efb_target, &t, 0.0f, 0.0f, (float) efb->width / w, (float) efb->height / h, &plain, (u32) box[0],
+                  (u32) box[1], (u32) (box[2] - box[0]), (u32) (box[3] - box[1]), func, z);
+        efb_bound = true;
+        efb_touch(box[0], box[1], box[2], box[3]);
+        stats.rsx_draws++;
+        stats.veils++;
+        fp_current = NULL;
+        tex_forget();
+    }
+}
+
 static void veil_set(GpState* s, bool on)
 {
+    const int all[4] = { 0, 0, efb->width, efb->height };
+
     (void) s;
     batch_flush();
     if (on == veil.on || (on && (veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS)))) {
         return;
     }
-    veil.on = on;
     if (on) {
-        veil.step = efb->veil_step;
-        veil.to.width = (u16) ((efb->width + veil.step - 1) / veil.step);
-        veil.to.height = (u16) ((efb->height + veil.step - 1) / veil.step);
-        veil.draws = stats.rsx_draws;
-        veil.box[0] = efb->width;
-        veil.box[1] = efb->height;
-        veil.box[2] = veil.box[3] = 0;
-        dev_time_kind(DEV_KIND_CLEAR);
-        dev_target(&veil.to);
-        dev_scissor(0, 0, veil.to.width, veil.to.height);
-        dev_color_mask(true, true);
-        dev_clear(true, true, false, 0, 0);
-        efb_bound = true;
+        veil_open(all);
     } else {
-        efb_bound = false;
-        if (stats.rsx_draws != veil.draws) {
-            const float w = (float) (veil.to.width * veil.step), h = (float) (veil.to.height * veil.step);
-            DevTexture t;
+        veil_lay(veil.box, DEV_ONE_MINUS_DST_COLOR, 7, 0.5f);
+    }
+    memo.state_ok = false;
+}
 
-            memset(&t, 0, sizeof(t));
-            t.offset = veil.to.color_offset;
-            t.pitch = VEIL_PITCH;
-            t.width = veil.to.width;
-            t.height = veil.to.height;
-            t.levels = 1;
-            t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
-            t.min_filter = t.mag_filter = DEV_FILTER_LINEAR;
-            dev_barrier();
-            // Where a draw wrote no alpha the veil's is 0, which leaves the EFB's.
-            dev_blend(true, DEV_ONE_MINUS_DST_COLOR, DEV_ONE, DEV_EQ_ADD);
-            pass_quad(&efb_target, &t, 0.0f, 0.0f, (float) efb->width / w, (float) efb->height / h, &plain,
-                      (u32) veil.box[0], (u32) veil.box[1], (u32) (veil.box[2] - veil.box[0]),
-                      (u32) (veil.box[3] - veil.box[1]));
-            efb_bound = true;
-            efb_touch(veil.box[0], veil.box[1], veil.box[2], veil.box[3]);
-            stats.rsx_draws++;
-            stats.veils++;
-            fp_current = NULL;
-            tex_forget();
+// The window depth (0 to 1) of an eye depth, as the vertex program and the viewport give it.
+static float window_depth(const GpState* s, float eye)
+{
+    const u32* x = s->xf_regs;
+
+    return (float) (((double) u2f(x[0x1F]) + (double) u2f(x[0x1C]) * ((double) u2f(x[0x25]) / eye - (double) u2f(x[0x24]))) /
+                    16777215.0);
+}
+
+// Whether the layers can be joined: they add to the picture (its alpha too, but not a fixed one), write no depth, and their depth test, if any, is "nearer".
+static bool glow_joins(const GpState* s, const float bounds[6])
+{
+    const u32 *x = s->xf_regs, zmode = s->bp[0x40], cm0 = s->bp[0x41], func = (zmode >> 1) & 7, src = (cm0 >> 8) & 7;
+    const bool test = zmode & 1;
+    float sx, sy, cx, cy, at[4];
+    int ox, oy, i;
+
+    if (veil.on || veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS) || (x[0x26] & 1) || bounds[0] <= 0.0f ||
+        !(cm0 & 1) || (cm0 & (1u << 11)) || (src != 4 && src != 1) || ((cm0 >> 5) & 7) != 1 ||
+        (((cm0 >> 4) & 1) && efb_has_alpha(s) && ((s->bp[0x42] >> 8) & 1)) || (test && (zmode & 16)) || (test && func != 1 && func != 3 && func != 7)) {
+        return false;
+    }
+    // The part of the EFB, as apply_state and the projection place it.
+    scissor_offset(s, &ox, &oy);
+    sx = u2f(x[0x1A]) * efb->x;
+    sy = u2f(x[0x1B]) * efb->y;
+    cx = (u2f(x[0x1D]) - (float) ox) * efb->x;
+    cy = (u2f(x[0x1E]) - (float) oy) * efb->y;
+    for (i = 0; i < 2; i++) {
+        at[2 * i] = cx + sx * (u2f(x[0x20]) * bounds[2 + 2 * i] - u2f(x[0x21]));
+        // The window's y goes down.
+        at[3 - 2 * i] = cy + sy * (u2f(x[0x22]) * bounds[3 + 2 * i] - u2f(x[0x23]));
+    }
+    glow.box[0] = at[0] > 2.0f ? (int) at[0] - 2 : 0;
+    glow.box[1] = at[1] > 2.0f ? (int) at[1] - 2 : 0;
+    glow.box[2] = at[2] < (float) efb->width - 3.0f ? (int) at[2] + 3 : efb->width;
+    glow.box[3] = at[3] < (float) efb->height - 3.0f ? (int) at[3] + 3 : efb->height;
+    glow.tested = test && func != 7;
+    glow.near = window_depth(s, bounds[0]);
+    glow.far = window_depth(s, bounds[1]);
+    return glow.box[2] > glow.box[0] && glow.box[3] > glow.box[1] && glow.far > glow.near && glow.near >= 0.0f &&
+           glow.far < 1.0f;
+}
+
+static void glow_step(GpState* s, u32 step, const float bounds[6])
+{
+    int box[4], i;
+
+    batch_flush();
+    glow.drop = false;
+    if (step == GLOW_JOIN) {
+        glow.joined = glow_joins(s, bounds);
+        if (glow.joined) {
+            veil_open(glow.box);
         }
+    } else if (step == GLOW_REST) {
+        glow.drop = !glow.joined || !glow.tested;
+        if (glow.joined) {
+            // Not outside the scissor of its draws either.
+            for (i = 0; i < 2; i++) {
+                box[i] = glow.box[i] > veil.box[i] ? glow.box[i] : veil.box[i];
+                box[2 + i] = glow.box[2 + i] < veil.box[2 + i] ? glow.box[2 + i] : veil.box[2 + i];
+            }
+            if (box[2] <= box[0] || box[3] <= box[1]) {
+                veil.draws = stats.rsx_draws;
+            }
+            veil_lay(box, DEV_ONE, glow.tested ? 3 : 7, glow.far);
+        }
+        if (!glow.drop) {
+            dev_depth_bounds(true, glow.near, glow.far);
+        }
+    } else if (glow.joined) {
+        dev_depth_bounds(false, 0.0f, 1.0f);
+        glow.joined = false;
     }
     memo.state_ok = false;
 }
@@ -4769,7 +4881,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown, veil_set };
+                                   call_list, dev_shutdown, veil_set, glow_step };
 
 const GpBackend* gx_rsx_backend(void)
 {
