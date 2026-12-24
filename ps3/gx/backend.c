@@ -4013,6 +4013,7 @@ typedef struct VcEntry {
     // false: a list run as commands (other commands, several VATs or families, too large)
     bool cached;
     u8 vat, prim;
+    u8 quads; // how many vc_quads has of the list
     // The arrays the vertices were converted with (the rest of that state is in its VcKey).
     u16 arrays;
     u32 base[VTX_ARRAYS];
@@ -4036,11 +4037,9 @@ typedef struct VcEntry {
 _Static_assert(offsetof(VcEntry, read_at) == 128 && sizeof(VcEntry) == 256, "a cached draw reads one line of these");
 
 static VcEntry vc_entries[VC_ENTRIES];
-// The quads of a list with one or two of them, for cut_put.
-static struct {
-    u8 n;
-    CutQuad q[2];
-} vc_quads[VC_ENTRIES];
+// The quads of a list with one or two of them, for cut_put. Read only where VcEntry.quads says so: each draw that looked
+// here would wait for memory.
+static CutQuad vc_quads[VC_ENTRIES][2];
 // What vc_find compares of each entry, apart, so a chain walk reads a few lines. The VAT words and default matrix
 // indices only as far as the conversion read them (vc_masks).
 typedef struct VcKey {
@@ -4521,7 +4520,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
 
         for (i = 0; i < n && cut_takes(vc_draws[i].prim, vc_draws[i].count); i++) {
             for (lo[0] = 0; lo[0] < vc_draws[i].count; lo[0] += 4, k++) {
-                CutQuad* q = &vc_quads[e - vc_entries].q[k];
+                CutQuad* q = &vc_quads[e - vc_entries][k];
 
                 cut_quad_get(l, vc_draws[i].prim, vc_stage + 4 * k * l->out_size, q);
                 flat = flat || q->flat;
@@ -4529,7 +4528,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
         }
         k = i == n && flat ? k : 0;
     }
-    vc_quads[e - vc_entries].n = (u8) k;
+    e->quads = (u8) k;
     return e;
 }
 
@@ -4682,12 +4681,12 @@ static void watch_draw(const GpState* s, VcEntry* e, bool drawn)
 // Draws a list's quads without their clear parts. False when they are better as they are.
 static bool vc_draw_cut(const GpState* s, const VcEntry* e)
 {
-    const u32 n = vc_quads[e - vc_entries].n;
+    const u32 n = e->quads;
     u32 i, parts = 0;
 
     cut.nverts = cut.nidx = 0;
     for (i = 0; i < n; i++) {
-        parts += cut_put(&vc_quads[e - vc_entries].q[i]);
+        parts += cut_put(&vc_quads[e - vc_entries][i]);
     }
     if (parts == 0) {
         return false;
@@ -4749,7 +4748,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
         return true;
     }
     ps3_diag_at.gp_site = "draw: cached list";
-    if (vc_quads[e - vc_entries].n != 0) {
+    if (e->quads != 0) {
         cut_setup(s, l);
         if (cut.on && vc_draw_cut(s, e)) {
             e->frame = frame;
