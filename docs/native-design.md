@@ -107,7 +107,7 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 
 The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA, which it refines; both stay only if they differ in look or time. The lower resolutions make the heavy ways possible: 1280x720 with SSAA 2x has 1.84 million pixels and 640x448 with SSAA 4x 1.15 million, against 2.07 million for plain 1920x1080. A way that does not fit in memory is not offered; one that is slower than 60 Hz is, and its help says so.
 
-- **Built, to be judged on the PS3:** OFF, MLAA and MSAA 2X.
+- **Built, and at 60 on the PS3:** OFF, MLAA and MSAA 2X. In a Sand Ocean replay at 1920x1080 with 16X, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2X 2.3 ms.
 - MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and three SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 5.75 ms on three SPEs; after 13 ms the rest stays as it was.
 - MSAA 2X: the EFB has two samples in each pixel, and every copy of it, for shimmer, glow, shadows and the screen, takes the mean with one filtered read. The HUD is drawn there too: its two samples are the same, so it stays as sharp. The EFB's memory cannot become the picture on the screen, as it does without MSAA, so there is one copy more in each picture.
 - Post antialiasing runs before the HUD too, so text stays sharp.
