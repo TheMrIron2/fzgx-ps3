@@ -72,7 +72,7 @@ Menus, text, trails and particles use the GX interface directly. They get a smal
 
 Jobs of the queue, by frame order:
 
-1. **Cull and sort** the frame's packets.
+1. **Cull and sort** the frame's packets. In the demos of 8 courses 40% of the draws have nothing in the picture, and one more in six is wholly hidden. Near things first would save up to 14% of the pixels (`tools/lostwork.py`).
 2. **Skin** the models that have bones.
 3. **Expand** trails, sparks and particles to vertices.
 4. **Build RSX commands**, some tens of packets a job, each job into its own part of the frame's command buffer. The RSX runs the parts in order.
