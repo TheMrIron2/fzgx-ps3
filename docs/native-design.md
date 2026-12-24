@@ -107,7 +107,9 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 
 The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA, which it refines; both stay only if they differ in look or time. The lower resolutions make the heavy ways possible: 1280x720 with SSAA 2x has 1.84 million pixels and 640x448 with SSAA 4x 1.15 million, against 2.07 million for plain 1920x1080. A way that does not fit in memory is not offered; one that is slower than 60 Hz is, and its help says so.
 
-- MSAA must work with the copies the game makes of its picture, for shimmer, glow and shadows: each needs a resolved picture. The HUD is to be drawn after the resolve.
+- **Built, to be judged on the PS3:** OFF, MLAA and MSAA 2X.
+- MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and three SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 5.75 ms on three SPEs; after 13 ms the rest stays as it was.
+- MSAA 2X: the EFB has two samples in each pixel, and every copy of it, for shimmer, glow, shadows and the screen, takes the mean with one filtered read. The HUD is drawn there too: its two samples are the same, so it stays as sharp. The EFB's memory cannot become the picture on the screen, as it does without MSAA, so there is one copy more in each picture.
 - Post antialiasing runs before the HUD too, so text stays sharp.
 - TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
 
@@ -123,7 +125,7 @@ The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA,
 - Each group keeps its place on the screen. The game already groups the race's sprites around a point across, for its own 16:9; `HUD_LINE` in `enemy_ctrl_b.c` adds the height. With whole units and a height that is a multiple of 4, every texel is exactly 2x2 pixels.
 - 2X SMOOTH keeps the game's filter, 2X SHARP takes the nearest texel.
 - Message boxes are always at 2x at 1920x1080 (`POPUP_BEGIN` in `ps3_popup.h`).
-- Menus, the course's name and messages such as the countdown keep their size: the menus mix sprites with windows of 3D and with cut-out rectangles, which must shrink together.
+- The course's name and the laps before a race always have 2x, as message boxes do. Menus and messages such as the countdown keep their size: the menus mix sprites with windows of 3D and with cut-out rectangles, which must shrink together.
 - Backgrounds and fades that cover the screen stay as they are.
 - A sprite that the game itself draws larger or smaller than its texture is not sharp by this alone.
 
