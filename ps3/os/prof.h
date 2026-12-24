@@ -57,6 +57,8 @@ typedef struct Ps3Prof {
     // Pictures that began without a wait for the retrace (ps3_vi_end_picture), and retraces that showed the picture before
     // them once more.
     volatile uint32_t catch_ups, repeats;
+    // Of the pictures that ended one or two retraces late: those that waited for the RSX, and by the flips still to come.
+    volatile uint32_t late_waited, late_flips[3];
 } Ps3Prof;
 
 extern Ps3Prof ps3_prof;
