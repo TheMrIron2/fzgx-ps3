@@ -340,10 +340,37 @@ void mode_init(void) {
     lbl_1_bss_96C = 0;
 }
 
+#ifdef TARGET_PS3
+#include "../../../../ps3/os/bench.h"
+
+extern int fn_1_4C10(void); /* a fade runs */
+
+/* The benchmark that the PS3's menu starts, from the main menu or a scene of the title that START leaves too. The title
+   begins anew: only its exit ends a demo race. */
+static void begin_benchmark(void) { /* 66B9: the game data was loaded; 66BA: the memory card was not asked for yet */
+    s16 mode = lbl_1_bss_960, scene = lbl_1_bss_962;
+
+    if (mode == 1 && ps3_bench_on()) {
+        ps3_bench_stop(); /* START left the title */
+    }
+    if (!ps3_bench_wanted() || lbl_1_bss_968 != -1 || lbl_1_bss_96A != -1 || fn_1_4C10() != 0) {
+        return;
+    }
+    if ((mode == 1 && scene == 14) ||
+        (mode == 10 && (scene == 0x9B || scene == 0x9C || scene == 0x9E) && lbl_801A66B9 != 0 && lbl_801A66BA == 0)) {
+        ps3_bench_begin();
+        lbl_1_bss_968 = 10;
+    }
+}
+#endif
+
 void mode_update(void) {
     
     s16 x;
 
+#ifdef TARGET_PS3
+    begin_benchmark();
+#endif
     if (lbl_1_bss_968 != -1) {
         if (lbl_1_bss_962 != -1) {
             lbl_1_data_7C0[lbl_1_bss_962].f28();

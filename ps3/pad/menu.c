@@ -73,14 +73,20 @@ static u32 times_pixels[TIMES_W * TIMES_H] __attribute__((aligned(128)));
 // A page's rows: options, or another page. The menu has what a player can see or may want to choose. Ways of drawing that
 // leave the picture as it is are always on; only the setting "options" turns them off, to measure them.
 #define TO_GRAPHICS OPT_COUNT
+#define BENCHMARK (OPT_COUNT + 1)
 static const struct {
     const char* title;
     int n, rows[6];
 } pages[] = {
-    { "PS3 OPTIONS", 5, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE } },
+    { "PS3 OPTIONS", 6, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE, BENCHMARK } },
     { "GRAPHICS", 4, { OPT_LAYERS, OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
 };
 #define AT(page, row) ((page) << 8 | (row))
+// The help of the rows that are not options.
+static const char* const other_help[][2] = {
+    { "HOW THE PICTURE IS DRAWN: AS THE", "GAMECUBE DID, OR AS THE PS3 WOULD." },
+    { "TIMES A RACE ON EVERY COURSE. BEGINS", "AT THE TITLE OR THE MAIN MENU." },
+};
 
 static volatile bool open;
 static volatile int at; // AT(page, row), one value for both threads
@@ -132,6 +138,7 @@ static void draw_menu(void)
 {
     const Image m = { menu_pixels, MENU_W, MENU_H };
     const int now = at, page = now >> 8, cursor = now & 0xFF, which = pages[page].rows[cursor];
+    const char* const* help = which >= OPT_COUNT ? other_help[which - OPT_COUNT] : ps3_options[which].help;
     int r, y = MARGIN;
 
     panel(&m);
@@ -141,6 +148,7 @@ static void draw_menu(void)
         const int option = pages[page].rows[r];
         const Ps3Option* o = &ps3_options[option];
         char v[24];
+        int of, place;
 
         if (r == cursor) {
             fill(&m, MARGIN - 6, y - 4, MENU_W - 2 * MARGIN + 12, LINE_H, COLOR_CURSOR);
@@ -150,14 +158,20 @@ static void draw_menu(void)
             text(&m, VALUE_X, y, "  OPEN >", COLOR_TEXT);
             continue;
         }
+        if (option == BENCHMARK) {
+            place = ps3_bench_place(&of);
+            text(&m, MARGIN, y, "BENCHMARK", COLOR_TEXT);
+            snprintf(v, sizeof(v), place != 0 ? "  STOP %d/%d" : ps3_bench_wanted() ? "  WAITING" : "  START", place, of);
+            text(&m, VALUE_X, y, v, COLOR_TEXT);
+            continue;
+        }
         text(&m, MARGIN, y, o->label, COLOR_TEXT);
         snprintf(v, sizeof(v), r == cursor ? "< %s >" : "  %s", o->values[ps3_option(option)]);
         text(&m, VALUE_X, y, v, COLOR_TEXT);
     }
     y = MENU_H - MARGIN - 3 * LINE_H;
-    text(&m, MARGIN, y, which == TO_GRAPHICS ? "HOW THE PICTURE IS DRAWN: AS THE" : ps3_options[which].help[0], COLOR_DIM);
-    text(&m, MARGIN, y + LINE_H - 4, which == TO_GRAPHICS ? "GAMECUBE DID, OR AS THE PS3 WOULD." : ps3_options[which].help[1],
-         COLOR_DIM);
+    text(&m, MARGIN, y, help[0], COLOR_DIM);
+    text(&m, MARGIN, y + LINE_H - 4, help[1], COLOR_DIM);
     text(&m, MARGIN, MENU_H - MARGIN - 14,
          page != 0 ? "LEFT/RIGHT CHANGE    CIRCLE BACK" : "LEFT/RIGHT CHANGE    SELECT CLOSE", COLOR_TITLE);
 }
@@ -273,6 +287,12 @@ static void navigate(u16 down, u8 dir)
         at = AT(page, (r + 1) % n);
     } else if (step > 0 && option == TO_GRAPHICS) {
         at = AT(1, 0);
+    } else if (option == BENCHMARK) {
+        if (step <= 0) {
+            return;
+        }
+        ps3_bench_toggle();
+        close_menu(down);
     } else if (step != 0 && option != TO_GRAPHICS) {
         const int values = ps3_options[option].count;
 

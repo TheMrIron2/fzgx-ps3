@@ -22,10 +22,14 @@ enum { WHOLE, MAIN, GP, RSX, RSX_WORK, KINDS };
 static const char* const kind_names[KINDS] = { "whole", "main thread works", "GP thread works", "GP waits for the RSX",
                                                "RSX works" };
 
-static int courses[MAX_COURSES] = { 1, 16, 8, 26, 5, 14, 7, 11, 13, 3, 15, 10, 29, 9 };
-static int ncourses = 14, at = -1;
+// All of the game's courses, those with the fewest measurements first.
+static int courses[MAX_COURSES] = { 15, 17, 8, 9, 5, 21, 24, 28, 16, 29, 1, 3, 14, 27, 25, 26, 7, 13, 10, 11 };
+static volatile int at = -1; // the GP thread reads these three too
+static int ncourses = 20;
 static u32 pictures;
-static bool ended = true;
+static volatile bool ended = true;
+static volatile bool wanted;
+static bool started; // the course's first picture was seen
 
 static u32 count, late, last_retrace, first_retrace, window, worst, worst_at;
 static u32 us[KINDS][MAX_PICTURES]; // microseconds
@@ -81,6 +85,45 @@ static void read_setting(void)
     }
     ended = false;
     OSReport("bench: %d courses, %u pictures each\n", ncourses, pictures);
+}
+
+void ps3_bench_toggle(void)
+{
+    if (ps3_bench_on()) {
+        ps3_bench_stop();
+    } else {
+        wanted = !wanted;
+    }
+}
+
+int ps3_bench_wanted(void)
+{
+    return wanted;
+}
+
+void ps3_bench_begin(void)
+{
+    if (pictures == 0) {
+        pictures = 2700; // 45 seconds
+    }
+    wanted = false;
+    at = -1;
+    count = start_left = 0;
+    started = false;
+    ended = false;
+    OSReport("bench: %d courses, %u pictures each, from the menu\n", ncourses, pictures);
+}
+
+void ps3_bench_stop(void)
+{
+    ended = true;
+    OSReport("bench: stopped at course %d of %d\n", at + 1, ncourses);
+}
+
+int ps3_bench_place(int* of)
+{
+    *of = ncourses;
+    return ps3_bench_on() ? at + 1 : 0;
 }
 
 void ps3_bench_seed(unsigned* seed)
@@ -229,7 +272,6 @@ static u32 less(uint64_t span, uint64_t waits)
 
 int ps3_bench_picture(void)
 {
-    static bool started;
     uint64_t now = ps3_prof_now(), d[PROF_COUNT], span = now - last_now;
     u32 retrace = VIGetRetraceCount(), n = retrace - last_retrace;
     int i;
