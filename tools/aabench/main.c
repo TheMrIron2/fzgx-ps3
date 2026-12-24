@@ -362,6 +362,62 @@ static void time_copies(void)
     }
 }
 
+// Every dx-th pixel of every dy-th line, as the game's depth reads need them: whole lines, or a blit that takes only those.
+static void time_points(const char* name, u32 from, u32 pitch, const u32* want, u32 want_pitch, u32 width, u32 dx, u32 dy, u32 h)
+{
+    const volatile gcmReportData* r = gcmGetReportDataAddress(0);
+    const u32 w = width / dx, part = width > 1920 ? 1920 / dx : w;
+    u32 to, x, y, n, differ[2] = { 0 }, at[2] = { 0 };
+    double ms[2];
+    int way, i;
+
+    rsxAddressToOffset(copied, &to);
+    for (way = 0; way < 2; way++) {
+        memset(copied, 0, SIZE);
+        finish();
+        rsxSetTimeStamp(context, 0);
+        for (i = 0; i < REPEATS; i++) {
+            if (way == 0) {
+                rsxSetTransferData(context, GCM_TRANSFER_LOCAL_TO_MAIN, to, width * 4, from, pitch * dy, width * 4, h);
+                continue;
+            }
+            rsxSetTransferScaleMode(context, GCM_TRANSFER_LOCAL_TO_MAIN, GCM_TRANSFER_SURFACE);
+            for (x = 0; x < w; x += part) {
+                gcmTransferSurface surface = { .format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = w * 4, .offset = to };
+                gcmTransferScale s = {
+                    .conversion = GCM_TRANSFER_CONVERSION_TRUNCATE, .format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8,
+                    .operation = GCM_TRANSFER_OPERATION_SRCCOPY, .clipX = x, .clipW = part, .clipH = h, .outX = x, .outW = part,
+                    .outH = h, .ratioX = dx << 20, .ratioY = dy << 20, .inW = part * dx, .inH = h * dy, .pitch = pitch,
+                    .origin = GCM_TRANSFER_ORIGIN_CORNER, .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST, .offset = from + x * dx * 4,
+                };
+
+                rsxSetTransferScaleSurface(context, &s, &surface);
+            }
+        }
+        rsxSetWaitForIdle(context);
+        rsxSetTimeStamp(context, 1);
+        finish();
+        ms[way] = (r[1].timer - r[0].timer) / 1e6 / REPEATS;
+        // Which pixel of each dx x dy the blit takes is not documented: the one that fits best.
+        differ[way] = ~0u;
+        for (i = 0; i < (way == 0 ? 1 : dx * dy); i++) {
+            for (y = 0, n = 0; y < h; y++) {
+                for (x = 0; x < w; x++) {
+                    n += (way == 0 ? copied[y * width + x * dx] : copied[y * w + x]) !=
+                         want[(y * dy + i / dx) * (want_pitch / 4) + x * dx + i % dx];
+                }
+            }
+            if (n < differ[way]) {
+                differ[way] = n;
+                at[0] = i % dx;
+                at[1] = i / dx;
+            }
+        }
+    }
+    note(1, "%s: lines %.2f ms, %u wrong; points %.2f ms, %u wrong, pixel %u of line %u", name, ms[0], differ[0], ms[1], differ[1],
+         at[0], at[1]);
+}
+
 static void show(const u32* picture)
 {
     u32 from;
@@ -496,6 +552,9 @@ int main(int argc, char** argv)
     hand_over(GCM_TRANSFER_MAIN_TO_LOCAL, local, PITCH);
     hand_over(GCM_TRANSFER_MAIN_TO_LOCAL, tiled, TILE_PITCH);
     time_copies();
+    time_points("depths of 1920x1080", local, PITCH, scene, PITCH, 1920, 3, 8, 135);
+    time_points("with two samples", local, 2 * PITCH, scene, 2 * PITCH, 3840, 6, 8, 67);
+    time_points("from tiled memory", tiled, TILE_PITCH, scene, PITCH, 1920, 3, 8, 135);
 
     r = sysSpuInitialize(6, 0);
     r = sysSpuImageImport(&image, aa_spu_elf, SPU_IMAGE_PROTECT);

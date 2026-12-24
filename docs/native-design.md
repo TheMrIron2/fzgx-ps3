@@ -35,7 +35,7 @@ So sound and vertices now share an SPE: the audio program converts vertices whil
 Dust, haze and the heat shimmer are drawn by the RSX, with its own programs, blending and textures. No processor touches their pixels. The dust is large clear sheets; the shimmer is one copy of part of the picture at a smaller size and one draw. Two parts were not native:
 
 - Each sheet was drawn twice, for a GameCube feature the RSX lacks. HAZE AND GLASS: NATIVE draws it once.
-- The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`). A PS3 game would let the RSX count the visible pixels of a small shape. To do.
+- The PPE reads depths back from the RSX for lights that something may hide (`GXPeekZ`), about 10 a picture in a race. Every picture sent 1.2 MB of depths to main memory for that, with the slower of the RSX's two copies: nearly all of the 1.07 ms that a race without antialiasing has as "copies". Now a scaling blit takes one depth for each GameCube pixel, 0.35 MB. A PS3 game would let the RSX count the visible pixels of a small shape. To do.
 
 ### Sand Ocean's dust
 
@@ -81,7 +81,7 @@ Menus, text, trails and particles use the GX interface directly. They get a smal
 
 Jobs of the queue, by frame order:
 
-1. **Cull and sort** the frame's packets. In the demos of 8 courses 40% of the draws have nothing in the picture, and one more in six is wholly hidden. Near things first would save up to 14% of the pixels (`tools/lostwork.py`).
+1. **Cull and sort** the frame's packets. In the demos of 8 courses 40% of the draws have nothing in the picture, and one more in six is wholly hidden. Near things first would save up to 14% of the pixels (`tools/lostwork.py`). Looking for wholly hidden draws on SPEs is not worth it: they have 0 to 2% of the pixels in Big Blue, Sand Ocean, Casino Palace and Port Town. In Big Blue and Casino Palace most of what is painted over is one large early background, so drawing that one later gets most of the gain.
 2. **Skin** the models that have bones.
 3. **Expand** trails, sparks and particles to vertices.
 4. **Build RSX commands**, some tens of packets a job, each job into its own part of the frame's command buffer. The RSX runs the parts in order.

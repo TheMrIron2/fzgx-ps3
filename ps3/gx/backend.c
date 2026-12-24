@@ -5042,20 +5042,19 @@ static void check_shadow(const TexEntry* e)
     }
 }
 
-// The depth buffer in main memory for gx_rsx_peek_z: every second line, every fourth at 1280x720 and every eighth at
-// 1920x1080, for a smaller transfer (570 KB to 1 MB). One copy is enough: when the RSX writes it during a read, the reader gets this picture's depth or the last one's.
+// The depth buffer in main memory for gx_rsx_peek_z: one depth for each of the game's pixels across, of every second line,
+// every fourth at 1280x720 and every eighth at 1920x1080. That is 400 to 670 KB. One copy is enough: when the RSX writes it during a read, the reader gets this picture's depth or the last one's.
 #define PEEK_BYTES (1u << 20)
 #define PEEK_PICTURES 3 // the pictures copied after a peek: the GP thread may be two behind the game
 static const volatile u32* peek_mem;
 static volatile u32 peek_left;
 static volatile bool peek_ready;
-static volatile bool peek_two; // two samples in each pixel: twice the bytes in half the lines
 static u32 peek_count, peek_range[2]; // for the log
 
 static void peek_copy(u32 lines)
 {
     const int rows = (int) lines;
-    const u32 step = multi.on ? efb->peek_step * 2u : efb->peek_step, bytes = efb->width * (multi.on ? 8u : 4u);
+    const u32 step = efb->peek_step;
 
     stats.peeks = peek_count;
     stats.peek_min = peek_range[0];
@@ -5067,10 +5066,11 @@ static void peek_copy(u32 lines)
     }
     peek_left--;
     lines = (lines + step - 1) / step;
-    lines = lines > PEEK_BYTES / bytes ? PEEK_BYTES / bytes : lines;
+    lines = lines > PEEK_BYTES / 4 / EFB_WIDTH ? PEEK_BYTES / 4 / EFB_WIDTH : lines;
     wipes_due(0, 0, efb->width, rows);
-    peek_two = multi.on;
-    dev_read_local((void*) peek_mem, bytes, efb_target.depth_offset, efb_target.depth_pitch * step, bytes, lines);
+    // Of two samples, the first.
+    dev_read_points((u32*) peek_mem, efb_target.depth_offset, efb_target.depth_pitch, efb->x_num * (multi.on ? 2u : 1u), step,
+                    EFB_WIDTH, lines);
     peek_ready = true;
 }
 
@@ -5084,11 +5084,7 @@ u32 gx_rsx_peek_z(u32 x, u32 y)
     if (!peek_ready || x >= EFB_WIDTH || y >= EFB_HEIGHT) {
         return 0xFFFFFF;
     }
-    if (peek_two) {
-        at = (y * size->y_num / size->y_den / (size->peek_step * 2u) * size->width + x * size->x_num) * 2;
-    } else {
-        at = y * size->y_num / size->y_den / size->peek_step * size->width + x * size->x_num;
-    }
+    at = y * size->y_num / size->y_den / size->peek_step * EFB_WIDTH + x;
     if (at >= PEEK_BYTES / 4) {
         return 0xFFFFFF;
     }

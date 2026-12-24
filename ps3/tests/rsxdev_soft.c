@@ -1374,12 +1374,14 @@ void* dev_main_alloc(u32 size)
     return calloc(1, size);
 }
 
-void dev_read_local(void* dst, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 bytes, u32 lines)
+void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
 {
-    u32 y;
+    u32 x, y;
 
-    for (y = 0; y < lines; y++) {
-        memcpy((u8*) dst + y * dst_pitch, local + src_offset + y * src_pitch, bytes);
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            *dst++ = *(const u32*) (local + src_offset + y * dy * src_pitch + x * dx * 4);
+        }
     }
 }
 
