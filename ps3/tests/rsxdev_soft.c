@@ -1531,3 +1531,9 @@ bool dev_debug_dump_stall(void)
 {
     return false;
 }
+
+// A picture is shown as soon as it is presented.
+uint32_t dev_flips_pending(void)
+{
+    return 0;
+}
