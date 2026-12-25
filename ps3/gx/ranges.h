@@ -163,6 +163,64 @@ static inline uint32_t ranges_take(Ranges* m, uint32_t size, uint32_t align)
     return RANGES_NONE;
 }
 
+// As ranges_take, but from the end of the last free block that has them. What stays for long goes here, so that it does not lie
+// between the blocks of ranges_take, whose places can then join again.
+static inline uint32_t ranges_take_top(Ranges* m, uint32_t size, uint32_t align)
+{
+    uint32_t l, at = 0;
+    int i, best = -1;
+    int16_t* bucket;
+
+    if (size == 0 || size > 0x7FFFFFFFu || m->count + 2 > RANGES_MAX) {
+        return RANGES_NONE;
+    }
+    size = (size + RANGES_UNIT - 1) & ~(RANGES_UNIT - 1);
+    align = align < RANGES_UNIT ? RANGES_UNIT : align;
+    for (l = ranges_list(size); l < RANGES_LISTS; l++) {
+        for (i = m->list[l]; i >= 0; i = m->r[i].next) {
+            const Range* b = &m->r[i];
+
+            if (b->size >= size && ((b->at + b->size - size) & ~(align - 1)) >= b->at && (best < 0 || b->at > m->r[best].at)) {
+                best = i;
+                at = (b->at + b->size - size) & ~(align - 1);
+            }
+        }
+    }
+    if (best < 0) {
+        return RANGES_NONE;
+    }
+    i = best;
+    ranges_unlink(m, i);
+    if (at != m->r[i].at) {
+        const int front = i;
+
+        i = ranges_cut(m, front, at - m->r[front].at);
+        ranges_link(m, front);
+    }
+    if (m->r[i].size > size) {
+        ranges_link(m, ranges_cut(m, i, size));
+    }
+    bucket = &m->hash[ranges_hash(at)];
+    m->r[i].next = *bucket;
+    *bucket = (int16_t) i;
+    m->used += size;
+    return at;
+}
+
+// The size of the largest free block.
+static inline uint32_t ranges_largest(const Ranges* m)
+{
+    uint32_t most = 0;
+    int l, i;
+
+    for (l = RANGES_LISTS - 1; l >= 0 && most == 0; l--) {
+        for (i = m->list[l]; i >= 0; i = m->r[i].next) {
+            most = m->r[i].size > most ? m->r[i].size : most;
+        }
+    }
+    return most;
+}
+
 // Joins block i with the one after it; neither is in a list.
 static inline void ranges_join(Ranges* m, int i)
 {

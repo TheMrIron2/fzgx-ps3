@@ -592,7 +592,7 @@ static float u2f(u32 v)
 
 static void* local_copy(const void* src, u32 bytes, u32* offset)
 {
-    void* mem = dev_local_alloc(64, bytes, offset);
+    void* mem = dev_program_alloc(bytes, offset);
 
     if (mem != NULL) {
         dev_write_local(mem, src, bytes);
@@ -607,7 +607,7 @@ static void clear_fp_cache(void)
     dev_finish();
     for (i = 0; i < FP_CACHE; i++) {
         if (fp_cache[i].used) {
-            dev_local_free(fp_cache[i].mem);
+            dev_program_free(fp_cache[i].mem);
             fp_cache[i].used = false;
         }
     }
@@ -2290,6 +2290,29 @@ static void free_unused(u32 age)
     }
 }
 
+// An EFB copy cannot be made again from memory. One goes when nothing has read it for long and the game has put other data in
+// its place, as when a scene is over; and when there is no other way (all), one that nothing has read for a minute.
+static void free_old_copies(bool all)
+{
+    u32 n = 0;
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        TexEntry* e = &tex_cache[i];
+
+        if (e->used && e->efb && !tex_in_use(e) &&
+            ((all && frame - e->frame > 3600) || (frame - e->frame > 120 && ps3_mem_written_since(e->addr, e->bytes, e->stamp)))) {
+            tex_free(e);
+            n++;
+        }
+    }
+    if (n != 0) {
+        ps3_log("backend: %u old EFB copies freed\n", n);
+        ps3_prof.tex_evictions += n;
+        tex_forget();
+    }
+}
+
 static bool local_full;
 
 // The size that did not fit without any texture either, and when.
@@ -2310,22 +2333,24 @@ static bool make_room(u32 size, u32 step)
         return false;
     }
     if (step < 3) {
+        free_old_copies(step == 2);
         free_unused(ages[step]);
         return true;
     }
     return false;
 }
 
-static void* tex_alloc(u32 size, u32* offset)
+static void* tex_alloc(u32 size, u32* offset, bool copy)
 {
-    void* mem = dev_local_alloc(128, size, offset);
+    void* (*const alloc)(u32 align, u32 size, u32* offset) = copy ? dev_local_alloc_top : dev_local_alloc;
+    void* mem = alloc(128, size, offset);
 
     if (mem == NULL && !full_still(size)) {
         // What is drawn with now does not fit: from here on textures go to main memory, and this place is for the copies.
         ps3_log("backend: the RSX's memory is full, %u KB more wanted: textures go to main memory\n", size >> 10);
         local_full = true;
         free_textures(true);
-        mem = dev_local_alloc(128, size, offset);
+        mem = alloc(128, size, offset);
         full_size = mem == NULL ? size : 0;
         full_at = frame;
     }
@@ -2440,7 +2465,7 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
     if (e->main) {
         memcpy(e->mem, tex_temp, size);
     } else {
-        e->mem = tex_alloc(size, &e->offset);
+        e->mem = tex_alloc(size, &e->offset, false);
         if (e->mem == NULL) {
             return false;
         }
@@ -3008,6 +3033,8 @@ static void after_rsx_draw(bool cached)
 
 // RSX draws since the last display copy, and the display copies so far (GX frames).
 static u32 frame_draws, gx_frame;
+// Draws in perspective in this GX frame: without any, the picture is flat. The logos at the start have a depth test.
+static u32 deep_draws;
 
 // A/B: each RSX draw of a frame lies 2 depth steps nearer than the one before, so a later draw wins a near tie, as
 // GX's equal depths with "less or equal" do. Called before each RSX draw of the GX draws.
@@ -3973,6 +4000,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
 
     draw_ab = ps3_diag.gx_ab;
     draw_hidden = false;
+    deep_draws += !(s->xf_regs[0x26] & 1);
     soft_choose(s);
 
     l = current_layout(s, vat);
@@ -5187,7 +5215,7 @@ static const FpEntry* copy_program(const float colmat[28], bool depth)
     next = (next + 1) % 16;
     if (cache[i].used) {
         dev_finish();
-        dev_local_free(cache[i].e.mem);
+        dev_program_free(cache[i].e.mem);
         cache[i].used = false;
     }
     memcpy(cache[i].m, colmat, sizeof(cache[i].m));
@@ -5431,8 +5459,8 @@ static void scene_end(GpState* s)
     (void) s;
     batch_flush();
     soft_lay();
-    // Nothing drawn: a flat picture has nothing to smooth, and need not come later.
-    if (!(ways & GX_RSX_SMOOTH) || multi.on || veil.on || efb_box[2] <= efb_box[0]) {
+    // A flat picture has nothing to smooth, and need not come later.
+    if (!(ways & GX_RSX_SMOOTH) || multi.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
         return;
     }
@@ -5679,7 +5707,7 @@ static bool surface_settle(bool all)
         return false;
     }
     pitch = (e->copy_w * 4u + 63) & ~63u;
-    mem = dev_local_alloc(128, pitch * e->copy_h, &offset);
+    mem = dev_local_alloc_top(128, pitch * e->copy_h, &offset);
     if (mem == NULL) {
         return false;
     }
@@ -5755,6 +5783,8 @@ static bool copy_by_swap(const GpState* s, u32 addr, u32 w, u32 h, u32 cw, u32 c
     e->mem = efb_color;
     e->offset = efb_target.color_offset;
     e->frame = frame;
+    e->bytes = (u32) e->width * e->height / 2;
+    e->stamp = ps3_mem_stamp();
     efb_color = next;
     efb_target.color_offset = offset;
     // Its draws are done before one reads it, and those that read the older picture before the new ones.
@@ -5850,9 +5880,12 @@ static void efb_copy(GpState* s)
     bool fresh = false;
     if ((v >> 14) & 1) {
         // The GX frame ends here, not at the present, which may come during the next frame's draws.
-        frame_draws = 0;
+        frame_draws = deep_draws = 0;
         gx_frame++;
         soft_picture();
+        if (gx_frame % 1800 == 0) {
+            dev_local_log();
+        }
         peek_copy(ry + rh);
         // Display copy: an RSX surface for the XFB at addr, the lines scaled as the copy's Y scale says.
         u32 ys = s->bp[0x4E] & 0x1FF;
@@ -5928,7 +5961,7 @@ static void efb_copy(GpState* s)
                 e = tex_slot();
                 memset(e, 0, sizeof(*e));
                 e->pitch = (cw * 4 + 63) & ~63u;
-                e->mem = tex_alloc(e->pitch * ch, &e->offset);
+                e->mem = tex_alloc(e->pitch * ch, &e->offset, true);
                 if (e->mem != NULL) {
                     e->used = true;
                     e->efb = true;
@@ -5946,6 +5979,9 @@ static void efb_copy(GpState* s)
                 DevTarget t = { e->offset, e->pitch, 0, 0, (u16) cw, (u16) ch };
 
                 e->frame = frame;
+                // At least the texture data's size: 4 bits a texel.
+                e->bytes = dw * dh / 2;
+                e->stamp = ps3_mem_stamp();
                 copy_pass(&t, rx, ry, rw, rh, fp, half, depth);
                 // lbshadow.c's shadows are 256x256.
                 if ((ps3_diag.gx_ab & 131072) && dw == 256 && dh == 256) {

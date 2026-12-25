@@ -394,7 +394,7 @@ void dev_set_full_hook(bool (*fn)(u32 size, u32 step))
     full_hook = fn;
 }
 
-void* dev_local_alloc(u32 align, u32 size, u32* offset)
+static void* local_take(u32 align, u32 size, u32* offset, u32 (*take)(Ranges* m, u32 size, u32 align))
 {
     static u32 logged;
     u32 at, step;
@@ -402,15 +402,15 @@ void* dev_local_alloc(u32 align, u32 size, u32* offset)
     if (local_mem == NULL) {
         local_init();
     }
-    at = local_mem != NULL ? ranges_take(&local, size, align) : RANGES_NONE;
+    at = local_mem != NULL ? take(&local, size, align) : RANGES_NONE;
     for (step = 0; at == RANGES_NONE && full_hook != NULL && full_hook(size, step); step++) {
-        at = ranges_take(&local, size, align);
+        at = take(&local, size, align);
     }
     if (at == RANGES_NONE) {
         if (logged < 50) {
             logged++;
-            ps3_log("rsxdev: no local memory for %u bytes; %u KB in %u blocks are taken or between them\n", size,
-                    local.used >> 10, local.count);
+            ps3_log("rsxdev: no local memory for %u bytes; %u KB are taken, %u blocks, the largest free one %u KB\n", size,
+                    local.used >> 10, local.count, ranges_largest(&local) >> 10);
         }
         return NULL;
     }
@@ -423,6 +423,56 @@ void dev_local_free(void* ptr)
     if (ptr != NULL && !ranges_give(&local, (u32) ((u8*) ptr - local_mem))) {
         ps3_log("rsxdev: %p is not a block of the RSX's memory\n", ptr);
     }
+}
+
+void* dev_local_alloc(u32 align, u32 size, u32* offset)
+{
+    return local_take(align, size, offset, ranges_take);
+}
+
+void* dev_local_alloc_top(u32 align, u32 size, u32* offset)
+{
+    return local_take(align, size, offset, ranges_take_top);
+}
+
+#define PROGRAM_BYTES (2u << 20)
+static Ranges programs;
+static u8* program_mem;
+static u32 program_offset;
+
+void* dev_program_alloc(u32 size, u32* offset)
+{
+    static bool tried;
+    u32 at;
+
+    if (!tried) {
+        tried = true;
+        program_mem = dev_local_alloc(128, PROGRAM_BYTES, &program_offset);
+        if (program_mem != NULL) {
+            ranges_init(&programs, PROGRAM_BYTES);
+        }
+    }
+    at = program_mem != NULL ? ranges_take(&programs, size, 128) : RANGES_NONE;
+    if (at == RANGES_NONE) {
+        return dev_local_alloc(128, size, offset);
+    }
+    *offset = program_offset + at;
+    return program_mem + at;
+}
+
+void dev_program_free(void* ptr)
+{
+    if (program_mem != NULL && (u8*) ptr >= program_mem && (u8*) ptr < program_mem + PROGRAM_BYTES) {
+        ranges_give(&programs, (u32) ((u8*) ptr - program_mem));
+    } else {
+        dev_local_free(ptr);
+    }
+}
+
+void dev_local_log(void)
+{
+    ps3_log("rsxdev: the RSX's memory: %u KB taken, %u blocks, the largest free one %u KB; %u KB of programs\n", local.used >> 10,
+            local.count, ranges_largest(&local) >> 10, programs.used >> 10);
 }
 
 static Pool texture_pool;

@@ -67,6 +67,12 @@ typedef struct DevTexture {
 bool dev_init(void);
 void* dev_local_alloc(uint32_t align, uint32_t size, uint32_t* offset);
 void dev_local_free(void* ptr);
+// The same from the end of the memory, for what may stay long: the EFB's copies.
+void* dev_local_alloc_top(uint32_t align, uint32_t size, uint32_t* offset);
+// For fragment programs, which stay until the game ends: in one place, not between the textures.
+void* dev_program_alloc(uint32_t size, uint32_t* offset);
+void dev_program_free(void* ptr);
+void dev_local_log(void);
 // Main memory that the RSX reads textures from, 128-byte aligned; its offset is for DevTexture with main. NULL when the
 // DEV_TEXTURE_POOL bytes, taken at the first call, are full or not to be had. The PPE writes it as any memory.
 #define DEV_TEXTURE_POOL (64u << 20)

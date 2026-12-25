@@ -77,7 +77,7 @@ int main(void)
         } else {
             const uint32_t size = rnd() % 200 == 0 ? rnd() % (9u << 20) + 1 : rnd() % (1u << (7 + rnd() % 11)) + 1;
             const uint32_t align = rnd() % 50 == 0 ? 0x10000 : 64u << rnd() % 3;
-            const uint32_t units = (size + RANGES_UNIT - 1) / RANGES_UNIT, at = ranges_take(&m, size, align);
+            const uint32_t units = (size + RANGES_UNIT - 1) / RANGES_UNIT, at = i % 3 == 0 ? ranges_take_top(&m, size, align) : ranges_take(&m, size, align);
 
             if (at == RANGES_NONE) {
                 full++;
@@ -104,6 +104,9 @@ int main(void)
     memset(map, 0, sizeof(map));
     check_all();
     check(m.count == 1 && m.used == 0, "not one free block at the end");
+    check(ranges_largest(&m) == SIZE, "the largest block");
+    check(ranges_take_top(&m, 100, 0x10000) == SIZE - 0x10000 && ranges_largest(&m) == SIZE - 0x10000, "the top");
+    check(ranges_give(&m, SIZE - 0x10000) && m.count == 1, "the top again");
     check(ranges_take(&m, SIZE, 0x10000) == 0, "the whole memory");
     check(ranges_take(&m, 1, 64) == RANGES_NONE, "more than there is");
     printf("%s: 400000 steps, at most %u MB taken, %u times no place; %d errors\n", errors == 0 ? "PASS" : "FAIL", most >> 20,

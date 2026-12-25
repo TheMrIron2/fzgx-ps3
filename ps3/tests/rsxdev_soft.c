@@ -323,6 +323,25 @@ void* dev_local_alloc(u32 align, u32 size, u32* offset)
     return NULL;
 }
 
+void dev_local_free(void* ptr);
+
+void* dev_local_alloc_top(u32 align, u32 size, u32* offset)
+{
+    return dev_local_alloc(align, size, offset);
+}
+
+void* dev_program_alloc(u32 size, u32* offset)
+{
+    return dev_local_alloc(128, size, offset);
+}
+
+void dev_program_free(void* ptr)
+{
+    dev_local_free(ptr);
+}
+
+void dev_local_log(void) {}
+
 void dev_local_free(void* ptr)
 {
     u32 off = (u32) ((u8*) ptr - local), i;
