@@ -1380,9 +1380,6 @@ void dev_time(bool on) {}
 
 void dev_time_kind(int kind) {}
 
-u32 dev_draw_ns[DEV_TIMED_DRAWS];
-void dev_time_draw(int kind, u32 draw) {}
-
 void* dev_main_alloc(u32 size)
 {
     return calloc(1, size);
