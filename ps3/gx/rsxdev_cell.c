@@ -813,7 +813,8 @@ void dev_shutdown(void)
 static void before_draw(void)
 {
     const bool nearer = d_func == GCM_LESS || d_func == GCM_LEQUAL || d_func == GCM_EQUAL;
-    const bool use = zc_bound && d_test && nearer && !d_export;
+    // Another depth buffer (backend.c, soft) has none.
+    const bool use = zc_bound && d_test && nearer && !d_export && last_depth_offset == zc_offset;
 
     if (tex_dirty) {
         rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
@@ -827,7 +828,7 @@ static void before_draw(void)
         rsxSetZCullEnable(ctx, use ? GCM_TRUE : GCM_FALSE, GCM_FALSE);
         zc_enabled = use;
     }
-    if (d_test && d_write && (!nearer || d_export)) {
+    if (d_test && d_write && (!nearer || d_export) && last_depth_offset == zc_offset) {
         zc_dirty = true;
     }
 }

@@ -79,7 +79,7 @@ static const struct {
     int n, rows[6];
 } pages[] = {
     { "PS3 OPTIONS", 6, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE, BENCHMARK } },
-    { "GRAPHICS", 4, { OPT_LAYERS, OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
+    { "GRAPHICS", 5, { OPT_LAYERS, OPT_GLOW, OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 // The help of the rows that are not options.
@@ -235,7 +235,7 @@ static void screen(GxRsxScreen* out)
     static bool was_open;
     u32 s = serial;
 
-    dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on());
+    dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on() || gx_rsx_soft_times());
     if (open) {
         if (s != drawn || !was_open) {
             draw_menu();

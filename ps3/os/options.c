@@ -20,6 +20,7 @@ static const char* const unseen[] = { "DRAWN", "DROPPED", "MARKED" };
 static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
 static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
 static const char* const smooth_ways[] = { "OFF", "MLAA", "MSAA 2X", "MLAA NOW" };
+static const char* const glow_ways[] = { "ORIGINAL", "HALF IF BUSY", "QUARTER IF BUSY", "ALWAYS HALF", "ALWAYS QUARTER" };
 static const char* const button_sets[] = { "AUTO", "GAMECUBE", "PLAYSTATION" };
 static const char* const off_on[] = { "OFF", "ON" };
 
@@ -46,6 +47,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                      { "ORIGINAL DRAWS THEM TWICE, AS THE", "GAMECUBE'S RESULT NEEDS HERE." }, original_native, 2, 1 },
     [OPT_HUD] = { "race_display", "RACE DISPLAY",
                   { "AT 1920X1080, 2X DRAWS A TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 1 },
+    [OPT_GLOW] = { "glow", "FIRE AND GLOW",
+                   { "LAYERS OF LIGHT ARE ADDED UP AT A", "SMALLER SIZE. SOFTER, FASTER." }, glow_ways, 5, 0 },
     [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
                     { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
     [OPT_SMOOTH] = { "antialiasing", "ANTIALIASING",
@@ -162,6 +165,7 @@ void ps3_options_apply(void)
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
                     (ps3_option(OPT_SMOOTH) == 1 ? GX_RSX_SMOOTH : 0) | (ps3_option(OPT_SMOOTH) == 3 ? GX_RSX_SMOOTH | GX_RSX_SMOOTH_NOW : 0) | (ps3_option(OPT_SMOOTH) == 2 ? GX_RSX_MULTI : 0));
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
+    gx_rsx_set_soft(ps3_option(OPT_GLOW));
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
     fe_set_unseen((u32) ps3_option(OPT_UNSEEN));
