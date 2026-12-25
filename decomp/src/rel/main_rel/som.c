@@ -8,6 +8,10 @@
 #include "ppc_intrinsics.h"
 #include "rel/main_rel/globals.h"
 
+#ifdef TARGET_PS3
+#include <ps3_thread.h>
+#endif
+
 volatile u32 lbl_1_data_5180 = 0x10000;  /* fzgx-allow: S2 retail reloads it at every use, with no call or store between the loads */
 volatile u32 lbl_1_data_5184 = 0x8000;  /* fzgx-allow: S2 retail reloads it at every use, with no call or store between the loads */
 char lbl_1_data_5188[] = "som.c";
@@ -433,6 +437,9 @@ u8 som_read_byte_async(void *a, void *b_ptr) {
     }
 
     if (s->w2328 == 0) {
+#ifdef TARGET_PS3 /* the music's decoder runs during a long decompression, as an interrupt let it */
+        ps3_thread_handover();
+#endif
         n = lbl_1_data_5184;
         if (s->w232c + lbl_1_data_5184 > fn_1_45B2C(a)) {
             n = ((fn_1_45B2C(a) - s->w232c) + 0x1f) & ~0x1f;

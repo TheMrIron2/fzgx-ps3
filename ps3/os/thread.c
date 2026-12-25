@@ -403,11 +403,12 @@ static void select_thread(bool yield)
                 ps3_diag.switch_late_max = late;
             }
             // A stream runs dry after about this long.
-            if (self == &slots[0] && late > ps3_sys_timebase_freq() / 20) {
+            if (late > ps3_sys_timebase_freq() / 20) {
                 Ps3Late* l = &ps3_late[ps3_late_count++ % PS3_LATE_SITES];
                 int i;
 
                 l->ticks = late;
+                l->thread = (unsigned) (self - slots);
                 for (i = 0; i < PS3_MAIN_WHERE; i++) {
                     l->before[i] = late_before[i];
                     l->after[i] = ps3_diag_at.main_where[i];

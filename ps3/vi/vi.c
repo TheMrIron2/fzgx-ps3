@@ -320,9 +320,9 @@ static void log_late(u32 n)
         if (count - seen > PS3_LATE_SITES) {
             continue;
         }
-        OSReport("heartbeat %u: no thread switch for %u us: from %p %p %p %p %p to %p %p %p %p %p\n", n,
-                 (u32) (l->ticks * 1000000 / ps3_sys_timebase_freq()), l->before[1], l->before[2], l->before[3],
-                 l->before[4], l->before[5], l->after[1], l->after[2], l->after[3], l->after[4], l->after[5]);
+        OSReport("heartbeat %u: no thread switch for %u us by thread %u: from %p %p %p %p %p to %p %p %p %p %p\n", n,
+                 (u32) (l->ticks * 1000000 / ps3_sys_timebase_freq()), l->thread, l->before[1], l->before[2],
+                 l->before[3], l->before[4], l->before[5], l->after[1], l->after[2], l->after[3], l->after[4], l->after[5]);
     }
 }
 

@@ -38,6 +38,7 @@ typedef struct Ps3Late {
     unsigned long long ticks;
     void* before[PS3_MAIN_WHERE];
     void* after[PS3_MAIN_WHERE];
+    unsigned thread; // its slot; the places are the main thread's
 } Ps3Late;
 
 // Apart, because the *_cell.c files have 8-byte pointers and the others 4-byte ones (ps3/Makefile).
