@@ -2232,29 +2232,42 @@ static void free_unused(u32 age)
 
 static bool local_full;
 
-static void* tex_alloc(u32 size, u32* offset)
+// The size that did not fit without any texture either, and when.
+static u32 full_size, full_at;
+
+static bool full_still(u32 size)
+{
+    return full_size != 0 && size >= full_size && frame - full_at < 120;
+}
+
+// The full hook: textures that are not drawn now make room, for a program as well as for a texture.
+static bool make_room(u32 size, u32 step)
 {
     static const u16 ages[] = { 600, 60, 2 };
-    static u32 failed, failed_at;
-    void* mem = dev_local_alloc(128, size, offset);
-    u32 i;
 
-    // It did not fit without any texture a moment ago: they would all be sent again for each picture.
-    if (mem == NULL && failed != 0 && size >= failed && frame - failed_at < 120) {
-        return NULL;
+    // It did not fit a moment ago: the textures would all be sent again for each picture.
+    if (full_still(size)) {
+        return false;
     }
-    for (i = 0; mem == NULL && i < 3; i++) {
-        free_unused(ages[i]);
-        mem = dev_local_alloc(128, size, offset);
+    if (step < 3) {
+        free_unused(ages[step]);
+        return true;
     }
-    if (mem == NULL) {
+    return false;
+}
+
+static void* tex_alloc(u32 size, u32* offset)
+{
+    void* mem = dev_local_alloc(128, size, offset);
+
+    if (mem == NULL && !full_still(size)) {
         // What is drawn with now does not fit: from here on textures go to main memory, and this place is for the copies.
         ps3_log("backend: the RSX's memory is full, %u KB more wanted: textures go to main memory\n", size >> 10);
         local_full = true;
         free_textures(true);
         mem = dev_local_alloc(128, size, offset);
-        failed = mem == NULL ? size : 0;
-        failed_at = frame;
+        full_size = mem == NULL ? size : 0;
+        full_at = frame;
     }
     return mem;
 }
@@ -6119,6 +6132,7 @@ bool gx_rsx_init(void)
     // The ring draws' vertices from the SPU, written before the RSX may read them.
     vx_init();
     dev_set_flush_hook(vx_drain);
+    dev_set_full_hook(make_room);
     initialized = true;
     return true;
 }

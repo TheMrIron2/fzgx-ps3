@@ -73,6 +73,8 @@ static void (*vblank_fn)(void);
 // As rsxdev_cell.c's PUT moves: before a segment switch, a flush or finish, and each draw this device draws.
 static void (*flush_hook)(void);
 
+void dev_set_full_hook(bool (*fn)(u32 size, u32 step)) {}
+
 void dev_set_flush_hook(void (*fn)(void))
 {
     flush_hook = fn;

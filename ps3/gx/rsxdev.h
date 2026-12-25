@@ -250,6 +250,9 @@ void dev_time_draw(int kind, uint32_t draw);
 uint32_t dev_flips_pending(void);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).
 void dev_barrier(void);
+// When local memory has no room for size bytes, for anything: fn frees some, more with each step from 0, and returns
+// whether to try again.
+void dev_set_full_hook(bool (*fn)(uint32_t size, uint32_t step));
 // fn runs before each move of the RSX's PUT, the command buffer segments' too, after which the RSX reads what is
 // queued (vx_drain). It must not send RSX commands.
 void dev_set_flush_hook(void (*fn)(void));

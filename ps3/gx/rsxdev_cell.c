@@ -52,7 +52,8 @@ static volatile u32 flips_done;
 static u32 flips_queued;
 // The pool of dev_surface_take. The game's picture, its two finished ones and three for the screen; one more when the game
 // uses more addresses for its finished pictures, and one for each large texture that it draws (backend.c, SWAPS).
-#define SURFACES_FIRST 5 // and those that backend.c lends
+// All from the start, with the two that backend.c lends: later there may be no place this large between the textures.
+#define SURFACES_FIRST 9
 #define SURFACES 11
 // gcm's display buffers, and the surface that each is now.
 #define DISPLAY_BUFFERS 8
@@ -405,17 +406,31 @@ static void local_init(void)
     ps3_log("rsxdev: %u KB of the RSX's memory from %08x, of %u KB\n", size >> 10, local_offset, config.localSize >> 10);
 }
 
+static bool (*full_hook)(u32 size, u32 step);
+
+void dev_set_full_hook(bool (*fn)(u32 size, u32 step))
+{
+    full_hook = fn;
+}
+
 void* dev_local_alloc(u32 align, u32 size, u32* offset)
 {
-    u32 at;
+    static u32 logged;
+    u32 at, step;
 
     if (local_mem == NULL) {
         local_init();
     }
     at = local_mem != NULL ? ranges_take(&local, size, align) : RANGES_NONE;
+    for (step = 0; at == RANGES_NONE && full_hook != NULL && full_hook(size, step); step++) {
+        at = ranges_take(&local, size, align);
+    }
     if (at == RANGES_NONE) {
-        ps3_log("rsxdev: no local memory for %u bytes; %u KB in %u blocks are taken or between them\n", size, local.used >> 10,
-                local.count);
+        if (logged < 50) {
+            logged++;
+            ps3_log("rsxdev: no local memory for %u bytes; %u KB in %u blocks are taken or between them\n", size,
+                    local.used >> 10, local.count);
+        }
         return NULL;
     }
     *offset = local_offset + at;
@@ -613,6 +628,7 @@ static bool surface_add(void)
     surfaces[nsurfaces].flip = 0;
     surfaces[nsurfaces].held = surfaces[nsurfaces].overlaid = surfaces[nsurfaces].lent = false;
     nsurfaces++;
+    ps3_log("rsxdev: surface %u, %u KB in %u blocks are taken\n", nsurfaces, local.used >> 10, local.count);
     return true;
 }
 
@@ -654,21 +670,20 @@ void* dev_surface_take(u32* offset)
     u32 waited = 0, i, best;
 
     for (;;) {
-        u32 done = flips_done, unheld = 0;
+        u32 done = flips_done;
 
         best = nsurfaces;
         for (i = 0; i < nsurfaces; i++) {
             if (surfaces[i].held || (recalled && surfaces[i].lent)) {
                 continue;
             }
-            unheld++;
             // The flip that is done last is the one on the screen; later ones are to come. Of the others, the oldest.
             if ((surfaces[i].flip == 0 || (s32) (surfaces[i].flip - done) < 0) &&
                 (best == nsurfaces || surfaces[i].flip < surfaces[best].flip)) {
                 best = i;
             }
         }
-        if (best != nsurfaces || (unheld < (recalled ? 1u : 3u) && surface_add())) {
+        if (best != nsurfaces) {
             break;
         }
         if (waited > WAIT_US) {
