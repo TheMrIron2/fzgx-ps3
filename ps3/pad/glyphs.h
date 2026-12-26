@@ -19,5 +19,7 @@ enum {
 
 // A GXTexObj with the picture, good until the next call.
 void* ps3_glyph_texture(int glyph);
+// The largest level: 64 x 64, GX's RGBA8.
+const unsigned char* ps3_glyph_picture(int glyph);
 
 #endif

@@ -49,6 +49,7 @@ void gx_rsx_set_aniso(int samples);
 // What the presents show besides the game: a picture over it (pixels 0: none).
 typedef struct GxRsxScreen {
     DevOverlay overlay;
+    unsigned screen_w, screen_h; // the backend fills these in: the TV's pixels
 } GxRsxScreen;
 // fn fills a GxRsxScreen at each present, on the GP thread.
 void gx_rsx_set_screen(void (*fn)(GxRsxScreen* out));

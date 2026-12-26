@@ -6110,11 +6110,12 @@ bool gx_rsx_init(void)
 void gx_rsx_present(u32 xfb)
 {
     uint64_t t = ps3_prof_now();
-    GxRsxScreen screen = { { 0, 0, 0, 0, false } };
+    GxRsxScreen screen = { { 0, 0, 0, 0, false }, 0, 0 };
     int i;
 
     batch_flush();
     if (screen_fn != NULL) {
+        dev_screen_size(&screen.screen_w, &screen.screen_h);
         screen_fn(&screen);
     }
     for (i = 0; i < XFBS; i++) {

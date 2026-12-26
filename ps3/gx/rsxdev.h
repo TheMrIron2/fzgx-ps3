@@ -267,8 +267,11 @@ void dev_wait_mark(uint32_t mark);
 // The present pass's programs: position and texcoord 0 as they are, the texel as it is (the backend builds them).
 void dev_set_present_programs(const uint32_t (*vp)[4], uint32_t vp_n, uint32_t vp_inputs, uint32_t vp_outputs,
                               uint32_t fp_offset, uint32_t fp_regs, uint16_t fp_texcoords, bool fp_half);
-// A picture over the presented one, centred or in the upper left corner, at a whole scale: A8R8G8B8 pixels in main memory, w a multiple of 16.
-// The device copies them to its own memory when serial changes.
+// The pixels of the screen that the presents fill.
+void dev_screen_size(unsigned* w, unsigned* h);
+// A picture over the presented one, centred or in the upper left corner, a pixel of the screen each: A8R8G8B8 in main
+// memory, w a multiple of 16, at most DEV_OVERLAY_BYTES. The device copies them when serial changes.
+#define DEV_OVERLAY_BYTES (5u << 19)
 typedef struct DevOverlay {
     uint32_t pixels;  // their address, or 0: the *_cell.c files have larger pointers (ps3/Makefile)
     uint16_t w, h;

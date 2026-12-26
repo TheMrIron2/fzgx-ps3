@@ -761,6 +761,36 @@ static s32 path_to_entry(const char* path)
     return (s32) cur;
 }
 
+u8* ps3_dvd_read_file(const char* path, u32* size)
+{
+    s32 entry;
+    u8* data;
+    bool ok;
+
+    // The pad may start before the game starts the disc.
+    if (disc.source == SRC_NONE) {
+        ps3_dvd_mount_default();
+    }
+    entry = path_to_entry(path);
+    if (entry < 0 || entry_is_dir((u32) entry)) {
+        return NULL;
+    }
+    *size = entry_size((u32) entry);
+    data = malloc(*size);
+    if (data == NULL) {
+        return NULL;
+    }
+    ps_mutex_lock(&io_lock);
+    ok = disc.source == SRC_FOLDER ? folder_read((u32) entry, 0, data, *size)
+                                   : image_read(entry_offset((u32) entry), data, *size);
+    ps_mutex_unlock(&io_lock);
+    if (!ok) {
+        free(data);
+        return NULL;
+    }
+    return data;
+}
+
 // Each path in the log, as a trail of what the game loads (step 3 diagnostics).
 s32 DVDConvertPathToEntrynum(const char* path)
 {

@@ -13,20 +13,20 @@
 #include "../include/gx_pipe.h"
 #include "sys.h"
 
-static const char* const resolutions[] = { "640X448", "1280X720", "1920X1080" };
-static const char* const memories[] = { "RSX MEMORY", "MAIN MEMORY" };
-static const char* const unseen[] = { "DRAWN", "DROPPED", "MARKED" };
-static const char* const hud_sizes[] = { "ORIGINAL", "2X SMOOTH", "2X SHARP" };
-static const char* const anisotropies[] = { "NONE", "ORIGINAL", "2X", "4X", "8X", "16X" };
-static const char* const smooth_ways[] = { "OFF", "MLAA", "MSAA 2X", "MLAA NOW" };
-static const char* const button_sets[] = { "AUTO", "GAMECUBE", "PLAYSTATION" };
-static const char* const off_on[] = { "OFF", "ON" };
+static const char* const resolutions[] = { "640x448", "1280x720", "1920x1080" };
+static const char* const memories[] = { "RSX memory", "Main memory" };
+static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
+static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
+static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
+static const char* const smooth_ways[] = { "Off", "MLAA", "MSAA 2x", "MLAA now" };
+static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
+static const char* const off_on[] = { "Off", "On" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
-    [OPT_RESOLUTION] = { "resolution", "RESOLUTION",
-                         { "MORE THAN 640X448 IS SHARPER, AND", "TURNS THE GAME'S OWN 16:9 ON." }, resolutions, 3, 0 },
-    [OPT_FRAME_OVERLAP] = { "frame_overlap", "FRAME OVERLAP",
-                            { "PREPARE THE NEXT PICTURE WHILE", "THE LAST ONE IS DRAWN. FASTER." }, off_on, 2, 1 },
+    [OPT_RESOLUTION] = { "resolution", "Resolution",
+                         { "More than 640x448 is sharper, and turns", "the game's own 16:9 on." }, resolutions, 3, 0 },
+    [OPT_FRAME_OVERLAP] = { "frame_overlap", "Frame overlap",
+                            { "Prepares the next picture while the last", "one is drawn. Faster." }, off_on, 2, 1 },
     [OPT_SHADERS] = { "shaders", "SHORT SHADERS",
                       { "THE RSX RUNS EACH MATERIAL IN FEWER", "STEPS AND REGISTERS. FASTER." }, off_on, 2, 1 },
     [OPT_TILES] = { "tiles", "TILED MEMORY",
@@ -41,18 +41,18 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                      { "AN SPE DROPS WHAT IS OUTSIDE THE", "PICTURE. FASTER." }, unseen, 3, 1 },
     [OPT_CUT] = { "cut", "CLEAR PARTS",
                   { "PICTURES ARE DRAWN WITHOUT THEIR", "CLEAR PARTS. FASTER." }, off_on, 2, 1 },
-    [OPT_HUD] = { "race_display", "RACE DISPLAY",
-                  { "AT 1920X1080, 2X DRAWS A TEXEL ON", "2X2 PIXELS. 11 PERCENT SMALLER." }, hud_sizes, 3, 1 },
-    [OPT_ANISO] = { "anisotropy", "ANISOTROPIC",
-                    { "CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 1 },
-    [OPT_SMOOTH] = { "antialiasing", "ANTIALIASING",
-                     { "MLAA SHOWS THE 3D 1 PICTURE LATER.", "MLAA NOW, MSAA: NO DELAY, MORE RSX." }, smooth_ways, 4, 0 },
-    [OPT_BUTTONS] = { "buttons", "BUTTONS",
-                      { "THE BUTTONS THAT TEXTS SHOW. AUTO:", "THOSE OF THE PAD USED LAST." }, button_sets, 3, 0 },
+    [OPT_HUD] = { "race_display", "Race display",
+                  { "At 1920x1080, 2x draws each of its pixels", "on 2x2 of the screen, 1/9 smaller." }, hud_sizes, 3, 1 },
+    [OPT_ANISO] = { "anisotropy", "Anisotropic filter",
+                    { "A clearer road ahead. Original is the", "GameCube's: 4x on a few textures." }, anisotropies, 6, 1 },
+    [OPT_SMOOTH] = { "antialiasing", "Antialiasing",
+                     { "MLAA shows the 3D one picture later. MSAA", "and MLAA now have no delay, but cost more." }, smooth_ways, 4, 0 },
+    [OPT_BUTTONS] = { "buttons", "Buttons",
+                      { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
-    [OPT_PERFORMANCE] = { "performance", "PERFORMANCE",
-                          { "SHOW THE FRAME RATE AND HOW LONG", "THE GAME, DRAWING AND RSX TAKE." }, off_on, 2, 0 },
+    [OPT_PERFORMANCE] = { "performance", "Performance",
+                          { "Shows the frame rate, and how long the", "game, the drawing and the RSX take." }, off_on, 2, 0 },
 };
 
 static volatile int value[OPT_COUNT];
@@ -164,6 +164,18 @@ void ps3_options_apply(void)
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
     fe_set_unseen((u32) ps3_option(OPT_UNSEEN));
+}
+
+static volatile int arcade;
+
+void ps3_arcade_ask(int wanted)
+{
+    arcade = wanted;
+}
+
+int ps3_arcade_wanted(void)
+{
+    return arcade;
 }
 
 // For avframe.c, which reads the option itself.

@@ -27,7 +27,7 @@ enum {
 typedef struct Ps3Option {
     const char* key;
     const char* label;
-    const char* help[2]; // lines of at most 35 characters
+    const char* help[2]; // two lines, as wide as the menu
     const char* const* values;
     int count, first; // how many values, and the one without a saved setting
 } Ps3Option;
@@ -40,5 +40,10 @@ void ps3_option_set(int option, int value);
 void ps3_options_save(void);
 // Puts the values into effect, those that are not yet. The game thread, once a picture, between its commands.
 void ps3_options_apply(void);
+
+// F-Zero AX, which the disc holds: the menu asks for it, or takes that back, and mode.c begins it at the title or the main
+// menu.
+void ps3_arcade_ask(int wanted);
+int ps3_arcade_wanted(void);
 
 #endif

@@ -1651,43 +1651,40 @@ static bool present_quad(float x0, float x1, float y0, float y1, const DevTextur
     return true;
 }
 
-// Two copies in local memory, used in turn: the RSX may still read the one the last present drew.
-#define OVERLAY_BYTES (512u * 256u * 4u)
-static void* overlay_mem[2];
-static u32 overlay_off[2], overlay_serial;
+// Two copies in main memory, used in turn: the RSX may still read the one the last present drew.
+static u8* overlay_mem;
+static u32 overlay_off, overlay_serial;
 static int overlay_cur;
 static bool overlay_failed;
 
 static void present_overlay(const DevOverlay* o)
 {
-    // A whole scale: 2 at 720p, 3 at 1080p.
-    u32 scale = disp_h / 360 != 0 ? disp_h / 360 : 1, size, x0, y0;
+    u32 size, x0, y0;
     DevTexture t;
-    int i;
 
     if (o == NULL || o->pixels == 0 || overlay_failed) {
         return;
     }
     size = (u32) o->w * o->h * 4;
-    if (size > OVERLAY_BYTES || o->w % 16 != 0 || o->w * scale > disp_w || o->h * scale > disp_h) {
+    if (size > DEV_OVERLAY_BYTES || o->w % 16 != 0 || o->w > disp_w || o->h > disp_h) {
         return;
     }
-    if (overlay_mem[0] == NULL) {
-        for (i = 0; i < 2; i++) {
-            overlay_mem[i] = dev_local_alloc(128, OVERLAY_BYTES, &overlay_off[i]);
-            overlay_failed |= overlay_mem[i] == NULL;
-        }
+    if (overlay_mem == NULL) {
+        overlay_mem = memalign(1 << 20, 2 * DEV_OVERLAY_BYTES);
+        overlay_failed = overlay_mem == NULL || gcmMapMainMemory(overlay_mem, 2 * DEV_OVERLAY_BYTES, &overlay_off) != 0;
         if (overlay_failed) {
+            ps3_log("rsxdev: no memory for the menu\n");
             return;
         }
     }
     if (o->serial != overlay_serial) {
         overlay_cur ^= 1;
-        dev_write_local(overlay_mem[overlay_cur], (const void*) (uintptr_t) o->pixels, size);
+        memcpy(overlay_mem + overlay_cur * DEV_OVERLAY_BYTES, (const void*) (uintptr_t) o->pixels, size);
         overlay_serial = o->serial;
     }
     memset(&t, 0, sizeof(t));
-    t.offset = overlay_off[overlay_cur];
+    t.main = 1;
+    t.offset = overlay_off + (u32) overlay_cur * DEV_OVERLAY_BYTES;
     t.pitch = (u32) o->w * 4;
     t.width = o->w;
     t.height = o->h;
@@ -1695,11 +1692,17 @@ static void present_overlay(const DevOverlay* o)
     t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
     t.min_filter = t.mag_filter = DEV_FILTER_NEAREST;
     // The corner is inside what a TV cuts off.
-    x0 = o->corner ? disp_w / 16 : (disp_w - o->w * scale) / 2;
-    y0 = o->corner ? disp_h / 16 : (disp_h - o->h * scale) / 2;
+    x0 = o->corner ? disp_w / 16 : (disp_w - o->w) / 2;
+    y0 = o->corner ? disp_h / 16 : (disp_h - o->h) / 2;
     dev_blend(true, DEV_SRC_ALPHA, DEV_ONE_MINUS_SRC_ALPHA, DEV_EQ_ADD);
-    present_quad((float) x0, (float) (x0 + o->w * scale), (float) y0, (float) (y0 + o->h * scale), &t);
+    present_quad((float) x0, (float) (x0 + o->w), (float) y0, (float) (y0 + o->h), &t);
     dev_blend(false, GCM_ONE, GCM_ZERO, GCM_FUNC_ADD);
+}
+
+void dev_screen_size(unsigned* w, unsigned* h)
+{
+    *w = disp_w;
+    *h = disp_h;
 }
 
 void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const DevOverlay* overlay)
