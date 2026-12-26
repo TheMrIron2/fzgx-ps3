@@ -1334,26 +1334,6 @@ int copy_gen(const float colmat[28], bool depth, FpProg* p)
     return p->err ? -1 : slots;
 }
 
-int depth_gen(FpProg* p)
-{
-    FpSrc z = fp_t(0, NULL);
-    int k, slots;
-
-    fp_init(p);
-    k = fp_const(p, 255.0f, 0.5f, 1.0f / 16777215.0f, 0.0f);
-    fp_tex(p, 2, 0, 0);
-    // Whole bytes first: the weighted sum is then exact in float.
-    fp_op(p, FOP_MUL, 2, 0xF, false, fp_t(2, "wxyz"), fp_c(k, "x"), z);
-    fp_op(p, FOP_ADD, 2, 0xF, false, fp_t(2, NULL), fp_c(k, "y"), z);
-    fp_op(p, FOP_FLR, 2, 0xF, false, fp_t(2, NULL), z, z);
-    fp_op(p, FOP_DP4, 2, 1, false, fp_t(2, NULL), fp_c(fp_const(p, 65536.0f, 256.0f, 1.0f, 0.0f), NULL), z);
-    fp_op(p, FOP_MUL, 1, 4, false, fp_t(2, "x"), fp_c(k, "z"), z);
-    p->depth = true;
-    fp_op(p, FOP_MOV, FP_OUT, 0xF, false, fp_c(k, "w"), z, z);
-    slots = fp_end(p);
-    return p->err ? -1 : slots;
-}
-
 int plain_gen(FpProg* p)
 {
     FpSrc z = fp_t(0, NULL);

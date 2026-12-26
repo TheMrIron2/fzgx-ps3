@@ -530,10 +530,16 @@ void dev_memory_modes(bool tiled, bool zcull) {}
 
 void dev_shutdown(void) {}
 
+static u32 square = 1;
+
 void dev_target(const DevTarget* t)
 {
     surface_check(t->color_offset);
     target = *t;
+    // Four samples: drawn here as the pixels that they are, each with a program run of its own.
+    square = t->samples == 4 ? 2 : 1;
+    target.width = (u16) (target.width * square);
+    target.height = (u16) (target.height * square);
     if (t->depth_pitch != 0 && t->color_offset != fill_efb) {
         fill_efb = t->color_offset;
         fill_copies += !dropping();
@@ -545,14 +551,18 @@ void dev_viewport(const float scale[4], const float offset[4])
 {
     memcpy(vp_scale, scale, 16);
     memcpy(vp_offset, offset, 16);
+    vp_scale[0] *= (float) square;
+    vp_scale[1] *= (float) square;
+    vp_offset[0] *= (float) square;
+    vp_offset[1] *= (float) square;
 }
 
 void dev_scissor(u32 x, u32 y, u32 w, u32 h)
 {
-    sc_x = x;
-    sc_y = y;
-    sc_w = w;
-    sc_h = h;
+    sc_x = x * square;
+    sc_y = y * square;
+    sc_w = w * square;
+    sc_h = h * square;
 }
 
 void dev_depth(bool test, u32 func, bool write)

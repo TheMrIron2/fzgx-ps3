@@ -45,7 +45,7 @@ typedef struct DevTarget {
     uint32_t color_offset, color_pitch;
     uint32_t depth_offset, depth_pitch; // depth_pitch 0: no depth buffer
     uint16_t width, height;
-    uint16_t samples; // 2: two in each pixel, side by side in the memory, so a line has twice the bytes; 0 or 1: one
+    uint16_t samples; // 2: two in each pixel, side by side in the memory, so a line has twice the bytes; 0 or 1: one; 4: 2x2, as twice the width and height
 } DevTarget;
 
 // How the RSX keeps a texture: 32 bits a texel; DXT1 blocks; one byte, read as all four channels; a byte of alpha and

@@ -120,7 +120,5 @@ void tev_ref(const TevConfig* cfg, const float ras[2][4], const float tex[8][4],
 int copy_gen(const float colmat[28], bool depth, FpProg* p);
 // The texel as it is, from texcoord 0 on unit 0.
 int plain_gen(FpProg* p);
-// The texel, a Z24S8 word read as A8R8G8B8, as the depth. The colour is 0.
-int depth_gen(FpProg* p);
 
 #endif

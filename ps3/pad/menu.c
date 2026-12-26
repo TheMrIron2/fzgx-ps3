@@ -235,7 +235,7 @@ static void screen(GxRsxScreen* out)
     static bool was_open;
     u32 s = serial;
 
-    dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on() || gx_rsx_soft_times());
+    dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on());
     if (open) {
         if (s != drawn || !was_open) {
             draw_menu();

@@ -44,13 +44,9 @@ void gx_rsx_set_ways(unsigned ways);
 // Textures with smaller levels get at least this many samples along a slanted surface: 1 (the game's own numbers), 2, 4, 8,
 // 16. 0: one sample for all. As gx_rsx_set_size.
 void gx_rsx_set_aniso(int samples);
-// Draws that only add light, such as fire, collected in a smaller picture with a small copy of the depths, then laid over the
-// 3D once: softer, and with many layers much faster. The IF_BUSY ways do so only while such draws take the RSX long. As
-// gx_rsx_set_size.
-enum { GX_RSX_SOFT_OFF, GX_RSX_SOFT_HALF_IF_BUSY, GX_RSX_SOFT_QUARTER_IF_BUSY, GX_RSX_SOFT_HALF, GX_RSX_SOFT_QUARTER };
-void gx_rsx_set_soft(int way);
-// Whether that needs the RSX's times (dev_time).
-bool gx_rsx_soft_times(void);
+// Draws in perspective that only add light, such as fire: the program runs once for each 2x2 pixels, whose depths and edges
+// stay as they are. As gx_rsx_set_size; nothing with two samples.
+void gx_rsx_set_half_light(bool half);
 
 // What the presents show besides the game: a picture over it (pixels 0: none).
 typedef struct GxRsxScreen {
@@ -68,7 +64,7 @@ typedef struct GxRsxStats {
     u32 dst_alpha_draws; // the RSX draws only for a constant destination alpha
     u32 solid_draws; // the draws of a blend that changes nothing, drawn without it
     u32 veils; // GX_RSX_VEILS
-    u32 softs; // the times that light was collected (gx_rsx_set_soft)
+    u32 coarse; // the times that light went to half the detail (gx_rsx_set_half_light)
     u32 copy_swaps; // texture copies without a copy (copy_by_swap)
     u32 dst_cover_draws; // those of GX_RSX_COVER
     u32 dst_one_draws; // the draws that write one in the same pass as their blended colour

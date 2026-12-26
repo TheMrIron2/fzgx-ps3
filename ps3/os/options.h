@@ -17,7 +17,7 @@ enum {
     OPT_CUT,           // GX_RSX_CUT; not in the menu
     OPT_LAYERS,        // GX_RSX_COVER
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
-    OPT_GLOW,          // gx_rsx_set_soft
+    OPT_GLOW,          // gx_rsx_set_half_light
     OPT_ANISO,         // gx_rsx_set_aniso
     OPT_SMOOTH,        // antialiasing: GX_RSX_SMOOTH
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
