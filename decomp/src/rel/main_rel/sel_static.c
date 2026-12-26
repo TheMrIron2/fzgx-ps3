@@ -1610,6 +1610,21 @@ void fn_1_12EF80(s16 value, s16 *row, s16 *column)
 }
 /* fzgx:end fn_1_12EF80 */
 
+#ifdef TARGET_PS3
+/* A course's place on the screens of the selection. The function above finds AX's courses in GX's AX Cup, the first row
+ * that has them, whose order is another: in AX their own row is meant, by which its voices, icons and times go. */
+void ps3_course_place(s16 value, s16 *row, s16 *column) {
+    if (lbl_1_bss_8B3A0.flags & 0x40000000) {
+        for (*row = 6, *column = 0; *column < 6; (*column)++) {
+            if (fn_1_12EF24(*row, *column) == value) {
+                return;
+            }
+        }
+    }
+    fn_1_12EF80(value, row, column);
+}
+#endif
+
 /* fzgx:begin fn_1_12F028 */
 s16 fn_1_12F028(s16 value) {
     s16 table[11][6] = MACHINE_GRID;

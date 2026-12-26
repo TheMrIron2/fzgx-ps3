@@ -782,6 +782,18 @@ u32 lbl_1_bss_8E440 = 0;
 static u8 lbl_1_bss_8E444[0xD4];
 
 /* fzgx:begin fn_1_1420E0 */
+#ifdef TARGET_PS3 /* sprite.c: the results at two pixels a unit at 1920x1080, with their clip rectangles and pilot */
+extern void ps3_hud_line_always(s32 y);
+extern f32 ps3_group_scale(void);
+extern f32 ps3_group_y(f32 y);
+static s32 ps3_results;
+#define RESULTS_BEGIN(on) if ((ps3_results = (on)) != 0) ps3_hud_line_always(240);
+#define RESULTS_LINE() if (ps3_results) ps3_hud_line_always(240);
+#else
+#define RESULTS_BEGIN(on)
+#define RESULTS_LINE()
+#endif
+
 void fn_1_1420E0(void) {
     u32 v;
     u8 flag;
@@ -794,6 +806,7 @@ void fn_1_1420E0(void) {
         return;
     }
     fn_1_52070(0x140);
+    RESULTS_BEGIN(1)
     if (fn_1_58C4() == 1) {
         fn_1_1421D8(0x25, 0x31, v);
         fn_1_14267C(0x2c, 0x40, v);
@@ -903,6 +916,11 @@ void fn_1_1424E8(u32 unused, s32 arg1, u32 arg2) {
         }
     }
 
+#ifdef TARGET_PS3 /* an F-Zero AX race is not a VS BATTLE, and there is no picture of its name */
+    if (lbl_1_bss_3C30.unk_5 == 6) {
+        return;
+    }
+#endif
     loc_8 = lbl_1_rodata_26F8;
     loc_8.image = 0x9901;
     fn_1_51564(0, 0, 0xA0, 0x10, 1, 8);
@@ -996,9 +1014,15 @@ void fn_1_14267C(u32 arg0, u32 arg1, u32 arg2) {
   loc_A0.dir[2]=-1.0f;
   CalcSingleLight(&loc_A0);
   fn_1_149CA4(48,69,180,270);
+#ifdef TARGET_PS3
+  lbl_8006D7F4(fn_1_520F8(138),ps3_group_y(208.0f),-1000.0f);
+  lbl_8006E14C(-50.0f);
+  { f32 size=ps3_group_scale(); lbl_8006E15C(fn_1_521B8(1),size,size); }
+#else
   lbl_8006D7F4(fn_1_520F8(138),208.0f,-1000.0f);
   lbl_8006E14C(-50.0f);
   { f32 t34=fn_1_521B8(1); lbl_8006E15C(t34,1.0f,1.0f); }
+#endif
   mathutil_mtxA_rotate_z(32768); mathutil_mtxA_rotate_x(-16384);
   fn_80072558(); fn_80074918(1,3,0);
   fn_1_151BDC(fn_1_8472C(v2->obj_32C));
@@ -1845,6 +1869,7 @@ void fn_1_144F40(s32 mode, u8 *arg1) {
     s32 k;
 
     fn_1_52070(0x140);
+    RESULTS_BEGIN(mode != 6) /* 6 is the records in the menus */
     fn_80008BEC(row, 0, sizeof(*row));
     if (in_0_2_7_8(mode) || in_4_5_6_9_10(mode)) {
         row->unk_18 = lbl_1_bss_8E530;
@@ -3409,6 +3434,15 @@ void fn_1_149C64(const FontDrawPacket *packet, FontVertex *vertices) {
 void fn_1_149CA4(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
     fn_1_520A0();
     fn_1_52070(0x140);
+    RESULTS_LINE()
+#ifdef TARGET_PS3
+    {
+        u32 bottom = ps3_group_y(arg1 + arg3) + 0.99f;
+
+        arg1 = ps3_group_y(arg1);
+        arg3 = bottom - arg1;
+    }
+#endif
     fn_80074188(__cvt_fp2unsigned(fn_1_520F8(arg0)),
                 __cvt_fp2unsigned((arg1 * (fn_1_A5DB0() & 0xffff)) / 480.0f),
                 __cvt_fp2unsigned(fn_1_521B8(arg2)),

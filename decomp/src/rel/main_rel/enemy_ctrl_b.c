@@ -107,6 +107,13 @@ extern u8 jumptable_1_data_3D580[0x30];
 #include "font.h"
 #include "lc_mtx.h"
 
+#ifdef TARGET_PS3 /* sel_static.c */
+extern void ps3_course_place(s16 value, s16 *row, s16 *column);
+#define COURSE_PLACE ps3_course_place
+#else
+#define COURSE_PLACE fn_1_12EF80
+#endif
+
 /* _prologue */
 typedef signed short s16;
 
@@ -3888,7 +3895,7 @@ void fn_1_D0428(void) {
     }
     fn_1_3EF14(&setup);
     value = fn_1_3F114();
-    fn_1_12EF80(setup.unk_6, &a, &b);
+    COURSE_PLACE(setup.unk_6, &a, &b);
     flag = 0;
     fn_1_128E8C(b, &rec);
     time = setup.unk_1464;

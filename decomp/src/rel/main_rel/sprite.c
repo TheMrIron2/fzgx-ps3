@@ -536,6 +536,20 @@ void ps3_hud_line_always(s32 y) {
     }
 }
 
+/* What the group does to a place or a size, for clip rectangles, viewports and models: they are not sprites. */
+f32 ps3_group_scale(void) {
+    s32 pivot = lbl_1_bss_4E6AC;
+
+    return lbl_1_bss_4E6A8 != 0 && HUD_LINE(pivot) != 0 && ((pivot & HUD_POPUP) || ps3_hud_size() != HUD_ORIGINAL)
+        ? 8.0f / 9.0f : 1.0f;
+}
+
+f32 ps3_group_y(f32 y) {
+    f32 line = (HUD_LINE(lbl_1_bss_4E6AC) - 1) * 4, scale = ps3_group_scale();
+
+    return scale == 1.0f ? y : line + (y - line) * scale;
+}
+
 static s32 popup_depth;
 static u32 popup_group, popup_pivot;
 
@@ -1832,10 +1846,21 @@ f32 fn_1_520F8(s32 value) {
     f32 scaled;
 
     if ((s8)fn_1_A5DC4(value) && lbl_1_bss_4E6A8 != 0) {
+#ifdef TARGET_PS3
+        base = HUD_PIVOT(lbl_1_bss_4E6AC);
+        scaled = (value - base) * 0.75f * ps3_group_scale();
+#else
         base = lbl_1_bss_4E6AC;
         scaled = (value - base) * 0.75f;
+#endif
         return base + scaled;
     }
+#ifdef TARGET_PS3
+    if (lbl_1_bss_4E6A8 != 0) {
+        base = HUD_PIVOT(lbl_1_bss_4E6AC);
+        return base + (value - base) * ps3_group_scale();
+    }
+#endif
     return value;
 }
 /* fzgx:end fn_1_520F8 */
@@ -1845,9 +1870,16 @@ f32 fn_1_520F8(s32 value) {
 
 f32 fn_1_521B8(s32 value) {
     if ((s8)fn_1_A5DC4(value) && lbl_1_bss_4E6A8 != 0) {
+#ifdef TARGET_PS3
+        return 0.75f * value * ps3_group_scale();
+#else
         return 0.75f * value;
+#endif
     }
 
+#ifdef TARGET_PS3
+    return value * ps3_group_scale();
+#endif
     return value;
 }
 /* fzgx:end fn_1_521B8 */

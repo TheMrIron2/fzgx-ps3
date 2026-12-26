@@ -197,6 +197,12 @@ extern void fn_1_141A80(s16);
 extern f32 lbl_1_bss_8E3E0;
 extern s32 fn_1_12F258(void);
 extern int fn_1_B7E98(int index);
+/* The arcade's slot for the player's memory card. The PS3 has one card, which is GX's own. */
+#ifdef TARGET_PS3
+#define AX_CARD_SLOT 0
+#else
+#define AX_CARD_SLOT 1
+#endif
 extern void fn_1_50164(FontDrawPacket *, f32, f32, f32, f32);
 extern int fn_1_8623C(void);
 #ifdef TARGET_PS3 /* the definition's widths */
@@ -209,6 +215,13 @@ extern void fn_1_141338(u8 arg0, u32 arg1, u32 arg2, u32 arg3, f32 arg4);
 extern void fn_1_52718(const FontDrawPacket *packet);
 extern s32 fn_1_13B548(s32 arg0, s32 arg1, s32 arg2, u8 arg3);
 #include "game/story_progress.h"
+
+#ifdef TARGET_PS3 /* sel_static.c */
+extern void ps3_course_place(s16 value, s16 *row, s16 *column);
+#define COURSE_PLACE ps3_course_place
+#else
+#define COURSE_PLACE fn_1_12EF80
+#endif
 extern void fn_1_133E04(s32 arg0, s32 arg1);
 extern void fn_1_134AD4(void);
 extern void fn_1_13ABA8(u32 arg0);
@@ -1621,9 +1634,11 @@ void fn_1_1324C4(void *arg0) {
     if ((lbl_1_bss_8B3A0.flags & 0x80000000) == 0) {
         fn_1_139F18(arg0);
         fn_1_139D60(arg0);
+#ifndef TARGET_PS3 /* and their machines */
         if (v0 == 0) {
             fn_1_139AEC(arg0);
         }
+#endif
     }
     fn_1_133DBC(1);
     fn_1_134AD4();
@@ -1633,9 +1648,11 @@ void fn_1_1324C4(void *arg0) {
     fn_1_134A4C();
     if (v0 != 0) {
         fn_1_13E054(24, 236);
+#ifndef TARGET_PS3 /* names of licence cards that nobody has */
     } else {
         fn_1_132FB4();
         fn_1_13EA9C(arg0);
+#endif
     }
     if (lbl_1_bss_8B3A0.courses->unk_19 != 0) {
         fn_1_1380F0((void *)lbl_1_data_418D4[lbl_801A66B4]);
@@ -4587,6 +4604,21 @@ s32 fn_1_13B24C(s32 arg0, s32 arg1, s32 arg2, s32 arg3, const char* arg4)
 }
 
 
+#ifdef TARGET_PS3
+/* F-Zero AX shows its wheel and pedals here, in Japanese: the same with GX's buttons and words */
+void fn_1_13B328(u32 buttons, s32 alternate) {
+    u32 help = 0;
+
+    if (lbl_1_bss_8B3A0.unk_129 != 0) {
+        help |= buttons & 0x00800000 ? 0x08000000 : 0; /* OK */
+        help |= buttons & 0x10000000 ? 0x80000000 : 0; /* Change Color */
+        help |= buttons & 0x08000000 ? 0x00400000 : 0; /* Select Ghost */
+        help |= buttons & 0x04000000 ? 0x10000000 : 0; /* Delete */
+    }
+    fn_1_13ABA8(help);
+}
+
+#else
 void fn_1_13B328(u32 buttons, s32 alternate) {
     FontDrawPacket packet;
     const char *label;
@@ -4637,6 +4669,7 @@ void fn_1_13B328(u32 buttons, s32 alternate) {
         } while (pass <= 1);
     }
 }
+#endif
 
 static const GXColor lbl_1_rodata_8C78 = {0x00, 0x00, 0x00, 0x00};
 
@@ -5011,7 +5044,7 @@ void fn_1_13C5EC(u8 arg0) {
         fn_1_141C10(arg0);
     }
     id = arg0;
-    fn_1_12EF80(id, &group, &sel);
+    COURSE_PLACE(id, &group, &sel);
     fn_1_140EE8(arg0, 0, 0);
     if (fn_1_B7C00() != 0) {
         return;
@@ -5352,10 +5385,19 @@ static const GXColor lbl_1_rodata_8DC4 = {0x00, 0xFF, 0xFF, 0x00};
 
 static const GXColor lbl_1_rodata_8DC8 = {0x00, 0xFF, 0xFF, 0x00};
 
+#ifdef TARGET_PS3 /* art that AX has for 4:3 only: larger from the middle, until it fills 16:9 */
+#define WIDE_X(x) (fn_1_A5DC4() != 0 ? 320.0f + ((x) - 320.0f) * (854.0f / 640.0f) : (x))
+#define WIDE_SIZE(p) if (fn_1_A5DC4() != 0) { (p).scale_x *= 854.0f / 640.0f; (p).scale_y *= 854.0f / 640.0f; }
+#else
+#define WIDE_X(x) (x)
+#define WIDE_SIZE(p)
+#endif
+
 void fn_1_13DA0C(void) {
     FontDrawPacket config;
 
     config = lbl_1_rodata_26F8;
+    WIDE_SIZE(config)
     config.image = 0x9E1C;
     config.x = 3.2e2f;
     config.y = 172.0f;
@@ -5375,8 +5417,9 @@ void fn_1_13DA0C(void) {
     fn_1_4F734(&config);
 
     config = lbl_1_rodata_26F8;
+    WIDE_SIZE(config)
     config.image = 0x9E1D;
-    config.x = 44.0f;
+    config.x = WIDE_X(44.0f);
     config.y = 172.0f;
     config.z = 2.0e2f;
     config.color = lbl_1_rodata_8DC4;
@@ -5388,8 +5431,9 @@ void fn_1_13DA0C(void) {
     fn_1_4F734(&config);
 
     config = lbl_1_rodata_26F8;
+    WIDE_SIZE(config)
     config.image = 0x9E1E;
-    config.x = 596.0f;
+    config.x = WIDE_X(596.0f);
     config.y = 172.0f;
     config.z = 2.0e2f;
     config.color = lbl_1_rodata_8DC8;
@@ -5422,7 +5466,7 @@ void fn_1_13DC54(void) {
     data.x = 587.0f;
     data.y = 389.0f;
     data.z = 6.0e1f;
-    if (fn_1_B7E98(1) == 0) {
+    if (fn_1_B7E98(AX_CARD_SLOT) == 0) {
         value = lbl_1_rodata_8DD4;
         data.color = value;
     }
@@ -5430,7 +5474,7 @@ void fn_1_13DC54(void) {
     data.image = 0x9E0C;
     data.flags = 10;
     fn_1_4F734(&data);
-    if (fn_1_B7E98(1) != 0) {
+    if (fn_1_B7E98(AX_CARD_SLOT) != 0) {
         data.image = 0x9E26;
         data.color = lbl_1_rodata_8DD8;
         data.alpha = 0.65f;
@@ -5459,7 +5503,7 @@ void fn_1_13DDB8(void) {
 	p.alpha = 0.3f;
 	fn_1_4F734(&p);
 
-	if (fn_1_B7E98(1)) {
+	if (fn_1_B7E98(AX_CARD_SLOT)) {
 		p = lbl_1_rodata_26F8;
 		p.image = 0x10000 - 25055;
 		p.x = 578.0f;
@@ -5571,7 +5615,7 @@ void fn_1_13E080(s32 x, s32 y, u32 image, s32 height) {
     s32 bottom;
     f32 offset;
 
-    fn_1_12EF80(lbl_1_bss_8B3A0.unk_90, &a, &b);
+    COURSE_PLACE(lbl_1_bss_8B3A0.unk_90, &a, &b);
     fn_1_128E8C((a - 6) * 6 + b, &rec);
     if (rec.valid == 0 || (rec.minutes == 8 && rec.seconds == 44 && rec.ms == 287)) {
         packet = lbl_1_rodata_26F8;

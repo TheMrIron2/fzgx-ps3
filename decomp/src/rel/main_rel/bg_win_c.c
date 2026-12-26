@@ -11,6 +11,13 @@
 #include "game/pad.h"
 #include "version.h"
 
+#ifdef TARGET_PS3 /* sel_static.c */
+extern void ps3_course_place(s16 value, s16 *row, s16 *column);
+#define COURSE_PLACE ps3_course_place
+#else
+#define COURSE_PLACE fn_1_12EF80
+#endif
+
 /* GFZJ01 lacks one entry of the image table below 0x941E, so its ids from 0x9420 on are one lower. */
 #define BG_WIN_IMAGE(usa) VERSION_SELECT(usa, usa, (usa) - 1)
 
@@ -383,7 +390,7 @@ void fn_1_15C6C0(s32 arg0, s32 arg1) {
     if (lbl_1_bss_3C30.unk_5 == 2) {
         entry2 = (PlayerRecord *)((u8 *)&lbl_1_bss_3C30 + ((Player *)fn_1_86254(arg1))->index * 0xA0 + 0xD4);
         bad = 0;
-        fn_1_12EF80(lbl_1_bss_3C30.unk_6, &a, &b);
+        COURSE_PLACE(lbl_1_bss_3C30.unk_6, &a, &b);
         best = lbl_1_bss_3C30.unk_1464;
         fn_1_128E8C((u8)b, &time);
         current = time.s * 1000 + time.m * 60000 + time.ms;

@@ -1962,6 +1962,10 @@ static void draw_course(s32 ready) {
     }
 }
 
+#ifdef TARGET_PS3 /* sprite.c */
+extern f32 ps3_group_scale(void);
+extern f32 ps3_group_y(f32 y);
+#endif
 void fn_1_7B558(s32 arg0, s32 arg1, u32 x, u32 y, u32 w, u32 h, f32 scale) {
     f32 mtx[3][4];
     f32 viewport[6];
@@ -1976,6 +1980,14 @@ void fn_1_7B558(s32 arg0, s32 arg1, u32 x, u32 y, u32 w, u32 h, f32 scale) {
     f32 fov;
     f32 dist;
 
+#ifdef TARGET_PS3 /* the map keeps its place in a panel that is at two pixels a unit */
+    f32 group = ps3_group_scale();
+
+    x = 320.0f + ((s32)x - 320) * group;
+    y = ps3_group_y((s32)y);
+    w = w * group;
+    h = h * group;
+#endif
 #if VERSION != VERSION_JPN
     if (fn_1_A5DC4() != 0) {
         x = __cvt_fp2unsigned(320.0f - (320.0f * (320.0f - x)) / 427.0f);

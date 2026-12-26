@@ -279,6 +279,26 @@ extern u8 jumptable_10_data_67FC[0x50];
 #include "game/pad.h"
 #include "game/rand.h"
 
+#ifdef TARGET_PS3 /* sel_static.c */
+extern void ps3_course_place(s16 value, s16 *row, s16 *column);
+#define COURSE_PLACE ps3_course_place
+extern void ps3_hud_line_always(s32 y); /* sprite.c: the pictures after it at two pixels a unit at 1920x1080 */
+#define PANEL_BEGIN() ps3_hud_line_always(240);
+#define PANEL_END() fn_1_52070(0x140);
+/* art that AX has for 4:3 only: a picture larger from the middle until it fills 16:9, and lines across all of it */
+#define FILL_WIDE(p) if (fn_1_A5DC4()) { (p).flags = 10; (p).x = 320.0f; (p).y = 240.0f; \
+    (p).scale_x *= 854.0f / 640.0f; (p).scale_y *= 854.0f / 640.0f; }
+#define ROW_WIDTH (fn_1_A5DC4() ? 854.0f : 640.0f)
+#define ROW_WIDE(p) (p).x = fn_1_A5DC4() ? -107.0f : 0.0f;
+#else
+#define COURSE_PLACE fn_1_12EF80
+#define PANEL_BEGIN()
+#define PANEL_END()
+#define FILL_WIDE(p)
+#define ROW_WIDTH 640.0f
+#define ROW_WIDE(p)
+#endif
+
 
 
 /* fn_10_D044 */
@@ -2150,7 +2170,11 @@ void fn_10_E600(void) {
             fn_1_4966C(P(0x4c),P(0x1a8));
             fn_1_496FC(P(0x58),P(0x1b8));
         }
+#ifdef TARGET_PS3 /* the text without a race between cabinets, and brakes to skip it */
+        fn_1_4A0D8(((const char *)fn_10_21C20(18,(s16)lbl_801A66B4)));
+#else
         fn_1_4A0D8(((const char *)fn_10_21C20(19,(s16)lbl_801A66B4)));
+#endif
     } else {
         if (lbl_801A66B4 == 0) fn_1_4966C(P(0x1bc),P(0x1a8));
         else fn_1_4966C(P(0x4c),P(0x1a8));
@@ -2329,6 +2353,7 @@ void fn_10_F57C(void) {
                 draw.alpha = (f32)((22.5) - (f64)count) / (22.5f);
             }
             draw.z = (0.00999999978f);
+            FILL_WIDE(draw)
             fn_1_4F734(&draw);
             fn_1_49410();
             fn_1_494DC(8);
@@ -2358,7 +2383,12 @@ void fn_10_F57C(void) {
             fn_1_495C8(1);
             fn_1_496FC((320.0f), (316.0f));
             fn_1_4954C((9.99999975e-05f));
+#ifdef TARGET_PS3 /* the same in English */
+            fn_1_495B0(0x80000000);
+            fn_1_4A0D8("has been selected.");
+#else
             fn_1_4A0D8("\x82\xC9\x8C\x88\x92\xE8\x82\xB5\x82\xDC\x82\xB5\x82\xBD");
+#endif
         } else {
             lbl_10_bss_5568C = (u8)lbl_1_bss_8B3A0.unk_90;
         }
@@ -3163,7 +3193,8 @@ void fn_10_117D0(void) {
     packet.image = 0x9A1A;
     packet.y = 258.0f;
     packet.z = 150.0f;
-    packet.scale_x *= 640.0f / (f32)fn_1_48690(packet.image);
+    ROW_WIDE(packet)
+    packet.scale_x *= ROW_WIDTH / (f32)fn_1_48690(packet.image);
     packet.scale_y *= 8.0f / (f32)fn_1_486C4(packet.image);
     packet.alpha = 0.3f;
     fn_1_4F734(&packet);
@@ -3174,7 +3205,8 @@ void fn_10_117D0(void) {
     packet.image = 18;
     packet.y = 266.0f;
     packet.z = 150.0f;
-    packet.scale_x *= 640.0f / (f32)fn_1_48690(packet.image);
+    ROW_WIDE(packet)
+    packet.scale_x *= ROW_WIDTH / (f32)fn_1_48690(packet.image);
     packet.scale_y *= 2.0f / (f32)fn_1_486C4(packet.image);
     packet.alpha = 0.5f;
     fn_1_4F734(&packet);
@@ -3186,7 +3218,8 @@ void fn_10_117D0(void) {
     packet.image = 18;
     packet.y = 268.0f;
     packet.z = 150.0f;
-    packet.scale_x *= 640.0f / (f32)fn_1_48690(packet.image);
+    ROW_WIDE(packet)
+    packet.scale_x *= ROW_WIDTH / (f32)fn_1_48690(packet.image);
     packet.scale_y *= 28.0f / (f32)fn_1_486C4(packet.image);
     packet.color = clear;
     packet.alpha = 0.5f;
@@ -4526,9 +4559,10 @@ void fn_10_15B20(RaceSelect *input, u32 arg1) {
         group = 1;
         selected = 0;
     } else {
-        fn_1_12EF80(arg0->unk_90, &group, &selected);
+        COURSE_PLACE(arg0->unk_90, &group, &selected);
     }
     fn_1_140EE8((u8)arg0->unk_90, 0, 0);
+    PANEL_BEGIN()
     if (fn_1_B7C00() == 0) {
         s32 v4;
         fn_1_14108C(group, 68, 120);
@@ -4620,6 +4654,7 @@ void fn_10_15B20(RaceSelect *input, u32 arg1) {
     }
     }
     fn_10_18A50( (RaceSelect *)(RaceSelect *)(arg0), 232);
+    PANEL_END()
     if ((s32)arg1 != 0) {
         fn_10_175F0( (const Panel175F0 *)(RaceSelect *)(arg0), 0);
     }
@@ -4674,7 +4709,7 @@ void fn_10_1615C(RaceSelect *arg0, s32 arg1) {
     f32 fade;
     s32 active;
 
-    fn_1_12EF80(lbl_10_bss_5568C, &loc_A, &loc_8);
+    COURSE_PLACE(lbl_10_bss_5568C, &loc_A, &loc_8);
     pkt = lbl_1_rodata_26F8;
     {
         u32 machine = lbl_1_data_2B0D4[lbl_10_bss_5568C];
@@ -4684,7 +4719,9 @@ void fn_10_1615C(RaceSelect *arg0, s32 arg1) {
         pkt.alpha = 0.8f;
         pkt.image = lbl_10_rodata_158[index];
     }
+    FILL_WIDE(pkt)
     fn_1_4E724(&pkt);
+    PANEL_BEGIN()
 
     color = bannerColor;
     y = 38;
@@ -4692,6 +4729,11 @@ void fn_10_1615C(RaceSelect *arg0, s32 arg1) {
         y += (60 - lbl_10_bss_51752) << 1;
         y = y <= 168 ? y : 168;
     }
+#ifdef TARGET_PS3 /* no licence cards beside it: at once where it goes when they leave */
+    if (*(s16 *)arg0 == 9) {
+        y = 168;
+    }
+#endif
     if (lbl_10_bss_5174E != 0) {
         shade = 255.0f - (f32)(8.0f * (s32)(180 - lbl_10_bss_5174E));
         if (shade < 0.0f) {
@@ -4844,7 +4886,9 @@ void fn_10_1615C(RaceSelect *arg0, s32 arg1) {
     }
 
     if (*(s16 *)arg0 == 9) {
+#ifndef TARGET_PS3 /* four licence cards, all made up */
         fn_10_1772C();
+#endif
     } else if (*(s16 *)arg0 == 10) {
         fn_10_17814(*(s32 *)((u8 *)arg0 + 0x100) != 6);
         fn_10_17E44(arg0, 350, 146);
@@ -5048,6 +5092,7 @@ void fn_10_1615C(RaceSelect *arg0, s32 arg1) {
             }
         }
     }
+    PANEL_END()
 }
 /* fzgx:end fn_10_1615C */
 
@@ -5209,7 +5254,7 @@ void fn_10_17E44(const RaceSelect *arg0, s32 arg1, s32 arg2) {
         packet.x = arg1;
         packet.y = arg2;
         packet.z = 50.0f;
-        fn_1_12EF80(lbl_10_bss_5568C, &col, &row);
+        COURSE_PLACE(lbl_10_bss_5568C, &col, &row);
         fn_1_128E8C(((col - 6) * 6 + row) & 0xFF, &rec);
         if (rec.field_18 == 0 || (rec.field_0 == 8 && rec.field_1 == 44 && rec.field_2 == 287)) {
             fn_1_50164(256.0f, 136.0f, 8.0f, 8.0f, &packet);
@@ -8243,6 +8288,34 @@ u32 fn_10_21C20(s16 row, s16 column) {
 /* fzgx:end fn_10_21C20 */
 
 /* fzgx:begin fn_10_21C44 */
+#ifdef TARGET_PS3
+/* The description's picture has 112x168 texels and small letters, which the game shows at 2.25 pixels a texel at
+   1920x1080. Here a texel has three pixels (two at 1280x720), less where the text would reach the machines below it, and
+   the letters have a dark edge: the background's lines have their colour. */
+static void draw_description(FontDrawPacket *text) {
+    static const u8 rows[42] = { /* of the text in each picture, from 0x400 */
+        139, 148, 93, 112, 129, 85, 121, 148, 157, 147, 148, 156, 121, 121, 148, 165, 137, 112, 113, 147, 156,
+        157, 138, 166, 131, 113, 130, 139, 139, 128, 113, 166, 131, 156, 165, 121, 139, 147, 137, 164, 147, 129,
+    };
+    static const GXColor black = {0, 0, 0, 0};
+    FontDrawPacket edge;
+    f32 scale = 4.0f / 3.0f, room = 185.0f / rows[(text->image >> 8) - 4];
+    s16 i;
+
+    text->x = 60.0f;
+    text->y = 64.0f;
+    text->scale_x = text->scale_y = scale < room ? scale : room;
+    for (i = 0; i < 4; i++) {
+        edge = *text;
+        edge.x += i & 1 ? 0.45f : -0.45f;
+        edge.y += i & 2 ? 0.45f : -0.45f;
+        edge.z += 0.1f;
+        edge.color = black;
+        fn_1_4F734(&edge);
+    }
+}
+#endif
+
 void fn_10_21C44(s32 value) {
     /* Unused in retail too: its initializer is in the pool (0x1298) before the image table. */
     static const GXColor white = {0xFF, 0xFF, 0xFF, 0xFF};
@@ -8275,6 +8348,10 @@ void fn_10_21C44(s32 value) {
     packet.flags = 0x4000000;
     packet.vertex_callback = fn_10_12E34;
     packet.unk_54 = 1.0f;
+#ifdef TARGET_PS3
+    draw_description(&packet);
+    fn_1_4F734(&packet); /* twice: the small letters are faint */
+#endif
     fn_1_4F734(&packet);
 }
 /* fzgx:end fn_10_21C44 */
@@ -8318,7 +8395,7 @@ void fn_10_21E30(void) {
         lbl_10_bss_55B3C[0] = 200.0f;
     }
     lbl_10_bss_55B3C[0] += 0.02f * -lbl_10_bss_55B3C[0];
-    fn_1_12EF80(lbl_1_bss_8B3A0.unk_90, &rank, &sub);
+    COURSE_PLACE(lbl_1_bss_8B3A0.unk_90, &rank, &sub);
     level = lbl_1_bss_8B3A0.unk_8;
     rank = rank < 0 ? 0 : (u32)rank > 10 ? 10 : rank;
     if (level < 0) {
