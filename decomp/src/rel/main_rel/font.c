@@ -363,6 +363,7 @@ s32 lbl_1_bss_40BBC[0x2C];
 GXTexObj lbl_1_bss_40C6C[FONT_SLOT_COUNT];
 #ifdef TARGET_PS3 /* the character in each slot; ps3/pad/pad.c shows the PS3's buttons for the GameCube's */
 static u16 ps3_slot_code[FONT_SLOT_COUNT];
+extern s32 lbl_1_bss_4E6A8, lbl_1_bss_4E6AC; /* sprite.c: the 16:9 group and its pivot */
 extern void *ps3_button_texture(u16 code, void *own);
 #endif
 FontState lbl_1_bss_4B9CC;
@@ -2363,6 +2364,12 @@ void fn_1_4AC20(FontDrawPacket *value) {
         if (lbl_1_bss_4B9CC.unk_46 == 0) {
             fn_1_4E500();
         }
+#ifdef TARGET_PS3 /* the 16:9 group, as fn_1_4E724 gives it: without it this text is as wide as if 4:3 filled the screen */
+        if (lbl_1_bss_4E6A8 != 0) {
+            local.flags |= 0x08000000;
+            local.depth = lbl_1_bss_4E6AC;
+        }
+#endif
         fn_1_48D80((void *)&local);
         if (lbl_1_bss_4B9CC.unk_46 == 0) {
             fn_1_4E6F4();
