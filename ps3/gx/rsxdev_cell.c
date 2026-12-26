@@ -32,6 +32,7 @@
 #define LABEL_SYNC 200
 #define LABEL_RING 201
 #define LABEL_SMOOTH 202
+#define LABEL_FLIP 203
 #define WAIT_US 2000000
 // Unverified on hardware: the GCM front face whose triangles are clockwise on the screen (window y down).
 #define SCREEN_CW_FRONTFACE GCM_FRONTFACE_CW
@@ -50,6 +51,7 @@ static bool tex_dirty = true; // the RSX's texture cache may hold old data
 static u32 disp_w, disp_h, disp_aspect;
 static volatile u32 flips_done;
 static u32 flips_queued;
+static u32 flips_unseen; // flips that another one replaced before the screen showed them
 // The pool of dev_surface_take. The game's picture, its two finished ones and three for the screen; one more when the game
 // uses more addresses for its finished pictures, and one for each large texture that it draws (backend.c, SWAPS).
 // All from the start, with the two that backend.c lends: later there may be no place this large between the textures.
@@ -269,8 +271,8 @@ void dev_debug_state(char* buf, unsigned size)
 {
     gcmControlRegister* reg = gcmGetControlRegister();
     u32 get = reg->get, put = reg->put;
-    int n = snprintf(buf, size, "flips %u queued, %u done; RSX get %08x put %08x; labels sync %u of %u, ring %u of %u",
-                     flips_queued, flips_done, get, put, *(volatile u32*) gcmGetLabelAddress(LABEL_SYNC), sync_value,
+    int n = snprintf(buf, size, "flips %u queued, %u done, %u never seen; RSX get %08x put %08x; labels sync %u of %u, ring %u of %u",
+                     flips_queued, flips_done, flips_unseen, get, put, *(volatile u32*) gcmGetLabelAddress(LABEL_SYNC), sync_value,
                      *(volatile u32*) gcmGetLabelAddress(LABEL_RING), ring_value);
 
     // The command buffer is the start of the IO-mapped host region, so GET is an offset into host.
@@ -315,9 +317,26 @@ static SmoothShared* smooth;
 static u32 smooth_off, smooth_asked, smooth_late;
 bool smooth_start(SmoothShared* shared);
 
+// The screen shows the last flip that the RSX came to before a retrace, and tells of it once: were there two, on_flip counts one
+// too few, for good. Then dev_present waits without an end after the second time. LABEL_FLIP says how far the RSX is. What it
+// had come to two retraces ago was on the screen a retrace ago, and on_flip was called for it since.
+static void flips_check(void)
+{
+    static u32 before[2];
+    const u32 missed = before[1] - flips_done;
+
+    if ((s32) missed > 0) {
+        flips_unseen += missed;
+        flips_done = before[1];
+    }
+    before[1] = before[0];
+    before[0] = *(volatile u32*) gcmGetLabelAddress(LABEL_FLIP);
+}
+
 static void on_vblank(const u32 head)
 {
     vblanks++;
+    flips_check();
     if (smooth != NULL) {
         volatile u32* label = (volatile u32*) gcmGetLabelAddress(LABEL_SMOOTH);
         static u32 last;
@@ -1557,6 +1576,7 @@ static bool init_display(void)
         }
         surface_black((u32) i);
     }
+    *(volatile u32*) gcmGetLabelAddress(LABEL_FLIP) = 0;
     gcmSetFlip(ctx, display_buffer(0));
     flush();
     gcmSetWaitFlip(ctx);
@@ -1763,6 +1783,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     if (cmd_begin(8) != NULL) {
         time_end();
     }
+    rsxSetWriteBackendLabel(ctx, LABEL_FLIP, flips_queued + 1);
     gcmSetFlip(ctx, display_buffer(b));
     // The flip runs gcm's state reset.
     attribs.valid = false;
