@@ -827,6 +827,11 @@ void fn_8_BE4(void) {
         lbl_8_bss_240 = 0;
     } else {
         lbl_8_bss_240 = 1;
+#ifdef TARGET_PS3
+        /* The boot picture shows the same logos, and stays on the original's screen for the seconds that the disc takes
+         * to load the game. Here that is over at once: these stay as long as the second screen's. */
+        lbl_8_bss_23E = 280;
+#endif
     }
     switch ((rand15() >> 8) % 14) {
     case 0: lbl_8_bss_224 = 1; break;
