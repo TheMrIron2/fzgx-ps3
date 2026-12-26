@@ -88,6 +88,16 @@ static void dispatch(void)
     }
 }
 
+// As __CARDPutControlBlock: a call that got as far as the card leaves its result there, an error too. The game reads
+// CARDGetResultCode and not what the call returned: after a rename that found no file it would see the last success.
+static s32 put(s32 result)
+{
+    if (result != CARD_RESULT_NOCARD && result != CARD_RESULT_FATAL_ERROR) {
+        last_result = result;
+    }
+    return result;
+}
+
 // The operation is done; its callback runs as an interrupt, after the caller enables interrupts again.
 static s32 finish(s32 chan, s32 result, CARDCallback callback)
 {
@@ -371,7 +381,7 @@ s32 CARDFreeBlocks(s32 chan, s32* byteNotUsed, s32* filesNotUsed)
     if (filesNotUsed != NULL) {
         *filesNotUsed = n;
     }
-    return CARD_RESULT_READY;
+    return put(CARD_RESULT_READY);
 }
 
 s32 CARDCreateAsync(s32 chan, const char* fileName, u32 size, CARDFileInfo* fileInfo, CARDCallback callback)
@@ -391,21 +401,21 @@ s32 CARDCreateAsync(s32 chan, const char* fileName, u32 size, CARDFileInfo* file
         return CARD_RESULT_FATAL_ERROR;
     }
     if (find(chan, fileName) >= 0) {
-        return CARD_RESULT_EXIST;
+        return put(CARD_RESULT_EXIST);
     }
     for (i = 0; i < CARD_MAX_FILE && files[i].used; i++) {
     }
     if (i == CARD_MAX_FILE) {
-        return CARD_RESULT_NOENT;
+        return put(CARD_RESULT_NOENT);
     }
     if (used_blocks() + size / SECTOR > USER_BLOCKS) {
-        return CARD_RESULT_INSSPACE;
+        return put(CARD_RESULT_INSSPACE);
     }
     f = &files[i];
     memset(f, 0, sizeof(*f));
     f->data = calloc(1, size);
     if (f->data == NULL) {
-        return CARD_RESULT_INSSPACE;
+        return put(CARD_RESULT_INSSPACE);
     }
     memset(&f->dir, 0xFF, sizeof(f->dir));
     memcpy(f->dir.gameName, id->gameName, 4);
@@ -440,7 +450,7 @@ s32 CARDDeleteAsync(s32 chan, const char* fileName, CARDCallback callback)
         return CARD_RESULT_NOCARD;
     }
     if ((i = find(chan, fileName)) < 0) {
-        return CARD_RESULT_NOFILE;
+        return put(CARD_RESULT_NOFILE);
     }
     remove(files[i].path);
     free(files[i].data);
@@ -462,10 +472,10 @@ s32 CARDRenameAsync(s32 chan, const char* oldName, const char* newName, CARDCall
         return CARD_RESULT_NAMETOOLONG;
     }
     if ((i = find(chan, oldName)) < 0) {
-        return CARD_RESULT_NOFILE;
+        return put(CARD_RESULT_NOFILE);
     }
     if (find(chan, newName) >= 0) {
-        return CARD_RESULT_EXIST;
+        return put(CARD_RESULT_EXIST);
     }
     f = &files[i];
     memset(f->dir.fileName, 0, CARD_FILENAME_MAX);
@@ -486,9 +496,9 @@ s32 CARDOpen(s32 chan, const char* fileName, CARDFileInfo* fileInfo)
         return CARD_RESULT_NOCARD;
     }
     if ((i = find(chan, fileName)) < 0) {
-        return CARD_RESULT_NOFILE;
+        return put(CARD_RESULT_NOFILE);
     }
-    return open_info(chan, i, fileInfo);
+    return put(open_info(chan, i, fileInfo));
 }
 
 s32 CARDFastOpen(s32 chan, s32 fileNo, CARDFileInfo* fileInfo)
@@ -498,9 +508,9 @@ s32 CARDFastOpen(s32 chan, s32 fileNo, CARDFileInfo* fileInfo)
     ps3_diag.card_calls++;
     result = access_file(chan, fileNo, true);
     if (result < 0) {
-        return result;
+        return put(result);
     }
-    return open_info(chan, fileNo, fileInfo);
+    return put(open_info(chan, fileNo, fileInfo));
 }
 
 s32 CARDClose(CARDFileInfo* fileInfo)
@@ -510,7 +520,7 @@ s32 CARDClose(CARDFileInfo* fileInfo)
         return CARD_RESULT_NOCARD;
     }
     fileInfo->chan = -1;
-    return CARD_RESULT_READY;
+    return put(CARD_RESULT_READY);
 }
 
 static s32 check_range(const CARDFileInfo* fileInfo, s32 length, s32 offset)
@@ -532,7 +542,7 @@ s32 CARDReadAsync(CARDFileInfo* fileInfo, void* buf, s32 length, s32 offset, CAR
 
     ps3_diag.card_calls++;
     if ((result = check_range(fileInfo, length, offset)) < 0) {
-        return result;
+        return put(result);
     }
     memcpy(buf, files[fileInfo->fileNo].data + offset, (size_t) length);
     DCStoreRange(buf, (u32) length);
@@ -547,10 +557,10 @@ s32 CARDWriteAsync(CARDFileInfo* fileInfo, const void* buf, s32 length, s32 offs
 
     ps3_diag.card_calls++;
     if ((result = check_range(fileInfo, length, offset)) < 0) {
-        return result;
+        return put(result);
     }
     if (access_file(fileInfo->chan, fileInfo->fileNo, false) < 0) {
-        return CARD_RESULT_NOPERM;
+        return put(CARD_RESULT_NOPERM);
     }
     f = &files[fileInfo->fileNo];
     memcpy(f->data + offset, buf, (size_t) length);
@@ -618,7 +628,7 @@ s32 CARDGetStatus(s32 chan, s32 fileNo, CARDStat* stat)
 
     ps3_diag.card_calls++;
     if ((result = access_file(chan, fileNo, true)) < 0) {
-        return result;
+        return put(result);
     }
     d = &files[fileNo].dir;
     memcpy(stat->gameName, d->gameName, 4);
@@ -632,7 +642,7 @@ s32 CARDGetStatus(s32 chan, s32 fileNo, CARDStat* stat)
     stat->iconSpeed = d->iconSpeed;
     stat->commentAddr = d->commentAddr;
     icon_offsets(d, stat);
-    return CARD_RESULT_READY;
+    return put(CARD_RESULT_READY);
 }
 
 s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat* stat, CARDCallback callback)
@@ -642,7 +652,7 @@ s32 CARDSetStatusAsync(s32 chan, s32 fileNo, CARDStat* stat, CARDCallback callba
 
     ps3_diag.card_calls++;
     if ((result = access_file(chan, fileNo, false)) < 0) {
-        return result;
+        return put(result);
     }
     d = &files[fileNo].dir;
     d->bannerFormat = stat->bannerFormat;
@@ -699,7 +709,7 @@ s32 CARDFastDeleteAsync(s32 chan, s32 fileNo, CARDCallback callback)
 
     ps3_diag.card_calls++;
     if (result < 0) {
-        return result;
+        return put(result);
     }
     remove(files[fileNo].path);
     free(files[fileNo].data);
@@ -713,7 +723,7 @@ s32 CARDSetAttributesAsync(s32 chan, s32 fileNo, u8 attr, CARDCallback callback)
 
     ps3_diag.card_calls++;
     if (result < 0) {
-        return result;
+        return put(result);
     }
     files[fileNo].dir.permission = attr;
     return finish(chan, save(&files[fileNo], 0, 0, false) ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
@@ -745,7 +755,7 @@ s32 CARDGetSerialNo(s32 chan, u64* serialNo)
             break;
         }
     }
-    return CARD_RESULT_READY;
+    return put(CARD_RESULT_READY);
 }
 
 static u16 font_encode;
