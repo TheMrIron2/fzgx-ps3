@@ -369,10 +369,12 @@ static u32* tex_temp;
 static u8 tmem_tlut[0x80000];
 static u32 frame;
 
-// Whether the RSX may still work on what was used in frame f: finish() may leave it the picture that just ended, no more.
+// The first frame that the RSX may still work on: finish() leaves it the last picture, no more.
+static u32 frame_open;
+
 static bool rsx_reads(u32 f)
 {
-    return frame - f < 2;
+    return (s32) (f - frame_open) >= 0;
 }
 
 static Xfb xfbs[XFBS];
@@ -5974,24 +5976,37 @@ static void glow_step(GpState* s, u32 step, const float bounds[6])
     memo.state_ok = false;
 }
 
-// The end of a picture's commands. With GX_RSX_AHEAD the next one's follow while the RSX still draws this one: only the one
-// before must be done, so the RSX is never more than a picture behind.
+// The game asks for the end of its draws some four times a picture: for three tokens and once behind the display copy. With
+// GX_RSX_AHEAD only the first after a display copy waits, and for the one of the picture before: the next picture's commands
+// follow while the RSX still draws this one.
 static void finish(GpState* s)
 {
-    static u32 last;
-    const u32 mark = dev_mark();
+    static struct {
+        u32 mark, frame, picture;
+    } end;
+    u32 mark;
 
     (void) s;
     batch_flush();
     if (trace_left != 0) {
         ps3_log("backend: finish %u waits for the RSX\n", frame);
     }
-    dev_wait_mark((ways & GX_RSX_AHEAD) ? last : mark);
-    last = mark;
-    if (trace_left != 0) {
-        ps3_log("backend: finish %u done\n", frame);
-    }
+    mark = dev_mark();
     frame++;
+    if (gx_frame != end.picture) {
+        dev_wait_mark(end.mark);
+        frame_open = end.frame;
+        end.mark = mark;
+        end.frame = frame;
+        end.picture = gx_frame;
+    }
+    if (!(ways & GX_RSX_AHEAD)) {
+        dev_wait_mark(mark);
+        frame_open = frame;
+    }
+    if (trace_left != 0) {
+        ps3_log("backend: finish %u done\n", frame - 1);
+    }
 }
 
 static void present(GpState* s, u32 xfb)

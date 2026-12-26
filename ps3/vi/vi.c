@@ -477,18 +477,20 @@ void ps3_vi_end_picture(u32 since, u32 interval)
 {
     static u32 in_a_row;
     static uint64_t slept_before;
-    bool late = false;
+    bool late = false, on_time, drain;
     BOOL enabled = OSDisableInterrupts();
+    const uint32_t flips = dev_flips_pending();
     u32 passed = retrace_count - since;
     const bool waited = ps3_prof.ticks[PROF_MAIN_SLEEP] - slept_before > ps3_sys_timebase_freq() / 1000;
 
     interval = interval == 0 ? 1 : interval;
-    if (passed >= interval && passed <= interval + 1) {
-        const uint32_t flips = dev_flips_pending();
-
+    on_time = passed < interval;
+    // Before its retrace, the picture before this one is still to come; behind it, none should be.
+    drain = drain_due(flips > (on_time ? 1 : 0));
+    if (!on_time && passed <= interval + 1) {
         ps3_prof.late_waited += waited;
         ps3_prof.late_flips[flips < 2 ? flips : 2]++;
-        late = flips < 2 && (waited || in_a_row < CATCH_UP);
+        late = flips < 2 && !drain && (waited || in_a_row < CATCH_UP);
     }
     if (late) {
         in_a_row = waited ? 0 : in_a_row + 1;
@@ -500,13 +502,13 @@ void ps3_vi_end_picture(u32 since, u32 interval)
     } else {
         in_a_row = 0;
         flush_pending = false;
-        if (drain_due(dev_flips_pending() > 1)) {
-            ps3_prof.drains++;
+        if (drain && on_time) {
             VIWaitForRetrace();
         }
         flush_pending = true;
         VIWaitForRetrace();
     }
+    ps3_prof.drains += drain;
     slept_before = ps3_prof.ticks[PROF_MAIN_SLEEP];
     OSRestoreInterrupts(enabled);
 }
