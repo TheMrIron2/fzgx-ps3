@@ -1681,6 +1681,7 @@ static void present_overlay(const DevOverlay* o)
         overlay_cur ^= 1;
         memcpy(overlay_mem + overlay_cur * DEV_OVERLAY_BYTES, (const void*) (uintptr_t) o->pixels, size);
         overlay_serial = o->serial;
+        tex_dirty = true;
     }
     memset(&t, 0, sizeof(t));
     t.main = 1;

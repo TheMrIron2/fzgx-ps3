@@ -1,6 +1,6 @@
 // The options' menu and the times in the corner. The game thread runs the menu; the GP thread draws both, as pictures that
-// the presents show over the game (gx_rsx_set_screen). After melee-ps3's menu, in the look of the game's own: its stone
-// titles, rails and letters (art.h), at the size of the TV's pixels.
+// the presents show over the game (gx_rsx_set_screen). After melee-ps3's menu, in the look of the game's own: its
+// windows and letters (art.h), at the size of the TV's pixels.
 #include "menu.h"
 
 #include <math.h>
@@ -12,26 +12,27 @@
 #include "../os/options.h"
 #include "../os/prof.h"
 #include "../os/sys.h"
+#include "../os/udplog.h"
 #include "art.h"
-#include "glyphs.h"
 
 // Lengths in the pictures' own pixels, 540 of which are the screen's height: 2 x 2 of a 1920x1080 screen each.
 #define UNITS 540
 #define MENU_W 432
 #define TIMES_W 120
 #define TIMES_H 82
-#define HEAD_H 62
 #define ROW_H 20
-#define LIST_Y (HEAD_H + 4)
 #define HELP_H 52
-#define FOOT_H 50
 #define TEXT 12
 #define VALUE_X 236
 #define MAX_W 864
-#define MAX_H 700
+#define MAX_H 448 // of a page
+#define ALL_H 736 // of both
 // Presents between two readings of the times.
 #define TIMES_EVERY 30
 #define STICK_DIR 48
+// Retraces that up or down is held until the choice goes on by itself, and from then on from row to row.
+#define REPEAT_FIRST 18
+#define REPEAT_NEXT 6
 
 #define WHITE 0xFFFFFFFFu
 #define COLOR_BACK 0xA0080A20u
@@ -43,7 +44,7 @@
 enum { DIR_UP = 1, DIR_DOWN = 2, DIR_LEFT = 4, DIR_RIGHT = 8 };
 
 static u32 menu_pixels[MAX_W * MAX_H] __attribute__((aligned(128)));
-static u32 back_pixels[MAX_W * MAX_H]; // the menu without its texts
+static u32 back_pixels[MAX_W * ALL_H]; // the pages without their texts
 static u32 times_pixels[256 * 192] __attribute__((aligned(128)));
 static u32 times_back[256 * 192]; // the times without their digits
 static float unit; // pixels
@@ -54,11 +55,10 @@ static float unit; // pixels
 #define BENCHMARK (OPT_COUNT + 1)
 #define ARCADE (OPT_COUNT + 2)
 static const struct {
-    const char* title;
     int n, rows[7];
 } pages[] = {
-    { "OPTIONS", 7, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
-    { "GRAPHICS", 3, { OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
+    { 7, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
+    { 3, { OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 // The help of the rows that are not options.
@@ -90,47 +90,14 @@ static Box whole(const Image* m)
     return (Box) { 0, 0, (float) m->w, (float) m->h };
 }
 
-static float text(const Image* m, float x, float y, const char* s, u32 argb)
+static void text(const Image* m, float x, float y, const char* s, u32 edge, u32 argb)
 {
-    return art_text(m, x * unit, y * unit, TEXT * unit, s, argb) / unit;
+    art_text(m, x * unit, y * unit, s, edge, argb);
 }
 
 static float text_width(const char* s)
 {
-    return art_text(NULL, 0, 0, TEXT * unit, s, 0) / unit;
-}
-
-// A title in the game's stone letters. It has one that says OPTIONS; GRAPHICS is made of the letters of others.
-static void title(const Image* m, float x, float y, int page)
-{
-    static const struct {
-        short art, from, to;
-    } graphics[] = {
-        { ART_MACHINE, 235, 255 }, { ART_COURSE, 177, 198 }, { ART_MACHINE, 26, 46 }, { ART_OPTIONS, 23, 43 },
-        { ART_MACHINE, 65, 85 },   { ART_MACHINE, 85, 94 },  { ART_MACHINE, 46, 65 }, { ART_MACHINE, 255, 280 },
-    };
-    const Image* a = art_get(ART_OPTIONS);
-    size_t i;
-
-    if (page == 0) {
-        art_draw(m, box(x, y, (float) a->w, (float) a->h), a, whole(a), WHITE);
-        return;
-    }
-    for (i = 0; i < sizeof(graphics) / sizeof(graphics[0]); i++) {
-        float w = (float) (graphics[i].to - graphics[i].from);
-
-        a = art_get(graphics[i].art);
-        art_draw(m, box(x, y, w, (float) a->h), a, (Box) { (float) graphics[i].from, 0, w, (float) a->h }, WHITE);
-        x += w;
-    }
-}
-
-static float key(const Image* m, float x, float y, int glyph, const char* s)
-{
-    Image g = art_glyph(glyph);
-
-    art_draw(m, box(x, y - 3, 18, 18), &g, whole(&g), WHITE);
-    return x + 22 + text(m, x + 22, y, s, WHITE) + 12;
+    return art_width(s) / unit;
 }
 
 static int list_h(int page)
@@ -140,17 +107,7 @@ static int list_h(int page)
 
 static int menu_h(int page)
 {
-    return LIST_Y + list_h(page) + 4 + HELP_H + 2 + FOOT_H;
-}
-
-// White letters with a blue edge, those of the game's OPTIONS.
-static void bright(const Image* m, float x, float y, const char* s)
-{
-    text(m, x - 0.8f, y, s, COLOR_GLOW);
-    text(m, x + 0.8f, y, s, COLOR_GLOW);
-    text(m, x, y - 0.8f, s, COLOR_GLOW);
-    text(m, x, y + 0.8f, s, COLOR_GLOW);
-    text(m, x, y, s, WHITE);
+    return list_h(page) + 4 + HELP_H;
 }
 
 // One of the game's message windows.
@@ -160,38 +117,20 @@ static void window(const Image* m, float x, float y, float w, float h)
     art_frame(m, box(x, y, w, h), art_get(ART_WINDOW), 16, 16 * unit, WHITE);
 }
 
-// What stays the same on a page.
-static void draw_back(const Image* m, int page)
-{
-    const Image *slot = art_get(ART_SLOT), *logo = art_get(ART_LOGO);
-    const float foot = (float) (menu_h(page) - FOOT_H);
-    float x;
-
-    memset(m->pixels, 0, (size_t) (m->w * m->h) * 4);
-    for (x = 0; x < MENU_W; x += (float) slot->w) {
-        art_draw(m, box(x, 0, (float) slot->w, 62), slot, (Box) { 0, 0, (float) slot->w, 62 }, WHITE);
-        // Without the rock above the upper rail.
-        art_draw(m, box(x, foot, (float) slot->w, 50), slot, (Box) { 0, 12, (float) slot->w, 50 }, WHITE);
-    }
-    title(m, 16, 11, page);
-    art_draw(m, box(MENU_W - 16 - (float) logo->w * 0.8f, 26, (float) logo->w * 0.8f, (float) logo->h * 0.8f), logo, whole(logo), WHITE);
-    window(m, 8, LIST_Y, MENU_W - 16, (float) list_h(page));
-    window(m, 8, foot - 2 - HELP_H, MENU_W - 16, HELP_H);
-    x = key(m, 134, foot + 17, GLYPH_SQUARE, page != 0 ? "Return" : "Close");
-    key(m, x, foot + 17, GLYPH_CROSS, "Enter");
-}
+static Image backs[2];
+static u32 arrow_pixels[2][48 * 48];
+static Image arrows[2];
 
 // level: of the bar behind the chosen row, 0 to 255.
 static void draw_row(const Image* m, const Image* back, int page, int r, bool chosen, u32 level)
 {
-    const Image* arrow = art_get(ART_ARROW);
     const int option = pages[page].rows[r];
-    const float y = LIST_Y + 12 + (float) (r * ROW_H);
+    const float y = 12 + (float) (r * ROW_H);
     const int y0 = (int) (y * unit), y1 = (int) ((y + ROW_H) * unit);
     const char *label, *value;
-    bool arrows = false;
+    bool choice = false;
     char v[24];
-    int of, place;
+    int of, place, i;
     float w;
 
     memcpy(m->pixels + y0 * m->w, back->pixels + y0 * m->w, (size_t) ((y1 - y0) * m->w) * 4);
@@ -209,48 +148,42 @@ static void draw_row(const Image* m, const Image* back, int page, int r, bool ch
     } else {
         label = ps3_options[option].label;
         value = ps3_options[option].values[ps3_option(option)];
-        arrows = true;
+        choice = true;
     }
     if (chosen) {
         art_fill(m, box(17, y + 2, MENU_W - 34, ROW_H - 4), level << 24 | COLOR_BAR);
     }
-    bright(m, 28, y + 4, label);
+    // White letters with a blue edge, those of the game's OPTIONS.
+    text(m, 28, y + 4, label, COLOR_GLOW, WHITE);
     w = text_width(value);
-    bright(m, VALUE_X + (164 - w) / 2, y + 4, value);
-    if (arrows && chosen) {
-        art_draw(m, box(VALUE_X - 10, y + 2, 16, 16), arrow, whole(arrow), WHITE);
-        art_draw(m, box(VALUE_X + 158, y + 2, 16, 16), arrow, (Box) { (float) arrow->w, 0, (float) -arrow->w, (float) arrow->h }, WHITE);
+    text(m, VALUE_X + (164 - w) / 2, y + 4, value, COLOR_GLOW, WHITE);
+    if (choice && chosen) {
+        for (i = 0; i < 2; i++) {
+            art_copy(m, (int) lroundf((VALUE_X - 10 + 168 * (float) i) * unit), (int) lroundf((y + 2) * unit), arrows[i].pixels,
+                     arrows[i].w, arrows[i].h);
+        }
     }
 }
 
 // all: more than the bar's light changed.
-static void draw_menu(Image* m, u32 screen_h, bool all, u32 level)
+static void draw_menu(Image* m, bool all, u32 level)
 {
-    static int back_of = -1;
-    static u32 back_h;
     const int now = at, page = now >> 8, cursor = now & 0xFF, which = pages[page].rows[cursor];
     const char* const* help = which >= OPT_COUNT ? other_help[which - OPT_COUNT] : ps3_options[which].help;
-    const Image back = { back_pixels, (int) (MENU_W * screen_h / UNITS), (int) (menu_h(page) * screen_h / UNITS) };
-    const float help_y = (float) (menu_h(page) - FOOT_H - 2 - HELP_H);
+    const Image* back = &backs[page];
     int r;
 
-    unit = (float) screen_h / UNITS;
-    *m = (Image) { menu_pixels, back.w, back.h };
-    if (back_of != page || back_h != screen_h) {
-        draw_back(&back, page);
-        back_of = page;
-        back_h = screen_h;
-    }
+    *m = (Image) { menu_pixels, back->w, back->h };
     if (!all) {
-        draw_row(m, &back, page, cursor, true, level);
+        draw_row(m, back, page, cursor, true, level);
         return;
     }
-    memcpy(m->pixels, back.pixels, (size_t) (back.w * back.h) * 4);
+    memcpy(m->pixels, back->pixels, (size_t) (back->w * back->h) * 4);
     for (r = 0; r < pages[page].n; r++) {
-        draw_row(m, &back, page, r, r == cursor, level);
+        draw_row(m, back, page, r, r == cursor, level);
     }
     for (r = 0; r < 2; r++) {
-        text(m, (MENU_W - text_width(help[r])) / 2, help_y + 12 + 15 * (float) r, help[r], WHITE);
+        text(m, (MENU_W - text_width(help[r])) / 2, (float) (list_h(page) + 16 + 15 * r), help[r], 0, WHITE);
     }
 }
 
@@ -310,18 +243,48 @@ static void digits(const Image* m, float x, float y, const Digits* g, const char
 // The race display's blue letters.
 static void label(const Image* m, float x, float y, const char* s)
 {
-    int i;
-
-    for (i = 0; i < 9; i++) {
-        if (i != 4) {
-            text(m, x + 0.8f * (float) (i % 3 - 1), y + 0.8f * (float) (i / 3 - 1), s, COLOR_EDGE);
-        }
-    }
-    text(m, x, y, s, COLOR_LABEL);
-    text(m, x + 0.4f, y, s, COLOR_LABEL);
+    text(m, x, y, s, COLOR_EDGE, COLOR_LABEL);
+    text(m, x + 0.4f, y, s, 0, COLOR_LABEL);
 }
 
-// True when the picture changed.
+static const char* const time_names[] = { "GAME", "DRAW", "RSX" };
+static Digits speed_digits, time_digits;
+static Image times;
+
+// All that takes long, for a screen of this height: at the first present, before the game has much to draw.
+static void prepare(u32 screen_h)
+{
+    const Image* arrow = art_get(ART_ARROW);
+    u32* pixels = back_pixels;
+    int i;
+
+    unit = (float) screen_h / UNITS;
+    art_letters(TEXT * unit, 0.8f * unit);
+    make_digits(&speed_digits, ART_SPEED, 0.8f);
+    make_digits(&time_digits, ART_TIME, 0.5f);
+    for (i = 0; i < 2; i++) {
+        const float side = (float) (int) (16 * unit);
+
+        arrows[i] = (Image) { arrow_pixels[i], (int) side, (int) side };
+        memset(arrow_pixels[i], 0, sizeof(arrow_pixels[i]));
+        art_draw(&arrows[i], (Box) { 0, 0, side, side }, arrow,
+                 i == 0 ? whole(arrow) : (Box) { (float) arrow->w, 0, (float) -arrow->w, (float) arrow->h }, WHITE);
+        backs[i] = (Image) { pixels, (int) (MENU_W * unit), (int) ((float) menu_h(i) * unit) };
+        pixels += backs[i].w * backs[i].h;
+        memset(backs[i].pixels, 0, (size_t) (backs[i].w * backs[i].h) * 4);
+        window(&backs[i], 0, 0, MENU_W, (float) list_h(i));
+        window(&backs[i], 0, (float) (list_h(i) + 4), MENU_W, HELP_H);
+    }
+    times = (Image) { times_back, (int) (TIMES_W * unit + 15) & ~15, (int) (TIMES_H * unit) };
+    memset(times_back, 0, sizeof(times_back));
+    label(&times, 66, 13, "FPS");
+    for (i = 0; i < 3; i++) {
+        label(&times, 4, (float) (32 + 16 * i), time_names[i]);
+        label(&times, 82, (float) (32 + 16 * i), "ms");
+    }
+    times.pixels = times_pixels;
+}
+
 // Four characters, whatever the value.
 static void figure(char line[8], u32 tenths)
 {
@@ -329,12 +292,11 @@ static void figure(char line[8], u32 tenths)
     snprintf(line, 8, tenths < 100 ? " %u.%u" : "%u.%u", tenths / 10, tenths % 10);
 }
 
-static bool draw_times(Image* m, u32 screen_h)
+// True when the picture changed.
+static bool draw_times(void)
 {
-    static const char* const names[] = { "GAME", "DRAW", "RSX" };
     static uint64_t last[PROF_COUNT];
-    static Digits speed, time;
-    static u32 presents, back_h;
+    static u32 presents;
     uint64_t now = ps3_prof_now(), span = now - last_now, d[PROF_COUNT];
     char line[8];
     u32 v[3], fps;
@@ -350,30 +312,16 @@ static bool draw_times(Image* m, u32 screen_h)
         last[i] = t;
     }
     if (last_now != 0) {
-        unit = (float) screen_h / UNITS;
-        *m = (Image) { times_back, (int) (TIMES_W * unit + 15) & ~15, (int) (TIMES_H * unit) };
-        if (back_h != screen_h) {
-            back_h = screen_h;
-            make_digits(&speed, ART_SPEED, 0.8f);
-            make_digits(&time, ART_TIME, 0.5f);
-            memset(times_back, 0, sizeof(times_back));
-            label(m, 66, 13, "FPS");
-            for (i = 0; i < 3; i++) {
-                label(m, 4, (float) (32 + 16 * i), names[i]);
-                label(m, 82, (float) (32 + 16 * i), "ms");
-            }
-        }
-        m->pixels = times_pixels;
-        memcpy(times_pixels, times_back, (size_t) (m->w * m->h) * 4);
+        memcpy(times_pixels, times_back, (size_t) (times.w * times.h) * 4);
         fps = (u32) ((uint64_t) presents * 10 * ps3_sys_timebase_freq() / span);
         v[0] = work(span, d[PROF_MAIN_SLEEP] + d[PROF_MAIN_RING], presents);
         v[1] = work(span, d[PROF_GP_IDLE] + d[PROF_GP_RSX] + d[PROF_GP_FLIP], presents);
         v[2] = work(d[PROF_RSX], 0, presents);
         figure(line, fps);
-        digits(m, 2, 2, &speed, line);
+        digits(&times, 2, 2, &speed_digits, line);
         for (i = 0; i < 3; i++) {
             figure(line, v[i]);
-            digits(m, 46, (float) (30 + 16 * i), &time, line);
+            digits(&times, 46, (float) (30 + 16 * i), &time_digits, line);
         }
         have_times = true;
     }
@@ -388,11 +336,15 @@ static void screen(GxRsxScreen* out)
     // Of all pictures of either kind: the device takes the pixels when it changes.
     static u32 shown;
     static bool was_open;
-    static Image menu, times;
+    static Image menu;
+    static uint64_t longest; // drawing of the menu
     static u32 last_h;
     u32 s = serial;
     const bool art = art_load();
 
+    if (art && out->screen_h != last_h) {
+        prepare(out->screen_h);
+    }
     dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on());
     if (open) {
         // The bar's light comes and goes, 16 steps in a second.
@@ -402,7 +354,11 @@ static void screen(GxRsxScreen* out)
         const bool all = s != drawn || !was_open || out->screen_h != last_h;
 
         if (art && (all || step != last_step)) {
-            draw_menu(&menu, out->screen_h, all, levels[step]);
+            uint64_t t = ps3_prof_now();
+
+            draw_menu(&menu, all, levels[step]);
+            t = ps3_prof_now() - t;
+            longest = t > longest ? t : longest;
             last_step = step;
             drawn = s;
             shown++;
@@ -410,8 +366,10 @@ static void screen(GxRsxScreen* out)
         out->overlay.pixels = art ? (u32) (uintptr_t) menu.pixels : 0;
         out->overlay.w = (u16) menu.w;
         out->overlay.h = (u16) menu.h;
+        // The next reading is not to count the time the menu was open; until then the last one stays.
+        last_now = 0;
     } else if (ps3_option(OPT_PERFORMANCE) && art) {
-        if (draw_times(&times, out->screen_h) || was_open) {
+        if (draw_times() || was_open) {
             shown++;
         }
         out->overlay.pixels = have_times ? (u32) (uintptr_t) times_pixels : 0;
@@ -421,6 +379,10 @@ static void screen(GxRsxScreen* out)
     } else {
         last_now = 0;
         have_times = false;
+    }
+    if (was_open && !open) {
+        ps3_log("menu: a drawing took at most %u us\n", (u32) (longest * 1000000 / ps3_sys_timebase_freq()));
+        longest = 0;
     }
     was_open = open;
     last_h = out->screen_h;
@@ -499,6 +461,7 @@ void ps3_menu_hide(PADStatus status[PAD_MAX_CONTROLLERS])
 
 bool ps3_menu_pad(PADStatus status[PAD_MAX_CONTROLLERS], bool select)
 {
+    static int repeat; // retraces to the next step
     u16 now = 0, down;
     u8 dir = 0, dir_down;
     int c;
@@ -511,6 +474,12 @@ bool ps3_menu_pad(PADStatus status[PAD_MAX_CONTROLLERS], bool select)
     }
     down = now & ~held;
     dir_down = dir & ~dirs;
+    if (dir != dirs) {
+        repeat = REPEAT_FIRST;
+    } else if ((dir & (DIR_UP | DIR_DOWN)) && --repeat <= 0) {
+        dir_down |= dir & (DIR_UP | DIR_DOWN);
+        repeat = REPEAT_NEXT;
+    }
     held = now;
     dirs = dir;
     // GameCube pads have no SELECT.

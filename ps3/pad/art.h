@@ -12,13 +12,8 @@ typedef struct Image {
 } Image;
 
 enum {
-    ART_OPTIONS,   // the stone titles
-    ART_COURSE,
-    ART_MACHINE,
-    ART_SLOT,      // rock with a dark slot between two riveted rails
     ART_WINDOW,    // a message window
     ART_ARROW,     // to the left
-    ART_LOGO,
     ART_SPEED,     // the race display's digits of the speed, 24 x 32 each, five in a row
     ART_TIME,      // and of the time: + - ' " in the third row
     ART_LETTERS,   // the letters of the game's texts, 24 x 24 each, white
@@ -28,7 +23,6 @@ enum {
 // Reads them all; false without a disc that has them. Once.
 bool art_load(void);
 const Image* art_get(int which); // ART_*
-Image art_glyph(int glyph); // GLYPH_*: a button
 
 // A rectangle of a picture onto another, to any size: x and w are the target's pixels. tint multiplies the colour and the
 // alpha; 0xFFFFFFFF leaves them.
@@ -43,7 +37,11 @@ void art_frame(const Image* to, Box at, const Image* from, float corner, float s
 void art_copy(const Image* to, int x, int y, const u32* from, int w, int h);
 // A plain rectangle over what is there.
 void art_fill(const Image* to, Box at, u32 argb);
-// A line of text whose cells have `size` pixels; returns its width, and draws nothing with to == NULL.
-float art_text(const Image* to, float x, float y, float size, const char* s, u32 argb);
+// Text. The letters are made once for a size, that of their cells in pixels, with an edge as wide as `edge`: only that is
+// slow. A line is then copies of them, from whole pixels.
+void art_letters(float size, float edge);
+float art_width(const char* s);
+// edge and argb: colours, 0 for none.
+void art_text(const Image* to, float x, float y, const char* s, u32 edge, u32 argb);
 
 #endif

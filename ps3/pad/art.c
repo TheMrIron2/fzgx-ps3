@@ -9,7 +9,6 @@
 
 #include "../dvd/dvd.h"
 #include "../gx/texdec.h"
-#include "glyphs.h"
 
 #define LETTER 24
 #define LETTERS 120 // the file goes on with Japanese
@@ -20,11 +19,10 @@ static const struct {
     const char* file;
     int first, texture;
 } sources[] = {
-    { "/bmp_e/bmp_opt.tpl.lz", ART_OPTIONS, 4 }, { "/bmp_e/bmp_sel.tpl.lz", ART_COURSE, 17 },
-    { "/bmp_e/bmp_sel.tpl.lz", ART_MACHINE, 20 }, { "/bmp_e/bmp_sel.tpl.lz", ART_SLOT, 6 },
     { "/bmp_e/bmp_sel.tpl.lz", ART_ARROW, 12 },
-    { "/bmp_e/bmp_com.tpl.lz", ART_WINDOW, 2 },    { "/bmp_e/bmp_rac.tpl.lz", ART_LOGO, 31 },
-    { "/bmp_e/bmp_rac.tpl.lz", ART_SPEED, 44 },   { "/bmp_e/bmp_rac.tpl.lz", ART_TIME, 78 },
+    { "/bmp_e/bmp_com.tpl.lz", ART_WINDOW, 2 },
+    { "/bmp_e/bmp_rac.tpl.lz", ART_SPEED, 44 },
+    { "/bmp_e/bmp_rac.tpl.lz", ART_TIME, 78 },
 };
 
 static Image art[ART_COUNT];
@@ -178,20 +176,6 @@ const Image* art_get(int which)
     return &art[which];
 }
 
-Image art_glyph(int glyph)
-{
-    static Image glyphs[GLYPH_COUNT];
-    Image* m = &glyphs[glyph];
-
-    if (m->pixels == NULL) {
-        *m = new_image(64, 64);
-        if (m->pixels != NULL) {
-            tex_decode(m->pixels, 64 * 4, ps3_glyph_picture(glyph), TF_RGBA8, 64, 64, NULL, 0, 0);
-        }
-    }
-    return *m;
-}
-
 // s over d, both with their own alpha.
 static inline u32 over(u32 d, u32 s, u32 a)
 {
@@ -199,6 +183,9 @@ static inline u32 over(u32 d, u32 s, u32 a)
 
     if (a == 0) {
         return d;
+    }
+    if (a == 255) {
+        return 0xFF000000 | s;
     }
     da = (d >> 24) * (255 - a) / 255;
     out = a + da;
@@ -223,6 +210,7 @@ void art_copy(const Image* to, int x, int y, const u32* from, int w, int h)
 
 void art_fill(const Image* to, Box at, u32 argb)
 {
+    u32 was = 0, now = over(0, argb, argb >> 24); // most pixels are as the one before
     int x, y, x0 = (int) lroundf(at.x), x1 = (int) lroundf(at.x + at.w), y0 = (int) lroundf(at.y), y1 = (int) lroundf(at.y + at.h);
 
     x0 = x0 < 0 ? 0 : x0;
@@ -231,7 +219,13 @@ void art_fill(const Image* to, Box at, u32 argb)
     y1 = y1 > to->h ? to->h : y1;
     for (y = y0; y < y1; y++) {
         for (x = x0; x < x1; x++) {
-            to->pixels[y * to->w + x] = over(to->pixels[y * to->w + x], argb, argb >> 24);
+            u32* d = &to->pixels[y * to->w + x];
+
+            if (*d != was) {
+                was = *d;
+                now = over(was, argb, argb >> 24);
+            }
+            *d = now;
         }
     }
 }
@@ -358,28 +352,100 @@ static int letter(char c)
     return p != NULL ? places[p - other] : -1;
 }
 
-float art_text(const Image* to, float x, float y, float size, const char* s, u32 argb)
-{
-    const float scale = size / LETTER, start = x;
+// The letters at the size they are shown: how much of each pixel the letter covers, and its edge. In a cell each, whose
+// place is CELL_AT pixels left of and above the letter's.
+#define CELL 32
+#define CELL_AT 3
+static u8 cells[LETTERS][2][CELL * CELL];
+static float letter_scale;
 
-    for (; *s != '\0'; s++) {
-        int g = letter(*s);
-        bool digit = *s >= '0' && *s <= '9';
-        float left, w;
+static float letter_left(int g)
+{
+    return g >= 58 && g < 68 ? ink[58].left : ink[g].left;
+}
+
+// All digits are as wide as a 0, so that a number that changes stays in its place.
+static float letter_width(int g)
+{
+    return (float) (g >= 58 && g < 68 ? ink[58].right : ink[g].right) - letter_left(g) + 1;
+}
+
+void art_letters(float size, float edge)
+{
+    static u32 pixels[CELL * CELL];
+    const Image cell = { pixels, CELL, CELL };
+    const float scale = size / LETTER;
+    int c, k, i;
+
+    letter_scale = scale;
+    for (c = ' ' + 1; c < 127; c++) {
+        const int g = letter((char) c);
+        const float left = g < 0 ? 0 : letter_left(g), w = g < 0 ? 0 : letter_width(g);
+        // A texel more at each side, for the soft edge.
+        const Box part = { g % ACROSS * LETTER + left - 1, g / ACROSS * LETTER, w + 2, LETTER };
 
         if (g < 0) {
-            x += 8 * scale;
             continue;
         }
-        // All digits are as wide as a 0, so that a number that changes stays in its place.
-        left = digit ? ink[58].left : ink[g].left;
-        w = (digit ? ink[58].right : ink[g].right) - left + 1;
-        if (to != NULL) {
-            // A texel more at each side, for the soft edge.
-            art_draw(to, (Box) { x - scale, y, (w + 2) * scale, size }, &art[ART_LETTERS],
-                     (Box) { g % ACROSS * LETTER + left - 1, g / ACROSS * LETTER, w + 2, LETTER }, argb);
+        for (k = 0; k < 5; k++) {
+            const float dx = k == 1 ? -edge : k == 2 ? edge : 0, dy = k == 3 ? -edge : k == 4 ? edge : 0;
+
+            if (k < 2) {
+                memset(pixels, 0, sizeof(pixels));
+            }
+            art_draw(&cell, (Box) { CELL_AT - scale + dx, CELL_AT + dy, (w + 2) * scale, size }, &art[ART_LETTERS], part, 0xFFFFFFFF);
+            if (k == 0 || k == 4) {
+                for (i = 0; i < CELL * CELL; i++) {
+                    cells[g][k == 4][i] = pixels[i] >> 24;
+                }
+            }
         }
-        x += (w + 3) * scale;
     }
-    return x - start;
+}
+
+// pass: 0 the letters, 1 their edges, -1 nothing; returns the width.
+static float line(const Image* to, float at, float y, const char* s, int pass, u32 argb)
+{
+    const int y0 = (int) lroundf(y) - CELL_AT;
+    float x = at;
+    int i, j;
+
+    for (; *s != '\0'; s++) {
+        const int g = letter(*s), x0 = (int) lroundf(x) - CELL_AT;
+
+        if (g < 0) {
+            x += 8 * letter_scale;
+            continue;
+        }
+        for (j = 0; pass >= 0 && j < CELL; j++) {
+            const u8* from = &cells[g][pass][j * CELL];
+            u32* d = to->pixels + (y0 + j) * to->w + x0;
+
+            if (y0 + j < 0 || y0 + j >= to->h) {
+                continue;
+            }
+            for (i = 0; i < CELL; i++) {
+                if (from[i] != 0 && x0 + i >= 0 && x0 + i < to->w) {
+                    d[i] = over(d[i], argb & 0xFFFFFF, from[i]);
+                }
+            }
+        }
+        x += (letter_width(g) + 3) * letter_scale;
+    }
+    return x - at;
+}
+
+float art_width(const char* s)
+{
+    return line(NULL, 0, 0, s, -1, 0);
+}
+
+void art_text(const Image* to, float x, float y, const char* s, u32 edge, u32 argb)
+{
+    if (edge != 0) {
+        line(to, x, y, s, 1, edge);
+    }
+    if (argb != 0) {
+        line(to, x, y, s, 0, argb);
+    }
 }

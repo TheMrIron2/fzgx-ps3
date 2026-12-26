@@ -23,11 +23,6 @@ __asm__(".pushsection .data.ps3_glyphs,\"aw\",@progbits\n"
         "        .popsection\n");
 extern unsigned char ps3_glyph_pictures[GLYPH_COUNT][BYTES] __attribute__((visibility("hidden")));
 
-const unsigned char* ps3_glyph_picture(int glyph)
-{
-    return ps3_glyph_pictures[glyph];
-}
-
 void* ps3_glyph_texture(int glyph)
 {
     static GXTexObj texture;
