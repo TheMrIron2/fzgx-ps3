@@ -57,7 +57,7 @@ static float unit; // pixels
 static const struct {
     int n, rows[7];
 } pages[] = {
-    { 7, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
+    { 6, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
     { 3, { OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
 };
 #define AT(page, row) ((page) << 8 | (row))

@@ -25,8 +25,10 @@ static const char* const off_on[] = { "Off", "On" };
 const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_RESOLUTION] = { "resolution", "Resolution",
                          { "More than 640x448 is sharper, and turns", "the game's own 16:9 on." }, resolutions, 3, 0 },
-    [OPT_FRAME_OVERLAP] = { "frame_overlap", "Frame overlap",
-                            { "Prepares the next picture while the last", "one is drawn. Faster." }, off_on, 2, 1 },
+    // As the GameCube, whose GP draws a picture while the CPU prepares the next. Not in the menu: without it the game, the
+    // drawing and the RSX share one 60th of a second, which SELECT MACHINE has no room for, with or without antialiasing.
+    [OPT_FRAME_OVERLAP] = { "pictures_ahead", "FRAME OVERLAP",
+                            { "PREPARES THE NEXT PICTURE WHILE THE", "LAST ONE IS DRAWN. FASTER." }, off_on, 2, 1 },
     [OPT_SHADERS] = { "shaders", "SHORT SHADERS",
                       { "THE RSX RUNS EACH MATERIAL IN FEWER", "STEPS AND REGISTERS. FASTER." }, off_on, 2, 1 },
     [OPT_TILES] = { "tiles", "TILED MEMORY",
