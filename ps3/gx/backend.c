@@ -143,15 +143,6 @@ static struct {
 static FpEntry plain; // the texel as it is
 // Copies made since the last barrier: the first draw that reads one waits for them.
 static bool copies_unread;
-// Light at half the detail (gx_rsx_set_glow). The RSX takes the EFB's memory for that of a target half as wide and high with
-// four samples in each pixel, in a square: the samples are the EFB's pixels, each at its own place and with its own depth. So
-// the program runs once for four pixels, and the edges stay as they are. Only for draws that add light and write no depth.
-// Each change of the target costs the RSX about 10 us; light comes in long runs of small draws, with some 25 changes a picture.
-static struct {
-    bool on;
-    bool wanted; // for this picture
-} coarse;
-static volatile bool half_light;
 // What the EFB may hold besides efb_base, the colour it was last cleared to: left, top, right, bottom.
 static int efb_box[4];
 static u32 efb_base;
@@ -377,6 +368,12 @@ static u32 tex_gen_now = 1;
 static u32* tex_temp;
 static u8 tmem_tlut[0x80000];
 static u32 frame;
+
+// Whether the RSX may still work on what was used in frame f: finish() may leave it the picture that just ended, no more.
+static bool rsx_reads(u32 f)
+{
+    return frame - f < 2;
+}
 
 static Xfb xfbs[XFBS];
 
@@ -1763,16 +1760,7 @@ static bool apply_state(const GpState* s)
     bool efb_alpha = efb_has_alpha(s);
 
     if (!efb_bound) {
-        if (coarse.on) {
-            DevTarget t = efb_target;
-
-            t.width = (u16) ((efb->width + 1) / 2);
-            t.height = (u16) ((efb->height + 1) / 2);
-            t.samples = 4;
-            dev_target(&t);
-        } else {
-            dev_target(veil.on ? &veil.to : &efb_target);
-        }
+        dev_target(veil.on ? &veil.to : &efb_target);
         efb_bound = true;
     }
     scissor_offset(s, &ox, &oy);
@@ -1789,10 +1777,10 @@ static bool apply_state(const GpState* s)
         offset[1] = (u2f(x[0x1E]) - (float) oy) * efb->y - 1.0f / 12.0f;
         offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
         offset[3] = 0.0f;
-        if (veil.on || coarse.on) {
+        if (veil.on) {
             for (i = 0; i < 2; i++) {
-                scale[i] /= (float) (coarse.on ? 2 : veil.step);
-                offset[i] /= (float) (coarse.on ? 2 : veil.step);
+                scale[i] /= (float) veil.step;
+                offset[i] /= (float) veil.step;
             }
         }
         dev_viewport(scale, offset);
@@ -1832,14 +1820,7 @@ static bool apply_state(const GpState* s)
         y1 = y1 > veil.to.height ? veil.to.height : y1;
     } else {
         efb_touch(x0, y0, x1, y1);
-        // With coarse.on none are left: they would go to the wrong target.
         wipes_due(x0, y0, x1, y1);
-        if (coarse.on) {
-            x0 /= 2;
-            y0 /= 2;
-            x1 = (x1 + 1) / 2;
-            y1 = (y1 + 1) / 2;
-        }
     }
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
     if ((zmode & 1) && !veil.on) {
@@ -2184,12 +2165,12 @@ static void tex_forget(void)
     tex_gen_now++;
 }
 
-// The RSX may still sample e: bound now, or bound in this frame (finish() waits for the RSX, then counts on).
+// The RSX may still sample e: bound now, or a short time ago.
 static bool tex_in_use(const TexEntry* e)
 {
     int i;
 
-    if (e->frame == frame) {
+    if (rsx_reads(e->frame)) {
         return true;
     }
     for (i = 0; i < 8; i++) {
@@ -2234,7 +2215,7 @@ static void free_textures(bool keep_efb)
     tex_forget();
 }
 
-// Frees the textures that no draw used in the last age pictures (at least 1, so the RSX is done with them).
+// Frees the textures that no draw used in the last age pictures.
 static void free_unused(u32 age)
 {
     u32 n = 0;
@@ -3778,35 +3759,6 @@ static void not_drawn(u32 draws)
     }
 }
 
-static void coarse_leave(void)
-{
-    if (coarse.on) {
-        coarse.on = false;
-        efb_bound = false;
-        memo.state_ok = false;
-    }
-}
-
-// Before each draw.
-static void coarse_choose(const GpState* s)
-{
-    const u32 zmode = s->bp[0x40], func = (zmode >> 1) & 7;
-
-    if (!coarse.wanted && !coarse.on) {
-        return;
-    }
-    if (!coarse.wanted || multi.on || veil.on || glow.joined || glow.drop || !adds_light(s) || (s->xf_regs[0x26] & 1) ||
-        !(zmode & 1) || (func != 1 && func != 3)) {
-        coarse_leave();
-    } else if (!coarse.on) {
-        wipes_due(0, 0, efb->width, efb->height);
-        coarse.on = true;
-        efb_bound = false;
-        memo.state_ok = false;
-        stats.coarse++;
-    }
-}
-
 static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
 {
     VtxLayout* l;
@@ -3820,7 +3772,6 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     draw_ab = ps3_diag.gx_ab;
     draw_hidden = false;
     deep_draws += !(s->xf_regs[0x26] & 1);
-    coarse_choose(s);
 
     l = current_layout(s, vat);
     if (!(l->attrs & (1u << VA_POS))) {
@@ -4289,7 +4240,7 @@ static void vc_drop(VcEntry* e)
 static bool vc_evict_oldest(void)
 {
     VcEntry* e = &vc_entries[vc_order[vc_order_first]];
-    bool busy = e->frame == frame;
+    const bool busy = rsx_reads(e->frame);
 
     vc_order_first = (vc_order_first + 1) % VC_ENTRIES;
     vc_order_count--;
@@ -5277,7 +5228,6 @@ static void scene_end(GpState* s)
 
     (void) s;
     batch_flush();
-    coarse_leave();
     // A flat picture has nothing to smooth, and need not come later.
     if (!(ways & GX_RSX_SMOOTH) || multi.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
@@ -5493,11 +5443,6 @@ void gx_rsx_set_aniso(int samples)
     aniso_wanted = samples;
 }
 
-void gx_rsx_set_half_light(bool half)
-{
-    half_light = half;
-}
-
 void gx_rsx_set_wide(bool wide)
 {
     wide_wanted = wide;
@@ -5646,7 +5591,6 @@ static void wipe(GpState* s, u32 argb)
     int off[2], box[4], i;
 
     batch_flush();
-    coarse_leave();
     scissor_offset(s, &off[0], &off[1]);
     for (i = 0; i < 4; i++) {
         const u32 corner = s->bp[0x20 + i / 2];
@@ -5677,7 +5621,6 @@ static void efb_copy(GpState* s)
     uint64_t t = ps3_prof_now();
 
     batch_flush();
-    coarse_leave();
     stats.efb_copies++;
     if (trace_left != 0) {
         trace_left--;
@@ -5695,7 +5638,6 @@ static void efb_copy(GpState* s)
     if ((v >> 14) & 1) {
         // The GX frame ends here, not at the present, which may come during the next frame's draws.
         frame_draws = deep_draws = 0;
-        coarse.wanted = half_light;
         gx_frame++;
         if (gx_frame % 1800 == 0) {
             dev_local_log();
@@ -5942,7 +5884,6 @@ static void veil_set(GpState* s, bool on)
 
     (void) s;
     batch_flush();
-    coarse_leave();
     if (on == veil.on || (on && (veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS)))) {
         return;
     }
@@ -6004,7 +5945,6 @@ static void glow_step(GpState* s, u32 step, const float bounds[6])
     int box[4], i;
 
     batch_flush();
-    coarse_leave();
     glow.drop = false;
     if (step == GLOW_JOIN) {
         glow.joined = glow_joins(s, bounds);
@@ -6034,14 +5974,20 @@ static void glow_step(GpState* s, u32 step, const float bounds[6])
     memo.state_ok = false;
 }
 
+// The end of a picture's commands. With GX_RSX_AHEAD the next one's follow while the RSX still draws this one: only the one
+// before must be done, so the RSX is never more than a picture behind.
 static void finish(GpState* s)
 {
+    static u32 last;
+    const u32 mark = dev_mark();
+
     (void) s;
     batch_flush();
     if (trace_left != 0) {
         ps3_log("backend: finish %u waits for the RSX\n", frame);
     }
-    dev_finish();
+    dev_wait_mark((ways & GX_RSX_AHEAD) ? last : mark);
+    last = mark;
     if (trace_left != 0) {
         ps3_log("backend: finish %u done\n", frame);
     }

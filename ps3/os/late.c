@@ -228,8 +228,8 @@ void ps3_late_log(unsigned heartbeat)
     OSReport("heartbeat %u: the screen repeated a picture at %u retraces; %u pictures began at once, to catch up\n", heartbeat,
              ps3_prof.repeats - last_repeats, ps3_prof.catch_ups - last_catch_ups);
     if (ps3_prof.late_flips[0] + ps3_prof.late_flips[1] + ps3_prof.late_flips[2] != 0) {
-        OSReport("heartbeat %u: ended late so far: %u after a wait for the RSX; with 0, 1, 2 flips to come: %u, %u, %u\n", heartbeat,
-                 ps3_prof.late_waited, ps3_prof.late_flips[0], ps3_prof.late_flips[1], ps3_prof.late_flips[2]);
+        OSReport("heartbeat %u: ended late so far: %u after a wait for the RSX; with 0, 1, 2 flips to come: %u, %u, %u; %u waits to be no picture behind\n", heartbeat,
+                 ps3_prof.late_waited, ps3_prof.late_flips[0], ps3_prof.late_flips[1], ps3_prof.late_flips[2], ps3_prof.drains);
     }
     last_repeats = ps3_prof.repeats;
     last_catch_ups = ps3_prof.catch_ups;

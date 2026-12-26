@@ -347,8 +347,8 @@ static void heartbeat_main(void* arg)
         gp_get_stats(&gs);
         gx_rsx_get_stats(&rs);
         OSReport("heartbeat %u: %u retraces; GP %u commands, %u draws; %u presents, %u dropped draws, "
-                 "%u hidden, %u cut, %u times to half the detail\n", n,
-                 retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws, rs.hidden_draws, rs.cut_quads, rs.coarse);
+                 "%u hidden, %u cut\n", n,
+                 retrace_count, gs.commands, gs.draws, rs.presents, rs.dropped_draws, rs.hidden_draws, rs.cut_quads);
         if (rs.peeks != 0) {
             OSReport("heartbeat %u: %u depths read back, %06x to %06x\n", n, rs.peeks, rs.peek_min, rs.peek_max);
         }
@@ -445,6 +445,34 @@ void VIWaitForRetrace(void)
 // which are loading, wait. So does one of CATCH_UP in a row without a wait, for threads that run only while the game sleeps.
 #define CATCH_UP 30
 
+// The RSX may end a picture after the retrace it was for. From then on each picture waits behind another one, and what the
+// player does is seen a retrace later. The game then waits for one retrace more: the screen has a picture for it, so none is
+// seen twice. Where the RSX is late all the time this would not last, so each time soon after another comes after twice as
+// many pictures.
+#define DRAIN_FIRST 8
+#define DRAIN_LAST 1024
+
+static bool drain_due(bool behind)
+{
+    static u32 pictures, since, behind_for, after = DRAIN_FIRST;
+
+    pictures++;
+    if (!behind) {
+        behind_for = 0;
+        if (pictures - since > 2 * DRAIN_LAST) {
+            after = DRAIN_FIRST;
+        }
+        return false;
+    }
+    if (++behind_for < after) {
+        return false;
+    }
+    after = pictures - since < 2 * after + 60 && after < DRAIN_LAST ? after * 2 : after;
+    since = pictures;
+    behind_for = 0;
+    return true;
+}
+
 void ps3_vi_end_picture(u32 since, u32 interval)
 {
     static u32 in_a_row;
@@ -471,6 +499,11 @@ void ps3_vi_end_picture(u32 since, u32 interval)
         }
     } else {
         in_a_row = 0;
+        flush_pending = false;
+        if (drain_due(dev_flips_pending() > 1)) {
+            ps3_prof.drains++;
+            VIWaitForRetrace();
+        }
         flush_pending = true;
         VIWaitForRetrace();
     }

@@ -45,7 +45,7 @@ typedef struct DevTarget {
     uint32_t color_offset, color_pitch;
     uint32_t depth_offset, depth_pitch; // depth_pitch 0: no depth buffer
     uint16_t width, height;
-    uint16_t samples; // 2: two in each pixel, side by side in the memory, so a line has twice the bytes; 0 or 1: one; 4: 2x2, as twice the width and height
+    uint16_t samples; // 2: two in each pixel, side by side in the memory, so a line has twice the bytes; 0 or 1: one
 } DevTarget;
 
 // How the RSX keeps a texture: 32 bits a texel; DXT1 blocks; one byte, read as all four channels; a byte of alpha and
@@ -261,6 +261,9 @@ void dev_set_flush_hook(void (*fn)(void));
 void dev_flush(void);
 // Waits until the RSX has run everything queued so far.
 void dev_finish(void);
+// dev_finish in two parts: a mark after the commands so far, which go to the RSX, and a wait until it has done them.
+uint32_t dev_mark(void);
+void dev_wait_mark(uint32_t mark);
 // The present pass's programs: position and texcoord 0 as they are, the texel as it is (the backend builds them).
 void dev_set_present_programs(const uint32_t (*vp)[4], uint32_t vp_n, uint32_t vp_inputs, uint32_t vp_outputs,
                               uint32_t fp_offset, uint32_t fp_regs, uint16_t fp_texcoords, bool fp_half);

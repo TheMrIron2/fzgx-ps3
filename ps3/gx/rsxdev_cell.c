@@ -42,7 +42,7 @@ static u8* ring;
 static u32 ring_off, ring_pos, ring_seg;
 static u32 ring_fence[RING_SEGMENTS], ring_value;
 static u32 sync_value;
-static u32 target_w, target_h, target_samples = 1;
+static u32 target_w, target_h;
 static u32 last_depth_offset, last_depth_pitch;
 static bool cull_cw_on, cull_ccw_on;
 static bool tex_dirty = true; // the RSX's texture cache may hold old data
@@ -863,8 +863,7 @@ void dev_shutdown(void)
 static void before_draw(void)
 {
     const bool nearer = d_func == GCM_LESS || d_func == GCM_LEQUAL || d_func == GCM_EQUAL;
-    // ZCull's memory is for one number of samples.
-    const bool use = zc_bound && d_test && nearer && !d_export && target_samples == (zc_samples == 2 ? 2u : 1u);
+    const bool use = zc_bound && d_test && nearer && !d_export;
 
     if (tex_dirty) {
         rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
@@ -949,8 +948,10 @@ void* dev_ring_alloc(u32 size, u32* io_offset)
     return p;
 }
 
+static bool two_samples; // the target has two in each pixel
+
 static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth_offset, u32 depth_pitch, u32 w,
-                        u32 h, u32 samples)
+                        u32 h, bool two)
 {
     gcmSurface sf;
     int i;
@@ -970,13 +971,13 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
     sf.depthOffset = depth_offset;
     sf.depthPitch = depth_pitch;
     sf.type = GCM_SURFACE_TYPE_LINEAR;
-    sf.antiAlias = samples == 4 ? GCM_SURFACE_SQUARE_CENTERED_4 : samples == 2 ? GCM_SURFACE_DIAGONAL_CENTERED_2 : GCM_SURFACE_CENTER_1;
+    sf.antiAlias = two ? GCM_SURFACE_DIAGONAL_CENTERED_2 : GCM_SURFACE_CENTER_1;
     sf.width = (u16) w;
     sf.height = (u16) h;
     rsxSetSurface(ctx, &sf);
-    if (samples != target_samples) {
-        target_samples = samples;
-        rsxSetAntialiasingControl(ctx, samples > 1 ? GCM_TRUE : GCM_FALSE, GCM_FALSE, GCM_FALSE, 0xFFFF);
+    if (two != two_samples) {
+        two_samples = two;
+        rsxSetAntialiasingControl(ctx, two ? GCM_TRUE : GCM_FALSE, GCM_FALSE, GCM_FALSE, 0xFFFF);
     }
     for (i = 0; i < 8; i++) {
         rsxSetViewportClip(ctx, (u8) i, (u16) w, (u16) h);
@@ -989,7 +990,7 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
 static void surface_black(u32 i)
 {
     set_surface(GCM_SURFACE_A8R8G8B8, surfaces[i].offset, DEV_SURFACE_PITCH, last_depth_offset,
-                last_depth_pitch != 0 ? last_depth_pitch : DEV_SURFACE_PITCH, disp_w, disp_h, 1);
+                last_depth_pitch != 0 ? last_depth_pitch : DEV_SURFACE_PITCH, disp_w, disp_h, false);
     rsxSetScissor(ctx, 0, 0, (u16) disp_w, (u16) disp_h);
     rsxSetColorMask(ctx, GCM_COLOR_MASK_B | GCM_COLOR_MASK_G | GCM_COLOR_MASK_R | GCM_COLOR_MASK_A);
     rsxSetClearColor(ctx, 0);
@@ -1004,7 +1005,7 @@ void dev_target(const DevTarget* t)
         last_depth_pitch = t->depth_pitch;
     }
     set_surface(GCM_SURFACE_A8R8G8B8, t->color_offset, t->color_pitch, last_depth_offset, last_depth_pitch, t->width,
-                t->height, t->samples > 1 ? t->samples : 1);
+                t->height, t->samples == 2);
     rsxSetShadeModel(ctx, GCM_SHADE_MODEL_SMOOTH);
     rsxSetZMinMaxControl(ctx, GCM_FALSE, GCM_TRUE, GCM_FALSE);
     rsxSetUserClipPlaneControl(ctx, GCM_USER_CLIP_PLANE_DISABLE, GCM_USER_CLIP_PLANE_DISABLE,
@@ -1506,11 +1507,21 @@ void dev_flush(void)
     flush();
 }
 
-void dev_finish(void)
+uint32_t dev_mark(void)
 {
     rsxSetWriteBackendLabel(ctx, LABEL_SYNC, ++sync_value);
     flush();
-    wait_label(LABEL_SYNC, sync_value);
+    return sync_value;
+}
+
+void dev_wait_mark(uint32_t mark)
+{
+    wait_label(LABEL_SYNC, mark);
+}
+
+void dev_finish(void)
+{
+    dev_wait_mark(dev_mark());
 }
 
 static bool init_display(void)

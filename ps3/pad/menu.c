@@ -79,7 +79,7 @@ static const struct {
     int n, rows[6];
 } pages[] = {
     { "PS3 OPTIONS", 6, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_FRAME_OVERLAP, OPT_PERFORMANCE, BENCHMARK } },
-    { "GRAPHICS", 5, { OPT_LAYERS, OPT_GLOW, OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
+    { "GRAPHICS", 3, { OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 // The help of the rows that are not options.
