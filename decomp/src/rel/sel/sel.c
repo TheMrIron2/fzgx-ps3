@@ -149,6 +149,13 @@ extern s16 lbl_1_bss_8CA26;
 extern u8 lbl_1_bss_8CA28;
 #include "game/sound_streams.h"
 
+#ifdef TARGET_PS3 /* sel_static.c */
+extern void ps3_course_place(s16 value, s16 *row, s16 *column);
+#define COURSE_PLACE ps3_course_place
+#else
+#define COURSE_PLACE fn_1_12EF80
+#endif
+
 extern s32 fn_1_152970(s16 *, s16 *, s16, u32, SelCell *, s16, s16);
 extern void sound_scene_begin(void);
 extern u32 light_calc_buf_size(u16, u16, u16);
@@ -1008,6 +1015,9 @@ void fn_10_C654(u32 *value);
 u32 fn_10_C684(void);
 u8 fn_10_C694(void);
 void memcard_load_calc(void);
+#ifdef TARGET_PS3
+void ps3_card_begin(void);
+#endif
 void fn_10_C8A8(void);
 void fn_10_C8E4(void);
 // fn_10_C954: empty in retail (single blr). void fn_10_C954(void);
@@ -1521,6 +1531,9 @@ void _prolog(void) {
     fn_1_36ADC();
     fn_80008BEC(&lbl_1_bss_8B3A0.flags_140, 0, 0xC);
     lbl_10_bss_4938F = lbl_10_bss_49390[0] = 0;
+#ifdef TARGET_PS3
+    ps3_card_begin();
+#endif
 }
 /* fzgx:end _prolog */
 
@@ -1530,6 +1543,11 @@ void fn_10_834(void) {
     u8 *entry;
     s16 i;
 
+#ifdef TARGET_PS3 /* AX loads the card at once: its screen that asked for one is not in the way here */
+    if (lbl_1_bss_8B3A0.flags & 0x40000000) {
+        memcard_load_calc();
+    }
+#endif
     fn_10_CFDC();
     lbl_1_bss_8CA28 = 0;
     if (lbl_1_bss_8B3A0.unk_124 != 0xFFFFFFFF && lbl_1_bss_8B3A0.unk_128 == 0) {
@@ -2285,7 +2303,7 @@ void fn_10_21EC(void) {
                         lbl_10_bss_51754 = 0;
                     }
                     if (lbl_10_bss_5174E == 0xaa) {
-                        fn_1_12EF80(lbl_1_bss_8B3A0.unk_90, &locE, &locC);
+                        COURSE_PLACE(lbl_1_bss_8B3A0.unk_90, &locE, &locC);
                         fn_1_A51C8(locC);
                     }
                     if (lbl_10_bss_5174E == 1) {
@@ -2376,7 +2394,7 @@ void fn_10_21EC(void) {
                     lbl_10_bss_51754 = 0;
                 }
                 if (lbl_10_bss_5174E == 0xaa) {
-                    fn_1_12EF80(lbl_1_bss_8B3A0.unk_90, &locA, &loc8);
+                    COURSE_PLACE(lbl_1_bss_8B3A0.unk_90, &locA, &loc8);
                     fn_1_A51C8(loc8);
                 }
                 if (lbl_10_bss_5174E == 1) {
@@ -2685,7 +2703,11 @@ g = &lbl_1_bss_8B3A0;
 if (!(g->flags & 0x80000000) && lbl_1_bss_966 != 20) {
 fn_10_924C(lbl_10_bss_49380);
 }
-if (lbl_1_bss_966 != 20 && lbl_1_bss_966 != 16) {
+if (lbl_1_bss_966 != 20 && lbl_1_bss_966 != 16
+#ifdef TARGET_PS3 /* the machines of the card were loaded before this screen */
+    && !((g->flags & 0x40000000) && lbl_10_bss_49390[0])
+#endif
+    ) {
 for (j = 0; j < 4; j++) {
 fn_80008BEC(&fn_1_36AD0()[j], 0, sizeof(MachineRecord));
 fn_1_12C0EC(&lbl_1_bss_8B3A0.courses[lbl_1_bss_962 - 14].unk_24[j]);
@@ -5155,11 +5177,13 @@ void fn_10_8DFC(void) {
     fn_1_12F1E8(900);
     lbl_1_bss_8B3A0.courses->unk_16 = 0;
     lbl_1_bss_8B3A0.courses->unk_17 = 0;
+#ifndef TARGET_PS3 /* fn_10_834 loads the card before this screen */
     if (lbl_1_bss_7180C != 0) {
         fn_1_B7F24();
         fn_1_435C((void *)(lbl_10_bss_49384));
         lbl_10_data_7B0 = fn_1_3F8C("memcard_load_calc", (TaskCallback)memcard_load_calc, &lbl_10_bss_55604, 8);
     }
+#endif
     sound_bgm_play_new(lbl_1_bss_6EAD0->bgm, 3);
     lbl_1_bss_8B3A0.courses->unk_20 = 0x4F;
 }
@@ -6844,6 +6868,59 @@ u8 fn_10_C694(void) {
 /* fzgx:end fn_10_C694 */
 
 /* fzgx:begin memcard_load_calc */
+#ifdef TARGET_PS3
+void ps3_card_begin(void) {
+    lbl_10_bss_55664 = 0;
+}
+
+/* The GX save, unless it is loaded, then the machines of its garage. There is one card, in the first slot, and it stays. */
+void memcard_load_calc(void) {
+    struct { u8 type; u8 pad[3]; u32 code; u32 unk_8; void *data; u8 rest[20]; } request;
+    s64 time;
+
+    if (fn_1_B7C00() != 0 || lbl_1_bss_7180C == 0 || fn_1_B7E98(0) == 0 || fn_1_B7C6C(0) != 0) {
+        return;
+    }
+    /* the machines' archive has nearly all of the heap while it loads; a garage needs 0x24000 */
+    if (lbl_10_bss_55664 != 4 && (lbl_10_data_578 != (void *)-1 || OSCheckHeap(__OSCurrHeap) < 0x60000)) {
+        return;
+    }
+    fn_80008BEC(&request, 0, 36);
+    request.code = 0xA004;
+    switch (lbl_10_bss_55664) {
+    case 0:
+        if (fn_1_B7F58(&time) != 1) {
+            request.type = 1;
+            request.data = &lbl_1_bss_718E0;
+            fn_1_AA6D8(2, 4, &request);
+            lbl_10_bss_55664 = 1;
+            break;
+        }
+        lbl_10_bss_55664 = 2;
+        break;
+    case 1:
+        if (fn_1_B7C5C() != 0) {
+            lbl_10_bss_55664 = 4; /* no save */
+            break;
+        }
+        load_game_progress_from_save();
+        lbl_10_bss_55664 = 2;
+        break;
+    case 2:
+        request.type = 3;
+        request.data = &lbl_10_bss_3C0[4];
+        fn_1_AA6D8(2, 4, &request);
+        lbl_10_bss_55664 = 3;
+        break;
+    case 3:
+        if (fn_1_B7C5C() == 0) {
+            lbl_10_bss_49390[0] = 1;
+        }
+        lbl_10_bss_55664 = 4;
+        break;
+    }
+}
+#else
 void memcard_load_calc(void) {
     struct { u8 type; u8 pad[3]; u32 code; u32 unk_8; void *data; u8 rest[20]; } loc_8;
     if (fn_1_B7C00() != 0) return;
@@ -6894,6 +6971,7 @@ void memcard_load_calc(void) {
         fn_1_B7F24();
     }
 }
+#endif
 /* fzgx:end memcard_load_calc */
 
 /* fzgx:begin fn_10_C8A8 */

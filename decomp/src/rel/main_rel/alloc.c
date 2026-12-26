@@ -124,7 +124,11 @@ void *fn_1_45D0(int heap, s32 size, const char *file, int line) {
     }
     allocation = fn_80009830(heap, size, file, line);
     if (allocation == NULL) {
+#ifdef TARGET_PS3
+        OSReport("heap %d: no room for %d bytes, %d free (%s, line %d)\n", heap, (int)size, (int)OSCheckHeap(heap), file, line);
+#else
         OSCheckHeap(heap);
+#endif
         return NULL;
     }
     return allocation;

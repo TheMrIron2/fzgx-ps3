@@ -269,6 +269,11 @@ void fn_1_151EF8(s16 *ids, s16 id_count, GridCell *table, s16 rows, s16 cols) {
             table[row * cols + col].flags |= CELL_LOCKED;
             continue;
         }
+#ifdef TARGET_PS3 /* the arcade has its 14 machines from the start, whatever the save of GX owns */
+        if (lbl_1_bss_8B3A0.flags & 0x40000000) {
+            continue;
+        }
+#endif
         if (!fn_1_8D690(table[row * cols + col].id)) {
             table[row * cols + col].flags |= CELL_HIDDEN;
         }

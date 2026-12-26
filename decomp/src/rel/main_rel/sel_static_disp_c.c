@@ -1408,10 +1408,55 @@ void fn_1_14C964(void) {
 /* fzgx:end fn_1_14C964 */
 
 /* fzgx:begin fn_1_14C968 */
+#ifdef TARGET_PS3
+#include "game/race_select.h"
+#include "game/machine_record.h"
+extern int fn_1_B7F58(s64 *time);
+extern int fn_1_F7EDC(s16 car);
+extern int fn_1_F8334(s16 part);
+extern u32 fn_1_F8A38(u32 course);
+extern u32 fn_1_8D5F0(s16 car);
+extern int fn_1_14D6D8(s16 part);
+extern MachineRecord *fn_1_36AD0(void);
+
+/* A race of F-Zero AX with a GX save in the slot sends what was raced to GX's shop, as the arcade did: its course, its
+   machine and the parts of its own machine. GX's box shows them and puts them there, and its autosave follows. */
+static void arcade_rewards(void) {
+    TicketMessage *box = &lbl_1_bss_5138;
+    s16 player = lbl_1_bss_8B3A0.port, car = lbl_1_bss_8B3A0.players[player].car, i;
+    MachineRecord *own = &fn_1_36AD0()[player];
+    s64 time;
+
+    if (lbl_1_bss_3C30.unk_5 != 6 || fn_1_B7F58(&time) != 1) {
+        return;
+    }
+    for (i = 0; i < 6; i++) {
+        if (fn_1_12EF24(6, i) == lbl_1_bss_3C30.unk_6 && fn_1_F8A38(i) == 0) {
+            box->arcade_courses[box->arcade_count++] = i;
+        }
+    }
+    if (car >= 0 && car < 41) {
+        if ((fn_1_8D5F0(car) & 0x10000000) && !fn_1_F7EDC(car)) {
+            box->cars[box->car_count++] = car;
+        }
+    } else if ((own->flags & 0xC0000000) == 0xC0000000) {
+        for (i = 0; i < 3; i++) {
+            if ((fn_1_14D6D8(own->parts[i].id) & 0x80000000) && !fn_1_F8334(own->parts[i].id)) {
+                box->parts[box->part_count++] = own->parts[i].id;
+            }
+        }
+    }
+    fn_1_3FF90();
+}
+#endif
+
 void fn_1_14C968(void) {
     if (lbl_1_bss_3C30.unk_5 == 2) {
         fn_1_3FF90();
     }
+#ifdef TARGET_PS3
+    arcade_rewards();
+#endif
     fn_1_C2454();
 }
 /* fzgx:end fn_1_14C968 */
