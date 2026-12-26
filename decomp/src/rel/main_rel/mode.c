@@ -342,22 +342,38 @@ void mode_init(void) {
 
 #ifdef TARGET_PS3
 #include "../../../../ps3/os/bench.h"
+#include "../../../../ps3/os/options.h"
+#include "game/race_select.h"
 
 extern int fn_1_4C10(void); /* a fade runs */
 
-/* The benchmark that the PS3's menu starts, from the main menu or a scene of the title that START leaves too. The title
-   begins anew: only its exit ends a demo race. */
-static void begin_benchmark(void) { /* 66B9: the game data was loaded; 66BA: the memory card was not asked for yet */
+/* A scene that the PS3's menu may leave: the main menu, or one of the title that START leaves too. 66B9: the game data
+   was loaded; 66BA: the memory card was not asked for yet */
+static int may_leave(void) {
     s16 mode = lbl_1_bss_960, scene = lbl_1_bss_962;
 
-    if (mode == 1 && ps3_bench_on()) {
+    return lbl_1_bss_968 == -1 && lbl_1_bss_96A == -1 && fn_1_4C10() == 0 &&
+           ((mode == 1 && scene == 14) ||
+            (mode == 10 && (scene == 0x9B || scene == 0x9C || scene == 0x9E) && lbl_801A66B9 != 0 && lbl_801A66BA == 0));
+}
+
+/* F-Zero AX: the selection with bit 30 of the race setup's flags, which the game has code for but never sets. The title
+   clears it. */
+static void begin_arcade(void) {
+    if (ps3_arcade_wanted() && may_leave()) {
+        ps3_arcade_ask(0);
+        lbl_1_bss_8B3A0.flags = 0x40000000;
+        lbl_1_bss_968 = 1;
+    }
+}
+
+/* The benchmark that the PS3's menu starts, from the main menu or a scene of the title that START leaves too. The title
+   begins anew: only its exit ends a demo race. */
+static void begin_benchmark(void) {
+    if (lbl_1_bss_960 == 1 && ps3_bench_on()) {
         ps3_bench_stop(); /* START left the title */
     }
-    if (!ps3_bench_wanted() || lbl_1_bss_968 != -1 || lbl_1_bss_96A != -1 || fn_1_4C10() != 0) {
-        return;
-    }
-    if ((mode == 1 && scene == 14) ||
-        (mode == 10 && (scene == 0x9B || scene == 0x9C || scene == 0x9E) && lbl_801A66B9 != 0 && lbl_801A66BA == 0)) {
+    if (ps3_bench_wanted() && may_leave()) {
         ps3_bench_begin();
         lbl_1_bss_968 = 10;
     }
@@ -370,6 +386,7 @@ void mode_update(void) {
 
 #ifdef TARGET_PS3
     begin_benchmark();
+    begin_arcade();
 #endif
     if (lbl_1_bss_968 != -1) {
         if (lbl_1_bss_962 != -1) {
