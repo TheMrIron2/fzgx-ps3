@@ -62,6 +62,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 17 | sprxlinker | Accepts a program whose imports the linker script left out; it then crashes | Tested | n/a | Patch ready |
 | 18 | librsx | No call for the vertex data base offset | Read | No | To do |
 | 19 | librsx | Small state calls cost much more than the words they write | Read, compared in QEMU | n/a | To do |
+| 20 | librsx | The RSX heap's lists are in RSX memory, slow to walk | Measured on a PS3, cause read | No | To do |
+| 21 | PSL1GHT `io/pad.h` | `padCapabilityInfo` names the wrong bits: `has_vibrate` is never set | Tested with ppu-gcc | No | To do |
 
 ## Details
 
@@ -464,6 +466,26 @@ heap with blocks of 4 KB, free every second one, and time `rsxMemalign` of 8 KB 
 
 Move heap metadata to main memory so allocating and freeing RSX memory avoids slow uncached PPU reads. Time
 `rsxMemalign` on PS3 after inducing fragmentation and check alignment, coalescing and reuse.
+
+**Submission:** Proposal. No upstream patch yet.
+
+### 21. Pad capabilities
+
+`padCapabilityInfo` (`ppu/include/io/pad.h`) lays bit fields over the first word of what `ioPadGetCapabilityInfo` returns,
+in the order PS3 conformity, pressure, sensors, precise sticks, vibration. The header's own comment on `device_capability`
+gives those bits 0 to 4, counted from the lowest. But `ppu-gcc` is big-endian and puts the first field in the highest bit, so
+the names read bits 31 to 27, which are always 0. Every program that asks `has_vibrate` hears no. Found by reading; that the
+system uses bits 0 to 4 still needs a DualShock 3 on a PS3.
+
+**Workaround:** `ps3/pad/pad_cell.c` tests `info[0] & 16`, and logs the word.
+
+**Fix to propose:** declare the reserved 27 bits first and the five names after them in reverse order. **Hardware test to
+write:** show `info[0]` and the five fields for a connected pad.
+
+**PR draft: Correct the pad capability bit-field layout**
+
+Align the named fields with bits 0 through 4 of the word returned by `ioPadGetCapabilityInfo` on the
+big-endian PPU. Compare the raw word with the named fields using a DualShock 3 on PS3.
 
 **Submission:** Proposal. No upstream patch yet.
 

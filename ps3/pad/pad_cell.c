@@ -8,6 +8,7 @@
 
 #include "../os/diag.h"
 #include "../os/sync.h"
+#include "../os/udplog.h"
 
 #ifndef PS3_APP_DIR
 #define PS3_APP_DIR "/dev_hdd0/game/FZGX00001/USRDIR"
@@ -91,6 +92,13 @@ void ps3_pad_read(Ps3Pad* pads, int n)
                 continue;
             }
             if (!pressure_on[port]) {
+                padCapabilityInfo can;
+
+                memset(&can, 0, sizeof(can));
+                // Bit 4: motors. The structure's own fields count the bits from the wrong end (docs/PSL1GHT-fixes.md, 21).
+                if (ioPadGetCapabilityInfo((u32) port, &can) == 0) {
+                    ps3_log("pad: port %d can do %#x: motors %s\n", port, can.info[0], (can.info[0] & 16) ? "yes" : "no");
+                }
                 ioPadSetPressMode((u32) port, 1);
                 pressure_on[port] = true;
             }
@@ -130,8 +138,9 @@ void ps3_pad_read(Ps3Pad* pads, int n)
 
 void ps3_pad_rumble(int index, bool on)
 {
+    static unsigned starts;
     padActParam act;
-    int port;
+    int port, r;
 
     ps_mutex_lock(&lock);
     port = index >= 0 && index < MAX_READ ? read_port[index] : -1;
@@ -139,7 +148,12 @@ void ps3_pad_rumble(int index, bool on)
         memset(&act, 0, sizeof(act));
         act.small_motor = on ? 1 : 0;
         act.large_motor = on ? 160 : 0;
-        ioPadSetActDirect((u32) port, &act);
+        r = ioPadSetActDirect((u32) port, &act);
+        // The first ones, and each refusal: whether a pad shakes cannot be seen from here.
+        if (on && (r != 0 || starts < 8)) {
+            starts++;
+            ps3_log("pad: port %d shakes: %d\n", port, r);
+        }
     }
     ps_mutex_unlock(&lock);
 }
