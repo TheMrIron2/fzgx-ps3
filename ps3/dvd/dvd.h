@@ -20,6 +20,9 @@ bool ps3_dvd_read_dol(u32 address, void* dst, u32 size);
 // A whole file of the disc, for free(). NULL if it is not there. Any thread; it waits for the read.
 u8* ps3_dvd_read_file(const char* path, u32* size);
 
+// Reads of the disc image so far, and what they brought: small reads often find their data in an earlier one.
+extern volatile u32 ps3_dvd_reads, ps3_dvd_kb;
+
 // Runs the callbacks of finished reads. The OS layer calls it where the GameCube took the DVD interrupt,
 // with interrupts disabled. Never in the read call: a caller may mark itself busy only after it.
 void ps3_dvd_dispatch(void);

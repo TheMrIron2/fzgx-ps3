@@ -23,6 +23,8 @@ enum {
     PROF_MAIN_OTHER, // main thread ready, while a more urgent OSThread runs
     PROF_MAIN_LOCK,  // main thread waits for the interrupt lock: a handler runs
     PROF_RSX,        // the RSX works, while that is measured (dev_time)
+    PROF_FILE_READ,  // main thread waits for a file (load_time.h)
+    PROF_UNPACK,     // main thread unpacks one
     PROF_COUNT
 };
 

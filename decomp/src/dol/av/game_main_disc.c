@@ -11,6 +11,7 @@
 
 #ifdef TARGET_PS3
 #include <ps3_thread.h>
+#include "../../../../ps3/os/load_time.h"
 #endif
 
 struct Mtx44Struct {
@@ -759,6 +760,9 @@ void fn_80006340(u32 arg0) {
 }
 
 u32 fn_80006354(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
+#ifdef TARGET_PS3
+    unsigned long long began = ps3_load_now();
+#endif
     lbl_801A66DB = 1;
     DVDReadAsyncPrio(arg0, arg1, arg2, arg3, (u32)fn_80006340, 2);
     while ((s8)lbl_801A66DB != 0) {
@@ -767,6 +771,9 @@ u32 fn_80006354(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
 #endif
         fn_8000659C();
     }
+#ifdef TARGET_PS3
+    ps3_load_read_since(began);
+#endif
     return *(u32 *)(arg0 + 52);
 }
 

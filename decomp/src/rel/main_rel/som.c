@@ -10,6 +10,8 @@
 
 #ifdef TARGET_PS3
 #include <ps3_thread.h>
+#include "../../../../ps3/dvd/unpack.h"
+#include "../../../../ps3/os/load_time.h"
 #endif
 
 volatile u32 lbl_1_data_5180 = 0x10000;  /* fzgx-allow: S2 retail reloads it at every use, with no call or store between the loads */
@@ -53,6 +55,130 @@ u32 *som_decode_lzss_mem(u32 *raw_args);
 u32 *som_decode_lzss_stream(SomSource *source, void *image);
 u8 som_read_byte_sync(void *arg0, u8 *arg1);
 
+#ifdef TARGET_PS3
+/* The PS3's way to unpack (ps3/dvd/unpack.c). The original reads a file 32 KB at a time and, for each part that is not there
+   yet, waits for a retrace. This waits for the read itself, and unpacks each part while the next one is read. */
+#define PS3_PART 0x10000 /* a DVD read ahead holds two (ps3/dvd/dvd.c) */
+#define PS3_SLICE 0x2000 /* between two chances for the music's decoder to run */
+#define PS3_LEFT 32      /* the bytes a part leaves over go in front of the next one, which starts on a DMA's 32 */
+
+static u8 ps3_parts[2][PS3_LEFT + PS3_PART] __attribute__((aligned(32)));
+static volatile s32 ps3_part_read;
+
+extern u32 fn_1_45964(void *file, void *addr, s32 length, u32 offset, void (*callback)(u32));
+extern void pad_update_connections(void);
+extern void reset_exec(void);
+
+static void ps3_part_done(u32 request) {
+    ps3_part_read = 1;
+}
+
+static void ps3_wait_part(void) {
+    unsigned long long began = ps3_load_now();
+
+    while (ps3_part_read == 0) {
+        ps3_thread_handover();
+        fn_8000659C();
+        pad_update_connections();
+        reset_exec();
+    }
+    ps3_load_read_since(began);
+}
+
+static const u8 *ps3_unpack_slices(Unpack *u, const u8 *src, const u8 *end, int last) {
+    unsigned long long began = ps3_load_now();
+
+    while (end - src > PS3_SLICE) {
+        src = ps3_unpack(u, src, src + PS3_SLICE, 0);
+        ps3_thread_handover();
+    }
+    src = ps3_unpack(u, src, end, last);
+    ps3_load_unpack_since(began);
+    return src;
+}
+
+/* An open file; closes it. The unpacked size, 0 for an empty file. */
+static u32 ps3_decode_file(void *file, u8 *dst) {
+    Unpack u;
+    u32 size = fn_1_45B2C(file), at = 0, end = size, left = 0, unpacked = 0;
+    s32 part = 0;
+
+    ps3_part_read = 0;
+    fn_1_45964(file, ps3_parts[0] + PS3_LEFT, ((size < PS3_PART ? size : PS3_PART) + 0x1F) & ~0x1F, 0, ps3_part_done);
+    while (at < end) {
+        const u8 *src = ps3_parts[part] + PS3_LEFT, *stop;
+        u32 next = at + PS3_PART;
+
+        ps3_wait_part();
+        if (at == 0) {
+            u32 packed = PPC_LWBRX(src, 0) + 8;
+
+            unpacked = PPC_LWBRX(src, 4);
+            if (packed == 8 || unpacked == 0) {
+                unpacked = 0;
+                break;
+            }
+            end = packed < size ? packed : size;
+            u.start = u.out = dst;
+            u.end = dst + unpacked;
+            src += 8;
+        }
+        stop = ps3_parts[part] + PS3_LEFT + (end < next ? end - at : PS3_PART);
+        part ^= 1;
+        if (next < end) {
+            ps3_part_read = 0;
+            fn_1_45964(file, ps3_parts[part] + PS3_LEFT, ((size - next < PS3_PART ? size - next : PS3_PART) + 0x1F) & ~0x1F, next,
+                       ps3_part_done);
+        }
+        src = ps3_unpack_slices(&u, src - left, stop, next >= end);
+        left = stop - src;
+        memcpy(ps3_parts[part] + PS3_LEFT - left, src, left);
+        at = next;
+    }
+    fn_1_45850(file);
+    return unpacked;
+}
+
+static u32 ps3_decode_path(const char *path, u8 *dst) {
+    u8 file[0x5c];
+
+    return fn_1_45730(path, file) != 0 ? ps3_decode_file(file, dst) : 0;
+}
+
+u32 som_decode_mem(u32 src, u32 dst) {
+    const u8 *p = (const u8 *)src;
+    u32 packed = PPC_LWBRX(p, 0), size = PPC_LWBRX(p, 4);
+    Unpack u;
+
+    if (packed == 0 || size == 0) {
+        return 0;
+    }
+    u.start = u.out = (u8 *)dst;
+    u.end = u.out + size;
+    ps3_unpack_slices(&u, p + 8, p + 8 + packed, 1);
+    return size;
+}
+
+u32 som_decode_file_sync(char *path, u8 *out, u8 *ctx) {
+    return ps3_decode_path(path, out);
+}
+
+u32 som_decode_file_async(void *path, u32 dst) {
+    return ps3_decode_path(path, (u8 *)dst);
+}
+
+u32 som_decode_image_async(u32 file, u32 dst, u32 arg2) {
+    u8 copy[0x5c];
+
+    fn_80008BA8(copy, (void *)file, 0x5c);
+    return ps3_decode_file(copy, (u8 *)dst);
+}
+
+u32 som_is_thread_running(void) {
+    fn_8000659C();
+    return OSIsThreadTerminated(lbl_1_bss_1810) == 0;
+}
+#else
 // Decodes a stream from memory: fills in the decoder's arguments and returns the decoded size.
 u32 som_decode_mem(u32 arg0, u32 arg1) {
     u32 *state = (u32 *)lbl_1_bss_1800;
@@ -437,9 +563,6 @@ u8 som_read_byte_async(void *a, void *b_ptr) {
     }
 
     if (s->w2328 == 0) {
-#ifdef TARGET_PS3 /* the music's decoder runs during a long decompression, as an interrupt let it */
-        ps3_thread_handover();
-#endif
         n = lbl_1_data_5184;
         if (s->w232c + lbl_1_data_5184 > fn_1_45B2C(a)) {
             n = ((fn_1_45B2C(a) - s->w232c) + 0x1f) & ~0x1f;
@@ -471,6 +594,7 @@ u8 som_read_byte_async(void *a, void *b_ptr) {
 void som_dma_callback(void) {
     lbl_1_bss_3BBC = 1;
 }
+#endif /* !TARGET_PS3 */
 
 /* MWCC emits .bss objects defined after code in reverse definition order. */
 u8 lbl_1_bss_3BC0[0x20] __attribute__((aligned(32)));

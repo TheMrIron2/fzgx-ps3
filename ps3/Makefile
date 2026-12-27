@@ -226,7 +226,7 @@ $(BUILD)/spu/%.elf:
 # The host tests. stdio_host.c goes into each one.
 objs = $(patsubst %.c,$(BUILD)/ps3/%.o,$(1))
 OS_OBJS := $(call objs,os/intr.c os/thread.c os/globals.c os/sync_host.c)
-TESTS := ranges_test card_test ax_test audio_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test rsxcmd_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
+TESTS := unpack_test ranges_test card_test ax_test audio_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test rsxcmd_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: $(BUILD)/decomp/src/dol/runtime/runtime.o
 # The mixer beside the DSP program that it replaces.
@@ -239,6 +239,7 @@ $(BUILD)/audio_test: $(OS_OBJS) $(call objs,audio/sdk_audio.c audio/ax_spu.c os/
 	powerpc64-linux-gnu-objcopy -w --set-section-alignment '.bss*=32' $< $@
 $(BUILD)/thread_test: $(OS_OBJS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp/src/dol/os/heap.o
+$(BUILD)/unpack_test: $(call objs,dvd/unpack.c)
 $(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c os/mem.c)
 $(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
 MSL_MATH_OBJS := $(addprefix $(BUILD)/decomp/src/dol/mtx/,mtx.o mtx44.o) $(patsubst %,$(BUILD)/decomp/src/dol/runtime/%.test.o,e_acos e_log \
@@ -299,6 +300,8 @@ tests: $(TESTS:%=$(BUILD)/%)
 test: $(TESTS:%=run-%)
 run-%: $(BUILD)/%
 	@$(QEMU) $< > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/$*: /'; exit $$r
+run-unpack_test: $(BUILD)/unpack_test
+	@$(QEMU) $< $(if $(DISC),"$(DISC)") > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/unpack_test: /'; exit $$r
 run-dvd_test: $(BUILD)/dvd_test $(BUILD)/disc.txt
 	@$(QEMU) $< "$(DISC)" < $(BUILD)/disc.txt > $<.log 2>&1; r=$$?; tail -2 $<.log | sed 's/^/dvd_test: /'; exit $$r
 

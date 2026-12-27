@@ -7,6 +7,8 @@
 #include <dolphin/os.h>
 #include <dolphin/vi.h>
 
+#include "../dvd/dvd.h"
+#include "load_time.h"
 #include "prof.h"
 #include "sys.h"
 
@@ -32,6 +34,7 @@ typedef struct Picture {
     uint64_t parts[LATE_PARTS];
     uint64_t ticks[PROF_COUNT];
     u32 draws, jobs, textures, lists, programs;
+    u32 disk_reads, disk_kb;
     u32 in_tasks; // microseconds
     Large large[LARGEST]; // the pieces furthest above their usual time, then the rest
 } Picture;
@@ -63,6 +66,23 @@ static void read_counts(Picture* p)
     p->textures = ps3_prof.tex_hashes;
     p->lists = ps3_prof.list_builds;
     p->programs = ps3_prof.program_builds;
+    p->disk_reads = ps3_dvd_reads;
+    p->disk_kb = ps3_dvd_kb;
+}
+
+unsigned long long ps3_load_now(void)
+{
+    return ps3_prof_now();
+}
+
+void ps3_load_read_since(unsigned long long began)
+{
+    ps3_prof.ticks[PROF_FILE_READ] += ps3_prof_now() - began;
+}
+
+void ps3_load_unpack_since(unsigned long long began)
+{
+    ps3_prof.ticks[PROF_UNPACK] += ps3_prof_now() - began;
 }
 
 unsigned long long ps3_late_task_begin(void)
@@ -152,6 +172,8 @@ static void end_picture(uint64_t* parts, uint64_t awake)
     p.textures = now.textures - before.textures;
     p.lists = now.lists - before.lists;
     p.programs = now.programs - before.programs;
+    p.disk_reads = now.disk_reads - before.disk_reads;
+    p.disk_kb = now.disk_kb - before.disk_kb;
     end_tasks(&p);
     p.handler = ps3_retrace_handled - ps3_retrace_raised;
     p.handled = ps3_retrace_woken - ps3_retrace_handled;
@@ -262,6 +284,10 @@ void ps3_late_log(unsigned heartbeat)
                  p.draws, p.jobs, p.textures, p.lists, p.programs);
         OSReport("late: picture %u: after the last retrace, us: handler %u, wake-up %u, game %u\n", p.number,
                  to_us(p.handler), to_us(p.handled), to_us(p.woken));
+        if (t[PROF_FILE_READ] != 0 || t[PROF_UNPACK] != 0) {
+            OSReport("late: picture %u: files, us: waits for reads %u, unpacking %u; %u reads of the disk, %u KB\n", p.number,
+                     to_us(t[PROF_FILE_READ]), to_us(t[PROF_UNPACK]), p.disk_reads, p.disk_kb);
+        }
         for (at = 0; l < p.large + LARGEST && l->name != NULL; l++) {
             at += snprintf(line + at, sizeof(line) - at, ", %.40s %u (%u)", l->name, l->us, l->usual);
         }

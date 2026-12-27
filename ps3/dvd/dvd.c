@@ -137,6 +137,81 @@ static u32 entry_size(u32 i)
     return be32(entry_at(i) + 8);
 }
 
+// The last small reads of the image, each made larger. The game opens a packed file twice: for its first 32 bytes, which say
+// how much memory it needs, and then for all of it.
+#define KEPT_SIZE 0x20000
+#define KEPT_COUNT 8
+
+static struct Kept {
+    u64 at;
+    u32 size; // 0: holds nothing
+    u32 used; // the newest has the highest number
+    u8 data[KEPT_SIZE] __attribute__((aligned(128)));
+} kept[KEPT_COUNT];
+static u32 kept_used;
+volatile u32 ps3_dvd_reads, ps3_dvd_kb;
+
+static bool disk_read(u64 at, u8* out, u32 n, size_t* got)
+{
+    if (fseek(disc.image, (long) at, SEEK_SET) != 0) {
+        return false;
+    }
+    *got = fread(out, 1, n, disc.image);
+    ps3_dvd_reads++;
+    ps3_dvd_kb += (u32) (*got >> 10);
+    return !ferror(disc.image);
+}
+
+// Bytes of the image's file.
+static bool file_read(u64 at, u8* out, u32 n)
+{
+    struct Kept* k;
+    size_t got;
+    int i;
+
+    while (n != 0) {
+        struct Kept* oldest = &kept[0];
+
+        for (i = 0, k = NULL; i < KEPT_COUNT; i++) {
+            if (at - kept[i].at < kept[i].size) {
+                k = &kept[i];
+                break;
+            }
+            if (kept[i].used < oldest->used) {
+                oldest = &kept[i];
+            }
+        }
+        if (k == NULL) {
+            if (n >= KEPT_SIZE / 2) {
+                if (!disk_read(at, out, n, &got)) {
+                    return false;
+                }
+                memset(out + got, 0, n - got);
+                return true;
+            }
+            k = oldest;
+            k->at = at & ~(u64) 0x7FF;
+            k->size = 0;
+            if (!disk_read(k->at, k->data, KEPT_SIZE, &got)) {
+                return false;
+            }
+            if (got <= at - k->at) { // past the image's end
+                memset(out, 0, n);
+                return true;
+            }
+            k->size = (u32) got;
+        }
+        k->used = ++kept_used;
+        got = k->size - (size_t) (at - k->at);
+        got = got < n ? got : n;
+        memcpy(out, k->data + (at - k->at), got);
+        at += got;
+        out += got;
+        n -= (u32) got;
+    }
+    return true;
+}
+
 // Reads disc bytes from a plain or CISO image. Bytes past the image end read as 0.
 static bool image_read(u64 offset, void* dst, u32 length)
 {
@@ -160,15 +235,9 @@ static bool image_read(u64 offset, void* dst, u32 length)
             }
         }
         if (stored) {
-            size_t got;
-            if (fseek(disc.image, (long) at, SEEK_SET) != 0) {
+            if (!file_read(at, out, n)) {
                 return false;
             }
-            got = fread(out, 1, n, disc.image);
-            if (ferror(disc.image)) {
-                return false;
-            }
-            memset(out + got, 0, n - got);
         } else {
             memset(out, 0, n);
         }
@@ -252,6 +321,8 @@ static u8* read_whole(const char* path, u32* size)
 
 static void unmount(void)
 {
+    int i;
+
     if (disc.open_file != NULL) {
         fclose(disc.open_file);
     }
@@ -262,6 +333,9 @@ static void unmount(void)
     free(disc.fst);
     free(disc.parent);
     memset(&disc, 0, sizeof(disc));
+    for (i = 0; i < KEPT_COUNT; i++) {
+        kept[i].size = 0;
+    }
 }
 
 static bool open_image(const char* path, u8* header)
