@@ -114,20 +114,16 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 | MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
 | TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
 
-The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA, which it refines; both stay only if they differ in look or time. The lower resolutions make the heavy ways possible: 1280x720 with SSAA 2x has 1.84 million pixels and 640x448 with SSAA 4x 1.15 million, against 2.07 million for plain 1920x1080. A way that does not fit in memory is not offered; one that is slower than 60 Hz is, and its help says so.
+The menu, Antialiasing: Auto, MLAA, MSAA 2x and Off. Auto is MLAA at 1080p, where the RSX has the least room, and MSAA 2x below, where it has plenty and MLAA has fewer pixels to find edges in. The other ways of the table are not built.
 
-- **Built, and at 60 on the PS3:** OFF, MLAA and MSAA 2X. In a Sand Ocean replay at 1920x1080 with 16X, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2X 2.3 ms.
-- MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and four SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.2 ms on four SPEs, a hard one 5.7 ms; after 13 ms the rest stays as it was. MLAA NOW has no delay: the RSX waits for the SPEs, 6 ms at the most, which costs about 3 ms more of each picture.
+- **At 60 on the PS3:** all of these. In a Sand Ocean replay at 1920x1080, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2x 2.3 ms.
+- MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and four SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.2 ms on four SPEs, a hard one 5.7 ms; after 13 ms the rest stays as it was. A way without that delay, in which the RSX waited for the SPEs, cost about 3 ms more of each picture and is gone.
 - The RSX clears whole blocks of lines, so a clear can write past the end of a target with two samples: here over the copies' fragment program. Such a target has a multiple of 64 lines of memory. RPCS3 does not show this.
 - MSAA 2X: the EFB has two samples in each pixel, and every copy of it, for shimmer, glow, shadows and the screen, takes the mean with one filtered read. The HUD is drawn there too: its two samples are the same, so it stays as sharp. Its 40 MB are set aside at the start, because later the RSX's memory has no piece of that size left, even without a texture in it. Without MSAA the depths and two of the full-size surfaces are there. The EFB's memory cannot become the picture on the screen, as it does without MSAA, so there is one copy more in each picture.
 - Post antialiasing runs before the HUD too, so text stays sharp.
 - TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
 
-**Anisotropic filtering** (GRAPHICS, ANISOTROPIC). A slanted surface needs more samples along its slope than across it. The RSX's texture units do this while they shade, up to 16 samples, for the surfaces that need it. An SPE cannot do it afterwards: it would have only the finished pixels, from which the detail is gone. The cost is more texture reading, which shares the RSX's memory with everything else; the console has to say how much.
-
-- The game itself asks for 4 samples on a few textures. The port ignored that until now; ORIGINAL follows it. In the title demo it is 15 of about 1,000 textures, so 4X on all of them is more than the GameCube did.
-- The choices are NONE, ORIGINAL, 2X, 4X, 8X and 16X. ORIGINAL is the default, as the memory is the limit at 1080p; the PS3 has to say what the others cost. 720p and 640x448 have more room for 16X.
-- Only textures with smaller levels take part, so the 2D costs nothing more.
+**Anisotropic filtering**, always 16x. A slanted surface needs more samples along its slope than across it. The RSX's texture units do this while they shade, for the surfaces that need it. On the PS3 at 1920x1080 it costs 0.2 ms a picture in Fire Field and 0.6 ms in Sand Ocean's worst corner, so it is not a choice in the menu (`samples` in `options.txt` still is one). The game itself asks for 4 samples on a few textures: 15 of about 1,000 in the title demo. Only textures with smaller levels take part, so the 2D costs nothing more.
 
 **Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race, the title screen and the company logos before it, 2X SMOOTH by default. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
 
@@ -139,21 +135,31 @@ The menu: OFF, SMAA, MLAA, MSAA 2X, MSAA 4X, SSAA 2X, SSAA 4X. SMAA before MLAA,
 - Backgrounds and fades that cover the screen stay as they are.
 - A sprite that the game itself draws larger or smaller than its texture is not sharp by this alone.
 
-## Later: 4:3 and 16:9 at any resolution
+## 4:3 and 16:9 at any resolution
 
-Decided with the maintainer, not built yet. Today 640x448 follows the game's own setting and the HD resolutions force 16:9. The overlay's GRAPHICS menu gets a choice of its own, 4:3 or 16:9, at every resolution: HD does not have to mean widescreen.
-
-The RSX draws only the pixels of the shape, one for one with the display's, with black bars beside a 4:3 picture:
+Aspect ratio in the port's Graphics menu, 16:9 by default. The game's own Screen Mode in OPTIONS changes the same setting. The RSX draws only the pixels of the shape, one for one with the display's, with black bars beside a 4:3 picture:
 
 | Resolution | 4:3 | 16:9 |
 |---|---|---|
-| 480 lines | 640 wide, as today | the full width, about 848: no picture squeezed into 640 (the exception to the game's own way) |
-| 1280x720 | 960x720 | 1280x720 |
-| 1920x1080 | 1440x1080 | 1920x1080 |
+| 480p | 640x448 | 854x448 |
+| 720p | 960x720 | 1280x720 |
+| 1080p | 1440x1080 | 1920x1080 |
 
-- 4:3 in HD has a quarter fewer pixels to draw and is not rescaled across.
-- The sizes across are no longer whole multiples of 640 (1.5, 2.25, about 1.33), so `EfbSize` needs a fraction for x as it has for y, and copies and scissors must round as the lines do.
-- In 4:3 the game does not squeeze sprite groups. A unit is then 2.25 pixels both ways at 1440x1080, so the 2x HUD works there too, but its groups must also shrink across without the 16:9 squeeze.
+- 480p at 16:9 is not a picture squeezed into 640, the one exception to the game's own way.
+- 4:3 has a quarter fewer pixels to draw and is not rescaled across.
+- The sizes across are not whole multiples of 640, so `EFB_SIZE` in `backend.c` has a fraction for x as it has for y; copies and scissors round as the lines do.
+- MLAA works on lines of a multiple of 128 pixels. What lies past a narrower picture makes no edges (`shown` in `smooth_shared.h`).
+- In 4:3 the game does not squeeze sprite groups. A unit is then 2.25 pixels both ways at 1440x1080, so the 2x HUD shrinks its groups across as well.
+
+## Loading
+
+The game reads a packed file on its own thread and unpacks it there, so a load stops the picture. On the PS3 the longest stop, into the machine select, was 1.06 s: 40 small files, one after the other. 0.37 s of that was sleep, as the original waits for a retrace each time a part of 32 KB is not there yet.
+
+- `ps3/dvd/unpack.c` unpacks up to eight bytes at a time from what is already unpacked, instead of each byte through a window. All 605 packed files of the disc give the same bytes (`ps3/tests/unpack_test.c`).
+- `som.c` waits for the read itself, and unpacks each 64 KB while the next are read.
+- `dvd.c` keeps the last eight small reads, each made 128 KB. The game opens a packed file twice, first for the 32 bytes that say how large it is.
+- A set of files that are already unpacked was the first idea. It would make the hard disk read twice as much (381 MB for 197 MB), and unpacking is the faster of the two.
+- The log of late pictures says how long the game waited for reads, how long it unpacked, and how often the disk was read.
 
 ## Button pictures for the pad in use
 
