@@ -25,7 +25,7 @@ enum {
     OPT_COUNT
 };
 
-enum { SMOOTH_MSAA, SMOOTH_MLAA, SMOOTH_OFF };
+enum { SMOOTH_MSAA, SMOOTH_MLAA, SMOOTH_OFF, SMOOTH_MSAA4 };
 
 typedef struct Ps3Option {
     const char* key;

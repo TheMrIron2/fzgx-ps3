@@ -45,7 +45,7 @@ typedef struct DevTarget {
     uint32_t color_offset, color_pitch;
     uint32_t depth_offset, depth_pitch; // depth_pitch 0: no depth buffer
     uint16_t width, height;
-    uint16_t samples; // 2: two in each pixel, side by side in the memory, so a line has twice the bytes; 0 or 1: one
+    uint16_t samples; // in each pixel, 0 is 1. 2: side by side in the memory, so a line has twice the bytes; 4: two lines of two
 } DevTarget;
 
 // How the RSX keeps a texture: 32 bits a texel; DXT1 blocks; one byte, read as all four channels; a byte of alpha and
@@ -81,7 +81,7 @@ void dev_texture_free(void* ptr);
 uint32_t dev_texture_used(void);
 // Memory for a render target, or for the depth buffer, whose lines have this pitch: tiled where the RSX has that pitch,
 // so that a block of pixels is in one place of the memory, and depths compressed. The RSX reads and writes it as if its
-// lines were plain; the PPE must not. With samples 2 the two of a pixel are kept as one where they are the same; there may be one
+// lines were plain; the PPE must not. With samples 2 or 4 those of a pixel are kept as one where they are the same; there may be one
 // such target for colours and one for depths. dev_target_free waits for the RSX.
 void* dev_target_alloc(uint32_t size, uint32_t pitch, bool depth, uint32_t samples, uint32_t* offset);
 void dev_target_free(void* ptr, uint32_t offset);

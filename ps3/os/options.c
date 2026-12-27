@@ -20,7 +20,7 @@ static const char* const memories[] = { "RSX memory", "Main memory" };
 static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
-static const char* const smooth_ways[] = { "MSAA 2x", "MLAA", "Off" };
+static const char* const smooth_ways[] = { "MSAA 2x", "MLAA", "Off", "MSAA 4x" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const off_on[] = { "Off", "On" };
 
@@ -55,7 +55,7 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                     { "A CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 5 },
     // On the PS3 at 1920x1080, two samples take the RSX 0.8 ms a picture more than MLAA (docs/native-design.md).
     [OPT_SMOOTH] = { "aa", "Antialiasing",
-                     { "MLAA is lighter on the RSX, and shows", "the 3D one picture later." }, smooth_ways, 3, SMOOTH_MSAA },
+                     { "4x is for 720p and 480p, 1080p uses 2x.", "MLAA shows the 3D one picture later." }, smooth_ways, 4, SMOOTH_MSAA },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
@@ -203,12 +203,13 @@ void ps3_options_size(int* w, int* h)
     gx_rsx_size(ps3_option(OPT_RESOLUTION), ps3_option(OPT_ASPECT) != 0, w, h);
 }
 
-// GX_RSX_SMOOTH, GX_RSX_MULTI or 0.
+// GX_RSX_SMOOTH, GX_RSX_MULTI with or without GX_RSX_MULTI4, or 0.
 static unsigned smoothing(void)
 {
     const int way = ps3_option(OPT_SMOOTH);
 
-    return way == SMOOTH_MLAA ? GX_RSX_SMOOTH : way == SMOOTH_MSAA ? GX_RSX_MULTI : 0;
+    return way == SMOOTH_MLAA ? GX_RSX_SMOOTH : way == SMOOTH_MSAA ? GX_RSX_MULTI :
+           way == SMOOTH_MSAA4 ? GX_RSX_MULTI | GX_RSX_MULTI4 : 0;
 }
 
 void ps3_options_apply(void)

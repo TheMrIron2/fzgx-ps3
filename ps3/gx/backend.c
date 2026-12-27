@@ -395,13 +395,14 @@ static const EfbSize efb_sizes[][2] = {
     [GX_RSX_1920X1080] = { EFB_SIZE(1440, EFB_MAX_HEIGHT, 9, 4, 135, 56, 8, 4),
                            EFB_SIZE(EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 1, 135, 56, 8, 4) },
 };
-// Memory that is set aside at the start, as later no 40 MB are left in one piece. With two samples in each pixel (multi_change)
+// Memory that is set aside at the start, as later no 40 MB are left in one piece. With more samples in each pixel (multi_change)
 // the EFB's colours and depths are there. Else the depths of the plain EFB are, and two surfaces that the pool has on loan.
 static struct {
     bool on, due; // due: wanted, but the surfaces are still in use
+    u8 across, down; // the samples of a pixel as texels, 1 and 1 when off
     void* mem;
     u32 offset;
-} multi;
+} multi = { .across = 1, .down = 1 };
 static u32 multi_tries;
 #define LENT 2
 #define MULTI_BYTES (40u << 20) // two targets of 16384 bytes a line and 1280 lines
@@ -5056,13 +5057,14 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
 }
 
 // Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh). Two
-// samples of a pixel are two texels side by side: the middle of the pixel is between them, and the filter gives their mean.
+// samples of a pixel are two texels side by side, four are 2x2: the middle of the pixel is between them, and the filter gives
+// their mean.
 static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, const FpEntry* fp, bool linear,
                       bool depth)
 {
-    const u32 samples = multi.on ? 2 : 1;
-    // Of two depths, the first.
-    const float left = multi.on && depth ? (float) sx - 0.25f : (float) sx;
+    // Of a pixel's depths, the first.
+    const float left = depth && multi.across == 2 ? (float) sx - 0.25f : (float) sx;
+    const float top = depth && multi.down == 2 ? (float) sy - 0.25f : (float) sy;
     DevTexture t;
     int i;
 
@@ -5071,8 +5073,8 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     memset(&t, 0, sizeof(t));
     t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
     t.pitch = efb_target.color_pitch;
-    t.width = (u16) (efb->width * samples);
-    t.height = efb->height;
+    t.width = (u16) (efb->width * multi.across);
+    t.height = (u16) (efb->height * multi.down);
     t.levels = 1;
     t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
     // Depth bytes cannot be filtered.
@@ -5087,8 +5089,8 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
         }
     }
     dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    pass_quad(dst, &t, left / efb->width, (float) sy / efb->height, (left + (float) sw) / efb->width,
-              (float) (sy + sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
+    pass_quad(dst, &t, left / efb->width, top / efb->height, (left + (float) sw) / efb->width,
+              (top + (float) sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
     efb_bound = false;
     copies_unread = true;
 }
@@ -5179,8 +5181,8 @@ static void peek_copy(u32 lines)
     lines = lines > PEEK_BYTES / 4 / EFB_WIDTH ? PEEK_BYTES / 4 / EFB_WIDTH : lines;
     wipes_due(0, 0, efb->width, rows);
     dev_time_kind(DEV_KIND_DEPTH);
-    // Of two samples, the first.
-    dev_read_points((u32*) peek_mem, efb_target.depth_offset, efb_target.depth_pitch, efb->x_num * (multi.on ? 2u : 1u), efb->x_den, step,
+    // Of more samples, the first.
+    dev_read_points((u32*) peek_mem, efb_target.depth_offset, efb_target.depth_pitch, (u32) efb->x_num * multi.across, efb->x_den, step * multi.down,
                     EFB_WIDTH, lines);
     dev_time_kind(DEV_KIND_COPY);
     peek_ready = true;
@@ -5298,8 +5300,8 @@ static void scene_end(GpState* s)
     efb_touch(0, 0, efb->width, height);
 }
 
-// GX_RSX_MULTI: the EFB is memory of its own, with two samples in each pixel, colours and depths; every copy of it takes the
-// mean. All of the picture is drawn there, the flat part too: where both samples are the same, the mean is what was drawn.
+// GX_RSX_MULTI: the EFB is memory of its own, with two or four samples in each pixel, colours and depths; every copy of it takes
+// the mean. All of the picture is drawn there, the flat part too: where the samples are the same, the mean is what was drawn.
 static bool surface_settle(bool all);
 
 static void multi_change(bool on)
@@ -5307,6 +5309,9 @@ static void multi_change(bool on)
     // The RSX clears whole blocks of lines: a clear of 1273 went at least 3 lines past the end, over the copies' fragment
     // program, and each copy took 3.6 s. The size of a block is not known; ZCull's areas are 64 lines.
     const u32 pitch = dev_target_pitch(efb->width * 8u), bytes = pitch * ((efb->height + 63u) & ~63u);
+    // The menu's size and way may reach here a picture apart, so whether four fit is asked here.
+    const bool four = on && (ways & GX_RSX_MULTI4) && bytes * 2 <= MULTI_BYTES / 2;
+    const u32 samples = !on ? 1 : four ? 4 : 2, size = four ? bytes * 2 : bytes;
     u32 i;
 
     if (multi.on) {
@@ -5318,12 +5323,14 @@ static void multi_change(bool on)
     }
     local_full = false;
     multi.on = on;
+    multi.across = on ? 2 : 1;
+    multi.down = four ? 2 : 1;
     if (on) {
         efb_color = multi.mem;
         efb_target.color_offset = multi.offset;
         efb_target.depth_offset = multi.offset + MULTI_BYTES / 2;
-        dev_target_place(efb_target.color_offset, bytes, pitch, false, 2);
-        dev_target_place(efb_target.depth_offset, bytes, pitch, true, 2);
+        dev_target_place(efb_target.color_offset, size, pitch, false, samples);
+        dev_target_place(efb_target.depth_offset, size, pitch, true, samples);
         efb_target.color_pitch = efb_target.depth_pitch = pitch;
     } else {
         dev_target_place(multi.offset, SURFACE_BYTES, EFB_PITCH, true, 1);
@@ -5334,8 +5341,8 @@ static void multi_change(bool on)
         efb_target.depth_offset = multi.offset;
         efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
     }
-    efb_target.samples = on ? 2 : 1;
-    ps3_log("backend: two samples a pixel: %s, after %u pictures\n", on ? "on" : "off", multi_tries);
+    efb_target.samples = (u16) samples;
+    ps3_log("backend: samples a pixel: %u, after %u pictures\n", samples, multi_tries);
 }
 
 // Whether the memory for two samples is free. The surfaces on loan leave the EFB, the finished pictures and the screen by
@@ -5408,7 +5415,7 @@ static void efb_change(void)
         main_full = false;
         ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
     }
-    multi_new = ((ways ^ w) & GX_RSX_MULTI) || (resized && (w & GX_RSX_MULTI));
+    multi_new = ((ways ^ w) & GX_RSX_MULTI) || ((w & GX_RSX_MULTI) && ((ways ^ w) & GX_RSX_MULTI4)) || (resized && (w & GX_RSX_MULTI));
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);
     efb = efb_wanted;

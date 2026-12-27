@@ -40,6 +40,7 @@ enum {
     GX_RSX_SMOOTH = 256,       // antialiasing by SPUs, which shows the 3D a picture later (scene_end)
     GX_RSX_AHEAD = 2048,       // the GP thread goes on with a picture while the RSX still draws the last one (finish)
     GX_RSX_MULTI = 512,        // antialiasing by the RSX: two samples in each pixel of the EFB
+    GX_RSX_MULTI4 = 4096,      // with it: four, where the memory for two at 1920x1080 holds them
 };
 void gx_rsx_set_ways(unsigned ways);
 // Textures with smaller levels get at least this many samples along a slanted surface: 1 (the game's own numbers), 2, 4, 8,
