@@ -97,35 +97,10 @@ static u64 time_last; // the end of the last piece read
 static int time_kind;
 static u8 piece_kind[TIMED];
 static u32 piece_picture[TIMED];
-static u32 piece_frame[TIMED], time_frame; // the pictures as dev_time_next counts them
 static u32 piece_at[TIMED]; // where its commands start, for dev_debug_dump_stall
-// The times of the last pictures, for dev_time_of.
-#define TIMED_PICTURES 16
-static struct {
-    u32 picture;
-    u64 ticks[DEV_KINDS];
-} picture_time[TIMED_PICTURES];
-
 void dev_time(bool on)
 {
     time_on = on;
-}
-
-u32 dev_time_next(void)
-{
-    return time_frame++;
-}
-
-bool dev_time_of(u32 picture, int kind, u32* us)
-{
-    const u32 i = picture % TIMED_PICTURES;
-
-    if (time_read == time_piece || (s32) (piece_frame[time_read % TIMED] - picture) <= 0 ||
-        picture_time[i].picture != picture) {
-        return false;
-    }
-    *us = (u32) (picture_time[i].ticks[kind] * 1000000 / ps3_sys_timebase_freq());
-    return true;
 }
 
 static void time_begin(void)
@@ -134,7 +109,6 @@ static void time_begin(void)
         time_open = true;
         piece_kind[time_piece % TIMED] = (u8) time_kind;
         piece_picture[time_piece % TIMED] = flips_queued;
-        piece_frame[time_piece % TIMED] = time_frame;
         piece_at[time_piece % TIMED] = (u32) ((u8*) ctx->current - (u8*) host);
         rsxSetTimeStamp(ctx, time_piece % TIMED * 2);
     }
@@ -164,15 +138,6 @@ static void time_end(void)
             to = (to - from) * ps3_sys_timebase_freq() / 1000000000;
             ps3_prof.ticks[PROF_RSX] += to;
             ps3_prof.rsx_kinds[piece_kind[time_read % TIMED]] += to;
-            {
-                const u32 picture = piece_frame[time_read % TIMED], i = picture % TIMED_PICTURES;
-
-                if (picture_time[i].picture != picture) {
-                    memset(&picture_time[i], 0, sizeof(picture_time[i]));
-                    picture_time[i].picture = picture;
-                }
-                picture_time[i].ticks[piece_kind[time_read % TIMED]] += to;
-            }
         } else if (from < to && from >= time_last && slow < 20) {
             slow++;
             time_last = to;
@@ -650,7 +615,7 @@ u32 dev_texture_used(void)
 // on the console.
 
 #define TILE_ALIGN 0x10000u
-#define TILES 15 // all that the RSX has. The surfaces, their depths and the two of a smaller picture take 14
+#define TILES 15 // all that the RSX has. The surfaces, their depths and the two with more samples take 14
 static struct {
     u32 offset, size, pitch, samples; // size 0: free
     bool depth, bound;
@@ -1012,8 +977,7 @@ void dev_shutdown(void)
 static void before_draw(void)
 {
     const bool nearer = d_func == GCM_LESS || d_func == GCM_LEQUAL || d_func == GCM_EQUAL;
-    // Another depth buffer (backend.c, soft) has none.
-    const bool use = zc_bound && d_test && nearer && !d_export && last_depth_offset == zc_offset;
+    const bool use = zc_bound && d_test && nearer && !d_export;
 
     if (tex_dirty) {
         rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
@@ -1027,7 +991,7 @@ static void before_draw(void)
         rsxSetZCullEnable(ctx, use ? GCM_TRUE : GCM_FALSE, GCM_FALSE);
         zc_enabled = use;
     }
-    if (d_test && d_write && (!nearer || d_export) && last_depth_offset == zc_offset) {
+    if (d_test && d_write && (!nearer || d_export)) {
         zc_dirty = true;
     }
 }
@@ -1660,12 +1624,6 @@ static void blit_points(u32 mode, u32 dst_offset, u32 dst_pitch, u32 src_offset,
 void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h)
 {
     blit_points(GCM_TRANSFER_LOCAL_TO_MAIN, ring_off + (u32) ((u8*) dst - ring), w * 4, src_offset, src_pitch, num, den, dy, w, h);
-}
-
-void dev_local_points(u32 dst_offset, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
-{
-    blit_points(GCM_TRANSFER_LOCAL_TO_LOCAL, dst_offset, dst_pitch, src_offset, src_pitch, dx, 1, dy, w, h);
-    dev_barrier();
 }
 
 void dev_flush(void)

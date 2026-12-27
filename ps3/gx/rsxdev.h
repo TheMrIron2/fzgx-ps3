@@ -235,9 +235,6 @@ void* dev_main_alloc(uint32_t size);
 // (den a divisor of w), of every dy-th line, without gaps, after the draws so far. It does this later: until then the PPE reads what was there before.
 void dev_read_points(uint32_t* dst, uint32_t src_offset, uint32_t src_pitch, uint32_t num, uint32_t den, uint32_t dy, uint32_t w,
                      uint32_t h);
-// The same inside local memory, one of each dx x dy pixels, before the draws that follow.
-void dev_local_points(uint32_t dst_offset, uint32_t dst_pitch, uint32_t src_offset, uint32_t src_pitch, uint32_t dx, uint32_t dy,
-                      uint32_t w, uint32_t h);
 // Whether the RSX's working time is measured, for PROF_RSX. The time appears there about a tenth of a second late.
 void dev_time(bool on);
 // What the RSX works on from here: the measured time goes to that kind as well (ps3_prof.rsx_kinds). The RSX works on
@@ -255,10 +252,6 @@ enum {
     DEV_KINDS
 };
 void dev_time_kind(int kind);
-// A picture's commands end here: its number for dev_time_of, which gives one kind's time in it. False while the time is not
-// known, some pictures later, and when it is long gone.
-uint32_t dev_time_next(void);
-bool dev_time_of(uint32_t picture, int kind, uint32_t* us);
 // Flips that the RSX was told to make and that no retrace has shown yet. Any thread.
 uint32_t dev_flips_pending(void);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).

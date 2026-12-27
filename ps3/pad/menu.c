@@ -350,7 +350,7 @@ static void screen(GxRsxScreen* out)
     if (art && out->screen_h != last_h) {
         prepare(out->screen_h);
     }
-    // Always: the renderer needs it too (backend.c, soft_picture).
+    // Always: the log of a hang names the last piece of work by it (dev_debug_dump_stall).
     dev_time(true);
     if (open) {
         // The bar's light comes and goes, 16 steps in a second.

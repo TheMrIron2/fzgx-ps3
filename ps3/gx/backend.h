@@ -64,7 +64,6 @@ typedef struct GxRsxStats {
     u32 dst_alpha_draws; // the RSX draws only for a constant destination alpha
     u32 solid_draws; // the draws of a blend that changes nothing, drawn without it
     u32 veils; // GX_RSX_VEILS
-    u32 softs; // the times that light was collected at half the size (backend.c, soft)
     u32 copy_swaps; // texture copies without a copy (copy_by_swap)
     u32 dst_cover_draws; // those of GX_RSX_COVER
     u32 dst_one_draws; // the draws that write one in the same pass as their blended colour

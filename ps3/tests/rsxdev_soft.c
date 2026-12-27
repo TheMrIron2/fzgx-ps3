@@ -1404,16 +1404,6 @@ void dev_time(bool on) {}
 
 void dev_time_kind(int kind) {}
 
-uint32_t dev_time_next(void)
-{
-    return 0;
-}
-
-bool dev_time_of(uint32_t picture, int kind, uint32_t* us)
-{
-    return false;
-}
-
 void* dev_main_alloc(u32 size)
 {
     return calloc(1, size);
@@ -1427,15 +1417,6 @@ void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, 
         for (x = 0; x < w; x++) {
             *dst++ = *(const u32*) (local + src_offset + y * dy * src_pitch + x * num / den * 4);
         }
-    }
-}
-
-void dev_local_points(u32 dst_offset, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
-{
-    u32 y;
-
-    for (y = 0; y < h; y++) {
-        dev_read_points((u32*) (local + dst_offset + y * dst_pitch), src_offset + y * dy * src_pitch, src_pitch, dx, 1, dy, w, 1);
     }
 }
 
