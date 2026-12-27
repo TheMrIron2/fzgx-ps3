@@ -149,10 +149,10 @@ void ps3_pad_rumble(int index, bool on)
         act.small_motor = on ? 1 : 0;
         act.large_motor = on ? 160 : 0;
         r = ioPadSetActDirect((u32) port, &act);
-        // The first ones, and each refusal: whether a pad shakes cannot be seen from here.
-        if (on && (r != 0 || starts < 8)) {
+        // The first ones: whether a pad shakes cannot be seen from here. One without motors refuses each, 0x80010037.
+        if (on && starts < 8) {
             starts++;
-            ps3_log("pad: port %d shakes: %d\n", port, r);
+            ps3_log("pad: port %d shakes: %#x\n", port, (unsigned) r);
         }
     }
     ps_mutex_unlock(&lock);
