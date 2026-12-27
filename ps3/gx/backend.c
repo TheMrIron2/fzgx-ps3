@@ -133,18 +133,18 @@ typedef struct Veil {
 static Veil veil;
 // Light collected at half the size, while it takes the RSX very long (soft_picture): the eruption in Fire Field took 25 ms a
 // picture at 1920x1080 with MSAA 2x. Blending is the cost, for each sample of each layer; here a pixel has a quarter of the
-// pixels and one sample. The copy of the depths and the repeated draws cost some 5 ms, so it is no gain below that. It opens at the first draw that only adds light after the picture's last
-// solid draw, as the picture before had them, and is laid over the EFB where the 3D ends or a solid draw comes after all.
+// pixels and one sample. It opens at the first draw that only adds light after the picture's last solid draw, as the picture before had them, and is laid over the EFB where the 3D ends or a solid draw comes after all.
 // Blended draws in between go to the EFB, and then to the small picture too: see soft_twin.
 #define SOFT_PITCH 4096
 #define SOFT_LINES ((EFB_MAX_HEIGHT + 1) / 2)
-#define SOFT_OPENS 3 // at most, in a picture
+#define SOFT_OPENS 2 // at most, in a picture
 static struct {
     Veil small;             // while in: the veil that it took the place of
     bool open, in;          // in: veil is the small picture, and draws go there
     bool busy;
     bool probe;             // this picture is drawn at the full size all the same
     u32 age, rest;          // pictures: since the last comparison; before it may start again
+    u32 losses;             // comparisons in a row without a gain
     u32 picture;            // the one to compare: at the full size, and at half the size right behind or before it
     bool asked;             // for that
     u32 solid, solid_last;  // solid draws in this picture so far, and in the one before
@@ -199,7 +199,6 @@ static struct {
 #define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
 #define VEIL_PITCH 2048
 static FpEntry plain; // the texel as it is
-static FpEntry depth_copy; // the texel as a depth
 // Copies made since the last barrier: the first draw that reads one waits for them.
 static bool copies_unread;
 // What the EFB may hold besides efb_base, the colour it was last cleared to: left, top, right, bottom.
@@ -3952,32 +3951,14 @@ static void soft_open(void)
 {
     const int all[4] = { 0, 0, efb->width, efb->height };
     const u32 step = SOFT_STEP;
-    // With more samples, the depth of a pixel's first one: the middle of a texel.
-    const float left = multi.across == 2 ? 0.25f : 0.5f, top = multi.down == 2 ? 0.25f : 0.5f;
-    const float w = (float) efb->width, h = (float) efb->height;
-    DevTarget to = soft.small.to;
-    DevTexture t;
+    const DevTarget* to = &soft.small.to;
 
-    // The depths, as they are at one pixel of each step x step.
+    // The depths, as they are at one pixel of each step x step: with more samples, at its first. The RSX's blit does it in a
+    // fraction of a millisecond. A draw that wrote each depth from its program took some 5 at 1920x1080 with MSAA 4x.
     wipes_due(0, 0, efb->width, efb->height);
-    to.width = (u16) ((efb->width + step - 1) / step);
-    to.height = (u16) ((efb->height + step - 1) / step);
-    memset(&t, 0, sizeof(t));
-    t.offset = efb_target.depth_offset;
-    t.pitch = efb_target.depth_pitch;
-    t.width = (u16) (efb->width * multi.across);
-    t.height = (u16) (efb->height * multi.down);
-    t.levels = 1;
-    t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
-    t.min_filter = t.mag_filter = DEV_FILTER_NEAREST;
     dev_time_kind(DEV_KIND_LIGHT);
-    dev_barrier();
-    put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    // To the left and up: the middle of a small pixel is between four of the EFB's.
-    pass_quad(&to, &t, -left / w, -top / h, ((float) (to.width * step) - left) / w, ((float) (to.height * step) - top) / h,
-              &depth_copy, 0, 0, to.width, to.height, 7, 0.5f);
-    fp_current = NULL;
-    tex_forget();
+    dev_local_points(to->depth_offset, to->depth_pitch, efb_target.depth_offset, efb_target.depth_pitch, step * multi.across,
+                     step * multi.down, (efb->width + step - 1u) / step, (efb->height + step - 1u) / step);
     soft_go(true);
     veil_open(all, step);
     soft.open = true;
@@ -4035,11 +4016,11 @@ static void soft_choose(const GpState* s)
 // The times come some pictures late, so it starts before the pictures are late. Neither the small picture's time nor the number
 // of draws tells what the light would take at the full size: in Fire Field 148 draws cover 0.4 of the screen, and a second later
 // 157 cover 3.3. So one picture is drawn at the full size at times (a probe) and compared with the one before. The copy of the
-// depths and the last draw have a cost of their own, 7 ms at 1920x1080 with MSAA 4x: half the size stays only for a clear gain.
-#define SOFT_LIGHT_US 8000
+// depths and the last draw have a cost of their own: half the size stays only for a clear gain.
+#define SOFT_LIGHT_US 5000
 #define SOFT_PICTURE_US 14000
 #define SOFT_PROBE 60   // pictures between two comparisons
-#define SOFT_REST 60    // and before the next start, after one without a gain
+#define SOFT_REST 60    // and before the next start, after one without a gain; twice as many after each more in a row, to 32 times
 #define SOFT_GIVE_UP 12 // no time by then: it does not come any more
 
 // At the end of a picture: whether the light took the RSX long enough for the next ones.
@@ -4086,7 +4067,10 @@ static void soft_picture(void)
             soft.asked = false;
             soft.busy = false;
         }
-        soft.rest = soft.busy ? 0 : SOFT_REST;
+        if (!soft.asked) {
+            soft.losses = soft.busy ? 0 : soft.losses + 1;
+            soft.rest = soft.busy ? 0 : SOFT_REST << (soft.losses > 6 ? 5 : soft.losses - 1);
+        }
 #ifdef GX_SOFT_ALWAYS
         soft.busy = true;
 #endif
@@ -6464,7 +6448,7 @@ bool gx_rsx_init(void)
     copy_vp.inputs = vp_scratch.input_mask;
     copy_vp.outputs = vp_scratch.output_mask;
     {
-        if (fp_build(&plain, plain_gen(&fp_scratch)) == NULL || fp_build(&depth_copy, depth_gen(&fp_scratch)) == NULL) {
+        if (fp_build(&plain, plain_gen(&fp_scratch)) == NULL) {
             return false;
         }
         dev_set_present_programs((const u32(*)[4]) copy_vp.ucode, copy_vp.n, copy_vp.inputs, copy_vp.outputs,

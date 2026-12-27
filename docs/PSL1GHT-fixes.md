@@ -489,6 +489,26 @@ big-endian PPU. Compare the raw word with the named fields using a DualShock 3 o
 
 **Submission:** Proposal. No upstream patch yet.
 
+### 22. A scaled blit has a largest size
+
+`rsxSetTransferScaleSurface` takes a source of any width and height, and its header names no limit. On the PS3 a blit of
+1920x2160 pixels, 4 bytes each, from local to main memory stopped the RSX for good (2026-12-27): its error interrupt gave
+0x106, and no later command ran. 1920x1080 has always worked. The two fields hold up to 2047 or 2048 in the documents of the
+older NVIDIA chips, so that is the likely limit; the exact number has not been tried. RPCS3 draws the larger blit without a word.
+
+**Workaround:** `blit_points` in `ps3/gx/rsxdev_cell.c` blits parts of at most 1920x1920.
+
+**Fix to propose:** name the limit at `gcmTransferScale`, and split larger blits in the call, as `rsxSetTransferImage` does
+for its own. **Hardware test to write:** blits of 1920 lines and of 2040 to 2160, each followed by a label, with
+`gcmSetGraphicsHandler` showing the error.
+
+**PR draft: Document and split large scaled blits**
+
+A scaled blit whose source is larger than the RSX takes stops it for good, with nothing to tell why. Describe the largest
+source and split larger ones. Test on PS3 with sources around 2048 lines.
+
+**Submission:** Proposal. No upstream patch yet.
+
 ## Not shortcomings
 
 - `ppu-gcc` turns on `-fdata-sections` and `-ffunction-sections` by default. Renaming `.data` or `.bss` with `objcopy` then

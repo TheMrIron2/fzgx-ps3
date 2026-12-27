@@ -1430,6 +1430,15 @@ void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, 
     }
 }
 
+void dev_local_points(u32 dst_offset, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
+{
+    u32 y;
+
+    for (y = 0; y < h; y++) {
+        dev_read_points((u32*) (local + dst_offset + y * dst_pitch), src_offset + y * dy * src_pitch, src_pitch, dx, 1, dy, w, 1);
+    }
+}
+
 void dev_flush(void)
 {
     run_flush_hook();

@@ -1626,33 +1626,46 @@ void* dev_main_alloc(u32 size)
     return ring + RING_SIZE;
 }
 
-void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h)
+// One blit reads 1920 lines of 1920 at the most here: the RSX hangs at 2160 lines, with error 0x106. The depths have 3840 across
+// with two samples a pixel, and 2546 lines with four. Each part begins at a whole pixel.
+#define BLIT_MOST 1920u
+static void blit_points(u32 mode, u32 dst_offset, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h)
 {
-    // The blit reads lines of 1920 at the most here, and there are 3840 with two samples a pixel. Each part begins at a whole
-    // pixel.
-    const u32 part = w * num > 1920 * den ? 1920 / num * den : w;
-    gcmTransferSurface to = { .format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = (u16) (w * 4),
-                              .offset = ring_off + (u32) ((u8*) dst - ring) };
-    u32 x;
+    const u32 across = w * num > BLIT_MOST * den ? BLIT_MOST / num * den : w, down = h * dy > BLIT_MOST ? BLIT_MOST / dy : h;
+    gcmTransferSurface to = { .format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = (u16) dst_pitch, .offset = dst_offset };
+    u32 x, y;
 
     dev_barrier();
-    rsxSetTransferScaleMode(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, GCM_TRANSFER_SURFACE);
-    for (x = 0; x < w; x += part) {
-        const u16 n = (u16) (w - x < part ? w - x : part);
-        gcmTransferScale s = {
-            .conversion = GCM_TRANSFER_CONVERSION_TRUNCATE,
-            .format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8,
-            .operation = GCM_TRANSFER_OPERATION_SRCCOPY,
-            .clipX = (s16) x, .clipY = 0, .clipW = n, .clipH = (u16) h,
-            .outX = (s16) x, .outY = 0, .outW = n, .outH = (u16) h,
-            .ratioX = (s32) ((num << 20) / den), .ratioY = (s32) (dy << 20),
-            .inW = (u16) (n * num / den), .inH = (u16) (h * dy), .pitch = (u16) src_pitch,
-            .origin = GCM_TRANSFER_ORIGIN_CORNER, .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST,
-            .offset = src_offset + x / den * num * 4, .inX = 0, .inY = 0,
-        };
+    rsxSetTransferScaleMode(ctx, mode, GCM_TRANSFER_SURFACE);
+    for (y = 0; y < h; y += down) {
+        for (x = 0; x < w; x += across) {
+            const u16 n = (u16) (w - x < across ? w - x : across), lines = (u16) (h - y < down ? h - y : down);
+            gcmTransferScale s = {
+                .conversion = GCM_TRANSFER_CONVERSION_TRUNCATE,
+                .format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8,
+                .operation = GCM_TRANSFER_OPERATION_SRCCOPY,
+                .clipX = (s16) x, .clipY = (s16) y, .clipW = n, .clipH = lines,
+                .outX = (s16) x, .outY = (s16) y, .outW = n, .outH = lines,
+                .ratioX = (s32) ((num << 20) / den), .ratioY = (s32) (dy << 20),
+                .inW = (u16) (n * num / den), .inH = (u16) (lines * dy), .pitch = (u16) src_pitch,
+                .origin = GCM_TRANSFER_ORIGIN_CORNER, .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST,
+                .offset = src_offset + y * dy * src_pitch + x / den * num * 4, .inX = 0, .inY = 0,
+            };
 
-        rsxSetTransferScaleSurface(ctx, &s, &to);
+            rsxSetTransferScaleSurface(ctx, &s, &to);
+        }
     }
+}
+
+void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h)
+{
+    blit_points(GCM_TRANSFER_LOCAL_TO_MAIN, ring_off + (u32) ((u8*) dst - ring), w * 4, src_offset, src_pitch, num, den, dy, w, h);
+}
+
+void dev_local_points(u32 dst_offset, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
+{
+    blit_points(GCM_TRANSFER_LOCAL_TO_LOCAL, dst_offset, dst_pitch, src_offset, src_pitch, dx, 1, dy, w, h);
+    dev_barrier();
 }
 
 void dev_flush(void)
