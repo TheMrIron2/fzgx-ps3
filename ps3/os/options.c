@@ -63,6 +63,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
     [OPT_JETS] = { "jets", "Engine jets",
                    { "At 1080p with MSAA 4x: Half draws them", "with half the layers, each brighter." }, jets, 2, 1 },
+    [OPT_FRESH] = { "fresh", "Race clear",
+                    { "A test: On clears each picture of a race", "in one go. The look is the same." }, off_on, 2, 1 },
     [OPT_PERFORMANCE] = { "performance", "Performance",
                           { "Shows the frame rate, and how long the", "game, the drawing and the RSX take." }, off_on, 2, 0 },
 };
@@ -228,7 +230,7 @@ void ps3_options_apply(void)
                     (ps3_option(OPT_ZCULL) ? GX_RSX_ZCULL : 0) | (ps3_option(OPT_SOLID) ? GX_RSX_SOLID : 0) |
                     // Haze and glass twice, for the GameCube's exact result, is much of the RSX's time at 1920x1080.
                     (ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? GX_RSX_COVER : 0) | (ps3_option(OPT_FRAME_OVERLAP) ? GX_RSX_AHEAD : 0) |
-                    (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) |
+                    (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) | (ps3_option(OPT_FRESH) ? GX_RSX_FRESH : 0) |
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
                     smoothing());
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);

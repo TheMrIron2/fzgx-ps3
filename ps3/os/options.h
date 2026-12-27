@@ -22,6 +22,7 @@ enum {
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_JETS,          // with MSAA 4x at 1920x1080: decomp/src/rel/main_rel/burner.c. To be judged on the PS3, and then to go
+    OPT_FRESH,         // GX_RSX_FRESH. To be measured on the PS3, and then to go
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };

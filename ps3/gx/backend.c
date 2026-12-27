@@ -192,12 +192,14 @@ typedef struct Wipe {
     int x0, y0, x1, y1;
     u32 value; // ARGB, or a 24-bit depth
 } Wipe;
-#define WIPES 16
+#define WIPES 32
 enum { WIPE_COLOR, WIPE_DEPTH };
 static struct {
     Wipe r[WIPES];
     int n;
 } wipes[2];
+static unsigned ways; // GX_RSX_*, in effect
+static inline u32 efb_line(u32 y);
 
 static void wipe_run(int kind, int i)
 {
@@ -228,24 +230,86 @@ static void wipe_run(int kind, int i)
     dev_clear(color, color, depth, argb, z);
 }
 
+// Takes the rectangle out of wipe i, which leaves at most four in its place.
+static void wipe_cut(int kind, int i, int x0, int y0, int x1, int y1)
+{
+    Wipe* r = wipes[kind].r;
+    const Wipe w = r[i];
+
+    r[i] = r[--wipes[kind].n];
+    if (w.y0 < y0) {
+        r[wipes[kind].n++] = (Wipe) { w.x0, w.y0, w.x1, y0, w.value };
+    }
+    if (w.y1 > y1) {
+        r[wipes[kind].n++] = (Wipe) { w.x0, y1, w.x1, w.y1, w.value };
+    }
+    if (w.x0 < x0) {
+        r[wipes[kind].n++] = (Wipe) { w.x0, w.y0 > y0 ? w.y0 : y0, x0, w.y1 < y1 ? w.y1 : y1, w.value };
+    }
+    if (w.x1 > x1) {
+        r[wipes[kind].n++] = (Wipe) { x1, w.y0 > y0 ? w.y0 : y0, w.x1, w.y1 < y1 ? w.y1 : y1, w.value };
+    }
+}
+
+// Makes one of two that have a whole side in common and one value, until there are none.
+static void wipes_join(int kind)
+{
+    Wipe* r = wipes[kind].r;
+    int i, k;
+
+    for (i = 0; i < wipes[kind].n; i++) {
+        for (k = 0; k < wipes[kind].n; k++) {
+            const bool beside = r[i].y0 == r[k].y0 && r[i].y1 == r[k].y1 && r[i].x1 == r[k].x0;
+            const bool below = r[i].x0 == r[k].x0 && r[i].x1 == r[k].x1 && r[i].y1 == r[k].y0;
+
+            if (r[i].value == r[k].value && (beside || below)) {
+                r[i].x1 = r[k].x1;
+                r[i].y1 = r[k].y1;
+                r[k] = r[--wipes[kind].n];
+                i = -1;
+                break;
+            }
+        }
+    }
+}
+
 // Runs those that touch the rectangle. The scissor and the colour mask are the caller's to set again.
+// In a race the game first draws the six portraits of the position list, one after the other in a corner of the EFB. That
+// corner alone is taken from a large clear (GX_RSX_FRESH), so that the rest is still one clear of colours and depths when the
+// scene begins, as in the demos. With four samples the PS3 has 1.5 ms a picture more of copies in races than in demos, and
+// the clears in parts are the one difference found.
 static void wipes_due(int x0, int y0, int x1, int y1)
 {
     int kind, i;
 
+    for (kind = 0; kind < 2 && (ways & GX_RSX_FRESH); kind++) {
+        if (wipes[kind].n > 1) {
+            wipes_join(kind);
+        }
+    }
     for (kind = 0; kind < 2; kind++) {
         for (i = wipes[kind].n - 1; i >= 0; i--) {
             // Running one can take another of the other kind only, which this loop has not begun or has done.
             const Wipe* w = &wipes[kind].r[i];
 
             if (w->x0 < x1 && x0 < w->x1 && w->y0 < y1 && y0 < w->y1) {
-                wipe_run(kind, i);
+                const Wipe part = { w->x0 > x0 ? w->x0 : x0, w->y0 > y0 ? w->y0 : y0, w->x1 < x1 ? w->x1 : x1,
+                                    w->y1 < y1 ? w->y1 : y1, w->value };
+
+                if ((ways & GX_RSX_FRESH) && wipes[kind].n <= (WIPES - 1) / 4 &&
+                    (part.x1 - part.x0) * (part.y1 - part.y0) * 8 <= (w->x1 - w->x0) * (w->y1 - w->y0)) {
+                    wipe_cut(kind, i, part.x0, part.y0, part.x1, part.y1);
+                    wipes[kind].r[wipes[kind].n] = part;
+                    wipe_run(kind, wipes[kind].n++);
+                } else {
+                    wipe_run(kind, i);
+                }
             }
         }
     }
 }
 
-static void wipe_add(int kind, int x0, int y0, int x1, int y1, u32 value)
+static void wipe_put(int kind, int x0, int y0, int x1, int y1, u32 value)
 {
     Wipe* r = wipes[kind].r;
     int i, n;
@@ -267,21 +331,21 @@ static void wipe_add(int kind, int x0, int y0, int x1, int y1, u32 value)
         if (w.value == value && w.x0 <= x0 && w.y0 <= y0 && w.x1 >= x1 && w.y1 >= y1) {
             return;
         }
-        r[i] = r[--wipes[kind].n];
-        if (w.y0 < y0) {
-            r[wipes[kind].n++] = (Wipe) { w.x0, w.y0, w.x1, y0, w.value };
-        }
-        if (w.y1 > y1) {
-            r[wipes[kind].n++] = (Wipe) { w.x0, y1, w.x1, w.y1, w.value };
-        }
-        if (w.x0 < x0) {
-            r[wipes[kind].n++] = (Wipe) { w.x0, w.y0 > y0 ? w.y0 : y0, x0, w.y1 < y1 ? w.y1 : y1, w.value };
-        }
-        if (w.x1 > x1) {
-            r[wipes[kind].n++] = (Wipe) { x1, w.y0 > y0 ? w.y0 : y0, w.x1, w.y1 < y1 ? w.y1 : y1, w.value };
-        }
+        wipe_cut(kind, i, x0, y0, x1, y1);
     }
     r[wipes[kind].n++] = (Wipe) { x0, y0, x1, y1, value };
+}
+
+static void wipe_add(int kind, int x0, int y0, int x1, int y1, u32 value)
+{
+    const int end = (int) efb_line(448);
+
+    // The portraits' corner goes on below the picture. In two, its upper part fits the rest of the picture's clear.
+    if ((ways & GX_RSX_FRESH) && y0 < end && y1 > end) {
+        wipe_put(kind, x0, end, x1, y1, value);
+        y1 = end;
+    }
+    wipe_put(kind, x0, y0, x1, y1, value);
 }
 
 // The constants as the RSX has them (float bits), and the rows changed since the last upload.
@@ -411,8 +475,8 @@ static u32 multi_tries;
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448][0];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448][0];
 static volatile bool wide_wanted;
-#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT)
-static unsigned ways = WAYS_ALL; // in effect
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT | GX_RSX_FRESH)
+static unsigned ways = WAYS_ALL;
 static volatile unsigned ways_wanted = WAYS_ALL;
 static int aniso = 1; // gx_rsx_set_aniso, in effect
 static volatile int aniso_wanted = 1;
@@ -504,6 +568,8 @@ static struct {
     // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), or whether one
     // pass is to do all the same (GX_RSX_COVER); and which blend of one pass the RSX has.
     bool dst_one, dst_cover;
+    // With dst_one: dst_f has the constant as its alpha (put_alpha), so no blend has to write it.
+    bool dst_put;
     enum { ONE_NONE, ONE_ALPHA, ONE_SOLID, ONE_COVER } dst_one_set;
     u32 depth_func;
     bool depth_write;
@@ -1754,6 +1820,13 @@ static bool solid_blend(const GpState* s, const FpEntry* f)
         dev_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
     }
     return off;
+}
+
+// The same for DST_TWO_PASSES and a constant below 255: whether the program is to give the constant as its alpha. An alpha
+// test would see that one, not the program's own.
+static bool put_alpha(void)
+{
+    return memo.blend_over && (memo.dst_word & 0xFF) != 255 && !memo.alpha.on && (ways & GX_RSX_SOLID);
 }
 
 static void set_depth(bool test, u32 func, bool write)
@@ -3071,6 +3144,7 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     static bool inside;
     void* efb[2] = { efb_color, multi.mem };
     const FpEntry* dst_f = memo.dst_f;
+    const bool put = memo.dst_put;
     int mode = memo.dst_mode;
     u32 i, n = 0;
 
@@ -3082,7 +3156,7 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     dev_finish();
     memcpy(before[0], efb[0], BYTES);
     memcpy(before[1], efb[1], BYTES);
-    memo.dst_one = memo.dst_cover = false;
+    memo.dst_one = memo.dst_cover = memo.dst_put = false;
     memo.dst_f = dst_program(memo.f, memo.dst_word & ~DST_MUL, true);
     issue(indexed, prim, at, count);
     dev_finish();
@@ -3091,7 +3165,11 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     memcpy(efb[0], before[0], BYTES);
     memcpy(efb[1], before[1], BYTES);
     memo.dst_one = mode == DST_TWO_PASSES;
+    memo.dst_put = put;
     memo.dst_f = dst_f;
+    if (put) {
+        use_fp(dst_f);
+    }
     memo.dst_mode = mode;
     if (mode == DST_BLENDED) {
         use_fp(dst_f);
@@ -3150,9 +3228,9 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
     dev_time_kind(draw_kind());
     before_rsx_draw();
     if (memo.dst_mode == DST_TWO_PASSES && (memo.dst_one || memo.dst_cover)) {
-        // The program's own alpha of 1 is the constant 255: no blend at all.
-        int set = !memo.dst_one ? ONE_COVER :
-                  memo.blend_over && (memo.dst_word & 0xFF) == 255 && (ways & GX_RSX_SOLID) ? ONE_SOLID : ONE_ALPHA;
+        // The program's own alpha of 1 is the constant 255, or the program has the constant instead: no blend at all.
+        int set = !memo.dst_one ? ONE_COVER : memo.dst_put ||
+                  (memo.blend_over && (memo.dst_word & 0xFF) == 255 && (ways & GX_RSX_SOLID)) ? ONE_SOLID : ONE_ALPHA;
 
         if (memo.dst_one_set != set) {
             memo.dst_one_set = set;
@@ -3971,8 +4049,9 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     memo.dst_f = f;
     memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
     memo.dst_cover = memo.dst_mode == DST_TWO_PASSES && !memo.dst_one && memo.blend_over && (ways & GX_RSX_COVER);
-    if (memo.dst_mode != DST_OFF && !memo.dst_one && !memo.dst_cover) {
-        bool first = memo.dst_mode == DST_TWO_PASSES;
+    memo.dst_put = memo.dst_one && put_alpha();
+    if (memo.dst_mode != DST_OFF && (memo.dst_put || !memo.dst_one) && !memo.dst_cover) {
+        bool first = memo.dst_mode == DST_TWO_PASSES && !memo.dst_put;
 
         memo.dst_f = dst_program(f, memo.dst_word, first);
         if (memo.f == NULL) {
@@ -3988,7 +4067,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     if (memo.dst_mode == DST_OFF && memo.blend_over) {
         stats.solid_draws += solid_blend(s, f);
     }
-    use_fp(memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED ? memo.dst_f : f);
+    use_fp(memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED || memo.dst_put ? memo.dst_f : f);
     dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
     if (trace_left != 0) {
         trace_left--;

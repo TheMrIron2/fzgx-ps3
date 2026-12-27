@@ -58,7 +58,7 @@ static const struct {
     int n, rows[7];
 } pages[] = {
     { 5, { TO_GRAPHICS, OPT_BUTTONS, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
-    { 5, { OPT_RESOLUTION, OPT_ASPECT, OPT_SMOOTH, OPT_HUD, OPT_JETS } },
+    { 6, { OPT_RESOLUTION, OPT_ASPECT, OPT_SMOOTH, OPT_HUD, OPT_JETS, OPT_FRESH } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 // The help of the rows that are not options.
