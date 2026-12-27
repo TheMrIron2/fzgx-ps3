@@ -73,6 +73,8 @@ void* dev_local_alloc_top(uint32_t align, uint32_t size, uint32_t* offset);
 void* dev_program_alloc(uint32_t size, uint32_t* offset);
 void dev_program_free(void* ptr);
 void dev_local_log(void);
+// The bytes of a block of dev_local_alloc or dev_local_alloc_top.
+uint32_t dev_local_size(const void* ptr);
 // Main memory that the RSX reads textures from, 128-byte aligned; its offset is for DevTexture with main. NULL when the
 // DEV_TEXTURE_POOL bytes, taken at the first call, are full or not to be had. The PPE writes it as any memory.
 #define DEV_TEXTURE_POOL (64u << 20)
@@ -93,7 +95,7 @@ uint32_t dev_target_pitch(uint32_t bytes);
 // The full-size pictures: what the game draws into, large textures it makes that way, its finished ones, and what the screen shows are all from one pool, so
 // that a finished picture goes to the screen as it is.
 #define DEV_SURFACE_PITCH 8192
-#define DEV_SURFACE_LINES 1389 // the tallest display copy at the largest size (backend.c)
+#define DEV_SURFACE_LINES 1280 // the EFB at the largest size (backend.c), to whole blocks of 64 lines: 10 MB in all
 // One that nobody holds and that the screen neither shows nor is about to; it may wait for the screen.
 void* dev_surface_take(uint32_t* offset);
 // The holder is done with it. The screen may still show it.
@@ -241,6 +243,7 @@ enum {
     DEV_KIND_SOLID,   // draws that cover what is behind them
     DEV_KIND_HAZE,    // clear draws that write a constant alpha: dust, glass (backend.c, DST_TWO_PASSES)
     DEV_KIND_CLEAR,   // other blended draws
+    DEV_KIND_LIGHT,   // of those, the ones that only add to the picture
     DEV_KIND_SHIMMER, // draws that bend a texture by another
     DEV_KIND_FLAT,    // draws without a depth test: the 2D
     DEV_KIND_COPY,    // EFB copies and clears

@@ -55,7 +55,7 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                     { "A CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 5 },
     // On the PS3 at 1920x1080, two samples take the RSX 0.8 ms a picture more than MLAA (docs/native-design.md).
     [OPT_SMOOTH] = { "aa", "Antialiasing",
-                     { "4x is for 720p and 480p, 1080p uses 2x.", "MLAA shows the 3D one picture later." }, smooth_ways, 4, SMOOTH_MSAA },
+                     { "4x is the smoothest, and the heaviest.", "MLAA shows the 3D one picture later." }, smooth_ways, 4, SMOOTH_MSAA },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",

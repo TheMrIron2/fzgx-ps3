@@ -55,7 +55,7 @@ typedef struct Ps3Prof {
     volatile uint64_t spu_wait_ticks;
     volatile uint64_t upload_bytes;
     // PROF_RSX by what the RSX worked on, DEV_KIND_* (rsxdev.h).
-    volatile uint64_t rsx_kinds[8];
+    volatile uint64_t rsx_kinds[16];
     // Pictures that began without a wait for the retrace (ps3_vi_end_picture), and retraces that showed the picture before
     // them once more.
     volatile uint32_t catch_ups, repeats;

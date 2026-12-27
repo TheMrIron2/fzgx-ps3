@@ -342,6 +342,11 @@ void dev_program_free(void* ptr)
 
 void dev_local_log(void) {}
 
+u32 dev_local_size(const void* ptr)
+{
+    return 0;
+}
+
 void dev_local_free(void* ptr)
 {
     u32 off = (u32) ((u8*) ptr - local), i;

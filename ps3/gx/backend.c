@@ -39,7 +39,7 @@
 #define TEX_BUCKETS 4096
 #define TEX_VERSIONS 4
 #define XFBS 4
-#define XFB_MAX_HEIGHT 576
+#define XFB_MAX_HEIGHT EFB_HEIGHT // as only the USA version runs, whose pictures have 448 lines
 #define XFB_MAX_LINES DEV_SURFACE_LINES // XFB_MAX_HEIGHT at the largest size
 #define MAX_TEX_SIZE 1024
 // Texture data hashed in full up to this size, sampled above it.
@@ -122,13 +122,70 @@ static bool efb_bound, textures_bound;
 // The veil being drawn (ps3_gx_veil): its draws go into a small picture of their own, which starts black. Then one draw
 // lays that over the EFB, with the blend that each of them has. On the GameCube, which blends in its chip, each could cover
 // the picture for little; the RSX reads and writes its memory for every one.
-static struct {
+typedef struct Veil {
     DevTarget to;     // color_pitch 0: no memory for it
     bool on;
     u32 step;         // the EFB's pixels, across and down, for one of its own
     u32 draws;        // stats.rsx_draws at the start
     int box[4];       // the part of the EFB its draws may touch: left, top, right, bottom
-} veil;
+} Veil;
+static Veil veil;
+// Light collected at half the size, while it takes the RSX very long (soft_picture): the eruption in Fire Field took 25 ms a
+// picture at 1920x1080 with MSAA 2x. Blending is the cost, for each sample of each layer; here a pixel has a quarter of the
+// pixels and one sample. The copy of the depths and the repeated draws cost some 5 ms, so it is no gain below that. It opens at the first draw that only adds light after the picture's last
+// solid draw, as the picture before had them, and is laid over the EFB where the 3D ends or a solid draw comes after all.
+// Blended draws in between go to the EFB, and then to the small picture too: see soft_twin.
+#define SOFT_PITCH 4096
+#define SOFT_LINES ((EFB_MAX_HEIGHT + 1) / 2)
+#define SOFT_OPENS 3 // at most, in a picture
+static struct {
+    Veil small;             // while in: the veil that it took the place of
+    bool open, in;          // in: veil is the small picture, and draws go there
+    bool busy;
+    bool probe;             // this picture is drawn at the full size all the same
+    u32 heavy, age, watch;  // pictures: too long in a row; since the last probe; left to look for its time
+    u32 peak, most;         // the longest that the light took since then, and in the watch
+    u32 solid, solid_last;  // solid draws in this picture so far, and in the one before
+    u32 opens, draws;       // draws: of light in this picture
+    uint64_t light, all;    // the RSX's times (ps3_prof) at the last picture
+} soft;
+#define SOFT_STEP 2
+// What goes out of the programs, as the RSX has it, for soft_twin to put back.
+static struct {
+    float scale[4], offset[4]; // the EFB's viewport and scissor, of apply_state
+    int box[4];
+    bool blend, own_alpha, zero, color, alpha; // own_alpha: put_blend_alpha's
+    u16 src, dst, eq;
+    u8 value;
+} raster;
+
+static void put_blend(bool on, u16 src, u16 dst, u16 eq)
+{
+    raster.blend = on;
+    raster.own_alpha = false;
+    raster.src = src;
+    raster.dst = dst;
+    raster.eq = eq;
+    dev_blend(on, src, dst, eq);
+}
+
+static void put_blend_alpha(u16 src, u16 dst, u16 eq, u8 value, bool zero)
+{
+    raster.own_alpha = true;
+    raster.src = src;
+    raster.dst = dst;
+    raster.eq = eq;
+    raster.value = value;
+    raster.zero = zero;
+    dev_blend_alpha(src, dst, eq, value, zero);
+}
+
+static void put_color_mask(bool color, bool alpha)
+{
+    raster.color = color;
+    raster.alpha = alpha;
+    dev_color_mask(color, alpha);
+}
 // Additive layers (ps3_gx_glow), joined in the veil's picture.
 static struct {
     bool joined;
@@ -141,6 +198,7 @@ static struct {
 #define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
 #define VEIL_PITCH 2048
 static FpEntry plain; // the texel as it is
+static FpEntry depth_copy; // the texel as a depth
 // Copies made since the last barrier: the first draw that reads one waits for them.
 static bool copies_unread;
 // What the EFB may hold besides efb_base, the colour it was last cleared to: left, top, right, bottom.
@@ -223,7 +281,7 @@ static void wipe_run(int kind, int i)
     }
     dev_time_kind(DEV_KIND_COPY);
     dev_scissor((u32) w.x0, (u32) w.y0, (u32) (w.x1 - w.x0), (u32) (w.y1 - w.y0));
-    dev_color_mask(true, true);
+    put_color_mask(true, true);
     dev_clear(color, color, depth, argb, z);
 }
 
@@ -395,17 +453,17 @@ static const EfbSize efb_sizes[][2] = {
     [GX_RSX_1920X1080] = { EFB_SIZE(1440, EFB_MAX_HEIGHT, 9, 4, 135, 56, 8, 4),
                            EFB_SIZE(EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 1, 135, 56, 8, 4) },
 };
-// Memory that is set aside at the start, as later no 40 MB are left in one piece. With more samples in each pixel (multi_change)
-// the EFB's colours and depths are there. Else the depths of the plain EFB are, and two surfaces that the pool has on loan.
+// Memory that is set aside at the start, as later no 80 MB are left in one piece. With more samples in each pixel (multi_change)
+// the EFB's colours and depths are at its start, else the depths of the plain EFB. The rest is on loan to the pool of surfaces.
 static struct {
     bool on, due; // due: wanted, but the surfaces are still in use
     u8 across, down; // the samples of a pixel as texels, 1 and 1 when off
+    u8 samples;
     void* mem;
-    u32 offset;
-} multi = { .across = 1, .down = 1 };
+    u32 offset, size; // size: of the colours, and of the depths behind them
+} multi = { .samples = 1, .across = 1, .down = 1 };
 static u32 multi_tries;
-#define LENT 2
-#define MULTI_BYTES (40u << 20) // two targets of 16384 bytes a line and 1280 lines
+#define MULTI_BYTES (80u << 20) // two targets of 16384 bytes a line and 2560 lines
 #define SURFACE_BYTES ((DEV_SURFACE_PITCH * DEV_SURFACE_LINES + 0xFFFFu) & ~0xFFFFu)
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448][0];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448][0];
@@ -1691,7 +1749,7 @@ static void set_blend(bool on, u16 src, u16 dst, u16 eq)
     memo.blend_over = on && (src == DEV_SRC_ALPHA || src == DEV_ONE) && dst == DEV_ONE_MINUS_SRC_ALPHA &&
                       eq == DEV_EQ_ADD;
     memo.blend_off = false;
-    dev_blend(on, src, dst, eq);
+    put_blend(on, src, dst, eq);
 }
 
 // The game draws solid things, the track and the walls too, with the blend of clear ones and an alpha of 1. The GameCube
@@ -1705,7 +1763,7 @@ static bool solid_blend(const GpState* s, const FpEntry* f)
 
     if (off != memo.blend_off) {
         memo.blend_off = off;
-        dev_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        put_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
     }
     return off;
 }
@@ -1721,7 +1779,7 @@ static void set_depth(bool test, u32 func, bool write)
 // The blend of DST_BLENDED: the program has the source factor in its colour, and its alpha goes in as it is.
 static void dst_blended(void)
 {
-    dev_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255, false);
+    put_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255, false);
     dst_test(memo.dst_word);
 }
 
@@ -1750,7 +1808,7 @@ static void apply_dst_alpha(const GpState* s)
     if (blended && memo.color_write) {
         memo.dst_mode = DST_TWO_PASSES;
         memo.dst_one_set = ONE_NONE;
-        dev_color_mask(true, false);
+        put_color_mask(true, false);
         // The first pass has changed the alpha by then.
         if (!(cm0 & (1u << 11)) && (((cm0 >> 8) & 7) >= 6 || ((cm0 >> 5) & 7) >= 6)) {
             unsupported(U_DST_ALPHA, "a blend by the alpha a constant replaces");
@@ -1791,6 +1849,8 @@ static bool apply_state(const GpState* s)
         offset[1] = (u2f(x[0x1E]) - (float) oy) * efb->y - 1.0f / 12.0f;
         offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
         offset[3] = 0.0f;
+        memcpy(raster.scale, scale, sizeof(scale));
+        memcpy(raster.offset, offset, sizeof(offset));
         if (veil.on) {
             for (i = 0; i < 2; i++) {
                 scale[i] /= (float) veil.step;
@@ -1818,6 +1878,10 @@ static bool apply_state(const GpState* s)
     x1 = (int) efb_column((u32) x1);
     y0 = (int) efb_line((u32) y0);
     y1 = (int) efb_line((u32) y1);
+    raster.box[0] = x0;
+    raster.box[1] = y0;
+    raster.box[2] = x1;
+    raster.box[3] = y1;
     if (veil.on) {
         const int n = (int) veil.step;
 
@@ -1837,7 +1901,7 @@ static bool apply_state(const GpState* s)
         wipes_due(x0, y0, x1, y1);
     }
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
-    if ((zmode & 1) && !veil.on) {
+    if ((zmode & 1) && (!veil.on || soft.in)) {
         set_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
     } else {
         // As Dolphin: no depth writes without the depth test.
@@ -1855,7 +1919,7 @@ static bool apply_state(const GpState* s)
         unsupported(U_LOGIC_OP, "a logic op");
     }
     memo.color_write = (cm0 >> 3) & 1;
-    dev_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
+    put_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
     // Hardware cull values: 1 culls back faces, 2 front faces. GX front faces are clockwise on the screen.
     dev_cull(cull == 2 || cull == 3, cull == 1 || cull == 3);
     if (!apply_alpha_test(s)) {
@@ -1920,12 +1984,12 @@ static void state_check(const GpState* s)
 
     if (memo.dst_one_set && memo.dst_mode == DST_TWO_PASSES) {
         // The last draw's one pass (issue) follows its program, not the registers.
-        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
-        dev_color_mask(true, false);
+        put_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        put_color_mask(true, false);
     }
     if (memo.blend_off) {
         // So does solid_blend's.
-        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        put_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
     }
     n = dev_debug_raster(before, sizeof(before));
     memo.state_ok = false;
@@ -3049,7 +3113,7 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
     memo.dst_mode = mode;
     if (mode == DST_BLENDED) {
         use_fp(dst_f);
-        dev_color_mask(true, true);
+        put_color_mask(true, true);
         dst_blended();
     }
     issue(indexed, prim, at, count);
@@ -3073,11 +3137,66 @@ static bool one_check(bool indexed, u32 prim, u32 at, u32 count)
 // For the RSX's times.
 static int draw_kind(void)
 {
-    return memo.nind != 0 ? DEV_KIND_SHIMMER :
+    // What is drawn while light is collected counts as light, the draws in between too: a kind each would be too many times.
+    return soft.open ? DEV_KIND_LIGHT :
+           memo.nind != 0 ? DEV_KIND_SHIMMER :
            veil.on ? DEV_KIND_CLEAR :
            !memo.depth_test ? DEV_KIND_FLAT :
            !memo.blend_on || memo.blend_off || (memo.dst_mode == DST_TWO_PASSES && memo.dst_one) ? DEV_KIND_SOLID :
-           memo.dst_mode == DST_TWO_PASSES ? DEV_KIND_HAZE : DEV_KIND_CLEAR;
+           memo.dst_mode == DST_TWO_PASSES ? DEV_KIND_HAZE :
+           memo.blend_dst == DEV_ONE && memo.blend_eq == DEV_EQ_ADD && !memo.depth_write ? DEV_KIND_LIGHT : DEV_KIND_CLEAR;
+}
+
+static void send(bool indexed, u32 prim, u32 at, u32 count)
+{
+    if (indexed) {
+        dev_draw_indexed(prim, at, count);
+    } else {
+        dev_draw(prim, count);
+    }
+    stats.rsx_draws++;
+}
+
+// The draw that issue sent to the EFB once more, into the light collected so far (soft): that is behind it, so it lets through
+// as much of the light as of the EFB's picture, and its depth hides the light that comes later.
+static void soft_twin(bool indexed, u32 prim, u32 at, u32 count)
+{
+    const DevTarget* to = &soft.small.to;
+    const u32 n = soft.small.step;
+    const u16 dst = memo.blend_on ? memo.blend_dst : DEV_ZERO, src = memo.blend_on && memo.blend_src == DEV_DST_COLOR ? DEV_DST_COLOR : DEV_ZERO;
+    const bool light = memo.color_write && memo.blend_eq == DEV_EQ_ADD && !(dst == DEV_ONE && src == DEV_ZERO);
+    float scale[4], offset[4];
+    u32 x0, y0, x1, y1, i;
+
+    if (!soft.open || soft.in || veil.on || !memo.depth_test || !(light || memo.depth_write)) {
+        return;
+    }
+    memcpy(scale, raster.scale, sizeof(scale));
+    memcpy(offset, raster.offset, sizeof(offset));
+    for (i = 0; i < 2; i++) {
+        scale[i] /= (float) n;
+        offset[i] /= (float) n;
+    }
+    x0 = (u32) raster.box[0] / n;
+    y0 = (u32) raster.box[1] / n;
+    x1 = ((u32) raster.box[2] + n - 1) / n;
+    y1 = ((u32) raster.box[3] + n - 1) / n;
+    dev_target(to);
+    dev_viewport(scale, offset);
+    dev_scissor(x0, y0, x1 - x0, y1 - y0);
+    dev_blend(true, src, dst, DEV_EQ_ADD);
+    dev_color_mask(light, light);
+    send(indexed, prim, at, count);
+    dev_target(&efb_target);
+    dev_viewport(raster.scale, raster.offset);
+    dev_scissor((u32) raster.box[0], (u32) raster.box[1], (u32) (raster.box[2] - raster.box[0]),
+                (u32) (raster.box[3] - raster.box[1]));
+    if (raster.own_alpha) {
+        dev_blend_alpha(raster.src, raster.dst, raster.eq, raster.value, raster.zero);
+    } else {
+        dev_blend(raster.blend, raster.src, raster.dst, raster.eq);
+    }
+    dev_color_mask(raster.color, raster.alpha);
 }
 
 // One RSX draw of a GX draw under the state of draw_setup, or two for a constant destination alpha: first the alpha
@@ -3100,11 +3219,11 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         if (memo.dst_one_set != set) {
             memo.dst_one_set = set;
             if (set == ONE_SOLID) {
-                dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+                put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
             } else {
-                dev_blend_alpha(memo.blend_src, memo.blend_dst, memo.blend_eq, (u8) memo.dst_word, set == ONE_COVER);
+                put_blend_alpha(memo.blend_src, memo.blend_dst, memo.blend_eq, (u8) memo.dst_word, set == ONE_COVER);
             }
-            dev_color_mask(true, true);
+            put_color_mask(true, true);
         }
         stats.dst_one_draws += memo.dst_one;
         stats.dst_cover_draws += !memo.dst_one;
@@ -3114,27 +3233,18 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         use_fp(memo.dst_f);
         dst_test(memo.dst_word);
         dev_depth(memo.depth_test, memo.depth_func, false);
-        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-        dev_color_mask(false, true);
-        if (indexed) {
-            dev_draw_indexed(prim, at, count);
-        } else {
-            dev_draw(prim, count);
-        }
-        stats.rsx_draws++;
+        put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        put_color_mask(false, true);
+        send(indexed, prim, at, count);
         stats.dst_alpha_draws++;
         use_fp(memo.f);
         dev_alpha_test(memo.alpha.on, memo.alpha.func, memo.alpha.ref);
         dev_depth(memo.depth_test, memo.depth_func, memo.depth_write);
-        dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
-        dev_color_mask(true, false);
+        put_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        put_color_mask(true, false);
     }
-    if (indexed) {
-        dev_draw_indexed(prim, at, count);
-    } else {
-        dev_draw(prim, count);
-    }
-    stats.rsx_draws++;
+    send(indexed, prim, at, count);
+    soft_twin(indexed, prim, at, count);
 }
 
 // memcpy into the ring, where no line is in the cache: the whole lines are cleared there first, not read from memory.
@@ -3773,6 +3883,173 @@ static void not_drawn(u32 draws)
     }
 }
 
+static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, float v0, float u1, float v1, const FpEntry* fp,
+                      u32 x, u32 y, u32 w, u32 h, u32 func, float z);
+static void veil_open(const int box[4], u32 step);
+static void veil_lay(const int box[4], u16 src, u32 func, float z);
+
+// Draws go to the small picture (in), or to the EFB again.
+static void soft_go(bool in)
+{
+    const Veil other = soft.small;
+
+    if (in != soft.in) {
+        soft.small = veil;
+        veil = other;
+        soft.in = in;
+        efb_bound = false;
+        memo.state_ok = false;
+    }
+}
+
+static void soft_open(void)
+{
+    const int all[4] = { 0, 0, efb->width, efb->height };
+    const u32 step = SOFT_STEP;
+    // With more samples, the depth of a pixel's first one: the middle of a texel.
+    const float left = multi.across == 2 ? 0.25f : 0.5f, top = multi.down == 2 ? 0.25f : 0.5f;
+    const float w = (float) efb->width, h = (float) efb->height;
+    DevTarget to = soft.small.to;
+    DevTexture t;
+
+    // The depths, as they are at one pixel of each step x step.
+    wipes_due(0, 0, efb->width, efb->height);
+    to.width = (u16) ((efb->width + step - 1) / step);
+    to.height = (u16) ((efb->height + step - 1) / step);
+    memset(&t, 0, sizeof(t));
+    t.offset = efb_target.depth_offset;
+    t.pitch = efb_target.depth_pitch;
+    t.width = (u16) (efb->width * multi.across);
+    t.height = (u16) (efb->height * multi.down);
+    t.levels = 1;
+    t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
+    t.min_filter = t.mag_filter = DEV_FILTER_NEAREST;
+    dev_time_kind(DEV_KIND_LIGHT);
+    dev_barrier();
+    put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    // To the left and up: the middle of a small pixel is between four of the EFB's.
+    pass_quad(&to, &t, -left / w, -top / h, ((float) (to.width * step) - left) / w, ((float) (to.height * step) - top) / h,
+              &depth_copy, 0, 0, to.width, to.height, 7, 0.5f);
+    fp_current = NULL;
+    tex_forget();
+    soft_go(true);
+    veil_open(all, step);
+    soft.open = true;
+    soft.opens++;
+    stats.softs++;
+    efb_bound = false;
+    memo.state_ok = false;
+}
+
+static void soft_lay(void)
+{
+    if (!soft.open) {
+        return;
+    }
+    soft_go(true);
+    if (veil.box[2] > veil.box[0] && veil.box[3] > veil.box[1]) {
+        dev_time_kind(DEV_KIND_LIGHT);
+        veil_lay(veil.box, DEV_ONE, 7, 0.5f);
+    }
+    // No target may stay without a depth buffer of its size (dev_target).
+    dev_target(&efb_target);
+    veil.on = false;
+    soft_go(false);
+    soft.open = false;
+    efb_bound = false;
+    memo.state_ok = false;
+}
+
+// Before each draw: where it goes.
+static void soft_choose(const GpState* s)
+{
+    const u32 zmode = s->bp[0x40], cm0 = s->bp[0x41], func = (zmode >> 1) & 7;
+
+    if (glow.joined || glow.drop || (veil.on && !soft.in)) {
+        return;
+    }
+    if (!(cm0 & 1) && !(cm0 & 2) && (zmode & 17) == 17) {
+        soft.solid++;
+        soft_lay();
+        return;
+    }
+    if (adds_light(s) && ((cm0 >> 3) & 1) && !(s->xf_regs[0x26] & 1) && (zmode & 1) && (func == 1 || func == 3) &&
+        !(((cm0 >> 4) & 1) && efb_has_alpha(s) && ((s->bp[0x42] >> 8) & 1))) {
+        soft.draws++;
+        if (soft.open) {
+            soft_go(true);
+        } else if (soft.busy && !soft.probe && soft.opens < SOFT_OPENS && soft.solid >= soft.solid_last && soft.small.to.color_pitch != 0) {
+            soft_open();
+        }
+    } else if (soft.in) {
+        soft_go(false);
+    }
+}
+
+// The times come some pictures late (TIME_LATE), so it starts before the pictures are late, and two in a row must be so: one
+// time can be wrong. How long the light would take at the full size cannot be told from the small one, nor from the number of
+// draws: in Fire Field 148 cover 0.4 of the screen, and a second later 157 cover 3.3. So one picture is drawn at the full size to
+// see (a probe), at times, and sooner once the light takes less than it did.
+#define SOFT_LIGHT_US 8000
+#define SOFT_PICTURE_US 14000
+#define SOFT_LEAVE_US 6000
+#define SOFT_PROBE 120 // pictures between two probes
+#define SOFT_PROBE_SOON 20
+#define SOFT_WATCH 6   // pictures after a probe within which its time is there
+
+static u32 since(uint64_t now, uint64_t* last)
+{
+    const u32 us = (u32) ((now - *last) * 1000000 / ps3_sys_timebase_freq());
+
+    *last = now;
+    return us;
+}
+
+// At the end of a picture: whether the light took the RSX long enough for the next ones.
+static void soft_picture(void)
+{
+    const u32 light = since(ps3_prof.rsx_kinds[DEV_KIND_LIGHT], &soft.light), all = since(ps3_prof.ticks[PROF_RSX], &soft.all);
+    const bool was = soft.busy;
+    static u32 logged;
+
+    soft_lay();
+    soft.probe = false;
+    if (soft.watch != 0) {
+        soft.most = light > soft.most ? light : soft.most;
+        if (--soft.watch == 0) {
+            soft.busy = soft.most > SOFT_LEAVE_US;
+            soft.age = 0;
+            soft.peak = 0;
+        }
+    } else if (soft.busy) {
+        soft.age++;
+        soft.peak = light > soft.peak ? light : soft.peak;
+        if (soft.age >= SOFT_PROBE || (soft.age >= SOFT_PROBE_SOON && light < soft.peak / 4 * 3)) {
+            soft.probe = true;
+            soft.watch = SOFT_WATCH;
+            soft.most = 0;
+        }
+    } else {
+        soft.heavy = light > SOFT_LIGHT_US && all > SOFT_PICTURE_US ? soft.heavy + 1 : 0;
+        soft.busy = soft.heavy == 2;
+#ifdef GX_SOFT_ALWAYS
+        soft.busy = true;
+#endif
+        if (soft.busy) {
+            soft.heavy = soft.age = soft.peak = 0;
+        }
+    }
+    if (soft.busy != was && logged < 200) {
+        logged++;
+        ps3_log("backend: light at half the size: %s, picture %u; the RSX took %u us, %u for light, in %u draws\n",
+                soft.busy ? "on" : "off", stats.presents, all, was ? soft.most : light, soft.draws);
+    }
+    soft.solid_last = soft.solid;
+    soft.solid = 0;
+    soft.opens = 0;
+    soft.draws = 0;
+}
+
 static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
 {
     VtxLayout* l;
@@ -3786,6 +4063,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     draw_ab = ps3_diag.gx_ab;
     draw_hidden = false;
     deep_draws += !(s->xf_regs[0x26] & 1);
+    soft_choose(s);
 
     l = current_layout(s, vat);
     if (!(l->attrs & (1u << VA_POS))) {
@@ -5039,9 +5317,9 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
     dev_target(dst);
     dev_viewport(scale, offset);
     dev_scissor(x, y, w, h);
-    dev_depth(func != 7, DEV_FUNC_NEVER + func, false);
+    dev_depth(func != 7 || fp->depth, DEV_FUNC_NEVER + func, fp->depth);
     dev_alpha_test(false, 0, 0);
-    dev_color_mask(true, true);
+    put_color_mask(true, true);
     dev_cull(false, false);
     dev_texture(0, src);
     tex_bind(0, NULL);
@@ -5088,7 +5366,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
             dev_texture(i, NULL);
         }
     }
-    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
     pass_quad(dst, &t, left / efb->width, top / efb->height, (left + (float) sw) / efb->width,
               (top + (float) sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
     efb_bound = false;
@@ -5243,6 +5521,7 @@ static void scene_end(GpState* s)
 
     (void) s;
     batch_flush();
+    soft_lay();
     // A flat picture has nothing to smooth, and need not come later.
     if (!(ways & GX_RSX_SMOOTH) || multi.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
@@ -5277,7 +5556,7 @@ static void scene_end(GpState* s)
         src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
         dev_smooth_wait();
         dev_barrier();
-        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
         {
             DevTarget dst = { offset, EFB_PITCH, 0, 0, efb->width, height };
 
@@ -5304,39 +5583,51 @@ static void scene_end(GpState* s)
 // the mean. All of the picture is drawn there, the flat part too: where the samples are the same, the mean is what was drawn.
 static bool surface_settle(bool all);
 
-static void multi_change(bool on)
+// The memory from there on goes to the pool, as far as that takes it.
+static void multi_lend(u32 used)
+{
+    for (used = (used + SURFACE_BYTES - 1) / SURFACE_BYTES * SURFACE_BYTES; used + SURFACE_BYTES <= MULTI_BYTES; used += SURFACE_BYTES) {
+        dev_surface_lend((u8*) multi.mem + used, multi.offset + used);
+    }
+}
+
+// The bytes of a line, and of all colours, of an EFB with these samples in each pixel.
+static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
 {
     // The RSX clears whole blocks of lines: a clear of 1273 went at least 3 lines past the end, over the copies' fragment
     // program, and each copy took 3.6 s. The size of a block is not known; ZCull's areas are 64 lines.
-    const u32 pitch = dev_target_pitch(efb->width * 8u), bytes = pitch * ((efb->height + 63u) & ~63u);
-    // The menu's size and way may reach here a picture apart, so whether four fit is asked here.
-    const bool four = on && (ways & GX_RSX_MULTI4) && bytes * 2 <= MULTI_BYTES / 2;
-    const u32 samples = !on ? 1 : four ? 4 : 2, size = four ? bytes * 2 : bytes;
-    u32 i;
+    *pitch = dev_target_pitch(e->width * 8u);
+    return *pitch * ((e->height + 63u) & ~63u) * (samples / 2);
+}
 
+// Nothing is on loan (multi_ready).
+static void multi_change(u32 samples)
+{
+    u32 pitch;
+
+    dev_target_leave(multi.offset);
     if (multi.on) {
-        dev_target_leave(multi.offset);
-        dev_target_leave(multi.offset + MULTI_BYTES / 2);
+        dev_target_leave(multi.offset + multi.size);
     } else {
-        dev_target_leave(multi.offset);
         dev_surface_give(efb_target.color_offset);
     }
     local_full = false;
-    multi.on = on;
-    multi.across = on ? 2 : 1;
-    multi.down = four ? 2 : 1;
-    if (on) {
+    multi.on = samples > 1;
+    multi.samples = (u8) samples;
+    multi.across = multi.on ? 2 : 1;
+    multi.down = samples == 4 ? 2 : 1;
+    if (multi.on) {
+        multi.size = multi_size(efb, samples, &pitch);
         efb_color = multi.mem;
         efb_target.color_offset = multi.offset;
-        efb_target.depth_offset = multi.offset + MULTI_BYTES / 2;
-        dev_target_place(efb_target.color_offset, size, pitch, false, samples);
-        dev_target_place(efb_target.depth_offset, size, pitch, true, samples);
+        efb_target.depth_offset = multi.offset + multi.size;
+        dev_target_place(efb_target.color_offset, multi.size, pitch, false, samples);
+        dev_target_place(efb_target.depth_offset, multi.size, pitch, true, samples);
         efb_target.color_pitch = efb_target.depth_pitch = pitch;
+        multi_lend(multi.size * 2);
     } else {
         dev_target_place(multi.offset, SURFACE_BYTES, EFB_PITCH, true, 1);
-        for (i = 1; i <= LENT; i++) {
-            dev_surface_lend((u8*) multi.mem + i * SURFACE_BYTES, multi.offset + i * SURFACE_BYTES);
-        }
+        multi_lend(SURFACE_BYTES);
         efb_color = dev_surface_take(&efb_target.color_offset);
         efb_target.depth_offset = multi.offset;
         efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
@@ -5345,7 +5636,7 @@ static void multi_change(bool on)
     ps3_log("backend: samples a pixel: %u, after %u pictures\n", samples, multi_tries);
 }
 
-// Whether the memory for two samples is free. The surfaces on loan leave the EFB, the finished pictures and the screen by
+// Whether the memory for other samples is free. The surfaces on loan leave the EFB, the finished pictures and the screen by
 // themselves in the next pictures, as nobody gets them anew. Textures that keep one get memory of their own.
 static bool multi_ready(void)
 {
@@ -5383,15 +5674,18 @@ static void efb_change(void)
 {
     unsigned w = ways_wanted;
     const bool resized = efb != efb_wanted;
-    bool multi_new;
+    const u32 samples = !(w & GX_RSX_MULTI) ? 1 : (w & GX_RSX_MULTI4) ? 4 : 2;
+    const bool multi_new = samples != multi.samples || (resized && samples > 1);
 
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;
     }
-    if ((w & GX_RSX_MULTI) && !multi.on && !multi_ready()) {
-        w &= ~GX_RSX_MULTI;
-    } else if (!(w & GX_RSX_MULTI) && multi.due) {
+    if (multi_new && !multi_ready()) {
+        // All of it in one of the next pictures.
+        return;
+    }
+    if (!multi_new && multi.due) {
         // Not wanted any more. What is recalled goes to the pool again.
         multi.due = false;
         dev_surface_recall_end();
@@ -5415,12 +5709,11 @@ static void efb_change(void)
         main_full = false;
         ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
     }
-    multi_new = ((ways ^ w) & GX_RSX_MULTI) || ((w & GX_RSX_MULTI) && ((ways ^ w) & GX_RSX_MULTI4)) || (resized && (w & GX_RSX_MULTI));
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);
     efb = efb_wanted;
     if (multi_new) {
-        multi_change((w & GX_RSX_MULTI) != 0);
+        multi_change(samples);
     }
     if (resized || multi_new) {
         dev_zcull(efb_target.depth_offset, efb->width, efb->height, efb_target.samples);
@@ -5432,7 +5725,7 @@ static void efb_change(void)
     dev_target(&efb_target);
     efb_bound = true;
     dev_scissor(0, 0, efb->width, efb->height);
-    dev_color_mask(true, true);
+    put_color_mask(true, true);
     dev_clear(true, true, true, 0xFF000000, 0xFFFFFF);
     efb_box[2] = efb_box[0];
     efb_base = 0xFF000000;
@@ -5494,7 +5787,7 @@ static bool surface_settle(bool all)
     src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
     src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
     dev_time_kind(DEV_KIND_COPY);
-    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    put_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
     {
         DevTarget dst = { offset, pitch, 0, 0, e->copy_w, e->copy_h };
 
@@ -5592,7 +5885,7 @@ static void efb_clear(const GpState* s, int x0, int y0, int x1, int y1, u32 argb
         efb_bound = true;
         dev_time_kind(DEV_KIND_COPY);
         dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
-        dev_color_mask(true, true);
+        put_color_mask(true, true);
         dev_clear(rgb, !rgb, false, argb, 0);
         efb_touch(x0, y0, x1, y1);
     }
@@ -5606,6 +5899,7 @@ static void wipe(GpState* s, u32 argb)
     int off[2], box[4], i;
 
     batch_flush();
+    soft_lay();
     scissor_offset(s, &off[0], &off[1]);
     for (i = 0; i < 4; i++) {
         const u32 corner = s->bp[0x20 + i / 2];
@@ -5628,6 +5922,23 @@ static void wipe(GpState* s, u32 argb)
     memo.state_ok = false;
 }
 
+// What the textures take of the RSX's memory: those that the last two seconds used, and those that are only kept.
+static void tex_log(void)
+{
+    u32 now = 0, kept = 0, copies = 0, old = 0;
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        const TexEntry* e = &tex_cache[i];
+
+        if (e->used && !e->main && !e->surface && e->mem != NULL) {
+            *(frame - e->frame < 480 ? e->efb ? &copies : &now : e->efb ? &old : &kept) += dev_local_size(e->mem);
+        }
+    }
+    ps3_log("backend: KB of textures: %u in use, %u only kept; of the EFB's copies: %u and %u\n", now >> 10, kept >> 10,
+            copies >> 10, old >> 10);
+}
+
 static void efb_copy(GpState* s)
 {
     u32 v = s->bp[BP_EFB_COPY], tl = s->bp[0x49], wh = s->bp[0x4A];
@@ -5636,6 +5947,7 @@ static void efb_copy(GpState* s)
     uint64_t t = ps3_prof_now();
 
     batch_flush();
+    soft_lay();
     stats.efb_copies++;
     if (trace_left != 0) {
         trace_left--;
@@ -5654,8 +5966,10 @@ static void efb_copy(GpState* s)
         // The GX frame ends here, not at the present, which may come during the next frame's draws.
         frame_draws = deep_draws = 0;
         gx_frame++;
+        soft_picture();
         if (gx_frame % 1800 == 0) {
             dev_local_log();
+            tex_log();
         }
         peek_copy(ry + rh);
         // Display copy: an RSX surface for the XFB at addr, the lines scaled as the copy's Y scale says.
@@ -5831,12 +6145,12 @@ static void mem_changed(GpState* s, u32 addr, u32 size)
 }
 
 // The next draws go into the small picture, which is cleared for the part box of the EFB.
-static void veil_open(const int box[4])
+static void veil_open(const int box[4], u32 step)
 {
     int x0, y0, x1, y1, n;
 
     veil.on = true;
-    veil.step = efb->veil_step;
+    veil.step = step;
     veil.to.width = (u16) ((efb->width + veil.step - 1) / veil.step);
     veil.to.height = (u16) ((efb->height + veil.step - 1) / veil.step);
     veil.draws = stats.rsx_draws;
@@ -5855,7 +6169,7 @@ static void veil_open(const int box[4])
     dev_time_kind(DEV_KIND_CLEAR);
     dev_target(&veil.to);
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
-    dev_color_mask(true, true);
+    put_color_mask(true, true);
     dev_clear(true, true, false, 0, 0);
     efb_bound = true;
 }
@@ -5871,7 +6185,7 @@ static void veil_lay(const int box[4], u16 src, u32 func, float z)
 
         memset(&t, 0, sizeof(t));
         t.offset = veil.to.color_offset;
-        t.pitch = VEIL_PITCH;
+        t.pitch = veil.to.color_pitch;
         t.width = veil.to.width;
         t.height = veil.to.height;
         t.levels = 1;
@@ -5881,7 +6195,7 @@ static void veil_lay(const int box[4], u16 src, u32 func, float z)
         dev_barrier();
         copies_unread = false;
         // Where a draw wrote no alpha the veil's is 0, which leaves the EFB's.
-        dev_blend(true, src, DEV_ONE, DEV_EQ_ADD);
+        put_blend(true, src, DEV_ONE, DEV_EQ_ADD);
         pass_quad(&efb_target, &t, 0.0f, 0.0f, (float) efb->width / w, (float) efb->height / h, &plain, (u32) box[0],
                   (u32) box[1], (u32) (box[2] - box[0]), (u32) (box[3] - box[1]), func, z);
         efb_bound = true;
@@ -5899,11 +6213,12 @@ static void veil_set(GpState* s, bool on)
 
     (void) s;
     batch_flush();
+    soft_go(false);
     if (on == veil.on || (on && (veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS)))) {
         return;
     }
     if (on) {
-        veil_open(all);
+        veil_open(all, efb->veil_step);
     } else {
         veil_lay(veil.box, DEV_ONE_MINUS_DST_COLOR, 7, 0.5f);
     }
@@ -5962,9 +6277,10 @@ static void glow_step(GpState* s, u32 step, const float bounds[6])
     batch_flush();
     glow.drop = false;
     if (step == GLOW_JOIN) {
-        glow.joined = glow_joins(s, bounds);
+        // Where the light is collected anyway, these go there as they are.
+        glow.joined = !soft.open && glow_joins(s, bounds);
         if (glow.joined) {
-            veil_open(glow.box);
+            veil_open(glow.box, efb->veil_step);
         }
     } else if (step == GLOW_REST) {
         glow.drop = !glow.joined || !glow.tested;
@@ -6037,7 +6353,7 @@ const GpBackend* gx_rsx_backend(void)
 
 bool gx_rsx_init(void)
 {
-    u32 off, i;
+    u32 off;
     VpSrc z;
 
     if (initialized) {
@@ -6054,9 +6370,7 @@ bool gx_rsx_init(void)
         return false;
     }
     dev_target_place(multi.offset, SURFACE_BYTES, EFB_PITCH, true, 1);
-    for (i = 1; i <= LENT; i++) {
-        dev_surface_lend((u8*) multi.mem + i * SURFACE_BYTES, multi.offset + i * SURFACE_BYTES);
-    }
+    multi_lend(SURFACE_BYTES);
     off = multi.offset;
     efb_color = dev_surface_take(&efb_target.color_offset);
     tex_temp = memalign(128, MAX_TEX_SIZE * MAX_TEX_SIZE * 4 * 4 / 3 + 64);
@@ -6096,7 +6410,7 @@ bool gx_rsx_init(void)
     copy_vp.inputs = vp_scratch.input_mask;
     copy_vp.outputs = vp_scratch.output_mask;
     {
-        if (fp_build(&plain, plain_gen(&fp_scratch)) == NULL) {
+        if (fp_build(&plain, plain_gen(&fp_scratch)) == NULL || fp_build(&depth_copy, depth_gen(&fp_scratch)) == NULL) {
             return false;
         }
         dev_set_present_programs((const u32(*)[4]) copy_vp.ucode, copy_vp.n, copy_vp.inputs, copy_vp.outputs,
@@ -6105,11 +6419,15 @@ bool gx_rsx_init(void)
     if (dev_local_alloc(128, VEIL_PITCH * VEIL_HEIGHT, &veil.to.color_offset) != NULL) {
         veil.to.color_pitch = VEIL_PITCH;
     }
+    if (dev_target_alloc(SOFT_PITCH * SOFT_LINES, SOFT_PITCH, false, 1, &soft.small.to.color_offset) != NULL &&
+        dev_target_alloc(SOFT_PITCH * SOFT_LINES, SOFT_PITCH, false, 1, &soft.small.to.depth_offset) != NULL) {
+        soft.small.to.color_pitch = soft.small.to.depth_pitch = SOFT_PITCH;
+    }
     // A black EFB with the far depth, alpha 1, as an RGB8 EFB reads.
     dev_target(&efb_target);
     efb_bound = true;
     dev_scissor(0, 0, efb->width, efb->height);
-    dev_color_mask(true, true);
+    put_color_mask(true, true);
     dev_clear(true, true, true, 0xFF000000, 0xFFFFFF);
     efb_base = 0xFF000000;
     // The ring draws' vertices from the SPU, written before the RSX may read them.

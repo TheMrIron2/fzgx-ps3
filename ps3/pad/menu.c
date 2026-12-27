@@ -350,7 +350,8 @@ static void screen(GxRsxScreen* out)
     if (art && out->screen_h != last_h) {
         prepare(out->screen_h);
     }
-    dev_time(ps3_option(OPT_PERFORMANCE) || ps3_bench_on());
+    // Always: the renderer needs it too (backend.c, soft_picture).
+    dev_time(true);
     if (open) {
         // The bar's light comes and goes, 16 steps in a second.
         static const u8 levels[16] = { 40, 56, 80, 108, 140, 172, 200, 216, 224, 216, 200, 172, 140, 108, 80, 56 };

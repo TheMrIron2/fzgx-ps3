@@ -54,8 +54,9 @@ static u32 flips_queued;
 static u32 flips_unseen; // flips that another one replaced before the screen showed them
 // The pool of dev_surface_take. The game's picture, its two finished ones and three for the screen; one more when the game
 // uses more addresses for its finished pictures, and one for each large texture that it draws (backend.c, SWAPS).
-// All from the start, with the two that backend.c lends: later there may be no place this large between the textures.
-#define SURFACES_FIRST 9
+// These from the start, as later there may be no place this large between the textures; backend.c lends more. With 4 samples
+// a pixel at 1920x1080 it lends none: a finished picture, three for the screen, the one being made and one to spare.
+#define SURFACES_FIRST 6
 #define SURFACES 11
 // gcm's display buffers, and the surface that each is now.
 #define DISPLAY_BUFFERS 8
@@ -89,7 +90,7 @@ static u32 hook_opd[2];
 // two pieces are waits for the PPE. A new kind of work (dev_time_kind) starts a piece too. The times are read once the
 // picture they belong to is TIME_LATE pictures old, when the RSX has long done it.
 #define TIMED 1024 // two reports each, of the RSX's 2048
-#define TIME_LATE 5
+#define TIME_LATE 3
 static bool time_on, time_open;
 static u32 time_piece, time_read;
 static int time_kind;
@@ -444,6 +445,19 @@ void dev_local_free(void* ptr)
     }
 }
 
+u32 dev_local_size(const void* ptr)
+{
+    const u32 at = (u32) ((const u8*) ptr - local_mem);
+    int16_t i;
+
+    for (i = local.hash[ranges_hash(at)]; i >= 0; i = local.r[i].next) {
+        if (local.r[i].at == at) {
+            return local.r[i].size;
+        }
+    }
+    return 0;
+}
+
 void* dev_local_alloc(u32 align, u32 size, u32* offset)
 {
     return local_take(align, size, offset, ranges_take);
@@ -539,7 +553,7 @@ u32 dev_texture_used(void)
 // on the console.
 
 #define TILE_ALIGN 0x10000u
-#define TILES (SURFACES + 3) // the surfaces, their depths and a target with two samples a pixel; the RSX has 15
+#define TILES 15 // all that the RSX has. The surfaces, their depths and the two of a smaller picture take 14
 static struct {
     u32 offset, size, pitch, samples; // size 0: free
     bool depth, bound;
@@ -559,13 +573,13 @@ static void tile_bind(u32 i)
 {
     // Colours and depths in different banks of the memory: a pixel's two then do not close each other's page.
     // What is compressed has a tag for each 64 KB, of 2048: the depths from 0, those with more samples from 256, their colours
-    // from 768.
+    // from 1024. The largest takes 640.
     const u32 n = tiles[i].samples;
     const u8 mode = tiles[i].depth ? (n == 4 ? GCM_COMPMODE_Z32_SEPSTENCIL_ROTATED :
                                       n == 2 ? GCM_COMPMODE_Z32_SEPSTENCIL_DIAGONAL : GCM_COMPMODE_Z32_SEPSTENCIL_REGULAR)
                                    : (n == 4 ? GCM_COMPMODE_C32_2X2 : n == 2 ? GCM_COMPMODE_C32_2X1 : GCM_COMPMODE_DISABLED);
     s32 r = gcmSetTileInfo((u8) i, GCM_LOCATION_RSX, tiles[i].offset, tiles[i].size, tiles[i].pitch, mode,
-                           n > 1 ? (tiles[i].depth ? 256 : 768) : 0, tiles[i].depth ? 2 : 0);
+                           n > 1 ? (tiles[i].depth ? 256 : 1024) : 0, tiles[i].depth ? 2 : 0);
 
     if (r == 0) {
         r = gcmBindTile((u8) i);
@@ -889,7 +903,8 @@ void dev_shutdown(void)
 static void before_draw(void)
 {
     const bool nearer = d_func == GCM_LESS || d_func == GCM_LEQUAL || d_func == GCM_EQUAL;
-    const bool use = zc_bound && d_test && nearer && !d_export;
+    // Another depth buffer (backend.c, soft) has none.
+    const bool use = zc_bound && d_test && nearer && !d_export && last_depth_offset == zc_offset;
 
     if (tex_dirty) {
         rsxInvalidateTextureCache(ctx, GCM_INVALIDATE_TEXTURE);
@@ -903,7 +918,7 @@ static void before_draw(void)
         rsxSetZCullEnable(ctx, use ? GCM_TRUE : GCM_FALSE, GCM_FALSE);
         zc_enabled = use;
     }
-    if (d_test && d_write && (!nearer || d_export)) {
+    if (d_test && d_write && (!nearer || d_export) && last_depth_offset == zc_offset) {
         zc_dirty = true;
     }
 }

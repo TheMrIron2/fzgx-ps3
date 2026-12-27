@@ -166,9 +166,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                 kinds[i] = (u32) ((ps3_prof.rsx_kinds[i] - last_kinds[i]) * 1000000 / ps3_sys_timebase_freq() /
                                   (rs->presents - last_presents));
             }
-            OSReport("heartbeat %u: RSX, us a picture: solid %u, haze %u, clear %u, shimmer %u, flat %u, copies %u, "
+            OSReport("heartbeat %u: RSX, us a picture: solid %u, haze %u, clear %u, light %u, shimmer %u, flat %u, copies %u, "
                      "show %u, depths %u\n", n, kinds[DEV_KIND_SOLID], kinds[DEV_KIND_HAZE], kinds[DEV_KIND_CLEAR],
-                     kinds[DEV_KIND_SHIMMER], kinds[DEV_KIND_FLAT], kinds[DEV_KIND_COPY], kinds[DEV_KIND_SHOW],
+                     kinds[DEV_KIND_LIGHT], kinds[DEV_KIND_SHIMMER], kinds[DEV_KIND_FLAT], kinds[DEV_KIND_COPY], kinds[DEV_KIND_SHOW],
                      kinds[DEV_KIND_DEPTH]);
         }
     }
