@@ -437,7 +437,7 @@ Find freezes and memory loss. Proof: a check on a real console. Depends on: GXP-
 - AC1: A 2-hour session has no freeze and no steady memory loss.
 - AC2: A person confirms it on a real PS3.
 
-**GXP-51: T2: 60 FPS at 1280x720** · S20 · 13 pts · High · **In progress**
+**GXP-51: T2: 60 FPS at 1280x720** · S20 · 13 pts · High · **Done**
 
 High definition. Starts when T1 has passed. Proof: a check on a real console. Depends on: GXP-50.
 
@@ -760,4 +760,6 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-27 | GXP-40 | Claude | OPTIONS: the HDD rows are now "Manage Game Data" and "Save and Load". Rumble is wired from the game to the pad, and the log now names the pad's motors and the first shakes; a real pad has not been felt to shake yet. |
 | 2026-12-27 | GXP-52 | User | The whole benchmark with `fzgx-aa29.pkg` on the PS3 at 1920x1080 with MSAA 2x: 20 courses, 54,000 pictures, 6 late (MLAA with an earlier build: 3). Five are in Fire Field (17), at least three of them at the eruption, and one in Green Plant (10), in a second where haze took the RSX 7.9 ms. RSX mean 8.2 ms (MLAA 7.4), 6.3 to 10.0 by course. The long pause of a race load is 213 to 257 ms; most were 450 to 580 before. |
 | 2026-12-27 | GXP-52 | Claude | MSAA 2x is the default at every resolution, and the choice Auto is gone. SMAA is not built: an estimated 2 to 3 ms in every picture, more than MSAA adds. Open: Green Plant's burst of haze. |
+| 2026-12-27 | GXP-51 | User | T2 is met: 1280x720 at 60 FPS, by the owner's decision, after flawless runs on the PS3. |
+| 2026-12-27 | GXP-52 | User, Claude | A first start draws at the resolution and in the shape that the PS3 shows: 1080p, 720p or 480p, and 4:3 on a 4:3 display. The owner prefers this to an authentic 480p. Only settings that the player changes are saved, so the others follow the display. |
 | 2026-12-22 | GXP-23 | Claude | The opening movie no longer stops the game in RPCS3. This needs a check on the PS3. |
