@@ -10625,7 +10625,11 @@ void fn_1_8CED0(Fn1_8CED0State *state, u16 arg1, u16 arg2) {
     state->unk_3C = 7;
     state->unk_40 = 0;
     state->unk_44 = 55.0f;
+#ifdef TARGET_PS3 /* the original has 14/15 here: its menus show machines 7% too wide */
+    state->unk_48 = (f32)arg1 / arg2;
+#else
     state->unk_48 = (0.9333333373069763f * arg1) / arg2;
+#endif
     state->unk_4C = 0.10000000149011612f;
     state->unk_50 = 90000.0f;    state->unk_54 = 1;
     fn_80008BEC((void *)state->unk_5C, 0, 4);
