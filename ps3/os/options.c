@@ -22,6 +22,7 @@ static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
 static const char* const smooth_ways[] = { "MSAA 2x", "MLAA", "Off", "MSAA 4x" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
+static const char* const jets[] = { "Full", "Half" };
 static const char* const off_on[] = { "Off", "On" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
@@ -60,6 +61,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
+    [OPT_JETS] = { "jets", "Engine jets",
+                   { "At 1080p with MSAA 4x: Half draws them", "with half the layers, each brighter." }, jets, 2, 1 },
     [OPT_PERFORMANCE] = { "performance", "Performance",
                           { "Shows the frame rate, and how long the", "game, the drawing and the RSX take." }, off_on, 2, 0 },
 };
@@ -178,6 +181,12 @@ int ps3_hud_size(void)
 int ps3_popup_size(void)
 {
     return resolution == GX_RSX_1920X1080;
+}
+
+// For burner.c. Every other way of drawing has time for all of them.
+int ps3_jets_half(void)
+{
+    return resolution == GX_RSX_1920X1080 && ps3_option(OPT_SMOOTH) == SMOOTH_MSAA4 && ps3_option(OPT_JETS);
 }
 
 static void apply_resolution(void)

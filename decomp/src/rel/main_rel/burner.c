@@ -881,6 +881,56 @@ static inline f32 fn_1_98F28_clamp(f32 v, f32 lo, f32 hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
+#ifdef TARGET_PS3
+/* ps3/os/options.c: whether the RSX has so much to do for each pixel that a jet gets by with half of its sprites. */
+extern int ps3_jets_half(void);
+
+/* Each two sprites become one with the light of both. The color takes as much of it as fits, and the alpha the rest: the TEV
+ * doubles that (jet_draw), so 128 is one. */
+static s32 jet_thin(s32 n, fn_1_98F28_Sprite *list) {
+    s32 i, k;
+
+    for (i = 0, k = 0; i < n; i += 2, k++) {
+        const fn_1_98F28_Color a = list[i].color;
+        s32 r = a.r, g = a.g, b = a.b, most, alpha;
+
+        if (i + 1 < n) {
+            r += list[i + 1].color.r;
+            g += list[i + 1].color.g;
+            b += list[i + 1].color.b;
+        }
+        most = r > g ? r : g;
+        most = b > most ? b : most;
+        alpha = 128;
+        if (most > 255) {
+            r = r * 255 / most;
+            g = g * 255 / most;
+            b = b * 255 / most;
+            alpha = most * 128 / 255;
+            alpha = alpha > 255 ? 255 : alpha;
+        }
+        list[k] = list[i];
+        list[k].color.r = (u8)r;
+        list[k].color.g = (u8)g;
+        list[k].color.b = (u8)b;
+        list[k].color.a = (u8)alpha;
+    }
+    return k;
+}
+
+static void jet_draw(s32 n, fn_1_98F28_Sprite *list) {
+    if (!ps3_jets_half()) {
+        bg_draw_sprite_list(n, list);
+        return;
+    }
+    n = jet_thin(n, list);
+    fn_80072E20(0, 0, 0, 1, 1, 0);
+    bg_draw_sprite_list(n, list);
+    fn_80072E20(0, 0, 0, 0, 1, 0);
+}
+#define bg_draw_sprite_list jet_draw
+#endif
+
 void fn_1_98F28(fn_1_98F28_Event *event) {
     fn_1_98F28_Burner *b = event->burner;
     s16 ang;
@@ -1231,6 +1281,10 @@ void fn_1_98F28(fn_1_98F28_Event *event) {
         }
     }
 }
+
+#ifdef TARGET_PS3
+#undef bg_draw_sprite_list
+#endif
 
 // fn_1_9A0A4: empty in retail (single blr).
 void fn_1_9A0A4(void) {
