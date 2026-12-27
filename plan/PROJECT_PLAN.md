@@ -445,7 +445,7 @@ High definition. Starts when T1 has passed. Proof: a check on a real console. De
 - AC2: The T1 test passes at this resolution.
 - AC3: A person confirms it on a real PS3.
 
-**GXP-52: T3: 60 FPS at 1920x1080** · S20 · 13 pts · High
+**GXP-52: T3: 60 FPS at 1920x1080** · S20 · 13 pts · High · **Done**
 
 The final goal. Starts when T2 has passed. Proof: a check on a real console. Depends on: GXP-51.
 
@@ -749,4 +749,8 @@ Write for a new player. Proof: a written decision or file. Depends on: GXP-46.
 | 2026-12-26 | GXP-52 | Claude | AX's menus: the wrong names came from one lookup that found an AX course in a GX cup; the announcer, order, stars and records now use the AX row. Panels and results are at 2 pixels a unit, the art fills 16:9, hints are in English. The view of a race is the same in AX and GX (pictures of both starts, and the code). The turning machine in the menus is drawn about 7% too wide in both games, by the original's own numbers (`fn_1_8CED0`); left so. Seen in RPCS3; the announcer needs ears on the PS3. |
 | 2026-12-26 | GXP-52 | Claude | AX reads the GX memory card, as the arcade machine did: the save, and the garage for the MEMORY CARD row of SELECT MACHINE. After a race the course and the arcade machine or parts used arrive in the GX shop. In RPCS3: "Sonic Oval" and "Pink Spider" arrived, the save was written, and after a restart Sonic Oval was not offered again. Not tried: a save with a garage, parts, and buying the items in GX. All 14 arcade machines can be chosen; before, only those the save had. |
 | 2026-12-26 | GXP-52 | Claude | A fault of the port's card layer found on the way: a call that failed did not leave its error for `CARDGetResultCode`, so a missing file made the game try without end. Fixed, with a host test (`ps3/tests/card_test.c`), the first for the card. Package: `fzgx-aa27.pkg`. |
+| 2026-12-27 | GXP-52 | User | T3 is met: 1920x1080 at 60 FPS, by the owner's decision. The measurement behind it is the benchmark with `fzgx-aa23.pkg` on the PS3: 20 courses, 54,000 pictures, 3 of them late. |
+| 2026-12-27 | GXP-52 | Claude | The 3 late pictures are 1913, 1922 and 1939 of Fire Field (17), within half a second, at the eruption. In that second the RSX took 13.7 ms a picture on average, 9.3 of them for see-through layers, and 37 ms at most in that run. The game's code, loading and memory were not the cause. Left so. |
+| 2026-12-27 | GXP-52 | User | The turning machines of the menus, 7% too wide in the original, now have their true shape in GX and AX, always. Decided from pictures of both at the same angle in RPCS3: 767 pixels wide before, 712 after, the same height. `fzgx-aa28.pkg` has it; not yet seen on the PS3. |
+| 2026-12-27 | GXP-40 | Claude | GX's shop lists "AX Course Sonic Oval" for 40 tickets after the AX race that earned it, with the save that AX wrote, in RPCS3. Found by reading: the port's card writes a save over the old one in place, so a loss of power during a write can damage it. AC2 is not met. |
 | 2026-12-22 | GXP-23 | Claude | The opening movie no longer stops the game in RPCS3. This needs a check on the PS3. |
