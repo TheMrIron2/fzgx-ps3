@@ -107,19 +107,20 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 | Way | Where it runs | What it costs | Fit |
 |---|---|---|---|
 | MSAA 2x | RSX | Twice the pixels in memory, each shaded once. About 22 MB more | First to try. Edges only |
-| MSAA 4x | RSX | Four times the memory traffic | For comparing. Traffic is already the limit |
+| MSAA 4x | RSX | Twice the samples of 2x | Built for 720p and 480p. 1080p uses 2x |
 | SSAA 2x | RSX | Twice everything | Smooths textures and shading too. An estimate from the times at 720p and 1080p: Mute City about 14 ms, Sand Ocean 16 to 17, Casino Palace 20, so it needs the native renderer's savings |
 | SSAA 4x | RSX | Four times everything | Not at 60 Hz: today's pictures take 10 to 17 ms without it |
 | FXAA | RSX | One pass over the screen | Simple, but soft. The maintainer prefers the next row |
 | MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
 | TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
 
-The menu, Antialiasing: MSAA 2x (the default at every resolution), MLAA and Off. The whole benchmark on the PS3 at 1920x1080, 20 courses and 54,000 pictures: MSAA 2x has 6 late pictures and MLAA 3, and takes the RSX 8.2 ms a picture against 7.4. 81% of its seconds are below 10 ms and 99.9% below 16.7. The one second above is an eruption in Fire Field (17). SMAA is not built: its three passes would cost an estimated 2 to 3 ms in every picture. The other ways of the table are not built either.
+The menu, Antialiasing: MSAA 2x (the default at every resolution), MLAA, Off and MSAA 4x. The whole benchmark on the PS3 at 1920x1080, 20 courses and 54,000 pictures: MSAA 2x has 6 late pictures and MLAA 3, and takes the RSX 8.2 ms a picture against 7.4. 81% of its seconds are below 10 ms and 99.9% below 16.7. The one second above is an eruption in Fire Field (17). SMAA is not built: its three passes would cost an estimated 2 to 3 ms in every picture. The other ways of the table are not built either.
 
 - **At 60 on the PS3:** all of these. In a Sand Ocean replay at 1920x1080, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2x 2.3 ms.
 - MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and four SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.2 ms on four SPEs, a hard one 5.7 ms; after 13 ms the rest stays as it was. A way without that delay, in which the RSX waited for the SPEs, cost about 3 ms more of each picture and is gone.
 - The RSX clears whole blocks of lines, so a clear can write past the end of a target with two samples: here over the copies' fragment program. Such a target has a multiple of 64 lines of memory. RPCS3 does not show this.
 - MSAA 2X: the EFB has two samples in each pixel, and every copy of it, for shimmer, glow, shadows and the screen, takes the mean with one filtered read. The HUD is drawn there too: its two samples are the same, so it stays as sharp. Its 40 MB are set aside at the start, because later the RSX's memory has no piece of that size left, even without a texture in it. Without MSAA the depths and two of the full-size surfaces are there. The EFB's memory cannot become the picture on the screen, as it does without MSAA, so there is one copy more in each picture.
+- MSAA 4x: the same with 2x2 samples in each pixel, in the same 40 MB: 1280x720 takes 35 of them. At 1920x1080 it would take 80, so the setting means 2x there. The RSX's memory at 1920x1080, of the 234 MB that a game gets: nine full-size surfaces 98, the EFB with MSAA 2x 40, converted vertices 16, programs 2; about 78 are left for textures and the copies of the EFB. In a session on the PS3 181 to 231 MB were taken, with textures that are kept only while there is room. So 4x at 1920x1080 needs fewer or shorter surfaces first (they have 1389 lines, the screen 1080), and time that the heavy courses do not have. 4x has only been seen in RPCS3, which says nothing about its speed.
 - Post antialiasing runs before the HUD too, so text stays sharp.
 - TAA needs each object's matrix of the last picture. The native renderer's packets have the matrices, so it should keep the last ones from the start. Duskdega's interpolation blends recorded matrices as well; it does not blend finished pictures.
 
