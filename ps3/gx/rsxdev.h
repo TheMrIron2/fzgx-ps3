@@ -252,6 +252,10 @@ enum {
     DEV_KINDS
 };
 void dev_time_kind(int kind);
+// A picture's commands end here: its number for dev_time_of, which gives one kind's time in it. False while the time is not
+// known, some pictures later, and when it is long gone.
+uint32_t dev_time_next(void);
+bool dev_time_of(uint32_t picture, int kind, uint32_t* us);
 // Flips that the RSX was told to make and that no retrace has shown yet. Any thread.
 uint32_t dev_flips_pending(void);
 // Later draws wait until the RSX has finished all earlier work (render to texture, then sample it).
@@ -293,8 +297,9 @@ void dev_present(uint32_t src_offset, uint32_t src_pitch, uint32_t w, uint32_t h
 void dev_set_vblank(void (*fn)(void));
 // The flips, the RSX's GET and PUT and the fence labels, as text (step 3 diagnostics).
 void dev_debug_state(char* buf, unsigned size);
-// Logs the 512 bytes of commands before GET once, when GET has not moved since the last call and differs from PUT.
-// Returns true on that call.
+// To call each second. Logs what the RSX hangs at once, when neither GET nor the last label moved in two calls and there are
+// commands left: its error, the last piece of work it began, the memory in use and all commands since that label. Returns true
+// on that call.
 bool dev_debug_dump_stall(void);
 #ifdef PS3_DUMP_FRAMES
 // RPCS3 builds only: waits for the RSX, then writes the w x h pixels at mem to /dev_hdd0/tmp as raw XRGB.

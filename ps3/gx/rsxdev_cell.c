@@ -93,13 +93,39 @@ static u32 hook_opd[2];
 #define TIME_LATE 3
 static bool time_on, time_open;
 static u32 time_piece, time_read;
+static u64 time_last; // the end of the last piece read
 static int time_kind;
 static u8 piece_kind[TIMED];
 static u32 piece_picture[TIMED];
+static u32 piece_frame[TIMED], time_frame; // the pictures as dev_time_next counts them
+static u32 piece_at[TIMED]; // where its commands start, for dev_debug_dump_stall
+// The times of the last pictures, for dev_time_of.
+#define TIMED_PICTURES 16
+static struct {
+    u32 picture;
+    u64 ticks[DEV_KINDS];
+} picture_time[TIMED_PICTURES];
 
 void dev_time(bool on)
 {
     time_on = on;
+}
+
+u32 dev_time_next(void)
+{
+    return time_frame++;
+}
+
+bool dev_time_of(u32 picture, int kind, u32* us)
+{
+    const u32 i = picture % TIMED_PICTURES;
+
+    if (time_read == time_piece || (s32) (piece_frame[time_read % TIMED] - picture) <= 0 ||
+        picture_time[i].picture != picture) {
+        return false;
+    }
+    *us = (u32) (picture_time[i].ticks[kind] * 1000000 / ps3_sys_timebase_freq());
+    return true;
 }
 
 static void time_begin(void)
@@ -108,6 +134,8 @@ static void time_begin(void)
         time_open = true;
         piece_kind[time_piece % TIMED] = (u8) time_kind;
         piece_picture[time_piece % TIMED] = flips_queued;
+        piece_frame[time_piece % TIMED] = time_frame;
+        piece_at[time_piece % TIMED] = (u32) ((u8*) ctx->current - (u8*) host);
         rsxSetTimeStamp(ctx, time_piece % TIMED * 2);
     }
 }
@@ -115,7 +143,6 @@ static void time_begin(void)
 // Without room for the command, the piece goes on into the next.
 static void time_end(void)
 {
-    static u64 last; // the end of the piece before
     static u32 slow;
     const volatile gcmReportData* report;
 
@@ -132,14 +159,23 @@ static void time_end(void)
         u64 from = report[0].timer, to = report[1].timer;
 
         // The pieces follow each other. One from before the last one's end has the start of an older piece in its place.
-        if (from < to && from >= last && to - from < 1000000000) {
-            last = to;
+        if (from < to && from >= time_last && to - from < 1000000000) {
+            time_last = to;
             to = (to - from) * ps3_sys_timebase_freq() / 1000000000;
             ps3_prof.ticks[PROF_RSX] += to;
             ps3_prof.rsx_kinds[piece_kind[time_read % TIMED]] += to;
-        } else if (from < to && from >= last && slow < 20) {
+            {
+                const u32 picture = piece_frame[time_read % TIMED], i = picture % TIMED_PICTURES;
+
+                if (picture_time[i].picture != picture) {
+                    memset(&picture_time[i], 0, sizeof(picture_time[i]));
+                    picture_time[i].picture = picture;
+                }
+                picture_time[i].ticks[piece_kind[time_read % TIMED]] += to;
+            }
+        } else if (from < to && from >= time_last && slow < 20) {
             slow++;
-            last = to;
+            time_last = to;
             ps3_log("rsxdev: %u ms for one piece of kind %u, not counted\n", (u32) ((to - from) / 1000000),
                     piece_kind[time_read % TIMED]);
         }
@@ -268,6 +304,30 @@ static void on_flip(const u32 head)
     flips_done++;
 }
 
+// The RSX's own word on what went wrong: called on a thread of the system.
+static volatile u32 errors, error_value, error_get;
+
+static void on_error(const u32 value)
+{
+    if (errors == 0) {
+        error_value = value;
+        error_get = gcmGetControlRegister()->get;
+    }
+    errors++;
+}
+
+// Where the commands behind the last labels start.
+#define MARKS 64
+static struct {
+    u32 value, at;
+} marks[MARKS];
+
+static void mark_note(void)
+{
+    marks[sync_value % MARKS].value = sync_value;
+    marks[sync_value % MARKS].at = (u32) ((u8*) ctx->current - (u8*) host);
+}
+
 void dev_debug_state(char* buf, unsigned size)
 {
     gcmControlRegister* reg = gcmGetControlRegister();
@@ -285,29 +345,66 @@ void dev_debug_state(char* buf, unsigned size)
     }
 }
 
+// The RSX fetches commands some hundred words before it does them, so GET alone does not tell what it hangs at: that lies
+// between the last label it wrote and GET. The last piece of dev_time that it began narrows it down.
+#define DUMP_WORDS 8192u
+static void tiles_log(void);
+
 bool dev_debug_dump_stall(void)
 {
-    static u32 last_get = ~0u;
+    static u32 last_get = ~0u, last_done, still;
     static bool dumped;
-    gcmControlRegister* reg = gcmGetControlRegister();
-    u32 get = reg->get, put = reg->put;
-    bool now = false;
+    const gcmControlRegister* reg = gcmGetControlRegister();
+    const u32 get = reg->get, put = reg->put, done = *(volatile u32*) gcmGetLabelAddress(LABEL_SYNC);
+    const volatile u32* w = (const volatile u32*) host;
+    const u32 ring_words = CB_SIZE / 4;
+    u32 i, k, at, n, from, piece;
+    u64 last = time_last;
 
-    if (get != put && get == last_get && !dumped && get >= 512 && get <= CB_SIZE) {
-        const volatile u32* w = (const volatile u32*) (host + get - 512);
-        int i;
-
-        dumped = true;
-        now = true;
-        for (i = 0; i < 128; i += 16) {
-            ps3_log("rsxdev: stall at %08x, commands at %08x: %08x %08x %08x %08x %08x %08x %08x %08x %08x %08x "
-                    "%08x %08x %08x %08x %08x %08x\n",
-                    get, get - 512 + 4 * i, w[i], w[i + 1], w[i + 2], w[i + 3], w[i + 4], w[i + 5], w[i + 6],
-                    w[i + 7], w[i + 8], w[i + 9], w[i + 10], w[i + 11], w[i + 12], w[i + 13], w[i + 14], w[i + 15]);
-        }
-    }
+    still = get != put && get == last_get && done == last_done ? still + 1 : 0;
     last_get = get;
-    return now;
+    last_done = done;
+    if (still < 2 || dumped || get >= CB_SIZE) {
+        return false;
+    }
+    dumped = true;
+    ps3_log("rsxdev: stall: GET %08x, PUT %08x, label %u of %u, flip %u of %u; %u errors, the first %08x at GET %08x\n", get, put,
+            done, sync_value, *(volatile u32*) gcmGetLabelAddress(LABEL_FLIP), flips_queued, errors, error_value, error_get);
+    // A piece's start is newer than the one before it as far as the RSX came; behind that lie times of an earlier round.
+    piece = time_read - 1;
+    for (i = time_read; i != time_piece; i++) {
+        const volatile gcmReportData* report = gcmGetReportDataAddress(i % TIMED * 2);
+
+        if (report[0].timer <= last) {
+            break;
+        }
+        last = report[0].timer;
+        piece = i;
+    }
+    for (i = piece - 2; (s32) (i - piece) <= 2 && (s32) (i - time_piece) <= 0; i++) {
+        ps3_log("rsxdev: stall: piece %d from the last one begun: kind %u, picture %u, commands from %08x\n", (int) (i - piece),
+                piece_kind[i % TIMED], piece_picture[i % TIMED], piece_at[i % TIMED]);
+    }
+    ps3_log("rsxdev: stall: target %ux%u, depths at %08x\n", target_w, target_h, last_depth_offset);
+    tiles_log();
+    from = marks[done % MARKS].value == done ? marks[done % MARKS].at / 4 : (get / 4 + ring_words - 1024) % ring_words;
+    n = (get / 4 + ring_words - from) % ring_words;
+    if (n > DUMP_WORDS) {
+        from = (get / 4 + ring_words - DUMP_WORDS) % ring_words;
+        n = DUMP_WORDS;
+    }
+    for (i = 0; i < n; i += 16) {
+        char line[16 * 9 + 1];
+
+        for (k = 0; k < 16; k++) {
+            at = (from + i + k) % ring_words;
+            snprintf(line + k * 9, 10, " %08x", w[at]);
+        }
+        ps3_log("rsxdev: cmd %08x:%s\n", (from + i) % ring_words * 4, line);
+        // The log goes out as single packets.
+        usleep(500);
+    }
+    return true;
 }
 
 // The picture for the SPUs, and what they share. NULL until the first dev_smooth.
@@ -618,6 +715,18 @@ static void zcull_bind(void)
                      antialias(zc_samples), GCM_ZCULL_LESS, GCM_ZCULL_LONES, GCM_SCULL_SFUNC_ALWAYS, 0, 0);
     zc_bound = r == 0;
     ps3_log("rsxdev: ZCull at %08x, %ux%u: %s (%d)\n", zc_offset, zc_w, zc_h, zc_bound ? "bound" : "failed", r);
+}
+
+static void tiles_log(void)
+{
+    u32 i;
+
+    ps3_log("rsxdev: ZCull at %08x, %ux%u: %s\n", zc_offset, zc_w, zc_h, zc_bound ? "bound" : "off");
+    for (i = 0; i < ntiles; i++) {
+        if (tiles[i].bound) {
+            ps3_log("rsxdev: tile %u at %08x, %u KB, %u samples\n", i, tiles[i].offset, tiles[i].size >> 10, tiles[i].samples);
+        }
+    }
 }
 
 void dev_target_place(u32 offset, u32 size, u32 pitch, bool depth, u32 samples)
@@ -1395,6 +1504,7 @@ void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
 void dev_barrier(void)
 {
     rsxSetWriteBackendLabel(ctx, LABEL_SYNC, ++sync_value);
+    mark_note();
     rsxSetWaitLabel(ctx, LABEL_SYNC, sync_value);
 }
 
@@ -1553,6 +1663,7 @@ void dev_flush(void)
 uint32_t dev_mark(void)
 {
     rsxSetWriteBackendLabel(ctx, LABEL_SYNC, ++sync_value);
+    mark_note();
     flush();
     return sync_value;
 }
@@ -1594,6 +1705,7 @@ static bool init_display(void)
     ps3_log("rsxdev: video %ux%u, aspect %u\n", disp_w, disp_h, disp_aspect);
     gcmSetFlipMode(GCM_FLIP_VSYNC);
     gcmSetFlipHandler(on_flip);
+    gcmSetGraphicsHandler(on_error);
     for (i = 0; i < SURFACES_FIRST; i++) {
         if (!surface_add()) {
             return false;

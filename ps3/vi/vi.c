@@ -358,7 +358,9 @@ static void heartbeat_main(void* arg)
                  ps3_diag.card_calls, ps3_diag.dvd_reads, ps3_diag.dvd_callbacks, ps3_diag.arq_posts,
                  ps3_diag.arq_callbacks);
         dev_debug_state(rsx, sizeof(rsx));
-        dev_debug_dump_stall();
+        if (dev_debug_dump_stall()) {
+            gx_rsx_check_programs();
+        }
         OSReport("heartbeat %u: %u vblanks; GP waits for %s; producer waits for ring space %u; "
                  "interrupt lock: %s, at %s; %s; %u pads, buttons %#x\n",
                  n, ps3_diag.vblanks, waits[ps3_diag.gp_wait & 3], ps3_diag.ring_space_wait,

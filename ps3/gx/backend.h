@@ -77,5 +77,8 @@ typedef struct GxRsxStats {
     u32 unsupported; // bit per feature the backend does not draw (see backend.c)
 } GxRsxStats;
 void gx_rsx_get_stats(GxRsxStats* out);
+// Logs which fragment programs in the RSX's memory are not what was written there: something else wrote over them. Slow, as the
+// PPE reads that memory; for a hang.
+void gx_rsx_check_programs(void);
 
 #endif

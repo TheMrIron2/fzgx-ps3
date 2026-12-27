@@ -1404,6 +1404,16 @@ void dev_time(bool on) {}
 
 void dev_time_kind(int kind) {}
 
+uint32_t dev_time_next(void)
+{
+    return 0;
+}
+
+bool dev_time_of(uint32_t picture, int kind, uint32_t* us)
+{
+    return false;
+}
+
 void* dev_main_alloc(u32 size)
 {
     return calloc(1, size);

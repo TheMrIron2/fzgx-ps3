@@ -66,6 +66,7 @@ typedef struct FpEntry {
     u32 offset;
     u16 regs, texcoords, texcoords4, words;
     bool depth, half; // exports the depth; its colour is a half register
+    u32 sum;          // of its words, for gx_rsx_check_programs
 } FpEntry;
 
 typedef struct VpEntry {
@@ -143,11 +144,11 @@ static struct {
     bool open, in;          // in: veil is the small picture, and draws go there
     bool busy;
     bool probe;             // this picture is drawn at the full size all the same
-    u32 heavy, age, watch;  // pictures: too long in a row; since the last probe; left to look for its time
-    u32 peak, most;         // the longest that the light took since then, and in the watch
+    u32 age, rest;          // pictures: since the last comparison; before it may start again
+    u32 picture;            // the one to compare: at the full size, and at half the size right behind or before it
+    bool asked;             // for that
     u32 solid, solid_last;  // solid draws in this picture so far, and in the one before
     u32 opens, draws;       // draws: of light in this picture
-    uint64_t light, all;    // the RSX's times (ps3_prof) at the last picture
 } soft;
 #define SOFT_STEP 2
 // What goes out of the programs, as the RSX has it, for soft_twin to put back.
@@ -643,9 +644,44 @@ static void clear_fp_cache(void)
     memo.f = NULL;
 }
 
+// The programs that are not of a draw's (fp_cache): of the copies, for example.
+static FpEntry* fp_others[24];
+
+static bool fp_whole(const FpEntry* e)
+{
+    const volatile u32* w = e->mem;
+    u32 sum = 0, i;
+
+    for (i = 0; i < e->words; i++) {
+        sum = sum * 31 + w[i];
+    }
+    return sum == e->sum;
+}
+
+void gx_rsx_check_programs(void)
+{
+    u32 checked = 0, bad = 0, i;
+
+    for (i = 0; i < FP_CACHE + 24; i++) {
+        const FpEntry* e = i < FP_CACHE ? &fp_cache[i] : fp_others[i - FP_CACHE];
+
+        if (e == NULL || !e->used) {
+            continue;
+        }
+        checked++;
+        if (!fp_whole(e) && bad++ < 20) {
+            const volatile u32* w = e->mem;
+
+            ps3_log("backend: the program at %08x, %u words%s, was written over: %08x %08x %08x %08x\n", e->offset, e->words,
+                    i < FP_CACHE ? "" : " (not a draw's)", w[0], w[1], w[2], w[3]);
+        }
+    }
+    ps3_log("backend: %u fragment programs checked, %u written over\n", checked, bad);
+}
+
 static FpEntry* fp_build(FpEntry* e, int slots)
 {
-    int words = slots < 0 ? -1 : fp_ucode(&fp_scratch, fp_words, sizeof(fp_words) / 4);
+    int i, words = slots < 0 ? -1 : fp_ucode(&fp_scratch, fp_words, sizeof(fp_words) / 4);
 
     if (words <= 0) {
         OSReport("GX RSX: fragment program generation failed (error %d)\n", fp_scratch.err);
@@ -657,6 +693,16 @@ static FpEntry* fp_build(FpEntry* e, int slots)
     }
     e->regs = (u16) fp_num_regs(&fp_scratch);
     e->words = (u16) words;
+    e->sum = 0;
+    for (i = 0; i < words; i++) {
+        e->sum = e->sum * 31 + ((const u32*) fp_words)[i];
+    }
+    for (i = 0; (e < fp_cache || e >= fp_cache + FP_CACHE) && i < 24 && fp_others[i] != e; i++) {
+        if (fp_others[i] == NULL) {
+            fp_others[i] = e;
+            break;
+        }
+    }
     e->texcoords = fp_scratch.texcoords;
     e->texcoords4 = fp_scratch.texcoords4;
     e->depth = fp_scratch.depth;
@@ -3986,63 +4032,71 @@ static void soft_choose(const GpState* s)
     }
 }
 
-// The times come some pictures late (TIME_LATE), so it starts before the pictures are late, and two in a row must be so: one
-// time can be wrong. How long the light would take at the full size cannot be told from the small one, nor from the number of
-// draws: in Fire Field 148 cover 0.4 of the screen, and a second later 157 cover 3.3. So one picture is drawn at the full size to
-// see (a probe), at times, and sooner once the light takes less than it did.
+// The times come some pictures late, so it starts before the pictures are late. Neither the small picture's time nor the number
+// of draws tells what the light would take at the full size: in Fire Field 148 draws cover 0.4 of the screen, and a second later
+// 157 cover 3.3. So one picture is drawn at the full size at times (a probe) and compared with the one before. The copy of the
+// depths and the last draw have a cost of their own, 7 ms at 1920x1080 with MSAA 4x: half the size stays only for a clear gain.
 #define SOFT_LIGHT_US 8000
 #define SOFT_PICTURE_US 14000
-#define SOFT_LEAVE_US 6000
-#define SOFT_PROBE 120 // pictures between two probes
-#define SOFT_PROBE_SOON 20
-#define SOFT_WATCH 6   // pictures after a probe within which its time is there
-
-static u32 since(uint64_t now, uint64_t* last)
-{
-    const u32 us = (u32) ((now - *last) * 1000000 / ps3_sys_timebase_freq());
-
-    *last = now;
-    return us;
-}
+#define SOFT_PROBE 60   // pictures between two comparisons
+#define SOFT_REST 60    // and before the next start, after one without a gain
+#define SOFT_GIVE_UP 12 // no time by then: it does not come any more
 
 // At the end of a picture: whether the light took the RSX long enough for the next ones.
 static void soft_picture(void)
 {
-    const u32 light = since(ps3_prof.rsx_kinds[DEV_KIND_LIGHT], &soft.light), all = since(ps3_prof.ticks[PROF_RSX], &soft.all);
-    const bool was = soft.busy;
     static u32 logged;
+    const u32 now = dev_time_next();
+    const bool was = soft.busy, probed = soft.probe;
+    u32 full = 0, half = 0, us = 0, i;
 
     soft_lay();
     soft.probe = false;
-    if (soft.watch != 0) {
-        soft.most = light > soft.most ? light : soft.most;
-        if (--soft.watch == 0) {
-            soft.busy = soft.most > SOFT_LEAVE_US;
-            soft.age = 0;
-            soft.peak = 0;
+    if (soft.rest != 0) {
+        soft.rest--;
+    }
+    if (!soft.busy) {
+        // The newest picture whose time is sure to be known.
+        for (i = 0; i < DEV_KINDS; i++) {
+            us += dev_time_of(now - 5, (int) i, &half) ? half : 0;
         }
-    } else if (soft.busy) {
-        soft.age++;
-        soft.peak = light > soft.peak ? light : soft.peak;
-        if (soft.age >= SOFT_PROBE || (soft.age >= SOFT_PROBE_SOON && light < soft.peak / 4 * 3)) {
-            soft.probe = true;
-            soft.watch = SOFT_WATCH;
-            soft.most = 0;
+        half = 0;
+        if (soft.rest == 0 && dev_time_of(now - 5, DEV_KIND_LIGHT, &full) && full > SOFT_LIGHT_US && us > SOFT_PICTURE_US) {
+            soft.busy = true;
         }
-    } else {
-        soft.heavy = light > SOFT_LIGHT_US && all > SOFT_PICTURE_US ? soft.heavy + 1 : 0;
-        soft.busy = soft.heavy == 2;
 #ifdef GX_SOFT_ALWAYS
         soft.busy = true;
 #endif
+        soft.age = 0;
+        // The first comparison comes soon.
         if (soft.busy) {
-            soft.heavy = soft.age = soft.peak = 0;
+            soft.age = SOFT_PROBE - 4;
+            soft.asked = false;
         }
+    } else if (probed) {
+        soft.picture = now;
+        soft.asked = true;
+        soft.age = 0;
+    } else if (soft.asked) {
+        soft.age++;
+        if (dev_time_of(soft.picture, DEV_KIND_LIGHT, &full) && dev_time_of(soft.picture - 1, DEV_KIND_LIGHT, &half)) {
+            soft.asked = false;
+            soft.busy = half + half / 4 < full;
+        } else if (soft.age > SOFT_GIVE_UP) {
+            soft.asked = false;
+            soft.busy = false;
+        }
+        soft.rest = soft.busy ? 0 : SOFT_REST;
+#ifdef GX_SOFT_ALWAYS
+        soft.busy = true;
+#endif
+    } else if (++soft.age >= SOFT_PROBE) {
+        soft.probe = true;
     }
-    if (soft.busy != was && logged < 200) {
+    if ((soft.busy != was || (was && full != 0)) && logged < 200) {
         logged++;
-        ps3_log("backend: light at half the size: %s, picture %u; the RSX took %u us, %u for light, in %u draws\n",
-                soft.busy ? "on" : "off", stats.presents, all, was ? soft.most : light, soft.draws);
+        ps3_log("backend: light at half the size: %s, picture %u, %u draws; it takes the RSX %u us at the full size, %u at half\n",
+                soft.busy ? "on" : "off", stats.presents, soft.draws, full, half);
     }
     soft.solid_last = soft.solid;
     soft.solid = 0;
