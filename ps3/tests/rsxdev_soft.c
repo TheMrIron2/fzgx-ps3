@@ -1445,6 +1445,11 @@ void dev_screen_size(unsigned* w, unsigned* h)
     *h = SCREEN_H;
 }
 
+bool dev_screen_wide(void)
+{
+    return true;
+}
+
 void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const DevOverlay* overlay)
 {
     char path[300];

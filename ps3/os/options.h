@@ -32,7 +32,7 @@ typedef struct Ps3Option {
     const char* label;
     const char* help[2]; // two lines, as wide as the menu
     const char* const* values;
-    int count, first; // how many values, and the one without a saved setting
+    int count, first; // how many values, and the one without a saved setting, unless the display gives it
 } Ps3Option;
 
 extern const Ps3Option ps3_options[OPT_COUNT];

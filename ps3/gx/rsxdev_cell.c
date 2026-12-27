@@ -1708,6 +1708,11 @@ void dev_screen_size(unsigned* w, unsigned* h)
     *h = disp_h;
 }
 
+bool dev_screen_wide(void)
+{
+    return disp_aspect == VIDEO_ASPECT_16_9;
+}
+
 void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const DevOverlay* overlay)
 {
     float tv_aspect = disp_aspect == VIDEO_ASPECT_16_9 ? 16.0f / 9.0f : 4.0f / 3.0f;

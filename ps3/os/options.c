@@ -10,6 +10,7 @@
 #include "../gx/backend.h"
 #include "../gx/fe.h"
 #include "../gx/gp.h"
+#include "../gx/rsxdev.h"
 #include "../include/gx_pipe.h"
 #include "sys.h"
 
@@ -24,6 +25,7 @@ static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const off_on[] = { "Off", "On" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
+    // The first values of these two are the display's: first_value.
     [OPT_RESOLUTION] = { "resolution", "Resolution",
                          { "What the game is drawn at.", "" }, resolutions, 3, 0 },
     [OPT_ASPECT] = { "aspect", "Aspect ratio",
@@ -63,6 +65,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
 };
 
 static volatile int value[OPT_COUNT];
+// Set by the player, now or before. Only these are saved, so that the others follow the display and newer versions.
+static bool chosen[OPT_COUNT];
 static bool loaded;
 
 // The number of a word "<key>=<number>", or -1.
@@ -79,6 +83,21 @@ static int find(const char* text, const char* key)
     return -1;
 }
 
+// The PS3 shows the best mode that its owner has allowed in its display settings. The game is drawn for it.
+static int first_value(int option)
+{
+    unsigned w, h;
+
+    dev_screen_size(&w, &h);
+    if (h != 0 && option == OPT_RESOLUTION) {
+        return h >= 1080 ? GX_RSX_1920X1080 : h >= 720 ? GX_RSX_1280X720 : GX_RSX_640X448;
+    }
+    if (h != 0 && option == OPT_ASPECT) {
+        return dev_screen_wide();
+    }
+    return ps3_options[option].first;
+}
+
 static void load(void)
 {
     char text[384];
@@ -89,7 +108,8 @@ static void load(void)
         const Ps3Option* o = &ps3_options[i];
         int v = any ? find(text, o->key) : -1;
 
-        v = v < 0 || v >= o->count ? o->first : v;
+        chosen[i] = v >= 0 && v < o->count;
+        v = chosen[i] ? v : first_value(i);
         value[i] = v;
         OSReport("option: %s %s\n", o->key, o->values[v]);
     }
@@ -107,16 +127,19 @@ int ps3_option(int option)
 void ps3_option_set(int option, int v)
 {
     value[option] = v;
+    chosen[option] = true;
     OSReport("option: %s %s\n", ps3_options[option].key, ps3_options[option].values[v]);
 }
 
 void ps3_options_save(void)
 {
-    char text[384];
+    char text[384] = "";
     int i, n = 0;
 
     for (i = 0; i < OPT_COUNT; i++) {
-        n += snprintf(text + n, sizeof(text) - (size_t) n, "%s%s=%d", i != 0 ? " " : "", ps3_options[i].key, value[i]);
+        if (chosen[i]) {
+            n += snprintf(text + n, sizeof(text) - (size_t) n, "%s%s=%d", n != 0 ? " " : "", ps3_options[i].key, value[i]);
+        }
     }
     if (!ps3_sys_setting_write("options", text)) {
         OSReport("option: the settings could not be written\n");

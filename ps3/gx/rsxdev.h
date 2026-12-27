@@ -270,6 +270,8 @@ void dev_set_present_programs(const uint32_t (*vp)[4], uint32_t vp_n, uint32_t v
                               uint32_t fp_offset, uint32_t fp_regs, uint16_t fp_texcoords, bool fp_half);
 // The pixels of the screen that the presents fill.
 void dev_screen_size(unsigned* w, unsigned* h);
+// Whether the display is 16:9.
+bool dev_screen_wide(void);
 // A picture over the presented one, centred or in the upper left corner, a pixel of the screen each: A8R8G8B8 in main
 // memory, w a multiple of 16, at most DEV_OVERLAY_BYTES. The device copies them when serial changes.
 #define DEV_OVERLAY_BYTES (5u << 19)

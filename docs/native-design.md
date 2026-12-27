@@ -137,7 +137,7 @@ The menu, Antialiasing: MSAA 2x (the default at every resolution), MLAA and Off.
 
 ## 4:3 and 16:9 at any resolution
 
-Aspect ratio in the port's Graphics menu, 16:9 by default. The game's own Screen Mode in OPTIONS changes the same setting. The RSX draws only the pixels of the shape, one for one with the display's, with black bars beside a 4:3 picture:
+Aspect ratio in the port's Graphics menu. A first start takes the resolution and the shape of the mode that the PS3 shows, which is the best one that its display settings allow. Only what the player then sets is saved. The game's own Screen Mode in OPTIONS changes the same setting. The RSX draws only the pixels of the shape, one for one with the display's, with black bars beside a 4:3 picture:
 
 | Resolution | 4:3 | 16:9 |
 |---|---|---|
