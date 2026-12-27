@@ -1916,6 +1916,11 @@ void fn_10_12D8(void) {
     fn_1_12F1E8(360);
     previous = lbl_1_bss_8B3A0.unk_2;
     lbl_1_bss_8B3A0.flags &= 0xFFFFFFFB;
+#ifdef TARGET_PS3 /* AX leaves its own modes, 9 and 10, which GX's menu does not show */
+    if (previous > 8 && !(flags & 0x40000000)) {
+        previous = -1;
+    }
+#endif
     if (previous != -1) {
         lbl_1_bss_8B3A0.courses[lbl_1_bss_962 - 14].unk_0[0].value = previous;
     }

@@ -6735,6 +6735,11 @@ void fn_1_36330(void) {
     } else {
         lbl_1_bss_26C3C = 0x630000;
     }
+#ifdef TARGET_PS3 /* AX races as the title's demos do, which no player pauses: its menu's Settings needs what a race has */
+    if (lbl_1_bss_8B3A0.flags & 0x40000000) {
+        lbl_1_bss_26C3C = 0xA00000;
+    }
+#endif
     lbl_1_bss_26C40 = (u32)fn_1_4630(__OSCurrHeap, lbl_1_bss_26C3C, "game.c", VERSION_SELECT(6596, 6609, 6549));
     heap = lbl_1_bss_25CCC =
         fn_80008F88(lbl_1_bss_26C40, lbl_1_bss_26C40 + lbl_1_bss_26C3C);

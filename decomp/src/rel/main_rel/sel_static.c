@@ -454,6 +454,13 @@ void fn_1_12B5B4(s16 arg0, s16 arg1)
 
 #define WRAP(v) ((v) > 3 ? 0 : ((v) < 0 ? 3 : (v)))
 
+#ifdef TARGET_PS3 /* L and R change the colour in AX as in GX; the arcade has other buttons for it */
+#define COLOR_BUTTON(bit, trigger) \
+    (PAD_BIT(lbl_1_bss_9F8[idx].pressed.analog, bit) || PAD_BIT(lbl_1_bss_9F8[idx].repeat.analog, trigger))
+#else
+#define COLOR_BUTTON(bit, trigger) PAD_BIT(lbl_1_bss_9F8[idx].pressed.analog, bit)
+#endif
+
 void fn_1_12B664(s16 idx, RaceSelect *obj, MachinePlayerState *slots)
 {
     u32 mask;
@@ -477,11 +484,11 @@ void fn_1_12B664(s16 idx, RaceSelect *obj, MachinePlayerState *slots)
                 sel = i;
             }
         }
-        if (PAD_BIT(lbl_1_bss_9F8[idx].pressed.analog, 4)) {
+        if (COLOR_BUTTON(4, 8)) {
             t = sel + 1;
             sel = WRAP(t);
             sound_se_play(0xA9010000);
-        } else if (PAD_BIT(lbl_1_bss_9F8[idx].pressed.analog, 5)) {
+        } else if (COLOR_BUTTON(5, 9)) {
             t = sel - 1;
             sel = WRAP(t);
             sound_se_play(0xA9010000);
