@@ -3,7 +3,7 @@
 #include <malloc.h>
 #include <pthread.h>
 
-#include "../gx/fe_unseen.h"
+#include "../gx/fe_sort.h"
 #include "../gx/pool.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
@@ -584,6 +584,126 @@ static void test_unseen(void)
     check_eq("both kinds of boxes", unseen > 10000 && visible > 10000, true);
 }
 
+// Random boxes, hollow or not, turned and scaled, near the eye or around it: no point of one is outside of its range. And parts that may
+// change places are farther apart than the depth buffer rounds.
+static void test_ranges(void)
+{
+    u32 seed = 11, k, i, j, n, wrong = 0, apart = 0, around = 0, order = 0, swaps = 0;
+
+    for (k = 0; k < 100000; k++) {
+        const float far = rndf(&seed, 0, 1) < 0.5f ? 50.0f : 20000.0f, turn = rndf(&seed, 0, 6.28f), lean = rndf(&seed, 0, 6.28f);
+        const float c = cosf(turn), s = sinf(turn), a = cosf(lean), b = sinf(lean), hollow = rndf(&seed, 0, 1) < 0.5f ? rndf(&seed, 0, 1) : 0.0f;
+        const float r[9] = { c, -s * a, s * b, s, c * a, -c * b, 0, b, a };
+        const bool bent = rndf(&seed, 0, 1) < 0.1f;
+        float center[3], half[3], scale[3], mf[12];
+        u32 m[12];
+        FePart got;
+
+        for (j = 0; j < 3; j++) {
+            scale[j] = (j != 0 && k % 3 != 0 ? scale[0] : rndf(&seed, 0.1f, 3)) * (j == 2 && k % 5 == 0 ? -1.0f : 1.0f);
+            center[j] = rndf(&seed, -far, far) * 0.3f;
+            half[j] = rndf(&seed, 0, far * 0.4f);
+        }
+        for (i = 0; i < 12; i++) {
+            mf[i] = i % 4 == 3 ? rndf(&seed, -far, far) * (k % 2 ? 0.1f : 2.0f) : r[i / 4 * 3 + i % 4] * scale[i % 4] + (bent ? rndf(&seed, -1, 1) : 0.0f);
+        }
+        // Often the eye is near the middle.
+        for (i = 0; i < 3 && k % 4 == 1; i++) {
+            mf[4 * i + 3] = rndf(&seed, -far, far) * 0.02f - mf[4 * i] * center[0] - mf[4 * i + 1] * center[1] - mf[4 * i + 2] * center[2];
+        }
+        for (i = 0; i < 12; i++) {
+            m[i] = f2u(mf[i]);
+        }
+        fe_part(&got, center, half, hollow * fmaxf(half[0], fmaxf(half[1], half[2])), m);
+        for (n = 0; n < 40; n++) {
+            double at[3], off = 0, d = 0;
+
+            for (j = 0; j < 3; j++) {
+                at[j] = half[j] * (n < 8 ? ((n >> j) & 1 ? 1.0 : -1.0) : (double) rndf(&seed, -1, 1));
+                off += at[j] * at[j];
+            }
+            if (sqrt(off) < hollow * fmaxf(half[0], fmaxf(half[1], half[2]))) {
+                continue;
+            }
+            for (i = 0; i < 3; i++) {
+                double e = mf[4 * i + 3];
+
+                for (j = 0; j < 3; j++) {
+                    e += (double) mf[4 * i + j] * (center[j] + at[j]);
+                }
+                d += e * e;
+            }
+            d = sqrt(d);
+            wrong += d < got.near || d > got.far;
+        }
+        apart += got.near > 0.0f;
+        around += got.near > 0.0f && hollow > 0.0f && k % 4 == 1;
+    }
+    // Two parts that are apart: no two of their points on one line from the eye have the same depth of 24 bits. Such points are found
+    // by taking one of each part and moving them onto each other's line where they are near each other.
+    for (k = 0; k < 300000; k++) {
+        const float zn = rndf(&seed, 0.05f, 2), zf = rndf(&seed, 200, 40000), size = rndf(&seed, 1, 1) * rndf(&seed, 1, zf * 0.3f);
+        const double top = 16777215.0, p4 = -zn / ((double) zf - zn), p5 = -(double) zf * zn / ((double) zf - zn);
+        u32 xf[0x58] = { 0 };
+        float center[2][3], half[2][3], mf[2][12];
+        FePart p[2];
+        FeDepths d;
+
+        xf[0x24] = f2u((float) p4);
+        xf[0x25] = f2u((float) p5);
+        xf[0x1C] = f2u((float) top);
+        for (i = 0; i < 2; i++) {
+            const float turn = rndf(&seed, 0, 6.28f), c = cosf(turn), s = sinf(turn);
+            const float r[9] = { c, 0, s, 0, 1, 0, -s, 0, c };
+            u32 m[12];
+
+            for (j = 0; j < 12; j++) {
+                mf[i][j] = j % 4 == 3 ? (j / 4 == 2 ? -rndf(&seed, 0, zf * 0.5f) : rndf(&seed, -size, size)) : r[j / 4 * 3 + j % 4];
+                // The second is near the first.
+                mf[i][j] = i == 1 && j % 4 == 3 ? mf[0][j] + rndf(&seed, -size, size) * 1.5f : mf[i][j];
+                m[j] = f2u(mf[i][j]);
+            }
+            for (j = 0; j < 3; j++) {
+                center[i][j] = 0.0f;
+                half[i][j] = k % 3 == 0 && j == 1 ? 0.0f : rndf(&seed, 0, size);
+            }
+            fe_part(&p[i], center[i], half[i], 0.0f, m);
+        }
+        if (!fe_depths(&d, xf) || !fe_apart(&d, &p[0], &p[1])) {
+            continue;
+        }
+        swaps++;
+        for (n = 0; n < 16; n++) {
+            double at[2][3] = { { 0 } }, z[2], off = 0, reach = 0;
+
+            for (i = 0; i < 2; i++) {
+                double b[3];
+
+                for (j = 0; j < 3; j++) {
+                    b[j] = half[i][j] * (n < 8 ? ((n >> j) & 1 ? 1.0 : -1.0) : (double) rndf(&seed, -1, 1));
+                }
+                for (j = 0; j < 3; j++) {
+                    at[i][j] = mf[i][4 * j] * b[0] + mf[i][4 * j + 1] * b[1] + mf[i][4 * j + 2] * b[2] + mf[i][4 * j + 3];
+                }
+                z[i] = -at[i][2];
+            }
+            if (z[0] <= 0 || z[1] <= 0 || z[0] > zf || z[1] > zf) {
+                continue;
+            }
+            // How far apart points of these two depths would be with the same number: both must be farther apart than that.
+            for (j = 0; j < 3; j++) {
+                off += (at[0][j] - at[1][j]) * (at[0][j] - at[1][j]);
+            }
+            reach = 2.0 * z[0] * z[1] / (top * -p5);
+            order += sqrt(off) < reach;
+        }
+    }
+    printf("parts: of 100000 boxes %u are apart from the eye, %u around it; of 300000 pairs %u may change places\n", apart, around, swaps);
+    check_eq("points outside of their range", wrong, 0);
+    check_eq("parts that may change places but can meet", order, 0);
+    check_eq("all kinds of ranges", apart > 10000 && around > 500 && swaps > 10000, true);
+}
+
 int main(void)
 {
     pthread_t dog;
@@ -616,6 +736,7 @@ int main(void)
     test_stream();
     test_pool();
     test_unseen();
+    test_ranges();
     gp_get_stats(&st);
     printf("GP: %u commands, %u draws, %u vertices, %u display lists\n", st.commands, st.draws, st.vertices,
            st.display_lists);

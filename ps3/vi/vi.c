@@ -183,6 +183,23 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
             last_lists = lists;
             last_unseen = unseen;
         }
+        {
+            static u32 last_held, last_why[FE_WHYS];
+            u32 held, why[FE_WHYS], pictures = rs->presents - last_presents;
+
+            if (fe_sorted(&held, why)) {
+                for (i = 0; i < FE_WHYS; i++) {
+                    u32 w = why[i];
+
+                    why[i] = (w - last_why[i]) * 10 / pictures;
+                    last_why[i] = w;
+                }
+                OSReport("heartbeat %u: far parts last: %u a picture; ended, in ten pictures, by clear %u, no box %u, view %u, stream %u, "
+                         "effect %u, near %u, full %u, pause %u, other %u\n", n, (held - last_held) / pictures, why[0], why[1], why[2],
+                         why[3], why[4], why[5], why[6], why[7], why[8]);
+                last_held = held;
+            }
+        }
     }
     last_tev_setups = ps3_prof.tev_setups;
     last_tev_builds = ps3_prof.tev_builds;

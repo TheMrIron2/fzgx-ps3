@@ -16,7 +16,7 @@
 #include "../os/udplog.h"
 #include "cut.h"
 #include "fe.h"
-#include "fe_unseen.h"
+#include "fe_sort.h"
 #include "fpgen.h"
 #include "rsxdev.h"
 #include "tevgen.h"
@@ -464,12 +464,25 @@ static const EfbSize efb_sizes[][2] = {
 // the EFB's colours and depths are at its start, else the depths of the plain EFB. The rest is on loan to the pool of surfaces.
 static struct {
     bool on, due; // due: wanted, but the surfaces are still in use
+    bool adapt; // GX_RSX_ADAPT: nothing is on loan, so the samples can change between any two pictures
     u8 across, down; // the samples of a pixel as texels, 1 and 1 when off
     u8 samples;
     void* mem;
     u32 offset, size; // size: of the colours, and of the depths behind them
+    u32 since; // stats.xfb_copies at the last change
 } multi = { .samples = 1, .across = 1, .down = 1 };
 static u32 multi_tries;
+// With GX_RSX_MULTI too, the RSX has softened the edges at two samples already when the SPUs get the 3D. From there to the
+// picture's copy the EFB is a plain one (flat_begin, flat_end): the flat part needs no samples, and the finished picture then goes to the
+// screen as it is, so the samples are averaged once a picture, as without the SPUs.
+static struct {
+    bool on;
+    void* depth; // a surface of the pool, kept; NULL: none yet
+    u32 depth_offset;
+    DevTarget samples; // efb_target of the picture with samples
+    u8 across, down;
+    u32 draws, deep, pictures; // for the log: the draws that need depths, which are not the 3D's
+} flat;
 #define MULTI_BYTES (80u << 20) // two targets of 16384 bytes a line and 2560 lines
 #define SURFACE_BYTES ((DEV_SURFACE_PITCH * DEV_SURFACE_LINES + 0xFFFFu) & ~0xFFFFu)
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448][0];
@@ -3227,6 +3240,10 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
 #endif
     dev_time_kind(draw_kind());
     before_rsx_draw();
+    if (flat.on) {
+        flat.draws++;
+        flat.deep += memo.depth_test && memo.depth_func != DEV_FUNC_NEVER + 7; // always
+    }
     if (memo.dst_mode == DST_TWO_PASSES && (memo.dst_one || memo.dst_cover)) {
         // The program's own alpha of 1 is the constant 255, or the program has the constant instead: no blend at all.
         int set = !memo.dst_one ? ONE_COVER : memo.dst_put ||
@@ -4639,12 +4656,77 @@ static u32 colours_one(const VtxLayout* l, const u8* verts, u32 count)
     return one[0] | one[1] << 1;
 }
 
+// The distance of p from the triangle abc, squared (the nearest point is a corner, on a side, or inside).
+static float off_triangle(const float p[3], const float a[3], const float b[3], const float c[3])
+{
+    const float* at[3] = { a, b, c };
+    float n[3], e[3][3], best = 1e30f, nn = 0.0f, d = 0.0f;
+    int i, k, inside = 1;
+
+    for (i = 0; i < 3; i++) {
+        for (k = 0; k < 3; k++) {
+            e[i][k] = at[(i + 1) % 3][k] - at[i][k];
+        }
+    }
+    for (k = 0; k < 3; k++) {
+        n[k] = e[0][(k + 1) % 3] * e[1][(k + 2) % 3] - e[0][(k + 2) % 3] * e[1][(k + 1) % 3];
+        nn += n[k] * n[k];
+        d += n[k] * (p[k] - a[k]);
+    }
+    for (i = 0; i < 3; i++) {
+        float ee = 0.0f, t = 0.0f, side = 0.0f, dd = 0.0f;
+
+        for (k = 0; k < 3; k++) {
+            const float q = p[k] - at[i][k], x = n[(k + 1) % 3] * e[i][(k + 2) % 3] - n[(k + 2) % 3] * e[i][(k + 1) % 3];
+
+            ee += e[i][k] * e[i][k];
+            t += q * e[i][k];
+            side += q * x;
+        }
+        inside = inside && side >= 0.0f;
+        t = ee > 0.0f ? t / ee : 0.0f;
+        t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+        for (k = 0; k < 3; k++) {
+            const float q = p[k] - at[i][k] - t * e[i][k];
+
+            dd += q * q;
+        }
+        best = dd < best ? dd : best;
+    }
+    return inside && nn > 0.0f && d * d / nn < best ? d * d / nn : best;
+}
+
+// How near a triangle of e comes to the middle of its box, for fe_sort.h: 0 to 1023 of 1024 parts of the longest side's half.
+static u32 vc_hollow(const VtxLayout* l, const VcEntry* e, const u8* verts, const FeBox* b, u32 count, u32 type)
+{
+    const u16* idx = (const u16*) (verts + e->idx_at);
+    const float longest = b->half[0] > b->half[1] ? b->half[0] : b->half[1], half = b->half[2] > longest ? b->half[2] : longest;
+    float best = half * half;
+    u32 i, j, k;
+
+    for (i = 0; i + 3 <= e->nidx && best > 0.0f; i += 3) {
+        float p[3][3] = { { 0 } }, d;
+
+        for (j = 0; j < 3; j++) {
+            const u8* at = verts + idx[i + j] * l->out_size + l->attr[VA_POS].offset;
+
+            for (k = 0; k < 3 && k < (l->pos3 ? 3u : 2u) && k < count; k++) {
+                p[j][k] = (type == VTX_F32 ? ((const float*) at)[k] : (float) ((const s16*) at)[k]) * l->dq[0];
+            }
+        }
+        d = off_triangle(b->center, p[0], p[1], p[2]);
+        best = d < best ? d : best;
+    }
+    return half > 0.0f ? (u32) (sqrtf(best) / half * 1023.0f) & FE_BOX_HOLLOW_MASK : 0;
+}
+
 // The box of e's positions, for the command reader: with it, a list with nothing in the picture does not come here.
 static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, const u8* verts)
 {
     const u32 count = l->attr[VA_POS].count, type = l->attr[VA_POS].type;
     float lo[3] = { 0 }, hi[3] = { 0 };
     FeBox b = { e->paddr, e->size };
+    const u8* const all = verts;
     u32 i, k;
 
     // Lines and points are wider than their positions.
@@ -4676,6 +4758,10 @@ static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, c
         b.center[k] = (lo[k] + hi[k]) * 0.5f;
         // A little more than the rounding of the two.
         b.half[k] = (hi[k] - lo[k]) * 0.500001f + fabsf(b.center[k]) * 1e-6f;
+    }
+    // With more matrices each part has a middle of its own.
+    if ((b.matrices & (b.matrices - 1)) == 0) {
+        b.matrices |= vc_hollow(l, e, all, &b, count, type) << FE_BOX_HOLLOW_SHIFT;
     }
     b.format = fe_format(s->vcd_lo, s->vcd_hi, s->vat_a[e->vat], s->vat_b[e->vat], s->vat_c[e->vat]);
     b.stride_vat = e->vat;
@@ -5002,6 +5088,10 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     draw_col_one = e->col_one;
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
     watch_draw(s, e, l != NULL);
+    if (gp_list_ask != 0) {
+        fe_tell(gp_list_ask, l != NULL && (!memo.blend_on || memo.blend_off ||
+                                           (memo.dst_mode == DST_TWO_PASSES && memo.dst_one && memo.blend_over)));
+    }
     if (l == NULL) {
         not_drawn(e->ndraws);
         return true;
@@ -5194,6 +5284,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     // Of a pixel's depths, the first.
     const float left = depth && multi.across == 2 ? (float) sx - 0.25f : (float) sx;
     const float top = depth && multi.down == 2 ? (float) sy - 0.25f : (float) sy;
+    const float lines = (float) (efb_target.top != 0 ? efb_target.height - efb_target.top : efb->height);
     DevTexture t;
     int i;
 
@@ -5203,7 +5294,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
     t.pitch = efb_target.color_pitch;
     t.width = (u16) (efb->width * multi.across);
-    t.height = (u16) (efb->height * multi.down);
+    t.height = (u16) (efb_target.top != 0 ? efb_target.height - efb_target.top : efb->height * multi.down);
     t.levels = 1;
     t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
     // Depth bytes cannot be filtered.
@@ -5218,8 +5309,8 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
         }
     }
     dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    pass_quad(dst, &t, left / efb->width, top / efb->height, (left + (float) sw) / efb->width,
-              (top + (float) sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
+    pass_quad(dst, &t, left / efb->width, (top - efb_target.top) / lines, (left + (float) sw) / efb->width,
+              (top - efb_target.top + (float) sh) / lines, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
     efb_bound = false;
     copies_unread = true;
 }
@@ -5350,6 +5441,154 @@ static struct {
     u32 at; // stats.xfb_copies when it was made
 } scene;
 
+// The colours of the EFB with samples, averaged, become the plain EFB.
+static bool flat_begin(void)
+{
+    u32 offset;
+    void* mem;
+    // The lines that are shown.
+    const u32 lines = efb_line(448);
+    DevTarget t = { 0, EFB_PITCH, 0, 0, efb->width, (u16) lines };
+
+    if (flat.depth == NULL) {
+        flat.depth = dev_surface_take(&flat.depth_offset);
+    }
+    mem = dev_surface_take(&offset);
+    if (flat.depth == NULL || mem == NULL) {
+        return false;
+    }
+    // All that waits is for the EFB with samples.
+    wipes_due(0, 0, DEV_SURFACE_PITCH, DEV_SURFACE_PITCH);
+    // The 3D's depths, while they are the EFB's.
+    peek_copy(lines);
+    t.color_offset = offset;
+    copy_pass(&t, 0, 0, efb->width, lines, &plain, false, false);
+    dev_barrier();
+    flat.samples = efb_target;
+    flat.across = multi.across;
+    flat.down = multi.down;
+    flat.on = true;
+    multi.on = false;
+    multi.across = multi.down = 1;
+    efb_color = mem;
+    efb_target.color_offset = offset;
+    efb_target.depth_offset = flat.depth_offset;
+    efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
+    efb_target.samples = 1;
+    wipe_add(WIPE_DEPTH, 0, 0, efb->width, efb->height, 0xFFFFFF);
+    fp_current = NULL;
+    tex_forget();
+    return true;
+}
+
+// The picture is copied: the next one is drawn with samples.
+static void flat_end(void)
+{
+    if (!flat.on) {
+        return;
+    }
+    dev_surface_give(efb_target.color_offset);
+    wipes[WIPE_COLOR].n = wipes[WIPE_DEPTH].n = 0;
+    efb_target = flat.samples;
+    efb_color = multi.mem;
+    multi.on = true;
+    multi.across = flat.across;
+    multi.down = flat.down;
+    flat.on = false;
+    efb_bound = false;
+    memo.state_ok = false;
+    efb_touch(0, 0, efb->width, efb->height);
+    if (++flat.pictures % 600 == 0) {
+        ps3_log("backend: %u pictures with a plain flat part: %u draws in it, %u with depths\n", flat.pictures, flat.draws, flat.deep);
+    }
+}
+
+static void flat_drop(void)
+{
+    if (flat.depth != NULL && !flat.on) {
+        dev_surface_give(flat.depth_offset);
+        flat.depth = NULL;
+    }
+}
+
+// ps3_gx_aside: small pictures that the game draws into a corner of the EFB, copies to textures and clears again: the pilots' faces, six in
+// each picture of a race. In an EFB with more samples each of those copies takes the RSX some 0.25 ms at 1920x1080. So the corner is
+// then memory of its own with one sample, and the copies, at half the size, take the mean of four pixels as they do without samples.
+#define ASIDE_LINES 320
+#define ASIDE_BYTES ((ASIDE_LINES + 64) * EFB_PITCH) // the RSX clears whole blocks of lines
+static struct {
+    bool on;
+    void* mem;
+    u32 offset;
+    DevTarget efb;
+    u8 across, down;
+    int box[4]; // efb_box
+    struct {
+        Wipe r[WIPES];
+        int n;
+    } wipes[2];
+    struct {
+        bool seen;
+        int x0, y0, x1, y1;
+        u32 argb, z;
+    } last; // the last clear
+} aside;
+
+static void aside_set(GpState* s, bool on)
+{
+    int off[2], y0, y1;
+
+    batch_flush();
+    if (on == aside.on) {
+        return;
+    }
+    if (on) {
+        scissor_offset(s, &off[0], &off[1]);
+        y0 = (int) (s->bp[0x20] & 0x7FF) - off[1];
+        y1 = (int) (s->bp[0x21] & 0x7FF) + 1 - off[1];
+        if (!multi.on || aside.mem == NULL || y0 < 0 || y1 > EFB_HEIGHT || y1 <= y0) {
+            return;
+        }
+        y0 = (int) efb_line((u32) y0);
+        y1 = (int) efb_line((u32) y1);
+        if (y1 - y0 > ASIDE_LINES) {
+            return;
+        }
+        _Static_assert(sizeof(aside.wipes) == sizeof(wipes), "a copy of the clears that wait");
+        memcpy(&aside.wipes, &wipes, sizeof(wipes));
+        memcpy(aside.box, efb_box, sizeof(aside.box));
+        aside.efb = efb_target;
+        aside.across = multi.across;
+        aside.down = multi.down;
+        aside.last.seen = false;
+        wipes[WIPE_COLOR].n = wipes[WIPE_DEPTH].n = 0;
+        efb_target.color_offset = aside.offset;
+        efb_target.top = (u16) y0;
+        efb_target.height = (u16) y1;
+        efb_target.depth_offset = efb_target.color_offset + ASIDE_BYTES;
+        efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
+        efb_target.samples = 1;
+        multi.on = false;
+        multi.across = multi.down = 1;
+    } else {
+        efb_target = aside.efb;
+        multi.on = true;
+        multi.across = aside.across;
+        multi.down = aside.down;
+        memcpy(&wipes, &aside.wipes, sizeof(wipes));
+        memcpy(efb_box, aside.box, sizeof(aside.box));
+    }
+    aside.on = on;
+    efb_bound = false;
+    memo.state_ok = false;
+    if (!on && aside.last.seen) {
+        wipe_add(WIPE_DEPTH, aside.last.x0, aside.last.y0, aside.last.x1, aside.last.y1, aside.last.z);
+        wipe_add(WIPE_COLOR, aside.last.x0, aside.last.y0, aside.last.x1, aside.last.y1, aside.last.argb);
+        efb_cleared((u32) aside.last.x0, (u32) aside.last.y0, (u32) (aside.last.x1 - aside.last.x0),
+                    (u32) (aside.last.y1 - aside.last.y0), aside.last.argb, false);
+    }
+}
+
 // How long the SPUs may take: nearly a picture while the RSX goes on, and less where it waits for them.
 enum { SMOOTH_US = 13000 };
 
@@ -5373,13 +5612,20 @@ static void scene_end(GpState* s)
     (void) s;
     batch_flush();
     // A flat picture has nothing to smooth, and need not come later.
-    if (!(ways & GX_RSX_SMOOTH) || multi.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
+    if (!(ways & GX_RSX_SMOOTH) || !multi.on) {
+        flat_drop();
+    }
+    if (!(ways & GX_RSX_SMOOTH) || flat.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
         return;
     }
     // A scene of some pictures ago would flash up.
     if (scene.mem != NULL && (scene.width != efb->width || scene.height != height || scene.at + 1 != stats.xfb_copies)) {
         scene_drop();
+    }
+    if (multi.on && !flat_begin()) {
+        scene_drop();
+        return;
     }
     wipes_due(0, 0, efb->width, height);
     dev_time_kind(DEV_KIND_COPY);
@@ -5450,7 +5696,42 @@ static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
     return *pitch * ((e->height + 63u) & ~63u) * (samples / 2);
 }
 
-// Nothing is on loan (multi_ready).
+// GX_RSX_ADAPT: how many samples the next picture gets. Four take the RSX a third more than two in the benchmark at 1920x1080, and 1.14 times
+// as much without the mean of the samples, which is 4.1 and 1.9 ms there. Fewer at once when a picture was near the limit, and
+// more only after two seconds in which each would have had time for them.
+#define ADAPT_MOST 15000 // us, of 16,683
+#define ADAPT_BACK 13300
+#define ADAPT_CALM 120
+static u32 multi_adapt(void)
+{
+    static u32 last, calm, changes, low_pictures, pictures;
+    u32 picture, us = dev_picture_us(&picture), age = stats.xfb_copies - multi.since;
+
+    pictures++;
+    low_pictures += multi.samples == 2;
+    if (pictures % 1800 == 0) {
+        ps3_log("backend: samples by load: %u changes, %u of %u pictures with two\n", changes, low_pictures, pictures);
+    }
+    // The first ones known after a change are from before it.
+    if (us == 0 || picture == last || age < 6) {
+        return multi.samples == 2 ? 2 : 4;
+    }
+    last = picture;
+    if (multi.samples != 2) {
+        calm = 0;
+        changes += us > ADAPT_MOST;
+        return us > ADAPT_MOST ? 2 : 4;
+    }
+    calm = (us > 1900 ? us - 1900 : 0) * 5 / 4 + 4100 < ADAPT_BACK ? calm + 1 : 0;
+    if (calm < ADAPT_CALM) {
+        return 2;
+    }
+    calm = 0;
+    changes++;
+    return 4;
+}
+
+// Nothing is on loan (multi_ready), or the samples change by load.
 static void multi_change(u32 samples)
 {
     u32 pitch;
@@ -5474,7 +5755,9 @@ static void multi_change(u32 samples)
         dev_target_place(efb_target.color_offset, multi.size, pitch, false, samples);
         dev_target_place(efb_target.depth_offset, multi.size, pitch, true, samples);
         efb_target.color_pitch = efb_target.depth_pitch = pitch;
-        multi_lend(multi.size * 2);
+        if (!multi.adapt) {
+            multi_lend(multi.size * 2);
+        }
     } else {
         dev_target_place(multi.offset, SURFACE_BYTES, EFB_PITCH, true, 1);
         multi_lend(SURFACE_BYTES);
@@ -5483,6 +5766,7 @@ static void multi_change(u32 samples)
         efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
     }
     efb_target.samples = (u16) samples;
+    multi.since = stats.xfb_copies;
     ps3_log("backend: samples a pixel: %u, after %u pictures\n", samples, multi_tries);
 }
 
@@ -5497,6 +5781,7 @@ static bool multi_ready(void)
         multi_tries = 0;
     }
     scene_drop();
+    flat_drop();
     while (surface_settle(true)) {
         memo.state_ok = false;
     }
@@ -5524,12 +5809,27 @@ static void efb_change(void)
 {
     unsigned w = ways_wanted;
     const bool resized = efb != efb_wanted;
-    const u32 samples = !(w & GX_RSX_MULTI) ? 1 : (w & GX_RSX_MULTI4) ? 4 : 2;
-    const bool multi_new = samples != multi.samples || (resized && samples > 1);
+    const bool adapt = (w & GX_RSX_ADAPT) && (w & GX_RSX_MULTI4) && (w & GX_RSX_MULTI);
+    const u32 samples = !(w & GX_RSX_MULTI) ? 1 : adapt && multi.adapt && !resized ? multi_adapt() : (w & GX_RSX_MULTI4) ? 4 : 2;
+    const bool multi_new = samples != multi.samples || (resized && samples > 1) || adapt != multi.adapt;
 
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;
+    }
+    if (adapt && multi.adapt && !resized && ways == w) {
+        if (multi_new) {
+            // The memory is all here, and the clears that wait stay: the game's last one is the ground of the next picture.
+            multi_change(samples);
+            dev_zcull(efb_target.depth_offset, efb->width, efb->height, samples);
+            dev_target(&efb_target);
+            efb_bound = true;
+            memo.state_ok = false;
+            dev_scissor(0, 0, efb->width, efb->height);
+            dev_color_mask(true, true);
+            dev_clear(true, true, true, efb_base, 0xFFFFFF);
+        }
+        return;
     }
     if (multi_new && !multi_ready()) {
         // All of it in one of the next pictures.
@@ -5563,6 +5863,7 @@ static void efb_change(void)
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);
     efb = efb_wanted;
     if (multi_new) {
+        multi.adapt = adapt;
         multi_change(samples);
     }
     if (resized || multi_new) {
@@ -5721,6 +6022,15 @@ static void efb_clear(const GpState* s, int x0, int y0, int x1, int y1, u32 argb
     const u32 cm0 = s->bp[0x41];
     const bool rgb = (cm0 >> 3) & 1, alpha = ((cm0 >> 4) & 1) || !efb_has_alpha(s);
 
+    if (aside.on) {
+        aside.last.seen = true;
+        aside.last.x0 = x0;
+        aside.last.y0 = y0;
+        aside.last.x1 = x1;
+        aside.last.y1 = y1;
+        aside.last.argb = argb;
+        aside.last.z = z;
+    }
     if ((s->bp[0x40] >> 4) & 1) {
         wipe_add(WIPE_DEPTH, x0, y0, x1, y1, z);
     }
@@ -5818,7 +6128,9 @@ static void efb_copy(GpState* s)
             dev_local_log();
             tex_log();
         }
-        peek_copy(ry + rh);
+        if (!flat.on) {
+            peek_copy(ry + rh);
+        }
         // Display copy: an RSX surface for the XFB at addr, the lines scaled as the copy's Y scale says.
         u32 ys = s->bp[0x4E] & 0x1FF;
         float yscale = ys == 0 ? 1.0f : ((v >> 10) & 1) ? 256.0f / (float) ys : (float) ys / 256.0f;
@@ -5864,6 +6176,10 @@ static void efb_copy(GpState* s)
                 }
             }
             stats.xfb_copies++;
+            if (flat.on) {
+                flat_end();
+                fresh = false;
+            }
         }
     } else if (!((v >> 23) & 1)) { // bit 23: only the clear (ps3_gx_clear_only in GXFrameBuf.c)
         // Texture copy: an RSX texture registered for addr, which texture loads at addr then use.
@@ -6189,7 +6505,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end };
+                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end, aside_set };
 
 const GpBackend* gx_rsx_backend(void)
 {
@@ -6211,6 +6527,7 @@ bool gx_rsx_init(void)
     vp_set_text(false);
     // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
     multi.mem = dev_local_alloc(1u << 16, MULTI_BYTES, &multi.offset);
+    aside.mem = dev_local_alloc(1u << 16, 2 * ASIDE_BYTES, &aside.offset);
     if (multi.mem == NULL) {
         return false;
     }

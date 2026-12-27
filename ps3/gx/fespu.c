@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fe_shared.h"
+#include "fe_sort.h"
 #include "fe_unseen.h"
 #include "gx_regs.h"
 #include "vxspu_io.h"
@@ -57,6 +58,19 @@ static uint32_t vtx_known;
 static uint32_t format[8], format_known;
 static FeView view;
 static uint32_t view_known;
+
+// Solid parts that wait for nearer ones, in the stream's order, each with the registers that it is drawn with.
+#define HELD 10
+static struct Held {
+    uint32_t bp[BP_SLOTS], cp[256], xf[XF_WORDS] __attribute__((aligned(16)));
+    FePart part;
+    uint32_t alpha; // whether it writes the picture's alpha
+    uint32_t ask;
+    uint8_t command[9];
+} held[HELD], stream;
+static uint32_t held_n;
+static FeDepths held_depths;
+static uint32_t held_view[13]; // XF registers 0x1A to 0x26: all of them have the same
 
 _Static_assert(XF_WORDS % 4 == 0, "the XF registers end with a group");
 
@@ -118,7 +132,8 @@ static void publish_output(void)
 // them for all there is, and sleep for good.
 static void publish(void)
 {
-    spu.in_tail = in.pos;
+    // While parts are held, not all that is read is in the output.
+    spu.in_tail = in.pos - (held_n != 0);
     publish_output();
 }
 
@@ -261,6 +276,241 @@ static void send_registers(void)
     }
 }
 
+// Far parts last.
+
+static inline void every_bit(uint32_t* map, uint32_t n)
+{
+    uint32_t i;
+
+    for (i = 0; i < n / 32; i++) {
+        map[i] = ~0u;
+    }
+    if (n % 32 != 0) {
+        map[i] = ~0u << (32 - n % 32);
+    }
+}
+
+static void keep_registers(struct Held* h)
+{
+    memcpy(h->bp, bp_want, sizeof(bp_want));
+    memcpy(h->cp, cp_want, sizeof(cp_want));
+    memcpy(h->xf, xf_want, sizeof(xf_want));
+}
+
+static void take_registers(const struct Held* h)
+{
+    memcpy(bp_want, h->bp, sizeof(bp_want));
+    memcpy(cp_want, h->cp, sizeof(cp_want));
+    memcpy(xf_want, h->xf, sizeof(xf_want));
+    every_bit(bp_dirty, BP_SLOTS);
+    every_bit(cp_dirty, 256);
+    every_bit(xf_dirty, XF_GROUPS);
+    any_dirty = 1;
+}
+
+// ask: the word for fe_tell, or 0.
+static void put_list(const uint8_t* command, uint32_t ask)
+{
+    if (ask != 0) {
+        uint8_t c[5] = { OP_PS3_ASK, ask >> 24, ask >> 16, ask >> 8, ask };
+
+        put(c, 5);
+    }
+    put(command, 9);
+}
+
+// Draws those of the held parts whose bit is set, and any before them that may not come after them. The near ones first.
+static void release(uint32_t out)
+{
+    uint32_t i, j, n = 0;
+
+    if (out == 0) {
+        return;
+    }
+    for (i = held_n; i-- != 0;) {
+        for (j = i + 1; j < held_n && !((out >> i) & 1); j++) {
+            if (((out >> j) & 1) && !fe_apart(&held_depths, &held[j].part, &held[i].part)) {
+                out |= 1u << i;
+            }
+        }
+    }
+    keep_registers(&stream);
+    while (out != 0) {
+        uint32_t best = HELD;
+
+        for (i = 0; i < held_n; i++) {
+            if (!((out >> i) & 1) || (best != HELD && held[i].part.near >= held[best].part.near)) {
+                continue;
+            }
+            for (j = 0; j < i; j++) {
+                if (((out >> j) & 1) && !fe_apart(&held_depths, &held[i].part, &held[j].part)) {
+                    break;
+                }
+            }
+            best = j == i ? i : best;
+        }
+        take_registers(&held[best]);
+        send_registers();
+        put_list(held[best].command, held[best].ask);
+        held[best].command[0] = 0;
+        out &= ~(1u << best);
+    }
+    for (i = 0; i < held_n; i++) {
+        if (held[i].command[0] != 0) {
+            if (n != i) {
+                held[n] = held[i];
+            }
+            n++;
+        }
+    }
+    held_n = n;
+    take_registers(&stream);
+}
+
+// What comes next must find all in the picture that the stream has before it. why: FE_WHY_*.
+static inline void release_all(uint32_t why)
+{
+    if (held_n != 0) {
+        spu.why[why]++;
+        release((1u << held_n) - 1);
+    }
+}
+
+// Whether a draw with these registers covers whatever is behind it, and nothing else: depths tested and written, and no blend.
+// The game has the blend of clear things on for solid ones too, with an alpha of 1. Then it is SOLID_ASK: only the GP thread knows.
+enum { SOLID_NO, SOLID_YES, SOLID_ASK };
+static int solid(void)
+{
+    const uint32_t depth = bp_want[0x40], blend = bp_want[0x41], factors = (blend >> 5) & 0x3F;
+
+    if ((depth & 0x11) != 0x11 || ((depth >> 1) & 7) != 3 || (blend & 0x802) || !(blend & 8) ||
+        (bp_want[0xF5] & 0xC)) { // depths from a texture
+        return SOLID_NO;
+    }
+    // One times the new color and none of the old one; its alpha, or one, and the rest of the old one.
+    return !(blend & 1) || factors == 1 << 3 ? SOLID_YES : factors == (4 << 3 | 5) || factors == (1 << 3 | 5) ? SOLID_ASK : SOLID_NO;
+}
+
+static inline uint32_t mix(uint32_t h, uint32_t v)
+{
+    h = (h ^ v) * 2654435761u;
+    return h ^ h >> 15;
+}
+
+// A word for a list and all the registers that its alpha depends on. Never 0.
+static uint32_t solid_word(const uint8_t* command)
+{
+    static const uint8_t runs[][2] = { { 0x00, 1 }, { 0x28, 8 }, { 0x40, 4 }, { 0x80, 0x60 }, { 0xF3, 1 }, { 0xF6, 8 } };
+    uint32_t h = mix(mix(2166136261u, be32(command + 1)), be32(command + 5)), i, j;
+
+    for (i = 0; i < sizeof(runs) / sizeof(runs[0]); i++) {
+        for (j = 0; j < runs[i][1]; j++) {
+            h = mix(h, bp_want[runs[i][0] + j]);
+        }
+    }
+    // The TEV's own colors: the even ones have the alpha, above the red.
+    for (i = 0; i < 16; i += 2) {
+        h = mix(h, bp_want[256 + i] >> 12);
+    }
+    for (i = 0x09; i <= 0x11; i++) {
+        h = mix(h, i - 0x0A < 4 ? xf_want[XF_MEM_SIZE + i] & 0xFF : xf_want[XF_MEM_SIZE + i]);
+    }
+    return h != 0 ? h : 1;
+}
+
+static int known_solid(uint32_t word)
+{
+    static uint32_t line[4] __attribute__((aligned(128)));
+    const uint32_t at = word >> (32 - FE_SOLID_BITS);
+
+    vxio_get(line, ppu.solids_ea + 4 * (at & ~3u), 16);
+    return line[at & 3] == word;
+}
+
+// A list of draws. Its own place in the output is now, or later when it is far. True when it is held.
+static int hold(const uint8_t* command, const FeBox* b, uint32_t* ask)
+{
+    const uint32_t* view_now = &xf_want[XF_MEM_SIZE + 0x1A];
+    const uint32_t alpha = (bp_want[0x41] >> 4) & 1;
+    FePart r;
+    int first = 1;
+    uint32_t left, i, out = 0, least_at = 0;
+    struct Held* h;
+
+    int is;
+
+    if (!ppu.sort || ppu.solids_ea == 0) {
+        release_all(FE_WHY_OTHER);
+        return 0;
+    }
+    is = solid();
+    if (is == SOLID_ASK) {
+        // Each time: what a texture holds may change.
+        *ask = solid_word(command);
+        is = known_solid(*ask);
+    }
+    if (!is) {
+        release_all(FE_WHY_CLEAR);
+        return 0;
+    }
+    if (b == NULL) {
+        release_all(FE_WHY_BOX);
+        return 0;
+    }
+    if (held_n != 0 && (memcmp(held_view, view_now, sizeof(held_view)) != 0 || held[0].alpha != alpha)) {
+        release_all(FE_WHY_VIEW);
+    }
+    if (held_n == 0) {
+        memcpy(held_view, view_now, sizeof(held_view));
+        if (!fe_depths(&held_depths, &xf_want[XF_MEM_SIZE])) {
+            return 0;
+        }
+    }
+    for (left = b->matrices & FE_BOX_MATRICES; left != 0; left &= left - 1) {
+        const uint32_t bit = 31 - __builtin_clz(left & -left);
+        const uint32_t row = bit == 31 ? xf_want[XF_MEM_SIZE + 0x18] & 0x3F : 3 * bit;
+        const float *half = b->half, longest = half[0] > half[1] ? half[0] : half[1];
+        const float hollow = (float) ((b->matrices >> FE_BOX_HOLLOW_SHIFT) & FE_BOX_HOLLOW_MASK) * (1.0f / 1024.0f) *
+                             (half[2] > longest ? half[2] : longest);
+        FePart one;
+
+        if (first) {
+            fe_part(&r, b->center, half, hollow, &xf_want[4 * row]);
+            first = 0;
+        } else {
+            fe_part(&one, b->center, half, hollow, &xf_want[4 * row]);
+            fe_part_join(&r, &one);
+        }
+    }
+    for (i = 0; i < held_n; i++) {
+        if (!fe_apart(&held_depths, &r, &held[i].part)) {
+            out |= 1u << i;
+        }
+    }
+    // A small one saves less than its registers cost, and one around the eye has little nearer than it.
+    if (r.wide < FE_SORT_WIDE || r.near < FE_SORT_FAR) {
+        spu.why[FE_WHY_NEAR] += out != 0;
+        release(out);
+        return 0;
+    }
+    // It waits behind those that it may not pass.
+    if (held_n == HELD) {
+        for (i = 1; i < HELD; i++) {
+            least_at = held[i].part.near < held[least_at].part.near ? i : least_at;
+        }
+        spu.why[FE_WHY_FULL]++;
+        release(1u << least_at);
+    }
+    h = &held[held_n++];
+    keep_registers(h);
+    h->part = r;
+    h->alpha = alpha;
+    h->ask = *ask;
+    memcpy(h->command, command, 9);
+    spu.held++;
+    return 1;
+}
+
 static void bp_write(uint32_t v)
 {
     uint32_t reg = v >> 24, value = v & 0xFFFFFF, slot = reg;
@@ -275,6 +525,7 @@ static void bp_write(uint32_t v)
     bp_mask = 0xFFFFFF;
     bp[reg] = value;
     if (bp_has_effect(reg)) {
+        release_all(FE_WHY_EFFECT);
         send_registers();
         send_bp_value(reg, value);
         return;
@@ -430,12 +681,15 @@ static void read_stream(Src* s)
 {
     uint32_t have = s->end, start, end, at, n;
     int waited = 0;
+    uint32_t looks = 0;
 
     // What is read so far goes back to the game.
     read_shared();
     if ((ppu.turn & 1) == 0 || ppu.in_head == have) {
-        // Nothing more: the GP thread gets all there is meanwhile.
-        send_registers();
+        // Nothing more: the GP thread gets all there is meanwhile. Held parts wait a little for the game's next ones.
+        if (held_n == 0) {
+            send_registers();
+        }
         publish();
         // The sum goes out with the next output.
         load_end(&spu.load);
@@ -454,6 +708,11 @@ static void read_stream(Src* s)
             }
             if (ppu.in_head != have) {
                 break;
+            }
+            if (held_n != 0 && ++looks == FE_SORT_LOOKS) {
+                release_all(FE_WHY_IDLE);
+                send_registers();
+                publish();
             }
             idle();
         }
@@ -557,21 +816,21 @@ static int written_since(uint32_t paddr, uint32_t size, uint32_t stamp)
     return 0;
 }
 
-// Whether the list has nothing in the picture. Without a box made from what is in memory now: no.
-static int unseen(uint32_t paddr, uint32_t size)
+// The box of a list, as it says for the registers as they are; NULL: none. box_holds then has to say that it is whole and still right.
+static const FeBox* find_box(uint32_t paddr, uint32_t size)
 {
     static FeBox line[2] __attribute__((aligned(128)));
     const FeBox* b = line;
-    uint32_t vat, array, left, out = (1u << FE_SIDES) - 1;
+    uint32_t vat, array;
 
     if (ppu.boxes_ea == 0 || size == 0) {
-        return 0;
+        return NULL;
     }
     vxio_get(line, ppu.boxes_ea + fe_box_slot(paddr, size) * LINE, LINE);
     if (b->paddr != paddr || b->size != size) {
         b++;
         if (b->paddr != paddr || b->size != size) {
-            return 0;
+            return NULL;
         }
     }
     vat = b->stride_vat & 7;
@@ -583,21 +842,34 @@ static int unseen(uint32_t paddr, uint32_t size)
     array = b->base != 0;
     if (b->format != format[vat] || (array && (b->base != cp_want[CP_ARRAY_BASE] ||
                                                b->stride_vat >> 3 != cp_want[CP_ARRAY_STRIDE]))) {
-        return 0;
+        return NULL;
     }
+    return b;
+}
+
+// The game says that it wrote before it writes the call.
+static int box_holds(const FeBox* b)
+{
+    return (b->matrices & FE_BOX_MATRICES) != 0 && b->check == fe_box_check(b) && !written_since(b->paddr, b->size, b->stamp) &&
+           !(b->base != 0 && written_since(b->read_at, b->read_size, b->stamp));
+}
+
+// Whether what is in the box has nothing in the picture.
+static int unseen(const FeBox* b)
+{
+    uint32_t left, out = (1u << FE_SIDES) - 1;
+
     if (!view_known) {
         fe_view(&view, &xf_want[XF_MEM_SIZE], bp_want[BP_SCISSOR_0], bp_want[BP_SCISSOR_1]);
         view_known = 1;
     }
-    for (left = b->matrices; left != 0 && out != 0; left &= left - 1) {
+    for (left = b->matrices & FE_BOX_MATRICES; left != 0 && out != 0; left &= left - 1) {
         uint32_t bit = 31 - __builtin_clz(left & -left);
         uint32_t row = bit == 31 ? xf_want[XF_MEM_SIZE + 0x18] & 0x3F : 3 * bit;
 
         out &= fe_outside(&view, b->center, b->half, &xf_want[4 * row]);
     }
-    // The rest only for one that is to go. The game says that it wrote before it writes the call.
-    return out != 0 && b->matrices != 0 && b->check == fe_box_check(b) && !written_since(paddr, size, b->stamp) &&
-           !(array && written_since(b->read_at, b->read_size, b->stamp));
+    return out != 0;
 }
 
 static void run(Src* s);
@@ -605,6 +877,9 @@ static void run(Src* s);
 static void call_list(const uint8_t* command)
 {
     uint32_t ea = translate(be32(command + 1)), size = be32(command + 5);
+    const FeBox* b;
+    int holds = -1; // not asked yet
+    uint32_t ask = 0;
     uint8_t c[9];
 
     memcpy(c, command, 9);
@@ -614,17 +889,25 @@ static void call_list(const uint8_t* command)
     }
     wait_copies();
     spu.lists++;
-    if (ppu.unseen != FE_UNSEEN_DRAW && unseen(be32(command + 1), size)) {
+    b = find_box(be32(c + 1), size);
+    if (b != NULL && ppu.unseen != FE_UNSEEN_DRAW && unseen(b) && (holds = box_holds(b))) {
         spu.unseen_lists++;
         if (ppu.unseen == FE_UNSEEN_DROP) {
             return;
         }
+        release_all(FE_WHY_OTHER);
         send_registers();
         put("\x79", 1);
     }
     if (only_draws(ea, size)) {
+        if (b != NULL && ppu.sort && solid() && !(holds < 0 ? box_holds(b) : holds)) {
+            b = NULL;
+        }
+        if (hold(c, b, &ask)) {
+            return;
+        }
         send_registers();
-        put(c, 9);
+        put_list(c, ask);
     } else {
         // Its commands become the stream's, so that each register write is seen here.
         Src s;
@@ -662,6 +945,7 @@ static int draw(Src* s, const uint8_t* p)
     if (s->list && s->limit - s->pos < left) {
         return 0;
     }
+    release_all(FE_WHY_STREAM);
     send_registers();
     while (left != 0) {
         uint32_t n;
@@ -684,6 +968,7 @@ static const uint8_t* pass(Src* s, uint32_t n)
         uint8_t c[26];
 
         memcpy(c, p, n);
+        release_all(FE_WHY_OTHER);
         send_registers();
         put(c, n);
     }
@@ -756,6 +1041,7 @@ static void run(Src* s)
             break;
         case OP_PS3_READER:
             n = 2;
+            release_all(FE_WHY_OTHER);
             send_registers();
             // The GP thread goes on by itself: it needs the last write of the registers that share a number, and the mask.
             for (i = BP_TEV_REGISTER; i < BP_TEV_REGISTER + 8; i++) {
@@ -774,6 +1060,7 @@ static void run(Src* s)
             n = 5;
             p = pass(s, n);
             break;
+        case OP_PS3_ASIDE:
         case OP_PS3_VEIL:
             n = 2;
             p = pass(s, n);

@@ -22,12 +22,13 @@ enum {
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_JETS,          // with MSAA 4x at 1920x1080: decomp/src/rel/main_rel/burner.c. To be judged on the PS3, and then to go
+    OPT_SORT,          // far parts last (fe_sort.h). The same
     OPT_FRESH,         // GX_RSX_FRESH. To be measured on the PS3, and then to go
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };
 
-enum { SMOOTH_MSAA, SMOOTH_MLAA, SMOOTH_OFF, SMOOTH_MSAA4 };
+enum { SMOOTH_MSAA, SMOOTH_MLAA, SMOOTH_OFF, SMOOTH_MSAA4, SMOOTH_BOTH, SMOOTH_ADAPT };
 
 typedef struct Ps3Option {
     const char* key;

@@ -125,7 +125,7 @@ static u32 draw_shaded, draw_hidden, draw_same, draw_clear, draw_full, draw_kill
 FILE* soft_trace; // a line for each draw that is drawn: what it costs and how it is drawn
 
 // For the trace: the draw that last gave each pixel of the game's picture a solid colour. When another one covers it, the
-// first one's work on that pixel was for nothing: a line "lost <picture> <draw> <pixels>" for each such draw, at the end of
+// first one's work on that pixel was for nothing (a copy of the picture, which has no depths, covers nothing): a line "lost <picture> <draw> <pixels>" for each such draw, at the end of
 // the picture. Written by one thread a row.
 #define OWNED_W 1920
 #define OWNED_H 1296
@@ -136,7 +136,7 @@ static inline void own(int px, int py, bool solid)
 {
     u32* o = &owner[py * OWNED_W + px];
 
-    if (soft_trace == NULL || target.width < 640 || px >= OWNED_W || py >= OWNED_H || !solid) {
+    if (soft_trace == NULL || target.width < 640 || target.depth_pitch == 0 || px >= OWNED_W || py >= OWNED_H || !solid) {
         return;
     }
     if (*o != 0) {
@@ -535,10 +535,26 @@ void dev_memory_modes(bool tiled, bool zcull) {}
 
 void dev_shutdown(void) {}
 
+// A target with more samples in each pixel is one of more pixels here: each is shaded, not only covered.
+static u32 across = 1, down = 1, scissor[4];
+
+static void scissor_scale(void)
+{
+    sc_x = scissor[0] * across;
+    sc_y = (scissor[1] > target.top ? scissor[1] - target.top : 0) * down;
+    sc_w = scissor[2] * across;
+    sc_h = (scissor[1] >= target.top ? scissor[3] : scissor[1] + scissor[3] > target.top ? scissor[1] + scissor[3] - target.top : 0) * down;
+}
+
 void dev_target(const DevTarget* t)
 {
     surface_check(t->color_offset);
     target = *t;
+    across = t->samples > 1 ? 2 : 1;
+    down = t->samples > 2 ? 2 : 1;
+    target.width *= across;
+    target.height = (target.height - t->top) * down;
+    scissor_scale();
     if (t->depth_pitch != 0 && t->color_offset != fill_efb) {
         fill_efb = t->color_offset;
         fill_copies += !dropping();
@@ -554,10 +570,11 @@ void dev_viewport(const float scale[4], const float offset[4])
 
 void dev_scissor(u32 x, u32 y, u32 w, u32 h)
 {
-    sc_x = x;
-    sc_y = y;
-    sc_w = w;
-    sc_h = h;
+    scissor[0] = x;
+    scissor[1] = y;
+    scissor[2] = w;
+    scissor[3] = h;
+    scissor_scale();
 }
 
 void dev_depth(bool test, u32 func, bool write)
@@ -1161,8 +1178,8 @@ static void project(Vert* v)
     float w = v->out[0][3];
 
     v->iw = w != 0.0f ? 1.0f / w : 0.0f;
-    v->x = v->out[0][0] * v->iw * vp_scale[0] + vp_offset[0];
-    v->y = v->out[0][1] * v->iw * vp_scale[1] + vp_offset[1];
+    v->x = (v->out[0][0] * v->iw * vp_scale[0] + vp_offset[0]) * across;
+    v->y = (v->out[0][1] * v->iw * vp_scale[1] + vp_offset[1] - target.top) * down;
     v->z = v->out[0][2] * v->iw * vp_scale[2] + vp_offset[2];
 }
 
@@ -1401,6 +1418,18 @@ void dev_clear(bool color, bool alpha, bool depth, u32 argb, u32 z24)
 void dev_barrier(void) {}
 
 void dev_time(bool on) {}
+
+// No RSX: FZGX_HOST_ADAPT=n has every n-th picture of a pair of groups of n take long, to see both numbers of samples.
+u32 dev_picture_us(u32* picture)
+{
+    static int every = -1;
+
+    if (every < 0) {
+        every = getenv("FZGX_HOST_ADAPT") != NULL ? atoi(getenv("FZGX_HOST_ADAPT")) : 0;
+    }
+    *picture = presents;
+    return every <= 0 ? 0 : presents / (u32) every % 2 ? 18000 : 5000;
+}
 
 void dev_time_kind(int kind) {}
 

@@ -439,6 +439,7 @@ static void run_copy(u32 dst_paddr, u32 size, const void* src)
 
 static bool reader_on, reader_failed;
 bool gp_list_unseen;
+u32 gp_list_ask;
 
 // Between two commands, with the game waiting (gp_use_reader).
 static void run_reader(bool on)
@@ -640,6 +641,7 @@ static bool run_command(Src* s, bool in_list)
         if (!in_list) {
             run_list(addr, size);
             gp_list_unseen = false;
+            gp_list_ask = 0;
         }
         break;
     }
@@ -657,6 +659,12 @@ static bool run_command(Src* s, bool in_list)
         }
         run_reader(p[0] != 0);
         break;
+    case OP_PS3_ASK:
+        if ((p = take(s, 4)) == NULL) {
+            return false;
+        }
+        gp_list_ask = be32(p);
+        break;
     case OP_PS3_UNSEEN:
         gp_list_unseen = true;
         break;
@@ -673,6 +681,15 @@ static bool run_command(Src* s, bool in_list)
         if (backend->wipe != NULL) {
             ps3_diag_at.gp_site = "wipe";
             backend->wipe(&state, be32(p));
+        }
+        break;
+    case OP_PS3_ASIDE:
+        if ((p = take(s, 1)) == NULL) {
+            return false;
+        }
+        if (backend->aside != NULL) {
+            ps3_diag_at.gp_site = "aside";
+            backend->aside(&state, p[0] != 0);
         }
         break;
     case OP_PS3_VEIL:
@@ -827,6 +844,12 @@ void ps3_gx_wipe(u32 argb)
 {
     __GXPipe_u8(OP_PS3_WIPE);
     __GXPipe_u32(argb);
+}
+
+void ps3_gx_aside(int on)
+{
+    __GXPipe_u8(OP_PS3_ASIDE);
+    __GXPipe_u8(on != 0);
 }
 
 void ps3_gx_veil(int on)

@@ -46,6 +46,7 @@ typedef struct DevTarget {
     uint32_t depth_offset, depth_pitch; // depth_pitch 0: no depth buffer
     uint16_t width, height;
     uint16_t samples; // in each pixel, 0 is 1. 2: side by side in the memory, so a line has twice the bytes; 4: two lines of two
+    uint16_t top; // lines at the top without memory: the offsets are those of the line after them. Only with one sample
 } DevTarget;
 
 // How the RSX keeps a texture: 32 bits a texel; DXT1 blocks; one byte, read as all four channels; a byte of alpha and
@@ -235,6 +236,8 @@ void* dev_main_alloc(uint32_t size);
 // (den a divisor of w), of every dy-th line, without gaps, after the draws so far. It does this later: until then the PPE reads what was there before.
 void dev_read_points(uint32_t* dst, uint32_t src_offset, uint32_t src_pitch, uint32_t num, uint32_t den, uint32_t dy, uint32_t w,
                      uint32_t h);
+// The RSX's working time on the last picture that it is known of, some three ago, in us; 0: not measured. *picture is its number.
+uint32_t dev_picture_us(uint32_t* picture);
 // Whether the RSX's working time is measured, for PROF_RSX. The time appears there about a tenth of a second late.
 void dev_time(bool on);
 // What the RSX works on from here: the measured time goes to that kind as well (ps3_prof.rsx_kinds). The RSX works on

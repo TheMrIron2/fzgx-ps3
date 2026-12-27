@@ -14,6 +14,7 @@
 
 static FeShared* shared;
 static FeBox* boxes; // two to a line
+static u32* solids;
 
 FeShared* fe_get(u8* ring, u32 size)
 {
@@ -44,6 +45,11 @@ FeShared* fe_get(u8* ring, u32 size)
         memset(boxes, 0, 128u << FE_BOX_LINE_BITS);
         s->boxes_ea = (u32) (uintptr_t) boxes;
         s->pages_ea = (u32) (uintptr_t) ps3_mem_page_writes();
+    }
+    solids = memalign(128, 4u << FE_SOLID_BITS);
+    if (solids != NULL) {
+        memset(solids, 0, 4u << FE_SOLID_BITS);
+        s->solids_ea = (u32) (uintptr_t) solids;
     }
     s->unseen = FE_UNSEEN_DROP;
     // Even: it rests. Its answer to this first turn says that it runs.
@@ -91,6 +97,38 @@ void fe_set_unseen(u32 what)
     if (shared != NULL) {
         shared->unseen = what;
     }
+}
+
+void fe_set_sort(bool on)
+{
+    if (shared != NULL) {
+        shared->sort = on;
+    }
+}
+
+void fe_tell(u32 word, bool solid)
+{
+    if (solids != NULL) {
+        u32* at = &solids[word >> (32 - FE_SOLID_BITS)];
+
+        if (solid != (*at == word)) {
+            *at = solid ? word : 0;
+        }
+    }
+}
+
+bool fe_sorted(u32* held, u32 why[FE_WHYS])
+{
+    int i;
+
+    if (shared == NULL || !shared->sort) {
+        return false;
+    }
+    *held = __atomic_load_n(&shared->held, __ATOMIC_RELAXED);
+    for (i = 0; i < FE_WHYS; i++) {
+        why[i] = __atomic_load_n(&shared->why[i], __ATOMIC_RELAXED);
+    }
+    return true;
 }
 
 void fe_put_box(const FeBox* box)

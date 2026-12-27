@@ -904,6 +904,13 @@ void FaceDisp(void) {
         fn_80074918(1, 7, 0);
         face_set_projection(512, 352, 128, 128);
         e = (FaceEntry_2 *)lbl_1_bss_7ACD8;
+#ifdef TARGET_PS3
+        {
+            extern void ps3_gx_aside(int on);
+
+            ps3_gx_aside(1);
+        }
+#endif
         for (i = 0; i < lbl_1_bss_7ACE5; i++, e++) {
             if (e->unk10 < 6) {
                 if (fn_1_3F0C8() == 42) {
@@ -962,6 +969,13 @@ void FaceDisp(void) {
                 fn_1_56298(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
+#ifdef TARGET_PS3
+        {
+            extern void ps3_gx_aside(int on);
+
+            ps3_gx_aside(0);
+        }
+#endif
         fn_80074918(1, 3, 1);
         frustum_restore();
         lbl_8006DD14(saved, lbl_801A6D00->mtxB);

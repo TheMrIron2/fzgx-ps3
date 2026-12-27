@@ -11,6 +11,10 @@
 // The port's own commands, opcodes the GameCube does not have: the reader starts or stops (gp_use_reader), a copy into
 // game memory (gp_post_copy), a memory range the CPU rewrote (gp_post_mem_changed), and the start and end of a group of
 // draws (ps3_gx_veil, ps3_gx_glow).
+// Only from the reader, before a list, with a word: whether the list is solid is to go to fe_tell with that word.
+#define OP_PS3_ASK 0x76
+// ps3_gx_aside
+#define OP_PS3_ASIDE 0x75
 // ps3_gx_scene_end
 #define OP_PS3_SCENE_END 0x77
 // ps3_gx_wipe
@@ -24,6 +28,15 @@
 #define OP_PS3_MEM_CHANGED 0x7E
 
 #define FE_REGIONS 8
+#define FE_SOLID_BITS 13
+
+// Why the held parts are drawn: a draw that is clear or tests depths another way, one without a box, another view, vertices in
+// the stream, a register write with an effect, a part that may not pass them, no place for more, the game's pause, or else.
+enum { FE_WHY_CLEAR, FE_WHY_BOX, FE_WHY_VIEW, FE_WHY_STREAM, FE_WHY_EFFECT, FE_WHY_NEAR, FE_WHY_FULL, FE_WHY_IDLE, FE_WHY_OTHER, FE_WHYS };
+// Only what is this wide (fe_sort.h) and this far waits: a machine is 4 units before the camera.
+#define FE_SORT_WIDE 0.15f
+#define FE_SORT_FAR 60.0f
+#define FE_SORT_LOOKS 100 // of some 2 us each
 
 // Positions count the bytes of a stream, modulo 2^32. Each 128-byte line has one side that writes it.
 typedef struct FeShared {
@@ -38,7 +51,9 @@ typedef struct FeShared {
     uint32_t boxes_ea; // FeBox[2 << FE_BOX_LINE_BITS]
     uint32_t pages_ea; // the number of the last write to each 4 KB of physical memory (mem.c)
     uint32_t unseen;   // FE_UNSEEN_*
-    uint32_t ppu_pad[20];
+    uint32_t sort;     // far parts last (fe_sort.h)
+    uint32_t solids_ea; // uint32_t[1 << FE_SOLID_BITS]: the words of the lists that were solid, each at its upper bits
+    uint32_t ppu_pad[18];
 
     // SPU. Written after the output it counts.
     uint32_t in_tail;  // bytes read. Equal to in_head only once all they change is in the output
@@ -49,7 +64,9 @@ typedef struct FeShared {
     uint32_t done;           // the turn that the SPU has taken up
     uint32_t lists, unseen_lists; // lists called, and those with nothing in the picture
     SpuLoad load;
-    uint32_t spu_pad[21];
+    uint32_t held;     // parts that waited for nearer ones
+    uint32_t why[FE_WHYS]; // how often they were drawn for each reason
+    uint32_t spu_pad[20 - FE_WHYS];
 } __attribute__((aligned(128))) FeShared;
 
 typedef struct FeRegion {
@@ -70,7 +87,7 @@ typedef struct FeBox {
     uint32_t base, stride_vat; // the position's array, 0 when the list has the positions; the stride, times 8, and the VAT
     uint32_t stamp;  // no write to the memory it was made from has a later number
     uint32_t read_at, read_size; // what was read of the array
-    uint32_t matrices; // bit n: matrix 3n is used by some vertex
+    uint32_t matrices; // bit n: matrix 3n is used by some vertex; bits 21-30: fe_sort.h's hollow
     float center[3], half[3];
     uint32_t check;
 } FeBox;

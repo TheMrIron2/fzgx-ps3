@@ -19,6 +19,12 @@ bool fe_lists(u32* called, u32* unseen);
 bool fe_load(SpuLoad* out);
 // FE_UNSEEN_*. Any thread; the reader sees it soon.
 void fe_set_unseen(u32 what);
+// Far parts last. The same.
+void fe_set_sort(bool on);
+// The GP thread: whether the list drawn after OP_PS3_ASK covers all that is behind it.
+void fe_tell(u32 word, bool solid);
+// So far: parts that waited, and for each FE_WHY_* how often that ended it.
+bool fe_sorted(u32* held, u32 why[FE_WHYS]);
 // The GP thread: the box of a list it has read, for the reader. check is filled in here.
 void fe_put_box(const FeBox* box);
 
