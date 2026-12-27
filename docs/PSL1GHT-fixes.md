@@ -45,8 +45,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 |---|---|---|---|---|---|
 | 1 | librsx | `rsxSetVertexProgramConstants` writes wrong constants and a corrupt command stream | Tested in QEMU and RPCS3 | No | Patch and PS3 test ready |
 | 2 | newlib | `setjmp`/`longjmp` lose the upper half of 64-bit registers | Tested in RPCS3 | No | Patch and PS3 test ready |
-| 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Tested in RPCS3 | No | Patch and PS3 test ready |
-| 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Tested in RPCS3 | No | Patch and PS3 test ready |
+| 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Tested on PS3 | Yes | Merged: PSL1GHT #208 |
+| 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Tested on PS3 | Yes | Merged: PSL1GHT #208 |
 | 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | PS3 test ready |
 | 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Passed on a PS3, 2026-12-22 | Patch ready for C (`-mptr32`); known as ps3toolchain #129 |
 | 7 | librsx | No call to set the line width | Read | No | Patch and PS3 test ready |
@@ -64,6 +64,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 19 | librsx | Small state calls cost much more than the words they write | Read, compared in QEMU | n/a | To do |
 
 ## Details
+
+OpenAI Codex drafted the PR descriptions below and checked the local branch contents. Review and edit each description before submission and include the implementation and validation assistance recorded for that patch.
 
 ### 1. `rsxSetVertexProgramConstants`
 
@@ -85,6 +87,14 @@ a sample that shows the problem on hardware. Their version still moves `current`
 
 **In this port:** not used. The Melee code calls `rsxLoadVertexProgramParameterBlock`, which does not have these faults.
 
+**PR draft: Fix RSX vertex program constant uploads**
+
+Upload the correct second half of each full block, preserve trailing floats as raw bits, and advance the
+command cursor once. The QEMU stream decoder passed all 512 sizes with the fix, and the RPCS3 draw test passed
+all seven cases. Attach the sample and record real PS3 results before submission.
+
+**Submission:** PSL1GHT `fix/rsx-vertex-program-constants`.
+
 ### 2. newlib `setjmp` and `longjmp`
 
 The disassembly of `libc.a` shows `stw`/`stwu` for r1, r2, r13 to r31 and LR, and `lwz`/`lwzu` to load them. The PPU
@@ -100,6 +110,16 @@ loses the upper half of all 17 general registers, the new code nothing.
 
 **In this port:** Melee has a 64-bit version in `ps3/os/setjmp.S`. This port will use it when that layer is copied (GXP-8).
 
+**PR draft: Backport 64-bit PowerPC setjmp to newlib 1.20.0**
+
+Save and restore full-width PPU registers so `longjmp` preserves live 64-bit values. The upstream backport
+changes the PPU AltiVec `jmp_buf` from 512 to 560 bytes, so rebuild objects that allocate or embed it. In
+RPCS3 the old routine truncated all 17 checked GPRs and the backport preserved them. Run the register test on
+a PS3 before submission.
+
+**Submission:** ps3toolchain `fix/newlib-setjmp-backport`. The existing `fix/newlib-setjmp-64bit` is a
+separate 512-byte implementation. Choose one implementation for submission.
+
 ### 3. `rsxSetupContextData`
 
 `ppu/librsx/init.c`: `context->end = (u32*)(addr + alignedSize - 4)`. `addr` is a `const u32*` and `alignedSize` is in
@@ -108,12 +128,28 @@ bytes, so the end is about 4 times too far away. Writes can pass the end of the 
 
 **Patch:** [rsxSetupContextData-end.patch](../upstream/psl1ght/rsxSetupContextData-end.patch).
 
+**PR draft: Calculate the RSX command buffer end in bytes**
+
+Use byte arithmetic when setting `context->end` so a full buffer invokes the callback before writes overrun
+it. The upstream sample verified the bound and guard words on a PS3.
+
+**Submission:** PSL1GHT `fix/rsx-context-buffer-end` points to [merged PR
+#208](https://github.com/ps3dev/PSL1GHT/pull/208).
+
 ### 4. `rsxSetUserCallback`
 
 `ppu/librsx/init.c`: it stores `cb` directly. `rsxSetupContextData` stores `__get_opd32(cb)`, which is the 32-bit
 descriptor that `rsxContextCallback` reads. With the direct pointer, the first full buffer would jump to a wrong address.
 
 **Patch:** [rsxSetUserCallback.patch](../upstream/psl1ght/rsxSetUserCallback.patch).
+
+**PR draft: Store the OPD32 descriptor for RSX user callbacks**
+
+Convert the callback with `__get_opd32` before storing it in the command context. On PS3, the old code crashed
+on the first wrap and the fixed sample invoked the callback five times.
+
+**Submission:** PSL1GHT `fix/rsx-user-callback` points to [merged PR
+#208](https://github.com/ps3dev/PSL1GHT/pull/208).
 
 ### 5. `usbRegisterExtraLdd`
 
@@ -123,6 +159,14 @@ the library does keep the pointer. The driver name is also always `"desc"`, and 
 
 **Test:** the package registers a driver and unregisters it with a copy of the structure. If that fails and the original
 works, the library knows the driver by its address and so keeps it. RPCS3 accepts the copy, which says nothing about a PS3.
+
+**PR draft: Verify the lifetime of USB extra driver callbacks**
+
+Check whether LV2 retains the address passed by `usbRegisterExtraLdd`. The wrapper currently passes a
+stack-local structure and uses a fixed driver name. Compare unregistering with the original structure and a
+copy on PS3 before proposing a lifetime fix.
+
+**Submission:** Investigation draft. No patch yet.
 
 ### 6. 8-byte pointers
 
@@ -186,6 +230,14 @@ toolchain's libgcov is built for 8-byte pointers only, so `-fprofile-generate` w
 **Patch:** [rsxSetLineWidth.patch](../upstream/psl1ght/rsxSetLineWidth.patch). The package draws lines of 1 to 32 pixels and
 counts them. RPCS3 loses the first line after a clear, whatever its width; the package shows if a PS3 does too.
 
+**PR draft: Add an RSX line width command**
+
+Expose `rsxSetLineWidth` so applications can set the existing RSX line width method without writing FIFO words
+themselves. The sample draws several widths and counts covered pixels. Record the results on PS3 before
+submission.
+
+**Submission:** PSL1GHT `feat/rsx-set-line-width`.
+
 ### 8. Vertex data types
 
 `gcm_sys.h` names only `GCM_VERTEX_DATA_TYPE_F32` (2) and `GCM_VERTEX_DATA_TYPE_U8` (4). Melee also uses 5 (s16) and
@@ -194,10 +246,26 @@ counts them. RPCS3 loses the first line after a clear, whatever its width; the p
 **Patch:** [vertex-data-types.patch](../upstream/psl1ght/vertex-data-types.patch) names all seven. The package draws one tile
 with each type.
 
+**PR draft: Name the RSX vertex data formats**
+
+Define names and comments for all seven GCM vertex data formats while preserving the existing values. The
+sample draws one tile per type to check decoding and normalization. Record the results on PS3 before
+submission.
+
+**Submission:** PSL1GHT `feat/gcm-vertex-data-types`.
+
 ### 9. `sin_len`
 
 `struct sockaddr_in` has a BSD `sin_len`. Melee's `ps3/net/link_cell.c` says that `sendto` fails with `ENOENT` when it is 0.
 Most portable code never sets it. PSL1GHT #179 changed address lengths; check whether it covers this.
+
+**PR draft: Verify IPv4 address length handling in sendto**
+
+Reproduce the reported `ENOENT` on PS3 by sending the same datagram with `sin_len` set to zero and to
+`sizeof(struct sockaddr_in)`. Check how that result relates to PSL1GHT #179 before proposing code or
+documentation.
+
+**Submission:** Investigation draft. No patch yet.
 
 ### 10. State after a flip
 
@@ -207,6 +275,13 @@ bound again. This may be how the RSX works. If so, the documentation should say 
 **Test, in RPCS3:** after `gcmSetFlip`, a draw is lost unless the surface with its viewport and the vertex attributes are both
 set again. The programs, their constants and the other state survive. If a PS3 does the same, a sentence at `gcmSetFlip` in
 the headers is the fix.
+
+**PR draft: Document RSX state to rebind after a flip**
+
+RPCS3 drops the first draw after `gcmSetFlip` unless the surface, viewport and vertex attributes are rebound.
+Compare the same cases on PS3 and document the confirmed requirements in `gcm_sys.h`.
+
+**Submission:** Investigation draft. No patch yet. This is separate from the flip-status flag documentation.
 
 ### 11. Shader structures
 
@@ -218,6 +293,13 @@ run time no longer compiles. A table of old and new names would help: `num_insn`
 `rsx_program.h`.
 
 **In this port:** [melee-ps3-psl1ght-shader-program.patch](../patches/melee-ps3-psl1ght-shader-program.patch).
+
+**PR draft: Document migration to rsx-cgc shader structures**
+
+Add a field mapping in `rsx_program.h` for callers that construct vertex or fragment program descriptors at
+runtime. The mapping describes the current container layout and helps callers migrate from the legacy structs.
+
+**Submission:** PSL1GHT `docs/shader-structure-migration`.
 
 ### 12. `ppu-gcc -Os` crashes
 
@@ -281,6 +363,14 @@ programs may have copied the mistake.
 
 **Patch:** Fixed in https://github.com/ps3dev/PSL1GHT/commit/9ae346e12fd7547fb4e3aef0726e58f8280290d6.
 
+**PR draft: Fix the OK button in the msgdialog sample**
+
+Use `MSG_DIALOG_BTN_TYPE_OK` when opening the final message dialog. The previous constant identifies the
+callback result. The sample displayed the OK button on PS3.
+
+**Submission:** PSL1GHT `fix/msgdialog-ok-button` points to [merged PR
+#204](https://github.com/ps3dev/PSL1GHT/pull/204).
+
 ### 16. Paths in the ps3dev releases
 
 The `.pc` and `.la` files, `sdl2-config.cmake` and scripts such as `sdl2-config` in `ps3dev-linux-X64.tar.gz` name the
@@ -292,6 +382,14 @@ Builds from source are not affected.
 puts the default folder, `/usr/local/ps3dev`, in these files. Its command was run on the Linux release: the same program
 then compiles. The workflow itself has not run. The releases of ps3toolchain and ps3libraries have separate workflows,
 which were not checked. For another folder, `pkg-config --define-prefix` works with the files as they are.
+
+**PR draft: Fix install paths in ps3dev release packages**
+
+Rewrite build-runner paths in pkg-config, libtool, CMake and helper scripts to `/usr/local/ps3dev` before
+packaging. A libpng consumer compiled with the rewritten Linux release metadata. The updated workflow still
+needs a run.
+
+**Submission:** ps3dev `fix/release-paths`.
 
 ### 17. Lost imports
 
@@ -308,6 +406,14 @@ and one with the `.lib.stub.btm` section of a PRX passes. The old `sprxlinker` a
 
 **In this port:** `ps3/melee.ld` follows the current `lv2.ld`, and `ps3/Makefile` has its own check.
 
+**PR draft: Reject import sections outside the import table**
+
+Have `sprxlinker` reject executables whose custom linker script leaves per-function import sections outside
+the import table. This reports the linker-script error at build time. The current linker script and a valid
+PRX passed, and the obsolete script was rejected.
+
+**Submission:** PSL1GHT `fix/sprxlinker-stray-imports`.
+
 ### 18. Vertex data base offset
 
 The RSX adds one register, method `0x1738`, to the offset of every vertex attribute. A program whose meshes share a vertex
@@ -315,6 +421,14 @@ layout then sends one word per mesh and not one per attribute. `nv40.h` has no n
 
 **Fix:** add the name and `rsxSetVertexDataBaseOffset(context, offset)`. The default is 0, so nothing else changes. Until
 then the port writes the method itself (`ps3/gx/rsxcmd.h`).
+
+**PR draft: Expose the RSX vertex data base offset**
+
+Name RSX method `0x1738` and expose `rsxSetVertexDataBaseOffset` so meshes with a shared vertex layout can
+update their base with one command. Compare emitted words with the port helper and verify a nonzero offset on
+PS3.
+
+**Submission:** Proposal. No upstream patch yet.
 
 ### 19. Cost of the small calls
 
@@ -325,6 +439,13 @@ leave out the check only.
 
 **Fix to propose:** inline functions in a header that take and return the write pointer, with one reservation by the
 caller. `ps3/gx/rsxcmd.h` has the ones this port needs. `ps3/tests/rsxcmd_test.c` compares them with librsx, word for word.
+
+**PR draft: Add inline writers for small RSX state commands**
+
+Let callers reserve space once and write several small state commands through a shared cursor. Compare command
+words with the existing librsx calls using the port's `rsxcmd_test.c`, then measure the call cost on PS3.
+
+**Submission:** Proposal. No upstream patch yet.
 
 ### 20. The RSX heap's lists are in RSX memory
 
@@ -338,6 +459,13 @@ and from when the rise began; the calls have not been timed by themselves.
 **Fix to propose:** keep the blocks' records in main memory, and the free ones in lists by size. The functions stay as they
 are. `ps3/gx/ranges.h` does this for the port, and `ps3/tests/ranges_test.c` tests it. **Hardware test to write:** fill the
 heap with blocks of 4 KB, free every second one, and time `rsxMemalign` of 8 KB before and after.
+
+**PR draft: Keep RSX heap metadata in main memory**
+
+Move heap metadata to main memory so allocating and freeing RSX memory avoids slow uncached PPU reads. Time
+`rsxMemalign` on PS3 after inducing fragmentation and check alignment, coalescing and reuse.
+
+**Submission:** Proposal. No upstream patch yet.
 
 ## Not shortcomings
 
