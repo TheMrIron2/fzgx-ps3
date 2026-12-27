@@ -229,9 +229,10 @@ void dev_draw_indexed(uint32_t prim, uint32_t offset, uint32_t count);
 void dev_clear(bool color, bool alpha, bool depth, uint32_t argb, uint32_t z24);
 // Main memory that the RSX can write, zeroed; one block, for dev_read_points. NULL when it is too large.
 void* dev_main_alloc(uint32_t size);
-// The RSX copies every dx-th pixel (4 bytes) of every dy-th line from local memory to dst, inside dev_main_alloc's block, w x h
-// of them without gaps, after the draws so far. It does this later: until then the PPE reads what was there before.
-void dev_read_points(uint32_t* dst, uint32_t src_offset, uint32_t src_pitch, uint32_t dx, uint32_t dy, uint32_t w, uint32_t h);
+// The RSX copies w x h pixels (4 bytes) from local memory to dst, inside dev_main_alloc's block: one of each num / den across
+// (den a divisor of w), of every dy-th line, without gaps, after the draws so far. It does this later: until then the PPE reads what was there before.
+void dev_read_points(uint32_t* dst, uint32_t src_offset, uint32_t src_pitch, uint32_t num, uint32_t den, uint32_t dy, uint32_t w,
+                     uint32_t h);
 // Whether the RSX's working time is measured, for PROF_RSX. The time appears there about a tenth of a second late.
 void dev_time(bool on);
 // What the RSX works on from here: the measured time goes to that kind as well (ps3_prof.rsx_kinds). The RSX works on

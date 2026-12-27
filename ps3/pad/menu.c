@@ -57,13 +57,13 @@ static float unit; // pixels
 static const struct {
     int n, rows[7];
 } pages[] = {
-    { 6, { OPT_RESOLUTION, TO_GRAPHICS, OPT_BUTTONS, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
-    { 3, { OPT_HUD, OPT_ANISO, OPT_SMOOTH } },
+    { 5, { TO_GRAPHICS, OPT_BUTTONS, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
+    { 4, { OPT_RESOLUTION, OPT_ASPECT, OPT_SMOOTH, OPT_HUD } },
 };
 #define AT(page, row) ((page) << 8 | (row))
 // The help of the rows that are not options.
 static const char* const other_help[][2] = {
-    { "How the 3D picture and the race display", "are drawn." },
+    { "The size and the shape of the picture,", "and how it is drawn." },
     { "Times a race on every course. It begins", "at the title or at the main menu." },
     { "The arcade game, which is on the disc.", "It begins at the title or at the main menu." },
 };
@@ -171,7 +171,8 @@ static void draw_menu(Image* m, bool all, u32 level)
     const int now = at, page = now >> 8, cursor = now & 0xFF, which = pages[page].rows[cursor];
     const char* const* help = which >= OPT_COUNT ? other_help[which - OPT_COUNT] : ps3_options[which].help;
     const Image* back = &backs[page];
-    int r;
+    char size[40];
+    int r, w, h;
 
     *m = (Image) { menu_pixels, back->w, back->h };
     if (!all) {
@@ -182,8 +183,12 @@ static void draw_menu(Image* m, bool all, u32 level)
     for (r = 0; r < pages[page].n; r++) {
         draw_row(m, back, page, r, r == cursor, level);
     }
+    ps3_options_size(&w, &h);
+    snprintf(size, sizeof(size), "Now %dx%d pixels.", w, h);
     for (r = 0; r < 2; r++) {
-        text(m, (MENU_W - text_width(help[r])) / 2, (float) (list_h(page) + 16 + 15 * r), help[r], 0, WHITE);
+        const char* line = r == 1 && (which == OPT_RESOLUTION || which == OPT_ASPECT) ? size : help[r];
+
+        text(m, (MENU_W - text_width(line)) / 2, (float) (list_h(page) + 16 + 15 * r), line, 0, WHITE);
     }
 }
 
@@ -489,7 +494,7 @@ bool ps3_menu_pad(PADStatus status[PAD_MAX_CONTROLLERS], bool select)
     if (open) {
         if ((down & (PAD_BUTTON_B | PAD_BUTTON_X)) && (at >> 8) != 0) {
             // Back to the row that opened the page.
-            at = AT(0, 1);
+            at = AT(0, 0);
             serial++;
         } else if (select || (down & (PAD_BUTTON_START | PAD_BUTTON_B | PAD_BUTTON_X))) {
             close_menu(down);

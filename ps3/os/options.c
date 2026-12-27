@@ -13,18 +13,21 @@
 #include "../include/gx_pipe.h"
 #include "sys.h"
 
-static const char* const resolutions[] = { "640x448", "1280x720", "1920x1080" };
+static const char* const resolutions[] = { "480p", "720p", "1080p" };
+static const char* const aspects[] = { "4:3", "16:9" };
 static const char* const memories[] = { "RSX memory", "Main memory" };
 static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
-static const char* const smooth_ways[] = { "Off", "MLAA", "MSAA 2x", "MLAA now" };
+static const char* const smooth_ways[] = { "Auto", "MLAA", "MSAA 2x", "Off" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const off_on[] = { "Off", "On" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_RESOLUTION] = { "resolution", "Resolution",
-                         { "More than 640x448 is sharper, and turns", "the game's own 16:9 on." }, resolutions, 3, 0 },
+                         { "What the game is drawn at.", "" }, resolutions, 3, 0 },
+    [OPT_ASPECT] = { "aspect", "Aspect ratio",
+                     { "16:9 shows more at the sides.", "" }, aspects, 2, 1 },
     // As the GameCube, whose GP draws a picture while the CPU prepares the next. Not in the menu: without it the game, the
     // drawing and the RSX share one 60th of a second, which SELECT MACHINE has no room for, with or without antialiasing.
     [OPT_FRAME_OVERLAP] = { "pictures_ahead", "FRAME OVERLAP",
@@ -45,10 +48,12 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                   { "PICTURES ARE DRAWN WITHOUT THEIR", "CLEAR PARTS. FASTER." }, off_on, 2, 1 },
     [OPT_HUD] = { "race_display", "Race display",
                   { "At 1920x1080, 2x draws each of its pixels", "on 2x2 of the screen, 1/9 smaller." }, hud_sizes, 3, 1 },
-    [OPT_ANISO] = { "anisotropy", "Anisotropic filter",
-                    { "A clearer road ahead. Original is the", "GameCube's: 4x on a few textures." }, anisotropies, 6, 1 },
-    [OPT_SMOOTH] = { "antialiasing", "Antialiasing",
-                     { "MLAA shows the 3D one picture later. MSAA", "and MLAA now have no delay, but cost more." }, smooth_ways, 4, 0 },
+    // Not in the menu: on the PS3 at 1920x1080, 16x takes the RSX 0.2 to 0.6 ms more than none.
+    [OPT_ANISO] = { "samples", "ANISOTROPIC FILTER",
+                    { "A CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 5 },
+    // The RSX has the time for two samples below 1920x1080, and they show more there than MLAA can guess.
+    [OPT_SMOOTH] = { "smoothing", "Antialiasing",
+                     { "Auto is MLAA at 1080p, and MSAA 2x below.", "MLAA shows the 3D one picture later." }, smooth_ways, 4, SMOOTH_AUTO },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
@@ -60,6 +65,20 @@ const Ps3Option ps3_options[OPT_COUNT] = {
 static volatile int value[OPT_COUNT];
 static bool loaded;
 
+// The number of a word "<key>=<number>", or -1.
+static int find(const char* text, const char* key)
+{
+    const size_t n = strlen(key);
+    const char* p;
+
+    for (p = text; (p = strstr(p, key)) != NULL; p += n) {
+        if ((p == text || p[-1] == ' ') && p[n] == '=') {
+            return atoi(p + n + 1);
+        }
+    }
+    return -1;
+}
+
 static void load(void)
 {
     char text[384];
@@ -68,13 +87,9 @@ static void load(void)
 
     for (i = 0; i < OPT_COUNT; i++) {
         const Ps3Option* o = &ps3_options[i];
-        const char* p = any ? strstr(text, o->key) : NULL;
-        int v = o->first;
+        int v = any ? find(text, o->key) : -1;
 
-        if (p != NULL && p[strlen(o->key)] == '=') {
-            v = atoi(p + strlen(o->key) + 1);
-            v = v < 0 || v >= o->count ? o->first : v;
-        }
+        v = v < 0 || v >= o->count ? o->first : v;
         value[i] = v;
         OSReport("option: %s %s\n", o->key, o->values[v]);
     }
@@ -108,17 +123,26 @@ void ps3_options_save(void)
     }
 }
 
-// decomp/src/rel/main_rel: whether the game shows 16:9, by its own setting or by ps3_widescreen; and the change of the
-// width of the views of a race that runs.
-signed char fn_1_A5DC4(void);
+// decomp/src/rel/main_rel: the change of the width of the views of a race that runs.
 void ps3_camera_widen(float factor);
 
-// The resolution in effect, which the menu's value becomes between two pictures.
+// The resolution and the shape in effect, which the menu's values become between two pictures.
 static int resolution;
+static bool wide;
 
+// For prog.c, whose setting this takes the place of: whether the game shows 16:9.
 int ps3_widescreen(void)
 {
-    return resolution != GX_RSX_640X448;
+    return wide;
+}
+
+// The game's own OPTIONS chose a shape.
+void ps3_widescreen_choose(int wanted)
+{
+    if (ps3_option(OPT_ASPECT) != (wanted != 0)) {
+        ps3_option_set(OPT_ASPECT, wanted != 0);
+        ps3_options_save();
+    }
 }
 
 // For sprite.c: only this resolution has a whole number of pixels near the original size.
@@ -135,21 +159,36 @@ int ps3_popup_size(void)
 
 static void apply_resolution(void)
 {
-    static bool wide;
-    int wanted = ps3_option(OPT_RESOLUTION);
+    const int wanted = ps3_option(OPT_RESOLUTION);
+    const bool shape = ps3_option(OPT_ASPECT) != 0;
 
-    if (wanted != resolution) {
-        // The pictures so far end with the shape they were made for.
-        __GXPipeWaitIdle();
-        resolution = wanted;
-        gx_rsx_set_size(wanted);
+    if (wanted == resolution && shape == wide) {
+        return;
     }
-    if ((fn_1_A5DC4() != 0) != wide) {
-        wide = !wide;
-        gx_rsx_set_wide(wide);
+    // The pictures so far end with the shape they were made for.
+    __GXPipeWaitIdle();
+    resolution = wanted;
+    gx_rsx_set_size(wanted, shape);
+    if (shape != wide) {
+        wide = shape;
         ps3_camera_widen(wide ? 4.0f / 3.0f : 3.0f / 4.0f);
-        OSReport("option: the picture is %s\n", wide ? "16:9" : "4:3");
     }
+}
+
+void ps3_options_size(int* w, int* h)
+{
+    gx_rsx_size(ps3_option(OPT_RESOLUTION), ps3_option(OPT_ASPECT) != 0, w, h);
+}
+
+// GX_RSX_SMOOTH, GX_RSX_MULTI or 0.
+static unsigned smoothing(void)
+{
+    int way = ps3_option(OPT_SMOOTH);
+
+    if (way == SMOOTH_AUTO) {
+        way = ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? SMOOTH_MLAA : SMOOTH_MSAA;
+    }
+    return way == SMOOTH_MLAA ? GX_RSX_SMOOTH : way == SMOOTH_MSAA ? GX_RSX_MULTI : 0;
 }
 
 void ps3_options_apply(void)
@@ -161,7 +200,7 @@ void ps3_options_apply(void)
                     (ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? GX_RSX_COVER : 0) | (ps3_option(OPT_FRAME_OVERLAP) ? GX_RSX_AHEAD : 0) |
                     (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) |
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
-                    (ps3_option(OPT_SMOOTH) == 1 ? GX_RSX_SMOOTH : 0) | (ps3_option(OPT_SMOOTH) == 3 ? GX_RSX_SMOOTH | GX_RSX_SMOOTH_NOW : 0) | (ps3_option(OPT_SMOOTH) == 2 ? GX_RSX_MULTI : 0));
+                    smoothing());
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);

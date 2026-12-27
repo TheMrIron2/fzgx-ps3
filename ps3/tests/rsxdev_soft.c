@@ -1404,13 +1404,13 @@ void* dev_main_alloc(u32 size)
     return calloc(1, size);
 }
 
-void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
+void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h)
 {
     u32 x, y;
 
     for (y = 0; y < h; y++) {
         for (x = 0; x < w; x++) {
-            *dst++ = *(const u32*) (local + src_offset + y * dy * src_pitch + x * dx * 4);
+            *dst++ = *(const u32*) (local + src_offset + y * dy * src_pitch + x * num / den * 4);
         }
     }
 }

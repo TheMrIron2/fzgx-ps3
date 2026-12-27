@@ -33,7 +33,8 @@ typedef struct SmoothShared {
     uint32_t limit;               // timebase ticks after which the tiles left stay as they are
     uint32_t workers;             // a worker with this number or a higher one ends
     uint32_t jpeg;                // a JpegShared: the last worker decodes its pictures too; 0: none
-    uint32_t ppu_pad[17];
+    uint32_t shown;               // the picture's own width; the pixels behind it, up to width, have no edges
+    uint32_t ppu_pad[16];
 
     // The workers, all of them: atomic.
     uint32_t picture, next_edges, done_edges, next_tiles, done_tiles;

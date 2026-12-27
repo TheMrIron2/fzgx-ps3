@@ -4600,8 +4600,13 @@ OptionMenuItem lbl_4_data_2D24[2] = {
     {0x53, "\212e\216\355\203Z\201[\203u\203f\201[\203^\212\307\227\235"},
     {0x54, "\203Q\201[\203\200\203f\201[\203^\212\307\227\235"},
 #else
+#ifdef TARGET_PS3 /* the first copies, moves and deletes files; the second loads and saves the game */
+    {0x53, {"Manage Game Data", "", "", "", "", "\212e\216\355\203Z\201[\203u\203f\201[\203^\212\307\227\235"}},
+    {0x54, {"Save and Load", "", "", "", "", "\203Q\201[\203\200\203f\201[\203^\212\307\227\235"}},
+#else
     {0x53, {"Manage All Forms of Game Data", "", "", "", "", "\212e\216\355\203Z\201[\203u\203f\201[\203^\212\307\227\235"}},
     {0x54, {"Manage Game Data", "", "", "", "", "\203Q\201[\203\200\203f\201[\203^\212\307\227\235"}},
+#endif
 #endif
 };
 
@@ -4727,7 +4732,19 @@ void fn_4_82A0(void) {
     fn_1_13ABA8(flags);
 }
 
+#ifdef TARGET_PS3
+/* The port's choice of the shape (ps3/os/options.c), which this screen shows and changes. */
+extern int ps3_widescreen(void);
+extern void ps3_widescreen_choose(int wide);
+#define SHAPE_CHOSEN(value) ps3_widescreen_choose(value);
+#else
+#define SHAPE_CHOSEN(value)
+#endif
+
 void fn_4_869C(void) {
+#ifdef TARGET_PS3
+    lbl_1_bss_718E0.display_mode = ps3_widescreen();
+#endif
     lbl_4_bss_283 = lbl_1_bss_718E0.display_mode;
     lbl_4_bss_282 = lbl_1_bss_718E0.display_mode;
     fn_1_435C(lbl_4_bss_8);
@@ -4755,6 +4772,7 @@ void fn_4_8720(void) {
                 lbl_1_bss_718E0.display_mode = lbl_4_bss_283;
                 lbl_4_bss_E = 1;
             } else if (lbl_1_bss_718E0.display_mode != lbl_4_bss_283) {
+                SHAPE_CHOSEN(lbl_1_bss_718E0.display_mode)
                 fn_1_A6840(lbl_1_bss_718E0.display_mode);
             }
             if (lbl_4_bss_E != 0) {
@@ -4775,6 +4793,7 @@ void fn_4_8720(void) {
         }
         if (PAD_BIT(lbl_1_bss_9F8[0].pressed.buttons, 8) && lbl_4_bss_282 != lbl_4_bss_283) {
             sound_se_play(0xA9010100);
+            SHAPE_CHOSEN(lbl_4_bss_282)
             fn_1_A6840(lbl_4_bss_282);
             lbl_4_bss_283 = lbl_4_bss_282;
         }

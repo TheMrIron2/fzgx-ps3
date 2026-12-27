@@ -185,12 +185,12 @@ static void check_cells(void)
     expect("cull drops", 430 + 0.12 * 200, 300 + 0.14 * 135, 0x181830, 8);
 }
 
-// The same picture at 1280x720: the size changes at the end of a picture, and a copy to a texture then has it too.
-static void check_large(int size, u32 w, u32 h)
+// The same picture at another size: the size changes at the end of a picture, and a copy to a texture then has it too.
+static void check_large(int size, bool wide, u32 w, u32 h)
 {
     u32 xfb = 0, n;
 
-    gx_rsx_set_size(size);
+    gx_rsx_set_size(size, wide);
     for (n = 0; n < 3; n++) {
         gx_rsx_peek_z(300, 367);
         xfb = gx_scene_frame(10);
@@ -248,8 +248,11 @@ int main(int argc, char** argv)
         failures++;
     }
     check_peek();
-    check_large(GX_RSX_1280X720, 1280, 720);
-    check_large(GX_RSX_1920X1080, 1920, 1080);
+    check_large(GX_RSX_640X448, true, 854, 448);
+    check_large(GX_RSX_1280X720, true, 1280, 720);
+    check_large(GX_RSX_1280X720, false, 960, 720);
+    check_large(GX_RSX_1920X1080, true, 1920, 1080);
+    check_large(GX_RSX_1920X1080, false, 1440, 1080);
     check_textures();
     printf("%s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures != 0;

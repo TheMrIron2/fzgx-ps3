@@ -19,12 +19,13 @@ void gx_rsx_present(u32 xfb);
 // Whether the system draws over the game (the XMB). Any thread; the presents read it.
 void gx_rsx_set_overlay(bool on);
 
-// The size the RSX draws the game's 640x448 picture at.
+// The size the RSX draws the game's 640x448 picture at, by its lines: as wide as the shape is on such a screen.
 enum { GX_RSX_640X448, GX_RSX_1280X720, GX_RSX_1920X1080 };
 // Any thread. The size changes at the end of the picture being drawn. wide: the pictures ending from now on are made for
-// a 16:9 screen.
-void gx_rsx_set_size(int size);
-void gx_rsx_set_wide(bool wide);
+// a 16:9 screen, not a 4:3 one.
+void gx_rsx_set_size(int size, bool wide);
+// The pixels of the picture at that size.
+void gx_rsx_size(int size, bool wide, int* w, int* h);
 // Ways the RSX works faster, each to be turned off for a comparison; all are on at the start. As gx_rsx_set_size.
 enum {
     GX_RSX_SHORT_PROGRAMS = 1, // fragment programs without what does not count, in few and half registers (fpgen.c)
@@ -37,7 +38,6 @@ enum {
     GX_RSX_CUT = 128,          // quads without the parts where their texture is clear, if those change nothing (cut.h)
     GX_RSX_VEILS = 32,         // the draws of a veil (ps3_gx_veil) joined at a smaller size, then drawn once
     GX_RSX_SMOOTH = 256,       // antialiasing by SPUs, which shows the 3D a picture later (scene_end)
-    GX_RSX_SMOOTH_NOW = 1024,  // with GX_RSX_SMOOTH: the RSX waits for the SPUs instead, and nothing comes later
     GX_RSX_AHEAD = 2048,       // the GP thread goes on with a picture while the RSX still draws the last one (finish)
     GX_RSX_MULTI = 512,        // antialiasing by the RSX: two samples in each pixel of the EFB
 };

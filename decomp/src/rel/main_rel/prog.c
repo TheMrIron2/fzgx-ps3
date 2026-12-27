@@ -164,14 +164,12 @@ u16 fn_1_A5DB0(void) {
 
 // Return whether relocation processing is in one of the active states.
 #ifdef TARGET_PS3
-/* The port's own choice of 16:9 (ps3/os/options.c), which leaves the saved setting alone. */
+/* The port's own choice of 16:9 (ps3/os/options.c) takes the place of the saved setting. */
 extern int ps3_widescreen(void);
 #endif
 s8 fn_1_A5DC4(void) {
 #ifdef TARGET_PS3
-    if (ps3_widescreen()) {
-        return 1;
-    }
+    return ps3_widescreen();
 #endif
     if ((s32)lbl_1_bss_6F5F0 == 1 || (s32)lbl_1_bss_6F5F0 == 2) {
         return 1;
@@ -778,9 +776,7 @@ u32 *fn_1_A6F10(void) {
 
 u32 fn_1_A6F1C(void) {
 #ifdef TARGET_PS3
-    if (ps3_widescreen()) {
-        return 1;
-    }
+    return ps3_widescreen();
 #endif
     return lbl_1_bss_6F5F0;
 }

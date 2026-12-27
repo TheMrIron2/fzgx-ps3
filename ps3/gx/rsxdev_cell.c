@@ -1455,10 +1455,11 @@ bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
     if (i < 0 || w > SMOOTH_WIDTH || h > SMOOTH_HEIGHT || !smooth_open()) {
         return false;
     }
-    if (w != smooth->width || h != smooth->height) {
+    if (w != smooth->shown || h != smooth->height) {
         dev_smooth_wait();
         dev_finish();
-        smooth->width = w;
+        smooth->shown = w;
+        smooth->width = (w + 127) & ~127u;
         smooth->height = h;
         memset((void*) (uintptr_t) (smooth->rows - SMOOTH_BLOCK), 0, (2 * SMOOTH_DOWN + 6) * SMOOTH_BLOCK);
     }
@@ -1473,8 +1474,8 @@ bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
     __asm__ volatile("sync" ::: "memory");
     dev_barrier();
     // The blit takes 1.0 ms for 1920x1080, the plain copy (rsxSetTransferData) 2.8 and a drawn one 3.6: tools/aabench.
-    rsxSetTransferImage(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_PICTURE, w * 4, 0, 0, offset, DEV_SURFACE_PITCH, 0, 0,
-                        w, h, 4);
+    rsxSetTransferImage(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_PICTURE, smooth->width * 4, 0, 0, offset, DEV_SURFACE_PITCH,
+                        0, 0, w, h, 4);
     dev_barrier();
     rsxSetTransferData(ctx, GCM_TRANSFER_MAIN_TO_MAIN, smooth_off, 16, at, 16, 4, 1);
     flush();
@@ -1493,10 +1494,11 @@ void* dev_main_alloc(u32 size)
     return ring + RING_SIZE;
 }
 
-void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u32 w, u32 h)
+void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h)
 {
-    // The blit reads lines of 1920 at the most here, and there are 3840 with two samples a pixel.
-    const u32 part = w * dx > 1920 ? 1920 / dx : w;
+    // The blit reads lines of 1920 at the most here, and there are 3840 with two samples a pixel. Each part begins at a whole
+    // pixel.
+    const u32 part = w * num > 1920 * den ? 1920 / num * den : w;
     gcmTransferSurface to = { .format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = (u16) (w * 4),
                               .offset = ring_off + (u32) ((u8*) dst - ring) };
     u32 x;
@@ -1511,10 +1513,10 @@ void dev_read_points(u32* dst, u32 src_offset, u32 src_pitch, u32 dx, u32 dy, u3
             .operation = GCM_TRANSFER_OPERATION_SRCCOPY,
             .clipX = (s16) x, .clipY = 0, .clipW = n, .clipH = (u16) h,
             .outX = (s16) x, .outY = 0, .outW = n, .outH = (u16) h,
-            .ratioX = (s32) (dx << 20), .ratioY = (s32) (dy << 20),
-            .inW = (u16) (n * dx), .inH = (u16) (h * dy), .pitch = (u16) src_pitch,
+            .ratioX = (s32) ((num << 20) / den), .ratioY = (s32) (dy << 20),
+            .inW = (u16) (n * num / den), .inH = (u16) (h * dy), .pitch = (u16) src_pitch,
             .origin = GCM_TRANSFER_ORIGIN_CORNER, .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST,
-            .offset = src_offset + x * dx * 4, .inX = 0, .inY = 0,
+            .offset = src_offset + x / den * num * 4, .inX = 0, .inY = 0,
         };
 
         rsxSetTransferScaleSurface(ctx, &s, &to);

@@ -379,16 +379,21 @@ static bool rsx_reads(u32 f)
 
 static Xfb xfbs[XFBS];
 
-// The RSX's EFB has x_num pixels for each of the game's across, and y_num / y_den down. Lines and points, which have one
-// size for both, take their mean.
+// The RSX's EFB has x_num / x_den pixels for each of the game's across, and y_num / y_den down. Lines and points, which have
+// one size for both, take their mean.
 typedef struct EfbSize {
-    u16 width, height, x_num, y_num, y_den, peek_step, veil_step;
+    u16 width, height, x_num, x_den, y_num, y_den, peek_step, veil_step;
     float x, y, line;
 } EfbSize;
-static const EfbSize efb_sizes[] = {
-    [GX_RSX_640X448] = { EFB_WIDTH, EFB_HEIGHT, 1, 1, 1, 2, 2, 1.0f, 1.0f, 1.0f },
-    [GX_RSX_1280X720] = { 1280, 849, 2, 45, 28, 4, 3, 2.0f, 45.0f / 28.0f, (2.0f + 45.0f / 28.0f) / 2.0f },
-    [GX_RSX_1920X1080] = { EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 135, 56, 8, 4, 3.0f, 135.0f / 56.0f, (3.0f + 135.0f / 56.0f) / 2.0f },
+#define EFB_SIZE(width, height, xn, xd, yn, yd, peek, veil)                                                                        \
+    { width, height, xn, xd, yn, yd, peek, veil, (float) (xn) / (xd), (float) (yn) / (yd), ((float) (xn) / (xd) + (float) (yn) / (yd)) / 2.0f }
+// At 4:3 and at 16:9: as many pixels across as that shape has on a screen of those lines, so none is stretched or left out.
+// 854 of 640x448: 3/4 of it, to which the game squeezes its 2D in 16:9, is 640 again.
+static const EfbSize efb_sizes[][2] = {
+    [GX_RSX_640X448] = { EFB_SIZE(EFB_WIDTH, EFB_HEIGHT, 1, 1, 1, 1, 2, 2), EFB_SIZE(854, EFB_HEIGHT, 427, 320, 1, 1, 2, 2) },
+    [GX_RSX_1280X720] = { EFB_SIZE(960, 849, 3, 2, 45, 28, 4, 3), EFB_SIZE(1280, 849, 2, 1, 45, 28, 4, 3) },
+    [GX_RSX_1920X1080] = { EFB_SIZE(1440, EFB_MAX_HEIGHT, 9, 4, 135, 56, 8, 4),
+                           EFB_SIZE(EFB_MAX_WIDTH, EFB_MAX_HEIGHT, 3, 1, 135, 56, 8, 4) },
 };
 // Memory that is set aside at the start, as later no 40 MB are left in one piece. With two samples in each pixel (multi_change)
 // the EFB's colours and depths are there. Else the depths of the plain EFB are, and two surfaces that the pool has on loan.
@@ -401,8 +406,8 @@ static u32 multi_tries;
 #define LENT 2
 #define MULTI_BYTES (40u << 20) // two targets of 16384 bytes a line and 1280 lines
 #define SURFACE_BYTES ((DEV_SURFACE_PITCH * DEV_SURFACE_LINES + 0xFFFFu) & ~0xFFFFu)
-static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448];
-static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448];
+static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448][0];
+static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448][0];
 static volatile bool wide_wanted;
 #define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT)
 static unsigned ways = WAYS_ALL; // in effect
@@ -414,6 +419,12 @@ static volatile int aniso_wanted = 1;
 static inline u32 efb_line(u32 y)
 {
     return (y * efb->y_num * 2 + efb->y_den) / (efb->y_den * 2);
+}
+
+// The same for a pixel across.
+static inline u32 efb_column(u32 x)
+{
+    return (x * efb->x_num * 2 + efb->x_den) / (efb->x_den * 2);
 }
 static int xfb_next;
 
@@ -1802,8 +1813,8 @@ static bool apply_state(const GpState* s)
     if (x1 <= x0 || y1 <= y0 || glow.drop) {
         return false;
     }
-    x0 *= efb->x_num;
-    x1 *= efb->x_num;
+    x0 = (int) efb_column((u32) x0);
+    x1 = (int) efb_column((u32) x1);
     y0 = (int) efb_line((u32) y0);
     y1 = (int) efb_line((u32) y1);
     if (veil.on) {
@@ -5169,7 +5180,7 @@ static void peek_copy(u32 lines)
     wipes_due(0, 0, efb->width, rows);
     dev_time_kind(DEV_KIND_DEPTH);
     // Of two samples, the first.
-    dev_read_points((u32*) peek_mem, efb_target.depth_offset, efb_target.depth_pitch, efb->x_num * (multi.on ? 2u : 1u), step,
+    dev_read_points((u32*) peek_mem, efb_target.depth_offset, efb_target.depth_pitch, efb->x_num * (multi.on ? 2u : 1u), efb->x_den, step,
                     EFB_WIDTH, lines);
     dev_time_kind(DEV_KIND_COPY);
     peek_ready = true;
@@ -5209,7 +5220,7 @@ static struct {
 } scene;
 
 // How long the SPUs may take: nearly a picture while the RSX goes on, and less where it waits for them.
-enum { SMOOTH_LATER_US = 13000, SMOOTH_NOW_US = 6000 };
+enum { SMOOTH_US = 13000 };
 
 static void scene_drop(void)
 {
@@ -5241,17 +5252,8 @@ static void scene_end(GpState* s)
     }
     wipes_due(0, 0, efb->width, height);
     dev_time_kind(DEV_KIND_COPY);
-    if (!dev_smooth(efb_target.color_offset, efb->width, height, (ways & GX_RSX_SMOOTH_NOW) ? SMOOTH_NOW_US : SMOOTH_LATER_US)) {
+    if (!dev_smooth(efb_target.color_offset, efb->width, height, SMOOTH_US)) {
         scene_drop();
-        return;
-    }
-    if (ways & GX_RSX_SMOOTH_NOW) {
-        scene_drop();
-        dev_smooth_wait();
-        dev_barrier();
-        copies_unread = false;
-        efb_bound = false;
-        memo.state_ok = false;
         return;
     }
     if (scene.mem != NULL) {
@@ -5430,9 +5432,18 @@ static void efb_change(void)
     ps3_log("backend: the EFB is %ux%u\n", efb->width, efb->height);
 }
 
-void gx_rsx_set_size(int size)
+void gx_rsx_set_size(int size, bool wide)
 {
-    efb_wanted = &efb_sizes[size];
+    efb_wanted = &efb_sizes[size][wide];
+    wide_wanted = wide;
+}
+
+void gx_rsx_size(int size, bool wide, int* w, int* h)
+{
+    const EfbSize* e = &efb_sizes[size][wide];
+
+    *w = e->width;
+    *h = 448 * e->y_num / e->y_den;
 }
 
 void gx_rsx_set_ways(unsigned w)
@@ -5443,11 +5454,6 @@ void gx_rsx_set_ways(unsigned w)
 void gx_rsx_set_aniso(int samples)
 {
     aniso_wanted = samples;
-}
-
-void gx_rsx_set_wide(bool wide)
-{
-    wide_wanted = wide;
 }
 
 // Moves the texture that kept an EFB's memory (copy_by_swap) and was not drawn for longest to memory of its own size.
@@ -5610,7 +5616,7 @@ static void wipe(GpState* s, u32 argb)
     } else if ((dst >> 8) & 1) {
         argb = (argb & 0xFFFFFF) | (dst & 0xFF) << 24;
     }
-    efb_clear(s, box[0] * efb->x_num, (int) efb_line((u32) box[1]), box[2] * efb->x_num, (int) efb_line((u32) box[3]), argb,
+    efb_clear(s, (int) efb_column((u32) box[0]), (int) efb_line((u32) box[1]), (int) efb_column((u32) box[2]), (int) efb_line((u32) box[3]), argb,
               0xFFFFFF);
     memo.state_ok = false;
 }
@@ -5635,7 +5641,7 @@ static void efb_copy(GpState* s)
         sh = EFB_HEIGHT - sy;
     }
     // The rectangle in the RSX's EFB.
-    u32 rx = sx * efb->x_num, ry = efb_line(sy), rw = sw * efb->x_num, rh = efb_line(sy + sh) - ry;
+    u32 rx = efb_column(sx), ry = efb_line(sy), rw = efb_column(sx + sw) - rx, rh = efb_line(sy + sh) - ry;
     bool fresh = false;
     if ((v >> 14) & 1) {
         // The GX frame ends here, not at the present, which may come during the next frame's draws.

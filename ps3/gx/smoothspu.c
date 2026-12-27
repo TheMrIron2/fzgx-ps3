@@ -254,6 +254,12 @@ static void turn_bits(const V* rows, V* to)
     }
 }
 
+// Ones from a bit of the vector on.
+static V behind(int bit)
+{
+    return (V) spu_rlmaskqw(spu_rlmaskqwbyte(spu_splats(0xFFFFFFFFu), -(bit >> 3)), -(bit & 7));
+}
+
 static void edges(int t, V threshold)
 {
     const V none = spu_splats((uint8_t) 0);
@@ -284,6 +290,16 @@ static void edges(int t, V threshold)
     for (r = rows; r < TILE; r++) {
         for (i = 0; i < 16; i++) {
             m.e.rows[r][0][i] = m.e.rows[r][1][i] = none;
+        }
+    }
+    // Nor are there edges behind the picture's own width: what is there is of no picture.
+    for (i = (int) sh.shown / 128; i < (int) sh.width / 128; i++) {
+        const int bits = (int) sh.shown - i * 128;
+        const V in = bits > 0 ? spu_nand(behind(bits), behind(bits)) : none;
+
+        for (r = 0; r < rows; r++) {
+            m.e.rows[r][0][i] = spu_and(m.e.rows[r][0][i], in);
+            m.e.rows[r][1][i] = spu_and(m.e.rows[r][1][i], in);
         }
     }
     put(m.e.rows, sh.rows + t * BLOCK, BLOCK, 2);
