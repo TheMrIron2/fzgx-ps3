@@ -1,11 +1,13 @@
 // The memory card: a Memory Card 251 in slot A, its files as GCI files (the 64-byte directory entry, then the
 // data, as Dolphin exports them) in a folder on the HDD. Slot B is empty. Callbacks come as EXI interrupts.
 #include <dirent.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include <ps3_dolphin.h>
 #include <dolphin/card/CARDPriv.h>
@@ -157,6 +159,11 @@ static bool save(File* f, u32 offset, u32 length, bool whole)
         if (ok && length != 0) {
             ok = fseek(out, (long) (DIR_SIZE + offset), SEEK_SET) == 0 && fwrite(f->data + offset, length, 1, out) == 1;
         }
+    }
+    // On the disk before the call is over: the game writes a new file, deletes the old one and then gives the new one its
+    // name, so that one of them is always whole. That is only true if the PS3 does not keep the new one in memory meanwhile.
+    if (ok && (fflush(out) != 0 || fsync(fileno(out)) != 0)) {
+        OSReport("card: %s may not be on the disk yet (%d)\n", f->path, errno);
     }
     if (out != NULL && fclose(out) != 0) {
         ok = false;
@@ -463,6 +470,7 @@ s32 CARDRenameAsync(s32 chan, const char* oldName, const char* newName, CARDCall
     char path[256];
     File* f;
     s32 i;
+    bool ok;
 
     ps3_diag.card_calls++;
     if (chan != 0 || !mounted) {
@@ -482,9 +490,15 @@ s32 CARDRenameAsync(s32 chan, const char* oldName, const char* newName, CARDCall
     strncpy((char*) f->dir.fileName, newName, CARD_FILENAME_MAX);
     f->dir.time = now_seconds();
     file_path(&f->dir, path, sizeof(path));
-    rename(f->path, path);
-    snprintf(f->path, sizeof(f->path), "%s", path);
-    return finish(chan, save(f, 0, 0, false) ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
+    // The name inside first: the file at its new name is whole from the start.
+    ok = save(f, 0, 0, false);
+    if (rename(f->path, path) != 0) {
+        OSReport("card: %s could not get the name %s\n", f->path, path);
+        ok = false;
+    } else {
+        snprintf(f->path, sizeof(f->path), "%s", path);
+    }
+    return finish(chan, ok ? CARD_RESULT_READY : CARD_RESULT_IOERROR, callback);
 }
 
 s32 CARDOpen(s32 chan, const char* fileName, CARDFileInfo* fileInfo)
