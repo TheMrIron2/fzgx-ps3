@@ -3601,6 +3601,9 @@ void fn_10_5230(void) {
         index = gs->port;
         if (gs->players[index].car == 0x31 || gs->players[index].car < 0x29) {
             shift = rand15() & 3;
+#ifdef TARGET_PS3 /* the machine's own colour, not a chance one: L and R change it from there */
+            shift = 0;
+#endif
             lbl_1_bss_8B3A0.players[index].unk_8 = 1 << shift;
             fn_1_12B4EC(fn_1_8623C(), shift);
         }
@@ -3608,6 +3611,11 @@ void fn_10_5230(void) {
     if (!(gs->flags & 0x02000000)) {
         fn_80008BA8(records, lbl_1_bss_718C0->players, sizeof(records));
         for (i = 0; i < 4; i++) {
+#ifdef TARGET_PS3 /* the records are GX's: AX does not write them */
+            if (gs->flags & 0x40000000) {
+                break;
+            }
+#endif
             if (lbl_1_bss_8B3A0.players[i].car == records[i].unk_2) {
                 lbl_1_bss_8B3A0.players[i].unk_8 = records[i].unk_8;
             }

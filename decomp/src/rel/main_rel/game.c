@@ -7545,7 +7545,11 @@ void fn_1_3867C(void) {
         car = fn_1_86900(i);
         fn_1_12C0EC(&lbl_1_bss_26C70.unk_1C[i]);
         if (car != NULL) {
+#ifdef TARGET_PS3 /* AX does not write the records: the colour is the one that races */
+            if (car->unk_328 == records[i].unk_2 && lbl_1_bss_960 != 9 && !(lbl_1_bss_8B3A0.flags & 0x40000000)) {
+#else
             if (car->unk_328 == records[i].unk_2 && lbl_1_bss_960 != 9) {
+#endif
                 lbl_1_bss_8B3A0.players[i].unk_8 = records[i].unk_8;
             } else {
                 lbl_1_bss_8B3A0.players[i].unk_8 = 1 << (car->unk_3B8 % 4);
