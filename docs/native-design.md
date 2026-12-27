@@ -114,7 +114,7 @@ For after the native renderer, except the race display at 2x and anisotropic fil
 | MLAA or SMAA | SPEs | A copy to main memory and back, then SPE time | The best match: it uses the SPEs that native drawing frees, not the RSX |
 | TAA | RSX or SPEs | Last picture kept, and how each pixel moved | Last. This game's speed is the hard case for it |
 
-The menu, Antialiasing: Auto, MLAA, MSAA 2x and Off. Auto is MLAA at 1080p, where the RSX has the least room, and MSAA 2x below, where it has plenty and MLAA has fewer pixels to find edges in. The other ways of the table are not built.
+The menu, Antialiasing: MSAA 2x (the default at every resolution), MLAA and Off. The whole benchmark on the PS3 at 1920x1080, 20 courses and 54,000 pictures: MSAA 2x has 6 late pictures and MLAA 3, and takes the RSX 8.2 ms a picture against 7.4. 81% of its seconds are below 10 ms and 99.9% below 16.7. The one second above is an eruption in Fire Field (17). SMAA is not built: its three passes would cost an estimated 2 to 3 ms in every picture. The other ways of the table are not built either.
 
 - **At 60 on the PS3:** all of these. In a Sand Ocean replay at 1920x1080, MLAA adds 1.1 ms to the RSX's 6.6 ms and MSAA 2x 2.3 ms.
 - MLAA: where the 3D ends (`ps3_gx_scene_end`), the RSX's blit takes it to main memory (1.02 ms at 1920x1080) and four SPEs smooth it. The 2D is drawn on the 3D of the picture before, which they have finished. So the RSX does not wait, the 3D is one picture later and the 2D is not. A scene like a race takes 3.2 ms on four SPEs, a hard one 5.7 ms; after 13 ms the rest stays as it was. A way without that delay, in which the RSX waited for the SPEs, cost about 3 ms more of each picture and is gone.

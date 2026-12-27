@@ -19,7 +19,7 @@ static const char* const memories[] = { "RSX memory", "Main memory" };
 static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
-static const char* const smooth_ways[] = { "Auto", "MLAA", "MSAA 2x", "Off" };
+static const char* const smooth_ways[] = { "MSAA 2x", "MLAA", "Off" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const off_on[] = { "Off", "On" };
 
@@ -51,9 +51,9 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     // Not in the menu: on the PS3 at 1920x1080, 16x takes the RSX 0.2 to 0.6 ms more than none.
     [OPT_ANISO] = { "samples", "ANISOTROPIC FILTER",
                     { "A CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 5 },
-    // The RSX has the time for two samples below 1920x1080, and they show more there than MLAA can guess.
-    [OPT_SMOOTH] = { "smoothing", "Antialiasing",
-                     { "Auto is MLAA at 1080p, and MSAA 2x below.", "MLAA shows the 3D one picture later." }, smooth_ways, 4, SMOOTH_AUTO },
+    // On the PS3 at 1920x1080, two samples take the RSX 0.8 ms a picture more than MLAA (docs/native-design.md).
+    [OPT_SMOOTH] = { "aa", "Antialiasing",
+                     { "MLAA is lighter on the RSX, and shows", "the 3D one picture later." }, smooth_ways, 3, SMOOTH_MSAA },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
@@ -183,11 +183,8 @@ void ps3_options_size(int* w, int* h)
 // GX_RSX_SMOOTH, GX_RSX_MULTI or 0.
 static unsigned smoothing(void)
 {
-    int way = ps3_option(OPT_SMOOTH);
+    const int way = ps3_option(OPT_SMOOTH);
 
-    if (way == SMOOTH_AUTO) {
-        way = ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? SMOOTH_MLAA : SMOOTH_MSAA;
-    }
     return way == SMOOTH_MLAA ? GX_RSX_SMOOTH : way == SMOOTH_MSAA ? GX_RSX_MULTI : 0;
 }
 
