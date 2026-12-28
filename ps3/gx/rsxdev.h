@@ -157,7 +157,8 @@ void dev_vertex_program(const uint32_t (*ucode)[4], uint32_t n, uint32_t start, 
                         uint32_t output_mask, uint32_t regs);
 void dev_vp_constants(uint32_t first, uint32_t count, const float* v);
 // texcoords4: texcoords read with more than two components. depth: the program writes the depth in R1.z.
-void dev_fragment_program(uint32_t offset, uint32_t regs, uint16_t texcoords, uint16_t texcoords4, bool depth, bool half);
+void dev_fragment_program(uint32_t offset, uint32_t regs, uint16_t texcoords, uint16_t texcoords4, bool depth, bool half,
+                          bool kill);
 // NULL disables the unit.
 void dev_texture(int unit, const DevTexture* t);
 // An attribute at offset (IO, or local with DEV_LOCAL); count 0 disables it.

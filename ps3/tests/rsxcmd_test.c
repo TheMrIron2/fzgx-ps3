@@ -105,12 +105,13 @@ int main(void)
         memset(&fp, 0, sizeof(fp));
         i = a & (a >> 16) & 0xFFFF;
         fp.program.fragment.registerCount = (u8) (b % 48);
-        fp.program.fragment.flags = (c & 1) ? RSX_SHADER_FP_DEPTH : 0;
+        fp.program.fragment.flags = ((c & 1) ? RSX_SHADER_FP_DEPTH : 0) | ((c & 2) ? RSX_SHADER_FP_KILL : 0);
         fp.program.fragment.texCoordsInputMask = (u16) i;
         fp.program.fragment.texCoords2D = (u16) (i & ~d);
         fp.program.fragment.texCoordsCentroid = (u16) (i & d);
         rsxLoadFragmentProgramLocation(ctx, &fp, d & 0x0FFFFF80, GCM_LOCATION_RSX);
-        compare("fragment program", cmd_fragment_program(own, d & 0x0FFFFF80, b % 48, i, i & d, c & 1, false), CMD_FP_WORDS);
+        compare("fragment program", cmd_fragment_program(own, d & 0x0FFFFF80, b % 48, i, i & d, c & 1, false, c & 2),
+                CMD_FP_WORDS);
 
         ctx = begin();
         // Counts around the batches' sizes, and offsets anywhere in 128 bytes.

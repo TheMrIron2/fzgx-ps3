@@ -159,7 +159,7 @@ static inline CmdPtr cmd_vertex_program(CmdPtr p, u32 start, u32 inputs, u32 out
 // texCoordsCentroid.
 #define CMD_FP_WORDS (4 + 2 * 16)
 static inline CmdPtr cmd_fragment_program(CmdPtr p, u32 offset, u32 regs, u32 texcoords, u32 texcoords4, bool depth,
-                                          bool half)
+                                          bool half, bool kill)
 {
     u32 left;
 
@@ -170,7 +170,7 @@ static inline CmdPtr cmd_fragment_program(CmdPtr p, u32 offset, u32 regs, u32 te
         p = cmd_1(p, NV40TCL_TEX_COORD_CONTROL(i), wide ? 1u << 4 : 1);
     }
     return cmd_1(p, NV40TCL_FP_CONTROL,
-                 (half ? 0 : 0x40) | (depth ? 0xE : 0) | (regs > 2 ? regs : 2) << NV40TCL_FP_CONTROL_TEMP_COUNT_SHIFT | 1u << 10);
+                 (half ? 0 : 0x40) | (depth ? 0xE : 0) | (kill ? NV40TCL_FP_CONTROL_KIL : 0) | (regs > 2 ? regs : 2) << NV40TCL_FP_CONTROL_TEMP_COUNT_SHIFT | 1u << 10);
 }
 
 // rsxInvalidateVertexCache, then rsxDrawIndexArray of 16-bit indices; count is 1 to CMD_DRAW_INDICES.

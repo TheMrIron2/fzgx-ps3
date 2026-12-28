@@ -106,8 +106,10 @@ void ps3_sys_init(void)
         soft_fill = getenv("FZGX_HOST_FILL") != NULL;
         if (soft_fill && getenv("FZGX_HOST_TRACE") != NULL) {
             extern FILE* soft_trace;
+            extern unsigned skip_code;
 
             soft_trace = fopen(getenv("FZGX_HOST_TRACE"), "w");
+            skip_code = getenv("FZGX_HOST_SKIP") != NULL ? (unsigned) strtoul(getenv("FZGX_HOST_SKIP"), NULL, 16) : 0;
         }
         soft_ahead = getenv("FZGX_HOST_AHEAD") != NULL ? (uint32_t) atoi(getenv("FZGX_HOST_AHEAD")) : 3;
     }

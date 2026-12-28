@@ -1193,6 +1193,7 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
         gen_dst_alpha(cfg, p);
     }
     fp_op(p, FOP_MOV, FP_OUT, 0xF, false, fp_t(1, NULL), z, z);
+    p->drop_zero = cfg->drop_zero;
     // The depth export register.
     if (ztex && !cfg->early_depth) {
         fp_op(p, FOP_MOV, 1, 4, false, fp_t(RT_Z, "x"), z, z);

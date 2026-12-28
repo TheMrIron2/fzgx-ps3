@@ -1333,7 +1333,7 @@ void dev_vp_constants(u32 first, u32 count, const float* v)
     cmd_end(cmd_vp_constants(p, first, count, v));
 }
 
-void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth, bool half)
+void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth, bool half, bool kill)
 {
     // The colour comes from H0 or R0; the depth, if any, from R1.z.
     CmdPtr p = cmd_begin(CMD_FP_WORDS);
@@ -1342,7 +1342,7 @@ void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, b
     if (p == NULL) {
         return;
     }
-    cmd_end(cmd_fragment_program(p, offset, regs, texcoords, texcoords4, depth, half));
+    cmd_end(cmd_fragment_program(p, offset, regs, texcoords, texcoords4, depth, half, kill));
 }
 
 void dev_texture(int unit, const DevTexture* t)
@@ -1901,7 +1901,7 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
     }
     dev_vertex_program((const u32(*)[4]) present_vp, present_vp_n, DEV_VP_SLOTS, present_vp_in, present_vp_out,
                        1);
-    dev_fragment_program(present_fp_off, present_fp_regs, present_fp_tc, 0, false, present_fp_half);
+    dev_fragment_program(present_fp_off, present_fp_regs, present_fp_tc, 0, false, present_fp_half, false);
     if (!direct) {
         dev_surface_give(dst);
         if (!present_quad(left, (float) disp_w - left, top, (float) disp_h - top, &t)) {

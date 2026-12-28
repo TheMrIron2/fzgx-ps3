@@ -58,6 +58,10 @@ typedef struct FpProg {
     bool depth;
     // Dusklight PS3. Bit n: temp n holds only colours or factors near 0..1, so half precision is enough for it.
     u32 half;
+    // Set before fp_end, for a colour that is not below 0: a pixel is dropped where red, green and blue together are less than
+    // half a step of 255, or of the alpha's part of that. An alpha of 1 so finds all that the picture would round to 0. Where the blend would only add that to
+    // the picture, the RSX then neither reads nor writes it.
+    bool drop_zero;
     // After fp_end: the colour is in H0 (half precision), not in R0.
     bool half_out;
     int err;

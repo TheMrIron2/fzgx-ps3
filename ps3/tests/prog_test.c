@@ -40,7 +40,7 @@ static bool close(float a, float b, float tol)
     return fabsf(a - b) <= tol * m;
 }
 
-static int xf_fail, tev_fail, ztex_fail;
+static int xf_fail, tev_fail, ztex_fail, dropped;
 
 static void xf_case(int n)
 {
@@ -229,7 +229,7 @@ static void tev_case(int n)
     Texels tx;
     float in[16][4], ras[2][4], out[4], ref[4], depth;
     int i, k, words, slot = 0;
-    bool few = rnd() & 1;
+    bool few = rnd() & 1, kept;
 
     memset(&cfg, 0, sizeof(cfg));
     memset(in, 0, sizeof(in));
@@ -351,13 +351,28 @@ static void tev_case(int n)
             cfg.dst_ref = (u8) (floorf(ref[3] * 255.0f + 0.5f) + (float) (rnd() % 3) - 1.0f);
         }
     }
+    // Every third drops its pixel where the colour is 0; in half of those it is made so.
+    cfg.drop_zero = n % 3 == 0;
+    if (n % 6 == 0) {
+        TevStage* st = &cfg.st[cfg.nstages - 1];
+
+        st->col.a = st->col.b = st->col.c = st->col.d = CC_ZERO;
+        st->col.op = TO_ADD;
+        st->col.dest = 0;
+    }
     if (tev_gen(&cfg, &fp) < 0) {
         printf("tev case %d: generation failed (error %d)\n", n, fp.err);
         tev_fail++;
         return;
     }
     words = fp_ucode(&fp, ucode, 8192);
-    fp_run(ucode, words, (const float(*)[4]) in, sample, &tx, out, NULL);
+    kept = fp_run(ucode, words, (const float(*)[4]) in, sample, &tx, out, NULL);
+    dropped += !kept;
+    if (cfg.st[cfg.nstages - 1].col.clamp && kept == (cfg.drop_zero && out[0] + out[1] + out[2] - out[3] * 0.5f / 255.0f <= 0.0f)) {
+        printf("tev case %d: %g %g %g %g is %s\n", n, out[0], out[1], out[2], out[3], kept ? "drawn" : "dropped");
+        tev_fail++;
+        return;
+    }
     tev_ref(&cfg, (const float(*)[4]) ras, (const float(*)[4]) tx.tex, depth, ref);
     regs_sum += fp_num_regs(&fp);
     instr_sum += fp.n;
@@ -889,5 +904,5 @@ int main(void)
     printf("Alpha 1: %d of %d cases, %d wrong\n", ones, ONE_CASES, ones_fail);
     printf("Alpha 0: %d of %d cases, %d wrong\n", zeros, ONE_CASES, zeros_fail);
     printf("Quads cut: %d of %d cases, %d as triangles, %d wrong\n", cuts, CUT_CASES, meshes, cuts_fail);
-    return ones_fail || ones == 0 || zeros_fail || zeros < 1000 || cuts_fail || meshes < 1000 || xf_fail || tev_fail || ztex_fail || ind_fail;
+    return ones_fail || ones == 0 || zeros_fail || zeros < 1000 || cuts_fail || meshes < 1000 || xf_fail || tev_fail || dropped < 1000 || ztex_fail || ind_fail;
 }

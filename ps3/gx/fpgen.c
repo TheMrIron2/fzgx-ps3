@@ -1056,6 +1056,23 @@ int fp_end(FpProg* p)
     if (s_compact && !s_text) {
         compact(p);
     }
+    if (p->drop_zero && p->n + 2 <= FP_MAXI) {
+        // DP4C RC.x, colour, { 1, 1, 1, -0.5 / 255 }; KIL LE.x. Behind the passes above, which do not know either.
+        const u32 out = (p->half_out ? 1u << 8 : 0) | 0xE4u << 9, unused = 0xE4u << 9;
+        u32* w = p->w[p->n];
+
+        w[0] = (u32) FOP_DP4 << 24 | 1u << 30 | 0x3Fu << 1 | 1u << 9 | 1u << 8;
+        w[1] = out | 7u << 18 | 0xE4u << 21;
+        w[2] = unused | FS_CONST;
+        w[3] = unused;
+        w = p->w[p->n + 1];
+        w[0] = 0x12u << 24 | 1u << 30 | 0x3Fu << 1 | 1u << 9;
+        w[1] = unused | 3u << 18;
+        w[2] = w[3] = unused;
+        p->kc[p->n] = fp_const(p, 1.0f, 1.0f, 1.0f, -0.5f / 255.0f);
+        p->kc[p->n + 1] = -1;
+        p->n += 2;
+    }
     if (p->n) {
         p->w[p->n - 1][0] |= 1;
     }

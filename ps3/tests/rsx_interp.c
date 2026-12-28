@@ -177,11 +177,12 @@ static float to_half(float x)
     return x;
 }
 
-void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample, void* user, float out[4],
+bool fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample, void* user, float out[4],
             float* depth)
 {
     float t[64][4], h[64][4];
-    bool half_out = false;
+    bool half_out = false, kept = true;
+    float cc[4] = { 0 };
     int k = 0;
 
     // Anything not yet written, or written at the other precision, reads as NaN.
@@ -226,6 +227,18 @@ void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample
                 v[i][j] = (src[i] >> 17) & 1 ? -x : x;
             }
         }
+        if (op == 0x12) {
+            // KIL: where any element the instruction tests has the condition (bits: less, equal, greater).
+            for (i = 0; i < 4; i++) {
+                const float c = cc[(w[1] >> (21 + 2 * i)) & 3];
+
+                kept &= !((w[1] >> 18) & (c < 0.0f ? 1 : c == 0.0f ? 2 : 4));
+            }
+            if (w[0] & 1) {
+                break;
+            }
+            continue;
+        }
         if (op == 0x17 || op == 0x18) {
             float coord[4];
 
@@ -251,6 +264,13 @@ void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample
             if (!((w[0] >> (9 + i)) & 1)) {
                 continue;
             }
+            if ((w[0] >> 8) & 1) {
+                cc[i] = r[i];
+            }
+            if ((w[0] >> 30) & 1) {
+                // No destination.
+                continue;
+            }
             if ((w[0] >> 7) & 1) {
                 h[dst][i] = to_half(r[i]);
                 t[dst / 2][0] = t[dst / 2][1] = t[dst / 2][2] = t[dst / 2][3] = NAN;
@@ -272,4 +292,5 @@ void fp_run(const u32* ucode, int words, const float in[16][4], FpSampler sample
     if (depth != NULL) {
         *depth = t[1][2];
     }
+    return kept;
 }
