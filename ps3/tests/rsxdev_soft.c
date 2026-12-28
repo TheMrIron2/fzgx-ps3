@@ -199,6 +199,8 @@ static void trace_program(u32 sum, const u32* w, u32 words)
     fprintf(soft_trace, "\n");
 }
 
+static int soft_kind; // DEV_KIND_*
+
 static void trace_draw(u32 count)
 {
     fprintf(soft_trace, "%u %u %u %u %u same %u clear %u full %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
@@ -210,7 +212,7 @@ static void trace_draw(u32 count)
             fprintf(soft_trace, " tex%u %x %ux%u", i, tex[i].offset, tex[i].width, tex[i].height);
         }
     }
-    fprintf(soft_trace, " killed %u level %u code %08x\n", draw_killed, draw_level, fills[fill_at].sum);
+    fprintf(soft_trace, " killed %u level %u kind %d code %08x\n", draw_killed, draw_level, soft_kind, fills[fill_at].sum);
 }
 
 // The first word of the instruction at *w, which moves on to the next.
@@ -1492,7 +1494,10 @@ u32 dev_picture_us(u32* picture)
     return every <= 0 ? 0 : presents / (u32) every % 2 ? 18000 : 5000;
 }
 
-void dev_time_kind(int kind) {}
+void dev_time_kind(int kind)
+{
+    soft_kind = kind;
+}
 
 void* dev_main_alloc(u32 size)
 {
