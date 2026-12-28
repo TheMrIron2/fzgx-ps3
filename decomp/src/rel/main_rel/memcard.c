@@ -12573,7 +12573,11 @@ static inline Color pulse_red_green(Color c) {
     return c;
 }
 
+#ifdef TARGET_PS3 /* the menus' screens are in a group, for 16:9; over a race the list needs its own, as a popup */
+static void mc_menu_draw(McMenu *menu) {
+#else
 void fn_1_BC310(McMenu *menu) {
+#endif
     char text[VERSION_SELECT(0x104, 0xFC, 0x104)];
     FontDrawPacket packet;
     OSCalendarTime date;
@@ -13467,6 +13471,22 @@ void fn_1_BC310(McMenu *menu) {
     }
     lbl_1_bss_718BC++;
 }
+
+#ifdef TARGET_PS3
+extern u32 lbl_1_bss_4E6A8;
+
+void fn_1_BC310(McMenu *menu) {
+    s32 alone = lbl_1_bss_4E6A8 == 0;
+
+    if (alone) {
+        POPUP_BEGIN()
+    }
+    mc_menu_draw(menu);
+    if (alone) {
+        POPUP_END()
+    }
+}
+#endif
 
 
 #undef MSG
