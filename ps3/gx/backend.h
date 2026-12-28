@@ -42,7 +42,6 @@ enum {
     GX_RSX_MULTI = 512,        // antialiasing by the RSX: two samples in each pixel of the EFB
     GX_RSX_MULTI4 = 4096,      // with it: four
     GX_RSX_ADAPT = 16384, // with GX_RSX_MULTI4: two samples in place of four while the RSX has too much to do
-    GX_RSX_CGC = 32768,        // the fragment programs that shaders.bin has, in place of those of fpgen.c (cgc_swap)
     GX_RSX_FRESH = 8192,       // a clear of the whole EFB stays one, whatever is drawn in a corner first (wipes_due)
 };
 void gx_rsx_set_ways(unsigned ways);

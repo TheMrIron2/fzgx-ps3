@@ -32,9 +32,6 @@
 #define EFB_MAX_HEIGHT 1273
 #define EFB_PITCH DEV_SURFACE_PITCH
 #define FP_CACHE 2048
-#ifndef PS3_APP_DIR
-#define PS3_APP_DIR "/dev_hdd0/game/FZGX00001/USRDIR"
-#endif
 #define VP_CACHE 1024
 #define LAYOUTS 64
 // The starting grid alone needs more than 512: 30 machines and the course.
@@ -703,91 +700,6 @@ void gx_rsx_check_programs(void)
     ps3_log("backend: %u fragment programs checked, %u written over\n", checked, bad);
 }
 
-// shaders.bin, for GX_RSX_CGC: programs that rsx-cgc made of those of fpgen.c. In 32-bit words: how many there are, then for each
-// the sum and the words of ours, the words, registers and half output of rsx-cgc's, and its code. No words: ours is as short.
-static u32 *cgc, cgc_words;
-#define CGC_MISSING 1024
-
-static void cgc_load(void)
-{
-    FILE* f = fopen(PS3_APP_DIR "/shaders.bin", "rb");
-    long size;
-
-    if (f == NULL) {
-        ps3_log("backend: no shaders.bin\n");
-        return;
-    }
-    fseek(f, 0, SEEK_END);
-    size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    cgc = size > 4 ? malloc((u32) size) : NULL;
-    if (cgc != NULL && fread(cgc, 1, (u32) size, f) == (u32) size) {
-        cgc_words = (u32) size / 4;
-        ps3_log("backend: %u programs in shaders.bin\n", cgc[0]);
-    }
-    fclose(f);
-}
-
-// The words of e's program in fp_words, after a program of rsx-cgc's took its place if there is one.
-static int cgc_swap(FpEntry* e, int words)
-{
-    static bool loaded;
-    static u32 swapped, kept, missing, absent[CGC_MISSING];
-    u32 at = 1, i;
-
-    if (!loaded) {
-        loaded = true;
-        cgc_load();
-    }
-    for (i = 0; at + 5 <= cgc_words && i < cgc[0]; i++, at += 5 + cgc[at + 2]) {
-        const u32* p = &cgc[at];
-
-        if (p[0] != e->sum || p[1] != (u32) words) {
-            continue;
-        }
-        if (p[2] == 0 || e->depth || at + 5 + p[2] > cgc_words || p[2] > sizeof(fp_words) / 4) {
-            kept++;
-            return words;
-        }
-        memcpy(fp_words, p + 5, p[2] * 4);
-        e->regs = (u16) p[3];
-        e->half = p[4] != 0;
-        swapped++;
-        return (int) p[2];
-    }
-    // Its code goes to the log, once: "missing <sum> <registers> <first word>/<words>: <words in hex>".
-    for (i = 0; i < CGC_MISSING && i < missing; i++) {
-        if (absent[i] == e->sum) {
-            return words;
-        }
-    }
-    if (missing < CGC_MISSING) {
-        char line[96 * 9 + 1];
-
-        absent[missing] = e->sum;
-        for (at = 0; at < (u32) words; at += 96) {
-            for (i = 0; i < 96 && at + i < (u32) words; i++) {
-                sprintf(line + i * 9, " %08x", fp_words[at + i]);
-            }
-            ps3_log("cgc: missing %08x %u %u/%d:%s\n", e->sum, e->regs, at, words, line);
-        }
-        ps3_log("cgc: so far %u programs of rsx-cgc's, %u ours as short, %u missing\n", swapped, kept, missing + 1);
-    }
-    missing++;
-    return words;
-}
-
-static u32 words_sum(const u32* w, int n)
-{
-    u32 sum = 0;
-    int i;
-
-    for (i = 0; i < n; i++) {
-        sum = sum * 31 + w[i];
-    }
-    return sum;
-}
-
 static FpEntry* fp_build(FpEntry* e, int slots)
 {
     int i, words = slots < 0 ? -1 : fp_ucode(&fp_scratch, fp_words, sizeof(fp_words) / 4);
@@ -796,18 +708,15 @@ static FpEntry* fp_build(FpEntry* e, int slots)
         OSReport("GX RSX: fragment program generation failed (error %d)\n", fp_scratch.err);
         return NULL;
     }
-    e->regs = (u16) fp_num_regs(&fp_scratch);
-    e->half = fp_scratch.half_out;
-    e->depth = fp_scratch.depth;
-    e->sum = words_sum(fp_words, words);
-    if (ways & GX_RSX_CGC) {
-        words = cgc_swap(e, words);
-        e->sum = words_sum(fp_words, words);
-    }
-    e->words = (u16) words;
     e->mem = local_copy(fp_words, (u32) words * 4, &e->offset);
     if (e->mem == NULL) {
         return NULL;
+    }
+    e->regs = (u16) fp_num_regs(&fp_scratch);
+    e->words = (u16) words;
+    e->sum = 0;
+    for (i = 0; i < words; i++) {
+        e->sum = e->sum * 31 + ((const u32*) fp_words)[i];
     }
     for (i = 0; (e < fp_cache || e >= fp_cache + FP_CACHE) && i < 24 && fp_others[i] != e; i++) {
         if (fp_others[i] == NULL) {
@@ -817,6 +726,8 @@ static FpEntry* fp_build(FpEntry* e, int slots)
     }
     e->texcoords = fp_scratch.texcoords;
     e->texcoords4 = fp_scratch.texcoords4;
+    e->depth = fp_scratch.depth;
+    e->half = fp_scratch.half_out;
     e->used = true;
     stats.fragment_programs++;
     ps3_prof.program_builds++;
@@ -5860,8 +5771,6 @@ static void efb_change(void)
         fp_set_propagation(on);
         fp_set_peephole(on);
         fp_set_compaction(on);
-    }
-    if ((ways ^ w) & (GX_RSX_SHORT_PROGRAMS | GX_RSX_CGC)) {
         clear_fp_cache();
     }
     if ((ways ^ w) & GX_RSX_MAIN_TEXTURES) {
