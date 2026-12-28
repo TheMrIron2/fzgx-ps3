@@ -215,7 +215,7 @@ static bool comb_same(const TevComb* x, const TevComb* y)
 // ---- Simplified stages, from Dusklight PS3 --------------------------------------------------------------------------
 // A stage is d +- ((1 - c) * a + c * b), with a bias, a scale and a clamp. Written out in full that is four loads, two
 // adds, a multiply-add and a copy; most stages have zeros and ones in it ("texture times light" is one multiply).
-// Each stage, or its colour and its alpha apart, takes the shortest form its operands allow. Compares do not come here.
+// Each stage, or its colour and its alpha apart, takes the shortest form its operands allow. Of the compares, those of stage_compare do.
 static bool simplify = true;
 
 void tev_set_simplify(bool on)
@@ -537,6 +537,114 @@ static void stage_simple(Gen* g, const TevConfig* cfg, const TevStage* st)
     // The colour reads alphas, the alpha no colours: colour first, each into its own lanes.
     combine(g, &st->col, 1 + st->col.dest, 0x7, c[0], c[1], c[2], c[3]);
     combine(g, &st->alp, 1 + st->alp.dest, 0x8, a[0], a[1], a[2], a[3]);
+}
+
+// An operand of a compare on the lanes of mask, clamped, in whole bytes: in dst, or a constant.
+static FpSrc whole_bytes(Gen* g, Operand o, int mask, int dst)
+{
+    FpSrc z = fp_t(0, NULL);
+    int k, i;
+
+    if (o.is_const) {
+        for (i = 0; i < 4; i++) {
+            o.v[i] = floorf((o.v[i] < 0.0f ? 0.0f : o.v[i] > 1.0f ? 1.0f : o.v[i]) * 255.0f + 0.5f);
+        }
+        return src_of(g, &o, mask);
+    }
+    if (!in_unit(g, &o, mask)) {
+        fp_op(g->p, FOP_MOV, dst, mask, true, o.s, z, z);
+        o.s = fp_t(dst, NULL);
+    }
+    k = fp_const(g->p, 255.0f, 0.5f, 0.0f, 0.0f);
+    fp_op(g->p, FOP_MAD, dst, mask, false, o.s, fp_c(k, "x"), fp_c(k, "y"));
+    fp_op(g->p, FOP_FLR, dst, mask, false, fp_t(dst, NULL), z, z);
+    return fp_t(dst, NULL);
+}
+
+// d + c where a is greater than b, else d: of the red channels, or of each channel. False for the other compares.
+static bool stage_compare(Gen* g, const TevConfig* cfg, const TevStage* st)
+{
+    const TevComb* cb[2] = { &st->col, &st->alp };
+    const Operand a = color_in(cfg, st, st->col.a), b = color_in(cfg, st, st->col.b);
+    FpSrc z = fp_t(0, NULL), f, s, t;
+    bool red = false;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (cb[i]->op == TO_EQ || (cb[i]->op == TO_GT && cb[i]->scale != TW_R8 && cb[i]->scale != TW_EACH)) {
+            return false;
+        }
+        red = red || (cb[i]->op == TO_GT && cb[i]->scale == TW_R8);
+    }
+    // All results into RT_F, before the colour is written: the alpha may compare the colour's inputs.
+    if (red) {
+        if (same_operand(&a, &b, 0) && !a.is_const && in_unit(g, &a, 1) && in_unit(g, &b, 1)) {
+            Operand both = a;
+
+            // One register has both.
+            both.s.swz[1] = b.s.swz[0];
+            s = whole_bytes(g, both, 3, RT_G);
+            t = replicated(s, 1);
+        } else {
+            Operand y = b;
+
+            for (i = 1; i < 4; i++) {
+                y.s.swz[i] = y.s.swz[0];
+                y.v[i] = y.v[0];
+            }
+            s = whole_bytes(g, a, 1, RT_G);
+            t = whole_bytes(g, y, 2, RT_G);
+            t = replicated(t, t.type == FS_CONST ? 0 : 1);
+        }
+        s = replicated(s, 0);
+        if (s.type == FS_CONST && t.type == FS_CONST) {
+            fp_op(g->p, FOP_MOV, RT_G, 1, false, s, z, z);
+            s = fp_t(RT_G, "x");
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        const int mask = i == 0 ? 7 : 8;
+
+        if (cb[i]->op != TO_GT) {
+            continue;
+        }
+        if (cb[i]->scale == TW_R8) {
+            fp_op(g->p, FOP_SLT, RT_F, i == 0 ? 1 : 8, false, t, s, z);
+        } else {
+            FpSrc x = whole_bytes(g, i == 0 ? a : alpha_in(cfg, st, st->alp.a), mask, RT_F);
+            FpSrc y = whole_bytes(g, i == 0 ? b : alpha_in(cfg, st, st->alp.b), mask, i == 0 && red ? RT_Z : RT_G);
+
+            if (x.type == FS_CONST && y.type == FS_CONST) {
+                fp_op(g->p, FOP_MOV, RT_F, mask, false, x, z, z);
+                x = fp_t(RT_F, NULL);
+            }
+            fp_op(g->p, FOP_SLT, RT_F, mask, false, y, x, z);
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        const int mask = i == 0 ? 7 : 8, dst = 1 + cb[i]->dest;
+        Operand c = i == 0 ? color_in(cfg, st, st->col.c) : alpha_in(cfg, st, st->alp.c);
+        Operand d = i == 0 ? color_in(cfg, st, st->col.d) : alpha_in(cfg, st, st->alp.d);
+
+        if (cb[i]->op != TO_GT) {
+            combine(g, cb[i], dst, mask, i == 0 ? a : alpha_in(cfg, st, st->alp.a),
+                    i == 0 ? b : alpha_in(cfg, st, st->alp.b), c, d);
+            continue;
+        }
+        f = cb[i]->scale == TW_EACH ? fp_t(RT_F, NULL) : fp_t(RT_F, i == 0 ? "x" : "w");
+        if (!in_unit(g, &c, mask)) {
+            fp_op(g->p, FOP_MOV, RT_C, mask, true, c.s, z, z);
+            c = source(fp_t(RT_C, NULL));
+        }
+        if (lanes_are(&d, mask, 0.0f)) {
+            op3(g, FOP_MUL, dst, mask, false, 2, f, src_of(g, &c, mask), z);
+        } else {
+            op3(g, FOP_MAD, dst, mask, cb[i]->clamp != 0, 3, f, src_of(g, &c, mask), src_of(g, &d, mask));
+        }
+        g->ranged[cb[i]->dest][i] = cb[i]->clamp != 0 || lanes_are(&d, mask, 0.0f);
+        g->input[cb[i]->dest][i] = -1;
+    }
+    return true;
 }
 
 // The results of the stage's compares, 1 or 0, into RT_F: the colour's in xyz, the alpha's in w.
@@ -1042,6 +1150,9 @@ int tev_gen(const TevConfig* cfg, FpProg* p)
         }
         if (simplify && st->col.op < TO_GT && st->alp.op < TO_GT) {
             stage_simple(&g, cfg, st);
+            continue;
+        }
+        if (simplify && stage_compare(&g, cfg, st)) {
             continue;
         }
         load_operand(p, RT_A, color_in(cfg, st, st->col.a), alpha_in(cfg, st, st->alp.a), true);
