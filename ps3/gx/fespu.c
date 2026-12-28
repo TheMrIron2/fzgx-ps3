@@ -1060,7 +1060,6 @@ static void run(Src* s)
             n = 5;
             p = pass(s, n);
             break;
-        case OP_PS3_ASIDE:
         case OP_PS3_VEIL:
             n = 2;
             p = pass(s, n);

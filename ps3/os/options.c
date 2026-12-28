@@ -193,6 +193,12 @@ int ps3_jets_half(void)
     return resolution == GX_RSX_1920X1080 && (ps3_option(OPT_SMOOTH) == SMOOTH_MSAA4 || ps3_option(OPT_SMOOTH) == SMOOTH_ADAPT) && ps3_option(OPT_JETS);
 }
 
+// For face.c: the same. There each redrawn face takes the RSX some 0.25 ms.
+int ps3_faces_in_turn(void)
+{
+    return resolution == GX_RSX_1920X1080 && (ps3_option(OPT_SMOOTH) == SMOOTH_MSAA4 || ps3_option(OPT_SMOOTH) == SMOOTH_ADAPT);
+}
+
 static void apply_resolution(void)
 {
     const int wanted = ps3_option(OPT_RESOLUTION);

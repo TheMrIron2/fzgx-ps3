@@ -5284,7 +5284,6 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     // Of a pixel's depths, the first.
     const float left = depth && multi.across == 2 ? (float) sx - 0.25f : (float) sx;
     const float top = depth && multi.down == 2 ? (float) sy - 0.25f : (float) sy;
-    const float lines = (float) (efb_target.top != 0 ? efb_target.height - efb_target.top : efb->height);
     DevTexture t;
     int i;
 
@@ -5294,7 +5293,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     t.offset = depth ? efb_target.depth_offset : efb_target.color_offset;
     t.pitch = efb_target.color_pitch;
     t.width = (u16) (efb->width * multi.across);
-    t.height = (u16) (efb_target.top != 0 ? efb_target.height - efb_target.top : efb->height * multi.down);
+    t.height = (u16) (efb->height * multi.down);
     t.levels = 1;
     t.wrap_s = t.wrap_t = DEV_WRAP_CLAMP;
     // Depth bytes cannot be filtered.
@@ -5309,8 +5308,8 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
         }
     }
     dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    pass_quad(dst, &t, left / efb->width, (top - efb_target.top) / lines, (left + (float) sw) / efb->width,
-              (top - efb_target.top + (float) sh) / lines, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
+    pass_quad(dst, &t, left / efb->width, top / efb->height, (left + (float) sw) / efb->width,
+              (top + (float) sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f);
     efb_bound = false;
     copies_unread = true;
 }
@@ -5508,84 +5507,6 @@ static void flat_drop(void)
     if (flat.depth != NULL && !flat.on) {
         dev_surface_give(flat.depth_offset);
         flat.depth = NULL;
-    }
-}
-
-// ps3_gx_aside: small pictures that the game draws into a corner of the EFB, copies to textures and clears again: the pilots' faces, six in
-// each picture of a race. In an EFB with more samples each of those copies takes the RSX some 0.25 ms at 1920x1080. So the corner is
-// then memory of its own with one sample, and the copies, at half the size, take the mean of four pixels as they do without samples.
-#define ASIDE_LINES 320
-#define ASIDE_BYTES ((ASIDE_LINES + 64) * EFB_PITCH) // the RSX clears whole blocks of lines
-static struct {
-    bool on;
-    void* mem;
-    u32 offset;
-    DevTarget efb;
-    u8 across, down;
-    int box[4]; // efb_box
-    struct {
-        Wipe r[WIPES];
-        int n;
-    } wipes[2];
-    struct {
-        bool seen;
-        int x0, y0, x1, y1;
-        u32 argb, z;
-    } last; // the last clear
-} aside;
-
-static void aside_set(GpState* s, bool on)
-{
-    int off[2], y0, y1;
-
-    batch_flush();
-    if (on == aside.on) {
-        return;
-    }
-    if (on) {
-        scissor_offset(s, &off[0], &off[1]);
-        y0 = (int) (s->bp[0x20] & 0x7FF) - off[1];
-        y1 = (int) (s->bp[0x21] & 0x7FF) + 1 - off[1];
-        if (!multi.on || aside.mem == NULL || y0 < 0 || y1 > EFB_HEIGHT || y1 <= y0) {
-            return;
-        }
-        y0 = (int) efb_line((u32) y0);
-        y1 = (int) efb_line((u32) y1);
-        if (y1 - y0 > ASIDE_LINES) {
-            return;
-        }
-        _Static_assert(sizeof(aside.wipes) == sizeof(wipes), "a copy of the clears that wait");
-        memcpy(&aside.wipes, &wipes, sizeof(wipes));
-        memcpy(aside.box, efb_box, sizeof(aside.box));
-        aside.efb = efb_target;
-        aside.across = multi.across;
-        aside.down = multi.down;
-        aside.last.seen = false;
-        wipes[WIPE_COLOR].n = wipes[WIPE_DEPTH].n = 0;
-        efb_target.color_offset = aside.offset;
-        efb_target.top = (u16) y0;
-        efb_target.height = (u16) y1;
-        efb_target.depth_offset = efb_target.color_offset + ASIDE_BYTES;
-        efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
-        efb_target.samples = 1;
-        multi.on = false;
-        multi.across = multi.down = 1;
-    } else {
-        efb_target = aside.efb;
-        multi.on = true;
-        multi.across = aside.across;
-        multi.down = aside.down;
-        memcpy(&wipes, &aside.wipes, sizeof(wipes));
-        memcpy(efb_box, aside.box, sizeof(aside.box));
-    }
-    aside.on = on;
-    efb_bound = false;
-    memo.state_ok = false;
-    if (!on && aside.last.seen) {
-        wipe_add(WIPE_DEPTH, aside.last.x0, aside.last.y0, aside.last.x1, aside.last.y1, aside.last.z);
-        wipe_add(WIPE_COLOR, aside.last.x0, aside.last.y0, aside.last.x1, aside.last.y1, aside.last.argb);
-        efb_cleared((u32) aside.last.x0, (u32) aside.last.y0, (u32) (aside.last.x1 - aside.last.x0),
-                    (u32) (aside.last.y1 - aside.last.y0), aside.last.argb, false);
     }
 }
 
@@ -6022,15 +5943,6 @@ static void efb_clear(const GpState* s, int x0, int y0, int x1, int y1, u32 argb
     const u32 cm0 = s->bp[0x41];
     const bool rgb = (cm0 >> 3) & 1, alpha = ((cm0 >> 4) & 1) || !efb_has_alpha(s);
 
-    if (aside.on) {
-        aside.last.seen = true;
-        aside.last.x0 = x0;
-        aside.last.y0 = y0;
-        aside.last.x1 = x1;
-        aside.last.y1 = y1;
-        aside.last.argb = argb;
-        aside.last.z = z;
-    }
     if ((s->bp[0x40] >> 4) & 1) {
         wipe_add(WIPE_DEPTH, x0, y0, x1, y1, z);
     }
@@ -6505,7 +6417,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end, aside_set };
+                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end };
 
 const GpBackend* gx_rsx_backend(void)
 {
@@ -6527,7 +6439,6 @@ bool gx_rsx_init(void)
     vp_set_text(false);
     // As tall as the largest XFB copy: its target borrows this depth buffer, and the EFB's memory changes places with it.
     multi.mem = dev_local_alloc(1u << 16, MULTI_BYTES, &multi.offset);
-    aside.mem = dev_local_alloc(1u << 16, 2 * ASIDE_BYTES, &aside.offset);
     if (multi.mem == NULL) {
         return false;
     }

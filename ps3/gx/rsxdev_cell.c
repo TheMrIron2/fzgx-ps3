@@ -1081,7 +1081,6 @@ void* dev_ring_alloc(u32 size, u32* io_offset)
     return p;
 }
 
-static u32 target_top; // DevTarget's top
 static bool more_samples; // the target has more than one in each pixel
 
 static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth_offset, u32 depth_pitch, u32 w,
@@ -1138,9 +1137,8 @@ void dev_target(const DevTarget* t)
         last_depth_offset = t->depth_offset;
         last_depth_pitch = t->depth_pitch;
     }
-    target_top = t->top;
     set_surface(GCM_SURFACE_A8R8G8B8, t->color_offset, t->color_pitch, last_depth_offset, last_depth_pitch, t->width,
-                t->height - t->top, t->samples);
+                t->height, t->samples);
     rsxSetShadeModel(ctx, GCM_SHADE_MODEL_SMOOTH);
     rsxSetZMinMaxControl(ctx, GCM_FALSE, GCM_TRUE, GCM_FALSE);
     rsxSetUserClipPlaneControl(ctx, GCM_USER_CLIP_PLANE_DISABLE, GCM_USER_CLIP_PLANE_DISABLE,
@@ -1151,20 +1149,13 @@ void dev_target(const DevTarget* t)
 
 void dev_viewport(const float scale[4], const float offset[4])
 {
-    const float moved[4] = { offset[0], offset[1] - (float) target_top, offset[2], offset[3] };
-
-    rsxSetViewport(ctx, 0, 0, (u16) target_w, (u16) target_h, 0.0f, 1.0f, scale, moved);
+    rsxSetViewport(ctx, 0, 0, (u16) target_w, (u16) target_h, 0.0f, 1.0f, scale, offset);
 }
 
 void dev_scissor(u32 x, u32 y, u32 w, u32 h)
 {
     CmdPtr p = cmd_begin(3);
 
-    if (y < target_top) {
-        h = y + h > target_top ? y + h - target_top : 0;
-        y = target_top;
-    }
-    y -= target_top;
     if (p == NULL) {
         return;
     }

@@ -878,6 +878,42 @@ static inline void face_set_color(void) {
     fn_800744F8(c, 0xFFFFFF);
 }
 
+#ifdef TARGET_PS3
+/* Where a copy of the EFB is slow, one face a picture is drawn again, in turn: their textures stay. One that shows
+ * something new, or flashes, is drawn at once. */
+extern int ps3_faces_in_turn(void);
+extern u32 VIGetRetraceCount(void);
+
+static struct {
+    u32 id;
+    void *model;
+    void *texture;
+    u32 shown; /* the retrace count when it was last on the screen */
+    int flash;
+} face_kept[6];
+static u32 face_turn;
+static int face_all;
+
+static void face_turn_begin(void) {
+    face_turn = (face_turn + 1) % 6;
+    face_all = !ps3_faces_in_turn();
+}
+
+static int face_due(s32 i, u32 id, void *model, void *texture, int flash) {
+    const u32 now = VIGetRetraceCount();
+    /* Also the first picture after the flash. */
+    const int due = face_all || (u32)i == face_turn || flash || face_kept[i].flash || face_kept[i].id != id ||
+                    face_kept[i].model != model || face_kept[i].texture != texture || now - face_kept[i].shown > 10;
+
+    face_kept[i].id = id;
+    face_kept[i].model = model;
+    face_kept[i].texture = texture;
+    face_kept[i].shown = now;
+    face_kept[i].flash = flash;
+    return due;
+}
+#endif
+
 void FaceDisp(void) {
     f32 saved[3][4];
     f32 viewport[6];
@@ -905,14 +941,16 @@ void FaceDisp(void) {
         face_set_projection(512, 352, 128, 128);
         e = (FaceEntry_2 *)lbl_1_bss_7ACD8;
 #ifdef TARGET_PS3
-        {
-            extern void ps3_gx_aside(int on);
-
-            ps3_gx_aside(1);
-        }
+        face_turn_begin();
 #endif
         for (i = 0; i < lbl_1_bss_7ACE5; i++, e++) {
             if (e->unk10 < 6) {
+#ifdef TARGET_PS3
+                if (!face_due(i, e->id, lbl_1_bss_7ACDC[e->id], e->unk60,
+                              fn_1_3F0C8() == 41 && (e->unk38 != 0 || fn_1_867F8(e->id) < 25.0f))) {
+                    continue;
+                }
+#endif
                 if (fn_1_3F0C8() == 42) {
                     e->unk38 = e->unk3C = 0;
                 }
@@ -969,13 +1007,6 @@ void FaceDisp(void) {
                 fn_1_56298(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
-#ifdef TARGET_PS3
-        {
-            extern void ps3_gx_aside(int on);
-
-            ps3_gx_aside(0);
-        }
-#endif
         fn_80074918(1, 3, 1);
         frustum_restore();
         lbl_8006DD14(saved, lbl_801A6D00->mtxB);

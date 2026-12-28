@@ -26,7 +26,6 @@
 #define VALUE_X 236
 #define MAX_W 864
 #define MAX_H 448 // of a page
-#define ALL_H 736 // of both
 // Presents between two readings of the times.
 #define TIMES_EVERY 30
 #define STICK_DIR 48
@@ -44,7 +43,7 @@
 enum { DIR_UP = 1, DIR_DOWN = 2, DIR_LEFT = 4, DIR_RIGHT = 8 };
 
 static u32 menu_pixels[MAX_W * MAX_H] __attribute__((aligned(128)));
-static u32 back_pixels[MAX_W * ALL_H]; // the pages without their texts
+static u32 back_pixels[2][MAX_W * MAX_H]; // the pages without their texts
 static u32 times_pixels[256 * 192] __attribute__((aligned(128)));
 static u32 times_back[256 * 192]; // the times without their digits
 static float unit; // pixels
@@ -56,10 +55,11 @@ static float unit; // pixels
 #define ARCADE (OPT_COUNT + 2)
 static const struct {
     int n, rows[7];
-} pages[] = {
+} pages[2] = {
     { 5, { TO_GRAPHICS, OPT_BUTTONS, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
     { 7, { OPT_RESOLUTION, OPT_ASPECT, OPT_SMOOTH, OPT_HUD, OPT_JETS, OPT_SORT, OPT_FRESH } },
 };
+_Static_assert((sizeof(pages[0].rows) / sizeof(int) * ROW_H + 24 + 4 + HELP_H) * (MAX_W / MENU_W) <= MAX_H, "a page of so many rows fits");
 #define AT(page, row) ((page) << 8 | (row))
 // The help of the rows that are not options.
 static const char* const other_help[][2] = {
@@ -260,7 +260,6 @@ static Image times;
 static void prepare(u32 screen_h)
 {
     const Image* arrow = art_get(ART_ARROW);
-    u32* pixels = back_pixels;
     int i;
 
     unit = (float) screen_h / UNITS;
@@ -274,8 +273,7 @@ static void prepare(u32 screen_h)
         memset(arrow_pixels[i], 0, sizeof(arrow_pixels[i]));
         art_draw(&arrows[i], (Box) { 0, 0, side, side }, arrow,
                  i == 0 ? whole(arrow) : (Box) { (float) arrow->w, 0, (float) -arrow->w, (float) arrow->h }, WHITE);
-        backs[i] = (Image) { pixels, (int) (MENU_W * unit), (int) ((float) menu_h(i) * unit) };
-        pixels += backs[i].w * backs[i].h;
+        backs[i] = (Image) { back_pixels[i], (int) (MENU_W * unit), (int) ((float) menu_h(i) * unit) };
         memset(backs[i].pixels, 0, (size_t) (backs[i].w * backs[i].h) * 4);
         window(&backs[i], 0, 0, MENU_W, (float) list_h(i));
         window(&backs[i], 0, (float) (list_h(i) + 4), MENU_W, HELP_H);

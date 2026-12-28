@@ -541,9 +541,9 @@ static u32 across = 1, down = 1, scissor[4];
 static void scissor_scale(void)
 {
     sc_x = scissor[0] * across;
-    sc_y = (scissor[1] > target.top ? scissor[1] - target.top : 0) * down;
+    sc_y = scissor[1] * down;
     sc_w = scissor[2] * across;
-    sc_h = (scissor[1] >= target.top ? scissor[3] : scissor[1] + scissor[3] > target.top ? scissor[1] + scissor[3] - target.top : 0) * down;
+    sc_h = scissor[3] * down;
 }
 
 void dev_target(const DevTarget* t)
@@ -553,7 +553,7 @@ void dev_target(const DevTarget* t)
     across = t->samples > 1 ? 2 : 1;
     down = t->samples > 2 ? 2 : 1;
     target.width *= across;
-    target.height = (target.height - t->top) * down;
+    target.height = target.height * down;
     scissor_scale();
     if (t->depth_pitch != 0 && t->color_offset != fill_efb) {
         fill_efb = t->color_offset;
@@ -1179,7 +1179,7 @@ static void project(Vert* v)
 
     v->iw = w != 0.0f ? 1.0f / w : 0.0f;
     v->x = (v->out[0][0] * v->iw * vp_scale[0] + vp_offset[0]) * across;
-    v->y = (v->out[0][1] * v->iw * vp_scale[1] + vp_offset[1] - target.top) * down;
+    v->y = (v->out[0][1] * v->iw * vp_scale[1] + vp_offset[1]) * down;
     v->z = v->out[0][2] * v->iw * vp_scale[2] + vp_offset[2];
 }
 
