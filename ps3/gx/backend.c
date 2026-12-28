@@ -555,6 +555,8 @@ enum { DST_OFF, DST_ONE_PASS, DST_BLENDED, DST_TWO_PASSES };
 // The program drops the pixels that it would add nothing to (adds_some), or gives twice its colour (calm). With DST_OWN it has no
 // constant alpha.
 #define DST_SOME (1u << 29)
+#define DST_FAINT (1u << 26) // the same for a colour that is nearly 0
+#define FAINT 4
 #define DST_TWICE (1u << 27)
 #define DST_OWN (1u << 28)
 
@@ -1691,7 +1693,7 @@ static const FpEntry* dst_program(const FpEntry* f, u32 word, bool first)
         cfg = f->cfg;
     }
     cfg.dst_on = !(word & DST_OWN);
-    cfg.drop_zero = (word & DST_SOME) != 0;
+    cfg.drop_zero = word & DST_FAINT ? FAINT : (word & DST_SOME) != 0;
     if (word & DST_TWICE) {
         // TS_1 to TS_2, TS_2 to TS_4.
         cfg.st[cfg.nstages - 1].col.scale++;
@@ -3977,7 +3979,7 @@ static int calm(u32 count)
     const TevComb* last = &memo.f->cfg.st[memo.f->cfg.nstages - 1].col;
 
     if (!(ways & GX_RSX_CALM) || memo.nind == 0 || memo.dst_mode == DST_TWO_PASSES || memo.dst_mode == DST_ONE_PASS || last->dest != 0 ||
-        last->op >= TO_GT || last->scale > TS_2 || !memo.blend_on || memo.blend_src != DEV_ONE || memo.blend_dst != DEV_ONE ||
+        last->op >= TO_GT || last->scale > TS_2 || !memo.blend_on || (memo.blend_src != DEV_ONE && memo.blend_src != DEV_SRC_ALPHA) || memo.blend_dst != DEV_ONE ||
         memo.blend_eq != DEV_EQ_ADD || !memo.depth_test) {
         return CALM_NO;
     }
@@ -4177,7 +4179,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     if (some || still == CALM_TWICE || (memo.dst_mode != DST_OFF && (memo.dst_put || !memo.dst_one) && !memo.dst_cover)) {
         const bool first = memo.dst_mode == DST_TWO_PASSES && !memo.dst_put;
         const u32 own = memo.dst_mode == DST_OFF ? DST_OWN | 7 << 8 : memo.dst_word;
-        const u32 word = own | (some ? DST_SOME : 0) | (still == CALM_TWICE ? DST_TWICE : 0);
+        const u32 word = own | (some ? (ways & GX_RSX_FAINT ? DST_FAINT : DST_SOME) : 0) | (still == CALM_TWICE ? DST_TWICE : 0);
 
         memo.dst_f = dst_program(f, word, first);
         if (memo.f == NULL) {
@@ -5805,8 +5807,8 @@ static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
 // GX_RSX_ADAPT: how many samples the next picture gets. Four take the RSX a third more than two in the benchmark at 1920x1080, and 1.14 times
 // as much without the mean of the samples, which is 4.1 and 1.9 ms there. Fewer at once when a picture was near the limit, and
 // more only after two seconds in which each would have had time for them.
-#define ADAPT_MOST 15000 // us, of 16,683
-#define ADAPT_BACK 13300
+#define ADAPT_MOST 16200 // us, of 16,683
+#define ADAPT_BACK 14500
 #define ADAPT_CALM 120
 static u32 multi_adapt(void)
 {

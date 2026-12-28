@@ -352,7 +352,7 @@ static void tev_case(int n)
         }
     }
     // Every third drops its pixel where the colour is 0; in half of those it is made so.
-    cfg.drop_zero = n % 3 == 0;
+    cfg.drop_zero = n % 3 == 0 ? 1 + n % 2 * 3 : 0;
     if (n % 6 == 0) {
         TevStage* st = &cfg.st[cfg.nstages - 1];
 
@@ -368,7 +368,7 @@ static void tev_case(int n)
     words = fp_ucode(&fp, ucode, 8192);
     kept = fp_run(ucode, words, (const float(*)[4]) in, sample, &tx, out, NULL);
     dropped += !kept;
-    if (cfg.st[cfg.nstages - 1].col.clamp && kept == (cfg.drop_zero && out[0] + out[1] + out[2] - out[3] * 0.5f / 255.0f <= 0.0f)) {
+    if (cfg.st[cfg.nstages - 1].col.clamp && kept == (cfg.drop_zero && out[0] + out[1] + out[2] - out[3] * ((float) cfg.drop_zero - 0.5f) / 255.0f <= 0.0f)) {
         printf("tev case %d: %g %g %g %g is %s\n", n, out[0], out[1], out[2], out[3], kept ? "drawn" : "dropped");
         tev_fail++;
         return;

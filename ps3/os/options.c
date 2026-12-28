@@ -23,7 +23,7 @@ static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x"
 static const char* const smooth_ways[] = { "MSAA 2x", "MLAA", "Off", "MSAA 4x", "2x + MLAA", "4x or 2x" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const jets[] = { "Full", "Half" };
-static const char* const empty_light[] = { "Draw", "Skip" };
+static const char* const empty_light[] = { "Draw", "Skip black", "Skip faint" };
 static const char* const shimmers[] = { "Full", "Half" };
 static const char* const off_on[] = { "Off", "On" };
 
@@ -68,7 +68,7 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_FRESH] = { "fresh", "Race clear",
                     { "A test: On clears each picture of a race", "in one go. The look is the same." }, off_on, 2, 1 },
     [OPT_SOME] = { "some", "Empty light",
-                   { "A test, with MSAA: Skip leaves out light", "where it is black. The look is the same." }, empty_light, 2, 1 },
+                   { "A test, with MSAA: leaves out light where", "it is black, or (1080p, 4x) nearly so." }, empty_light, 3, 2 },
     [OPT_SHIMMER] = { "shimmer", "Shimmer",
                       { "At 1080p with MSAA 4x: Half draws Big Blue's", "rippling light once, and brighter." }, shimmers, 2, 1 },
     [OPT_SORT] = { "sort", "Far parts last",
@@ -252,6 +252,7 @@ void ps3_options_apply(void)
                     // Haze and glass twice, for the GameCube's exact result, is much of the RSX's time at 1920x1080.
                     (ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? GX_RSX_COVER : 0) | (ps3_option(OPT_FRAME_OVERLAP) ? GX_RSX_AHEAD : 0) |
                     (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) | (ps3_option(OPT_FRESH) ? GX_RSX_FRESH : 0) | (ps3_option(OPT_SOME) ? GX_RSX_SOME : 0) |
+                    (heavy() && ps3_option(OPT_SOME) == 2 ? GX_RSX_FAINT : 0) |
                     (heavy() && ps3_option(OPT_SHIMMER) ? GX_RSX_CALM : 0) |
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
                     smoothing());

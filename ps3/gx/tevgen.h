@@ -83,7 +83,7 @@ typedef struct TevConfig {
     // against dst_ref) passes, dst_fail elsewhere.
     u8 dst_on, dst_func, dst_ref;
     u8 dst_mul; // and the colour is multiplied by the alpha it had, in place of the blend's source factor
-    u8 drop_zero; // no pixel where the colour rounds to 0 (FpProg)
+    u8 drop_zero; // no pixel whose red, green and blue are together below so many 255ths, less a half; 0: all (FpProg)
     TevStage st[16];
     TevIndirect ind[4];
     float mval[3][2][4];
