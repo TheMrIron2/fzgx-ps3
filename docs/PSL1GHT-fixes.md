@@ -64,6 +64,8 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 19 | librsx | Small state calls cost much more than the words they write | Read, compared in QEMU | n/a | To do |
 | 20 | librsx | The RSX heap's lists are in RSX memory, slow to walk | Measured on a PS3, cause read | No | To do |
 | 21 | PSL1GHT `io/pad.h` | `padCapabilityInfo` names the wrong bits: `has_vibrate` is never set | Tested with ppu-gcc | No | To do |
+| 22 | librsx | A scaled blit with a source of 2160 lines stops the RSX | Tested on PS3 | Yes | To do |
+| 23 | rsx-cgc | `-help` prints 84 false errors; a comparison made a number takes three instructions for one | Tested | n/a | To do |
 
 ## Details
 
@@ -506,6 +508,17 @@ for its own. **Hardware test to write:** blits of 1920 lines and of 2040 to 2160
 
 A scaled blit whose source is larger than the RSX takes stops it for good, with nothing to tell why. Describe the largest
 source and split larger ones. Test on PS3 with sources around 2048 lines.
+
+**Submission:** Proposal. No upstream patch yet.
+
+### 23. rsx-cgc: `-help` and comparisons
+
+Both with PSL1GHT `71237ca`. The compiler's sources come from cgcomp-v2, so the fixes belong there.
+
+- `rsx-cgc -help` prints the usage, then goes on with the `generic` profile and prints 84 lines like `<stdlib>(378) : error
+  C1013: function "normalize" is already defined`. It should stop after the usage.
+- `(a.x < a.y) ? 1.0 : 0.0` becomes `SLTC RC.x`, `MOV R0.w, 0` and `MOV R0.w(NE.x), 1`. `SLT` alone gives this number.
+  `step(a.y, a.x)` does become one `SGE`.
 
 **Submission:** Proposal. No upstream patch yet.
 

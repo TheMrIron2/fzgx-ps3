@@ -113,7 +113,7 @@ static bool dropping(void)
 bool soft_fill;
 #define FILLS 512
 static struct {
-    u32 offset, regs, instr, texels;
+    u32 offset, regs, instr, texels, sum;
     bool blend, zwrite;
     u64 pixels, hidden;
 } fills[FILLS];
@@ -176,6 +176,27 @@ static void check_unseen(u32 count)
     }
 }
 
+// A program's words, once: "code <sum> <registers> <words in hex>". The draws name it by the sum.
+static void trace_program(u32 sum, const u32* w, u32 words)
+{
+    static u32 seen[4096], n;
+    u32 i;
+
+    for (i = 0; i < n; i++) {
+        if (seen[i] == sum) {
+            return;
+        }
+    }
+    if (n < 4096) {
+        seen[n++] = sum;
+    }
+    fprintf(soft_trace, "code %08x %u", sum, fp_regs);
+    for (i = 0; i < words; i++) {
+        fprintf(soft_trace, " %08x", w[i]);
+    }
+    fprintf(soft_trace, "\n");
+}
+
 static void trace_draw(u32 count)
 {
     fprintf(soft_trace, "%u %u %u %u %u same %u clear %u full %u blend %d %04x %04x %04x depth %d %u %d alpha %d mask %d%d fp %x i%u t%u target %x %ux%u",
@@ -187,7 +208,21 @@ static void trace_draw(u32 count)
             fprintf(soft_trace, " tex%u %x %ux%u", i, tex[i].offset, tex[i].width, tex[i].height);
         }
     }
-    fprintf(soft_trace, " killed %u\n", draw_killed);
+    fprintf(soft_trace, " killed %u code %08x\n", draw_killed, fills[fill_at].sum);
+}
+
+// The first word of the instruction at *w, which moves on to the next.
+static u32 program_step(const u32** w)
+{
+    const u32 first = (*w)[0] << 16 | (*w)[0] >> 16;
+    bool konst = false;
+    u32 i;
+
+    for (i = 1; i < 4; i++) {
+        konst |= (((*w)[i] << 16 | (*w)[i] >> 16) & 3) == 2;
+    }
+    *w += konst ? 8 : 4;
+    return first;
 }
 
 static void fill_program(void)
@@ -210,18 +245,19 @@ static void fill_program(void)
     fills[nfills].blend = blend_on;
     fills[nfills].zwrite = depth_test && depth_write;
     for (;;) {
-        u32 a = w[0] << 16 | w[0] >> 16, op = (a >> 24) & 0x3F;
-        bool konst = false;
+        const u32 a = program_step(&w), op = (a >> 24) & 0x3F;
 
-        for (i = 1; i < 4; i++) {
-            konst |= ((w[i] << 16 | w[i] >> 16) & 3) == 2;
-        }
         fills[nfills].instr++;
         fills[nfills].texels += op == 0x17 || op == 0x18;
-        w += konst ? 8 : 4;
         if (a & 1) {
             break;
         }
+    }
+    for (const u32* p = (const u32*) (local + fp_offset); p < w; p++) {
+        fills[nfills].sum = fills[nfills].sum * 31 + *p;
+    }
+    if (soft_trace != NULL) {
+        trace_program(fills[nfills].sum, (const u32*) (local + fp_offset), (u32) (w - (const u32*) (local + fp_offset)));
     }
     fill_at = nfills++;
 }
@@ -673,6 +709,18 @@ void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, b
     fp_offset = offset;
     fp_regs = regs;
     fp_depth = depth;
+    // Also those of the pictures that are not drawn.
+    if (soft_trace != NULL && dropping()) {
+        const u32 *w = (const u32*) (local + offset), *p = w;
+        u32 sum = 0;
+
+        while (!(program_step(&w) & 1)) {
+        }
+        for (; p < w; p++) {
+            sum = sum * 31 + *p;
+        }
+        trace_program(sum, (const u32*) (local + offset), (u32) (w - (const u32*) (local + offset)));
+    }
 }
 
 void dev_texture(int unit, const DevTexture* t)

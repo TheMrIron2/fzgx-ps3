@@ -175,6 +175,7 @@ $(BUILD)/fzgx.elf: $(BUILD)/game/layout.ld $(filter $(BUILD)/ps3/%,$(LAYER_OBJS)
 
 # "make -j pkg LOG_IP=<address>" makes the package, which has no game data: the disc image goes to
 # /dev_hdd0/game/$(APPID)/USRDIR/games (dvd/dvd.c). With LOG_IP the game sends its log there (tools/ps3log.py).
+# SHADERS=<file>: a table of rsx-cgc programs for GX_RSX_CGC.
 APPID := FZGX00001
 CONTENTID := UP0001-$(APPID)_00-0000000000000000
 $(BUILD)/log_ip: FORCE
@@ -183,9 +184,10 @@ $(BUILD)/log_ip: FORCE
 $(BUILD)/ps3/os/udplog_cell.o: $(BUILD)/log_ip
 $(BUILD)/ps3/os/udplog_cell.o: CFLAGS += $(if $(LOG_IP),-DPS3_UDPLOG -DPS3_LOG_IP='"$(LOG_IP)"')
 pkg: $(BUILD)/fzgx.pkg
-$(BUILD)/fzgx.pkg: $(BUILD)/fzgx.elf pkg/ICON0.png
+$(BUILD)/fzgx.pkg: $(BUILD)/fzgx.elf pkg/ICON0.png $(SHADERS)
 	rm -rf $(BUILD)/pkg
 	mkdir -p $(BUILD)/pkg/USRDIR
+	$(if $(SHADERS),cp $(SHADERS) $(BUILD)/pkg/USRDIR/shaders.bin)
 	$(PPU)strip -o $(BUILD)/fzgx.strip.elf $<
 	$(PS3DEV)/bin/sprxlinker $(BUILD)/fzgx.strip.elf
 	$(PS3DEV)/bin/make_self_npdrm $(BUILD)/fzgx.strip.elf $(BUILD)/pkg/USRDIR/EBOOT.BIN $(CONTENTID) > /dev/null
