@@ -9701,6 +9701,24 @@ u8 fn_1_3F864(void) {
 }
 /* fzgx:end fn_1_3F864 */
 
+#ifdef TARGET_PS3
+/* What "quit" in a race's menus does, for mode.c. False where a race has no such menu. */
+int ps3_race_quit(void) {
+    if (lbl_1_bss_3C2A < 41 || lbl_1_bss_3C2A > 43 || lbl_1_bss_25BA0 != 0) {
+        return 0;
+    }
+    lbl_1_bss_53F4 = 1;
+    fn_1_4A00(0, 0x1E, lbl_1_bss_5100);
+    lbl_1_bss_6EAB4 |= 0x2C;
+    lbl_1_bss_25BA0 = 1;
+    if (lbl_1_bss_3C30.unk_5 == 0) {
+        lbl_1_data_5B84 = 0;
+    }
+    fn_1_8DBA4(0);
+    return 1;
+}
+#endif
+
 /* fzgx:begin fn_1_3F894 */
 // Enables the associated game state and records the current mode.
 

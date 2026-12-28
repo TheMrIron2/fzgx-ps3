@@ -362,8 +362,34 @@ static int may_leave(void) {
 static void begin_arcade(void) {
     if (ps3_arcade_wanted() && may_leave()) {
         ps3_arcade_ask(0);
-        lbl_1_bss_8B3A0.flags = 0x40000000;
+        /* 0x10000: left and right go through both rows of the machines, which the arcade sets apart by half a step */
+        lbl_1_bss_8B3A0.flags = 0x40000000 | 0x10000;
         lbl_1_bss_968 = 1;
+    }
+}
+
+extern int ps3_race_quit(void); /* game.c */
+static s8 arcade_leaves;
+
+/* Back to GX's main menu: from AX's selection at once, from a race as its own menu quits one. Elsewhere it waits. */
+static void leave_arcade(void) {
+    if (!ps3_arcade_wanted() || lbl_1_bss_968 != -1 || lbl_1_bss_96A != -1 || fn_1_4C10() != 0) {
+        return;
+    }
+    if (lbl_1_bss_960 == 1 && lbl_1_bss_962 != -1) {
+        lbl_1_bss_968 = 1;
+    } else if (lbl_1_bss_960 != 2 || !ps3_race_quit()) {
+        return;
+    }
+    ps3_arcade_ask(0);
+    arcade_leaves = 1;
+}
+
+/* Between the end of a mode and the beginning of the next. */
+static void arcade_left(void) {
+    if (arcade_leaves) {
+        arcade_leaves = 0;
+        lbl_1_bss_8B3A0.flags = 0;
     }
 }
 
@@ -385,8 +411,13 @@ void mode_update(void) {
     s16 x;
 
 #ifdef TARGET_PS3
+    ps3_arcade_set((lbl_1_bss_8B3A0.flags & 0x40000000) != 0);
     begin_benchmark();
-    begin_arcade();
+    if (ps3_arcade_on()) {
+        leave_arcade();
+    } else {
+        begin_arcade();
+    }
 #endif
     if (lbl_1_bss_968 != -1) {
         if (lbl_1_bss_962 != -1) {
@@ -403,6 +434,9 @@ void mode_update(void) {
         lbl_1_bss_968 = -1;
         lbl_1_bss_96C = 0;
         mode_reset_camera_window();
+#ifdef TARGET_PS3
+        arcade_left();
+#endif
         lbl_1_data_460[lbl_1_bss_960].f20();
     } else if (lbl_1_bss_96A != -1) {
         if (lbl_1_bss_962 != -1) {

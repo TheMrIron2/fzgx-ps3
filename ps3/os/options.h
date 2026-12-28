@@ -50,8 +50,10 @@ void ps3_options_apply(void);
 void ps3_options_size(int* w, int* h);
 
 // F-Zero AX, which the disc holds: the menu asks for it, or takes that back, and mode.c begins it at the title or the main
-// menu.
+// menu. While AX runs (ps3_arcade_set, by mode.c) the same asks for GX's main menu.
 void ps3_arcade_ask(int wanted);
 int ps3_arcade_wanted(void);
+void ps3_arcade_set(int on);
+int ps3_arcade_on(void);
 
 #endif

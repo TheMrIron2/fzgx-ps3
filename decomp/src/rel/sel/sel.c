@@ -6345,7 +6345,11 @@ s16 fn_10_B2C8(RaceSelect *arg0) {
         if (fn_1_12F228() == 0) {
             if (lbl_1_bss_8B3A0.flags & 0x40000000) {
                 if (i == 0) {
+#ifdef TARGET_PS3 /* the arcade has no button for its other row, which left and right reach too */
+                    {
+#else
                     if (lbl_1_bss_8CA26 != 0) {
+#endif
                         if (((pad->repeat.buttons >> 3) & 1) || ((pad->repeat.analog >> 3) & 1)) {
                             dy--;
                             sound_se_play(0xA9010000);

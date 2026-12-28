@@ -249,7 +249,7 @@ void ps3_options_apply(void)
     fe_set_sort(ps3_option(OPT_SORT) != 0);
 }
 
-static volatile int arcade;
+static volatile int arcade, arcade_runs;
 
 void ps3_arcade_ask(int wanted)
 {
@@ -259,6 +259,20 @@ void ps3_arcade_ask(int wanted)
 int ps3_arcade_wanted(void)
 {
     return arcade;
+}
+
+void ps3_arcade_set(int on)
+{
+    // The title takes AX back too: what was asked for is done with.
+    if (arcade_runs != on) {
+        arcade = 0;
+    }
+    arcade_runs = on;
+}
+
+int ps3_arcade_on(void)
+{
+    return arcade_runs;
 }
 
 // For avframe.c, which reads the option itself.

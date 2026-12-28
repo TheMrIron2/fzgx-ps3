@@ -66,6 +66,7 @@ static const char* const other_help[][2] = {
     { "The size and the shape of the picture,", "and how it is drawn." },
     { "Times a race on every course. It begins", "at the title or at the main menu." },
     { "The arcade game, which is on the disc.", "It begins at the title or at the main menu." },
+    { "Leaves F-ZERO AX, also from a race,", "for the main menu of F-ZERO GX." },
 };
 
 static volatile bool open;
@@ -143,8 +144,8 @@ static void draw_row(const Image* m, const Image* back, int page, int r, bool ch
         label = "Benchmark";
         value = v;
     } else if (option == ARCADE) {
-        label = "F-ZERO AX";
-        value = ps3_arcade_wanted() ? "Waiting" : "Start";
+        label = ps3_arcade_on() ? "F-ZERO GX" : "F-ZERO AX";
+        value = ps3_arcade_wanted() ? "Waiting" : ps3_arcade_on() ? "Return" : "Start";
     } else {
         label = ps3_options[option].label;
         value = ps3_options[option].values[ps3_option(option)];
@@ -169,7 +170,8 @@ static void draw_row(const Image* m, const Image* back, int page, int r, bool ch
 static void draw_menu(Image* m, bool all, u32 level)
 {
     const int now = at, page = now >> 8, cursor = now & 0xFF, which = pages[page].rows[cursor];
-    const char* const* help = which >= OPT_COUNT ? other_help[which - OPT_COUNT] : ps3_options[which].help;
+    const char* const* help = which >= OPT_COUNT ? other_help[which - OPT_COUNT + (which == ARCADE && ps3_arcade_on())]
+                                                 : ps3_options[which].help;
     const Image* back = &backs[page];
     char size[40];
     int r, w, h;
