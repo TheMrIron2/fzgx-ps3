@@ -57,7 +57,7 @@ static const struct {
     int n, rows[7];
 } pages[2] = {
     { 5, { TO_GRAPHICS, OPT_BUTTONS, OPT_PERFORMANCE, BENCHMARK, ARCADE } },
-    { 7, { OPT_RESOLUTION, OPT_ASPECT, OPT_SMOOTH, OPT_HUD, OPT_JETS, OPT_SHIMMER, OPT_SOME } },
+    { 5, { OPT_RESOLUTION, OPT_ASPECT, OPT_SMOOTH, OPT_HUD, OPT_JETS } },
 };
 _Static_assert((sizeof(pages[0].rows) / sizeof(int) * ROW_H + 24 + 4 + HELP_H) * (MAX_W / MENU_W) <= MAX_H, "a page of so many rows fits");
 #define AT(page, row) ((page) << 8 | (row))

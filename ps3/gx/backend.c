@@ -62,6 +62,7 @@ typedef struct FpEntry {
     u32 hash;
     TevConfig cfg;
     u32 units; // the texture units it samples
+    u32 bent;  // of those, the ones it samples only at bent places, and the ones that bend (config_bent)
     void* mem;
     u32 offset;
     u16 regs, texcoords, texcoords4, words;
@@ -776,6 +777,26 @@ static u32 config_units(const TevConfig* cfg)
     return mask;
 }
 
+// The units for which more anisotropy than the game's own is a waste: the places where a bent texture is read jump from pixel to
+// pixel, so the RSX takes the most samples for nearly all of them.
+static u32 config_bent(const TevConfig* cfg)
+{
+    u32 bent = 0, straight = 0;
+    int i;
+
+    for (i = 0; i < cfg->nstages; i++) {
+        const TevStage* st = &cfg->st[i];
+
+        if (st->ind_mtx != 0) {
+            bent |= 1u << cfg->ind[st->ind - 1].tex;
+        }
+        if (st->tex >= 0) {
+            *(st->ind_mtx != 0 || st->ind_prev ? &bent : &straight) |= 1u << st->tex;
+        }
+    }
+    return bent & ~straight;
+}
+
 static const FpEntry* fp_get(const TevConfig* cfg)
 {
     u32 h = hash_bytes(cfg, sizeof(*cfg), 2166136261u), i;
@@ -790,6 +811,7 @@ static const FpEntry* fp_get(const TevConfig* cfg)
             e->hash = h;
             e->cfg = *cfg;
             e->units = config_units(cfg);
+            e->bent = config_bent(cfg);
             return fp_build(e, tev_gen(cfg, &fp_scratch));
         }
         if (e->hash == h && memcmp(&e->cfg, cfg, sizeof(*cfg)) == 0) {
@@ -2903,8 +2925,8 @@ static TexEntry* tex_lookup(const GpState* s, int unit, const u32* regs, DevText
     return e;
 }
 
-// most: the anisotropy goes no higher, unless the game's own does.
-static void bind_textures(const GpState* s, u32 units, int most)
+// most: the anisotropy goes no higher, unless the game's own does. bent: units that get the game's own.
+static void bind_textures(const GpState* s, u32 units, u32 bent, int most)
 {
     u32 frees = tex_frees, restarts = 0, left;
 
@@ -2947,7 +2969,7 @@ static void bind_textures(const GpState* s, u32 units, int most)
             u8 samples = d != NULL ? d->aniso : 0;
 
             if (d != NULL && d->levels > 1) {
-                const int wanted = aniso < most ? aniso : most;
+                const int wanted = (bent >> i) & 1 ? 1 : aniso < most ? aniso : most;
 
                 samples = aniso == 0 ? 1 : samples < wanted ? (u8) wanted : samples;
             }
@@ -4139,7 +4161,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 binds = tex_binds;
 
         memcpy(was, bound, sizeof(was));
-        bind_textures(s, f->units, soft ? SOFT_ANISO : 16);
+        bind_textures(s, f->units, f->bent, soft ? SOFT_ANISO : 16);
         memo.tex_used = f->units;
         if (tex_hit && (tex_binds != binds || memcmp(was, bound, sizeof(was)) != 0) && errors++ < 20) {
             ps3_log("tcache check: kept bindings %u changed\n", kept);
@@ -4154,7 +4176,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 left;
 
 #ifndef GX_TCACHE_CHECK
-        bind_textures(s, f->units, soft ? SOFT_ANISO : 16);
+        bind_textures(s, f->units, f->bent, soft ? SOFT_ANISO : 16);
         memo.tex_used = f->units;
 #endif
         memo.tex_opaque = 0;
