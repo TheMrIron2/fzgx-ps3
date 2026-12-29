@@ -73,6 +73,7 @@ typedef struct GxRsxStats {
     u32 dst_cover_draws; // those of GX_RSX_COVER
     u32 dst_one_draws; // the draws that write one in the same pass as their blended colour
     u32 cut_quads; // the quads of GX_RSX_CUT
+    u32 cut_made;  // the shapes made for them that were not kept
     u32 hidden_draws; // draws and lists that show nothing: an empty scissor box, both faces culled
     u32 vertex_programs, fragment_programs, vp_loads;
     u32 textures, texture_uploads, efb_copies, xfb_copies, presents;

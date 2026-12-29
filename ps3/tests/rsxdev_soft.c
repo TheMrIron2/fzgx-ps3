@@ -533,7 +533,7 @@ bool dev_blur(u32 offset, u32 w, u32 h, u32 depth, u32 depth_pitch, u32 across, 
     }
     for (y = 0; y < (h + 1) / 2; y++) {
         for (x = 0; x < (w + 1) / 2; x++) {
-            depths[y][x] = *(const u32*) (local + depth + y * 2 * down * depth_pitch + x * 2 * across * 4);
+            depths[y][x] = *(const u32*) (local + depth + y * down * depth_pitch + x * across * 4);
         }
     }
     blur_fit(&fit, job, w, h);

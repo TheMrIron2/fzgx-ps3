@@ -3586,14 +3586,18 @@ typedef struct CutKey {
     u8 wrap[2];
     bool joined;
 } CutKey;
-#define CUT_KEPT 64
-static struct {
-    bool used;
-    float saved; // the part of the quad left out
+// By the hash of the key, each in one of the CUT_WAYS places from there; the one that was drawn the longest ago makes room. The
+// menus have more than 100 at each picture: with fewer places than that in one row, each was made again every time.
+#define CUT_KEPT 512
+#define CUT_WAYS 4
+typedef struct CutKept {
     CutKey key;
-    CutMesh mesh;
-} cut_kept[CUT_KEPT];
-static int cut_next;
+    float saved; // the part of the quad left out
+    u32 used;    // a count that goes up with each quad, 0: free
+} CutKept;
+static CutKept cut_kept[CUT_KEPT] __attribute__((aligned(128)));
+static CutMesh cut_meshes[CUT_KEPT];
+static u32 cut_count;
 
 // The parts of the quad to draw, or NULL when it is better whole: they would save less than 1/512 of the picture, or the RSX
 // may read a level of the texture that the map does not have.
@@ -3602,8 +3606,10 @@ static const CutMesh* cut_parts(const CutQuad* q)
     const float picture = (float) efb->width * (float) efb->height;
     float at[4][2], w[4], lo[2], hi[2], area = 0.0f, whole = 1.0f, map[2][2], most = 0.0f, near, far;
     const CutMesh* m;
+    CutKept* kept;
     CutKey key;
     int i, k, n;
+    u32 set;
 
     // New vertices give the depths of the old ones only where all of those are the same.
     if (!q->flat || (memo.depth_test && !(q->level && cut.square))) {
@@ -3678,24 +3684,33 @@ static const CutMesh* cut_parts(const CutQuad* q)
     key.joined = !(q->level && cut.square);
     frexpf(area / whole, &n);
     key.size = (s16) n;
-    for (i = 0; i < CUT_KEPT; i++) {
-        if (cut_kept[i].used && memcmp(&cut_kept[i].key, &key, sizeof(key)) == 0) {
+    set = hash_words((const u32*) &key, sizeof(key), 2166136261u);
+    set = (set ^ set >> 16) % (CUT_KEPT / CUT_WAYS) * CUT_WAYS;
+    for (kept = NULL, i = 0; i < CUT_WAYS; i++) {
+        CutKept* c = &cut_kept[set + (u32) i];
+
+        if (c->used != 0 && memcmp(&c->key, &key, sizeof(key)) == 0) {
+            kept = c;
             break;
         }
     }
-    if (i == CUT_KEPT) {
+    if (kept == NULL) {
         CutRect r[CUT_RECTS];
         float share;
 
-        i = cut_next;
-        cut_next = (cut_next + 1) % CUT_KEPT;
-        cut_kept[i].used = true;
-        cut_kept[i].key = key;
+        kept = &cut_kept[set];
+        for (i = 1; i < CUT_WAYS; i++) {
+            kept = cut_kept[set + (u32) i].used < kept->used ? &cut_kept[set + (u32) i] : kept;
+        }
+        kept->key = key;
         n = cut_quad(key.cells, key.wrap, map[0], map[1], ldexpf(1.0f, key.size - 1), r, &share);
-        cut_kept[i].saved = n < 0 || !cut_mesh(r, n, key.joined, &cut_kept[i].mesh) ? 0.0f : 1.0f - share;
+        kept->saved = n < 0 || !cut_mesh(r, n, key.joined, &cut_meshes[kept - cut_kept]) ? 0.0f : 1.0f - share;
+        stats.cut_made++;
     }
-    m = &cut_kept[i].mesh;
-    return area * cut_kept[i].saved > (float) m->nverts * CUT_VERTEX && area * cut_kept[i].saved * 512.0f > picture ? m : NULL;
+    kept->used = ++cut_count;
+    m = &cut_meshes[kept - cut_kept];
+    // The first: without a look at the mesh, which is not in the cache.
+    return area * kept->saved * 512.0f > picture && area * kept->saved > (float) m->nverts * CUT_VERTEX ? m : NULL;
 }
 
 // The place (a, b) on a quad, a from corner 0 to 1 and b from 0 to 3: exact at the corners, and alike wherever a value does not
@@ -5740,6 +5755,52 @@ static void scene_double(u32 to, u32 from, u16 height)
     pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height, 7, 0.5f);
 }
 
+// Every second depth of every second line, drawn small: the RSX's scaled copy of them takes four times as long. steps: from one
+// of dev_blur's depths to the next.
+static void scene_depths(u16 height, u32* offset, u32* pitch, u32 steps[2])
+{
+    static u32 at;
+    static bool tried;
+    DevTarget to = { 0, BLUR_WIDTH * 2, 0, 0, (u16) ((efb->width + 1) / 2), (u16) ((height + 1) / 2) };
+    const float across = 2.0f * (float) multi.across, down = 2.0f * (float) multi.down;
+    DevTexture src;
+    float left, top;
+
+    *offset = efb_target.depth_offset;
+    *pitch = efb_target.depth_pitch;
+    steps[0] = 2 * multi.across;
+    steps[1] = 2 * multi.down;
+    if (!tried) {
+        tried = true;
+        if (dev_local_alloc(128, BLUR_WIDTH * BLUR_HEIGHT, &at) == NULL) {
+            at = 0;
+        }
+    }
+    if (at == 0) {
+        return;
+    }
+    to.color_offset = at;
+    memset(&src, 0, sizeof(src));
+    src.offset = efb_target.depth_offset;
+    src.pitch = efb_target.depth_pitch;
+    src.width = (u16) (efb->width * multi.across);
+    src.height = (u16) (efb->height * multi.down);
+    src.levels = 1;
+    src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
+    src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
+    // The middle of the first texel of those that a pixel stands for.
+    left = (0.5f - across / 2) / src.width;
+    top = (0.5f - down / 2) / src.height;
+    dev_barrier();
+    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+    pass_quad(&to, &src, left, top, left + (float) to.width * across / src.width, top + (float) to.height * down / src.height, &plain, 0, 0,
+              to.width, to.height, 7, 0.5f);
+    efb_bound = false;
+    *offset = at;
+    *pitch = to.color_pitch;
+    steps[0] = steps[1] = 1;
+}
+
 static void scene_end(GpState* s, u32 number)
 {
     static const float ident[28] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
@@ -5786,8 +5847,16 @@ static void scene_end(GpState* s, u32 number)
             copy_pass(&t, 0, 0, efb->width, height, fp, false, false);
         }
     }
-    ok = smooth ? dev_smooth(made_at, efb->width, height, SMOOTH_US)
-                : blur->still || dev_blur(made_at, efb->width, height, efb_target.depth_offset, efb_target.depth_pitch, multi.across, multi.down, blur, SMOOTH_US);
+    if (smooth) {
+        ok = dev_smooth(made_at, efb->width, height, SMOOTH_US);
+    } else if (blur->still) {
+        ok = true;
+    } else {
+        u32 depths, pitch, steps[2];
+
+        scene_depths(height, &depths, &pitch, steps);
+        ok = dev_blur(made_at, efb->width, height, depths, pitch, steps[0], steps[1], blur, SMOOTH_US);
+    }
     if (!ok && !multi.on) {
         scene_drop();
         return;

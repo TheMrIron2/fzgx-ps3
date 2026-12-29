@@ -274,7 +274,7 @@ static void light(void)
         printf("motion %d, %d: light %.1f of %d, %d pixels wide\n", vx, vy, sum, 8 * 0xF0, lit);
         check(fabs(sum - 8 * 0xF0) < 8 * 0xF0 * 0.07, "as much light", sum, 8 * 0xF0);
         // The means begin and end half a step inside.
-        check(lit >= l + 8 - 3 - l / 24 && lit <= l + 8 + 3, "as wide", lit, l + 8);
+        check(lit >= l + 8 - 3 - l / 16 && lit <= l + 8 + 3, "as wide", lit, l + 8);
     }
 }
 

@@ -117,8 +117,8 @@ void dev_smooth_end(void);
 // The load of its SPU i; false when there is none.
 struct SpuLoad;
 bool dev_smooth_load(uint32_t i, struct SpuLoad* out);
-// Motion blur by the SPUs that convert textures (blur_shared.h), in the same way: the picture at offset, with every second depth of
-// every second line of the buffer at depth, whose pixels have across x down samples.
+// Motion blur by the SPUs that convert textures (blur_shared.h), in the same way: the picture at offset, with a depth of
+// each second pixel of each second line, across texels and down lines from one to the next, at depth.
 struct BlurJob;
 bool dev_blur(uint32_t offset, uint32_t w, uint32_t h, uint32_t depth, uint32_t depth_pitch, uint32_t across, uint32_t down,
               const struct BlurJob* job, uint32_t limit_us);

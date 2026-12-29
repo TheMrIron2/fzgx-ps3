@@ -1712,15 +1712,16 @@ static bool blur_open(void)
 
 static void blur_log(void)
 {
-    static u32 ticks, pictures, tiles, left, spent[BLUR_STEPS];
+    static u32 ticks, pictures, tiles, left, coarse, spent[BLUR_STEPS];
     const double ms = 1000.0 / ps3_sys_timebase_freq();
     const u32 n = blur->done - pictures, t = blur->ticks;
-    u32 now = 0, late = 0, i, k;
+    u32 now = 0, late = 0, rough = 0, i, k;
     double each[BLUR_STEPS];
 
     for (i = 0; i < BLUR_WORKERS; i++) {
         now += blur->worker[i].blurred;
         late += blur->worker[i].left;
+        rough += blur->worker[i].coarse;
     }
     for (k = 0; k < BLUR_STEPS; k++) {
         u32 sum = 0;
@@ -1731,14 +1732,15 @@ static void blur_log(void)
         each[k] = n != 0 ? (sum - spent[k]) * ms / n : 0.0;
         spent[k] = sum;
     }
-    ps3_log("blur: %u pictures, %.2f ms each, %.2f the longest so far; %u tiles each, %u left; label by the PPU %u times\n", n,
-            n != 0 ? (t - ticks) * ms / n : 0.0, blur->most * ms, n != 0 ? (now - tiles) / n : 0, late - left, blur_late);
+    ps3_log("blur: %u pictures, %.2f ms each, %.2f the longest so far; %u tiles each, %u coarser, %u left; label by the PPU %u times\n", n,
+            n != 0 ? (t - ticks) * ms / n : 0.0, blur->most * ms, n != 0 ? (now - tiles) / n : 0, rough - coarse, late - left, blur_late);
     ps3_log("blur: the SPUs together, ms a picture: motions %.2f, waiting %.2f, tiles in %.2f, means %.2f, out %.2f\n", each[BLUR_MOTIONS],
             each[BLUR_OTHERS], each[BLUR_READ], each[BLUR_MEAN], each[BLUR_WRITE]);
     ticks = t;
     pictures += n;
     tiles = now;
     left = late;
+    coarse = rough;
 }
 
 void dev_blur_wait(void)
@@ -1773,8 +1775,13 @@ bool dev_blur(u32 offset, u32 w, u32 h, u32 depth, u32 depth_pitch, u32 across, 
     dev_barrier();
     rsxSetTransferImage(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_PICTURE, BLUR_WIDTH * 4, 0, 0, offset, DEV_SURFACE_PITCH,
                         0, 0, w, h, 4);
-    blit_points(GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_DEPTHS, BLUR_WIDTH * 2, depth, depth_pitch, 2 * across, 1, 2 * down,
-                (w + 1) / 2, (h + 1) / 2);
+    if (across == 1 && down == 1) {
+        rsxSetTransferImage(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_DEPTHS, BLUR_WIDTH * 2, 0, 0, depth, depth_pitch,
+                            0, 0, (w + 1) / 2, (h + 1) / 2, 4);
+    } else {
+        blit_points(GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_DEPTHS, BLUR_WIDTH * 2, depth, depth_pitch, across, 1, down,
+                    (w + 1) / 2, (h + 1) / 2);
+    }
     dev_barrier();
     rsxSetTransferData(ctx, GCM_TRANSFER_MAIN_TO_MAIN, smooth_off + SMOOTH_BLUR, 16, at, 16, 4, 1);
     flush();

@@ -22,7 +22,8 @@ static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
 static const char* const smooth_ways[] = { "Off", "Auto", "MLAA", "MSAA 2x", "MSAA 4x" };
-static const char* const blurs[] = { "Off", "Light", "Medium", "Heavy" };
+// More of the motion than a quarter was too much on the PS3, by eye.
+static const char* const blurs[] = { "Off", "On" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const off_on[] = { "Off", "On" };
 
@@ -59,7 +60,7 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     [OPT_SMOOTH] = { "antialiasing", "Antialiasing",
                      { "Auto: MSAA 4x, or 2x while the RSX is busy.", "MLAA: by the SPEs, the 3D a picture later." }, smooth_ways, 5, SMOOTH_AUTO },
     [OPT_BLUR] = { "motion_blur", "Motion blur",
-                   { "What rushes past in a race is spread, by the", "SPEs. The 3D a picture later. Not with MLAA." }, blurs, 4, 0 },
+                   { "What rushes past in a race is spread, by the", "SPEs. The 3D a picture later. Not with MLAA." }, blurs, 2, 0 },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",

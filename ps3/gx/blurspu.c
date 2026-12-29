@@ -115,7 +115,7 @@ static void tell(uint32_t label, uint32_t value)
 #define PICK(a, b, m) (((W) (a) & ~(m)) | ((W) (b) & (m)))
 #define ALL(x) ((F) { x, x, x, x })
 
-enum { HALF = BLUR_TILE / 2, STRIP = 4 * HALF, SIDE = BLUR_TILE + 2 * BLUR_REACH, HALF_SIDE = SIDE / 2, TAPS = 24 };
+enum { HALF = BLUR_TILE / 2, STRIP = 4 * HALF, SIDE = BLUR_TILE + 2 * BLUR_REACH, HALF_SIDE = SIDE / 2, TAPS = 16, TAPS_LATE = 8 };
 enum { AT_ATOMIC = 256, AT_DONE = 384, AT_WORKER = 512, NEXT_ROW = 1, DONE_ROWS, NEXT_TILE, DONE_TILES };
 #define NONE 0x10000u
 _Static_assert(sizeof(BlurAsk) == 256 && __builtin_offsetof(BlurShared, picture) == AT_ATOMIC &&
@@ -134,11 +134,13 @@ LOCAL BlurAsk got __attribute__((aligned(128)));
 LOCAL uint32_t atom[32] __attribute__((aligned(128)));
 LOCAL uint8_t reach[BLUR_ROWS][128] __attribute__((aligned(128)));
 LOCAL struct {
-    uint32_t left, blurred, spent[BLUR_STEPS], pad[30 - BLUR_STEPS];
+    uint32_t left, blurred, spent[BLUR_STEPS], coarse, pad[29 - BLUR_STEPS];
 } mine __attribute__((aligned(128)));
 LOCAL uint32_t picture, shared_at;
 LOCAL uint32_t clock_at;
 LOCAL int begun;
+// The most points along a motion: fewer when the picture may be late.
+LOCAL int finest;
 
 // Adds to a counter of the picture; its value before. NONE when the others are past this picture. The first to come begins it.
 static uint32_t take(int i, int add)
@@ -206,12 +208,13 @@ static uint32_t pixels_of(F a)
     return m > 0.0f ? (uint32_t) (m * (1.0f / BLUR_ONE)) + 1 : 0;
 }
 
-// The motions of a block of depths, in their place; the pixels of the longest across, and in the upper half down.
+// The motions of a block of depths, in their place; the pixels of the longest across, with BLUR_STILL, and in the upper half down.
 static uint32_t motions(const BlurJob* j, W (*block)[STRIP / 4], int x0, int y0)
 {
     const F strength = ALL(j->strength * BLUR_ONE), one = ALL((float) (BLUR_ONE * BLUR_ONE)), most = ALL(j->most * BLUR_ONE);
     const F small = ALL(0.01f), steps = { 0.5f, 2.5f, 4.5f, 6.5f };
     F far = ALL(0.0f), deep = ALL(0.0f);
+    W none = { 0, 0, 0, 0 };
     int r, c, i;
 
     for (r = 0; r < HALF; r++) {
@@ -258,13 +261,14 @@ static uint32_t motions(const BlurJob* j, W (*block)[STRIP / 4], int x0, int y0)
             a = (W) TO_INT(dx * shorter) & moves;
             b = (W) TO_INT(dy * shorter) & moves;
             block[r][c] = a << 16 | (b & 0xFFFF);
+            none |= (W) (block[r][c] == 0);
             dx = (F) ((W) (dx * shorter) & moves & 0x7FFFFFFF);
             dy = (F) ((W) (dy * shorter) & moves & 0x7FFFFFFF);
             far = (F) PICK(far, dx, ABOVE(dx, far));
             deep = (F) PICK(deep, dy, ABOVE(dy, deep));
         }
     }
-    return pixels_of(far) | pixels_of(deep) << 16;
+    return pixels_of(far) | (ANY(none) ? BLUR_STILL : 0) | pixels_of(deep) << 16;
 }
 
 static void row_of_motions(Memory* m, uint32_t row)
@@ -315,21 +319,21 @@ static void row_of_motions(Memory* m, uint32_t row)
 
 // --- the mean along a motion ---
 
-// 65536 / n, rounded up: with the half added before, the quotient of up to 24 * 255 is exact.
-static const uint16_t part[TAPS + 1] = { 0,    65535, 32768, 21846, 16384, 13108, 10923, 9363, 8192, 7282, 6554, 5958, 5462,
-                                         5042, 4682,  4370,  4096,  3856,  3641,  3450,  3277, 3121, 2979, 2850, 2731 };
+// 65536 / n, rounded up: with the half added before, the quotient of up to n * 255 is exact.
+static const uint16_t part[TAPS + 1] = { 0, 65535, 32768, 21846, 16384, 13108, 10923, 9363, 8192, 7282, 6554, 5958, 5462, 5042, 4682, 4370, 4096 };
 
 // Four pixels from their sums, 16 bits each: high has those of the upper bytes of each half, the count of the pixels that were taken
-// and green; all has those of whole halves, of which the lower 16 bits are left. old: where none was taken.
-static inline W mean(H high, H all, int taps, W old)
+// and green; all has those of whole halves, of which the lower 16 bits are left. old: where none was taken. whole: all were, and what
+// would be their count is something else.
+static inline W mean(H high, H all, int taps, W old, int whole)
 {
     const uint32_t t = (uint32_t) taps, p = part[taps] * 0x10001u, s = (taps == 1 ? 1 : t / 2) * 0x10001u;
     const W full = { t, t, t, t }, n = (W) high >> 16;
-    // Red and blue: no sum has more than 24 * 255.
+    // Red and blue: no sum has more than TAPS * 255.
     H low = all - (high << 8);
     W by = { p, p, p, p }, half = { s, s, s, s }, none = { 0, 0, 0, 0 };
 
-    if (__builtin_expect(ANY(n ^ full), 0)) {
+    if (!whole && __builtin_expect(ANY(n ^ full), 0)) {
         const uint32_t* c = (const uint32_t*) &n;
 #define EACH(a) { a(c[0]) * 0x10001u, a(c[1]) * 0x10001u, a(c[2]) * 0x10001u, a(c[3]) * 0x10001u }
 #define HALF_OF(n) ((n) == 1 ? 1 : (n) / 2)
@@ -353,10 +357,10 @@ static inline Steps steps(uint32_t motion, int turn)
 {
     const int vx = (int16_t) (motion >> 16), vy = (int16_t) motion;
     const int ax = vx < 0 ? -vx : vx, ay = vy < 0 ? -vy : vy;
-    const int length = (ax > ay ? ax : ay) / BLUR_ONE + 2, taps = length < TAPS ? length : TAPS;
+    const int length = (ax > ay ? ax : ay) / BLUR_ONE + 2, taps = length < finest ? length : finest;
     const int dx = (vx * (int) part[taps]) / BLUR_ONE, dy = (vy * (int) part[taps]) / BLUR_ONE;
     // Where the steps are longer than a pixel, each block begins at another part of one.
-    const int late = taps == TAPS ? turn : 0;
+    const int late = taps == finest ? turn : 0;
 
     return (Steps) { taps, dx, dy, 0x8000 - vx * (65536 / BLUR_ONE / 2) + dx / 2 + dx / 16 * late,
                      0x8000 - vy * (65536 / BLUR_ONE / 2) + dy / 2 + dy / 16 * late };
@@ -429,7 +433,7 @@ static inline V from_there(const uint8_t* p)
 #define NEXT (SIDE / 4)
 
 // Two lines of four pixels from p on, with one motion; old and new: those of the picture, and what they become.
-static inline void spread(const uint8_t* p, uint32_t motion, int turn, const W old[2], W new[2])
+static inline void spread(const uint8_t* p, uint32_t motion, int turn, const W old[2], W new[2], int whole)
 {
     const Steps a = steps(motion, turn);
     Way w = way(p, &a);
@@ -443,12 +447,12 @@ static inline void spread(const uint8_t* p, uint32_t motion, int turn, const W o
         TAKE(0, v[0], v[1])
         TAKE(1, v[NEXT], v[NEXT + 1])
     }
-    new[0] = mean(h0, t0, a.taps, old[0]);
-    new[1] = mean(h1, t1, a.taps, old[1]);
+    new[0] = mean(h0, t0, a.taps, old[0], whole);
+    new[1] = mean(h1, t1, a.taps, old[1], whole);
 }
 
 // Four lines of eight, straight to out, whose lines are BLUR_TILE pixels long.
-static inline void spread_block(const uint8_t* p, uint32_t motion, int turn, W* out)
+static inline void spread_block(const uint8_t* p, uint32_t motion, int turn, W* out, int whole)
 {
     const Steps a = steps(motion, turn);
     Way w = way(p, &a);
@@ -471,7 +475,7 @@ static inline void spread_block(const uint8_t* p, uint32_t motion, int turn, W* 
         TAKE(6, v[3 * NEXT], m3)
         TAKE(7, m3, v[3 * NEXT + 2])
     }
-#define OUT(k, at) out[at] = mean(h##k, t##k, a.taps, out[at]);
+#define OUT(k, at) out[at] = mean(h##k, t##k, a.taps, out[at], whole);
     OUT(0, 0)
     OUT(1, 1)
     OUT(2, BLUR_TILE / 4)
@@ -522,12 +526,12 @@ static inline void spent(int step)
 static const int8_t turns[4][4] = { { -7, 1, -5, 3 }, { 5, -3, 7, -1 }, { -4, 4, -6, 2 }, { 6, -2, 0, -8 } };
 
 // Two lines of four pixels, whose halves may move each their own way.
-static inline void small_block(Memory* m, int x, int y)
+static inline void small_block(Memory* m, int x, int y, int whole)
 {
     const uint32_t* moves = &m->motion[(BLUR_REACH + y) / 2][(BLUR_REACH + x) / 2];
     // Those that do not count stay as they are.
     const uint32_t* counts = &m->in[BLUR_REACH + y][BLUR_REACH + x];
-    const uint32_t v[2] = { counts[0] != 0 ? moves[0] : 0, counts[2] != 0 ? moves[1] : 0 };
+    const uint32_t v[2] = { whole || counts[0] != 0 ? moves[0] : 0, whole || counts[2] != 0 ? moves[1] : 0 };
     W *o0 = (W*) &m->out[y][x], *o1 = (W*) &m->out[y + 1][x];
     const W old[2] = { *o0, *o1 };
     const int turn = turns[(y / 2) & 3][(x / 4) & 3];
@@ -537,7 +541,7 @@ static inline void small_block(Memory* m, int x, int y)
         return;
     }
     if (!differ(v[0], v[1])) {
-        spread((const uint8_t*) counts, v[0], turn, old, new);
+        spread((const uint8_t*) counts, v[0], turn, old, new, whole);
     } else {
         static const W sides[2] = { { ~0u, ~0u, 0, 0 }, { 0, 0, ~0u, ~0u } };
         int k;
@@ -546,7 +550,7 @@ static inline void small_block(Memory* m, int x, int y)
             W some[2];
 
             if (v[k] != 0) {
-                spread((const uint8_t*) counts, v[k], turn, old, some);
+                spread((const uint8_t*) counts, v[k], turn, old, some, whole);
                 new[0] = PICK(new[0], some[0], sides[k]);
                 new[1] = PICK(new[1], some[1], sides[k]);
             }
@@ -556,51 +560,10 @@ static inline void small_block(Memory* m, int x, int y)
     *o1 = new[1];
 }
 
-static void tile(Memory* m, uint32_t n)
+static inline __attribute__((always_inline)) void means(Memory* m, int wide, int high, int whole)
 {
-    const uint32_t row = n / BLUR_COLUMNS, column = n % BLUR_COLUMNS;
-    const int x0 = (int) column * BLUR_TILE, y0 = (int) row * BLUR_TILE;
-    const int w = (int) (m->job.width + 3) & ~3, h = (int) m->job.height;
-    // As much around the tile as its motions reach, in whole 16 pixels.
-    const int across = around(reach[row][column]), down = around(reach[row][BLUR_DOWN + column]);
-    const int left = x0 - across > 0 ? x0 - across : 0, right = x0 + BLUR_TILE + across < w ? x0 + BLUR_TILE + across : w;
-    const int top = y0 - down > 0 ? y0 - down : 0, bottom = y0 + BLUR_TILE + down < h ? y0 + BLUR_TILE + down : h;
-    const int wide = w - x0 < BLUR_TILE ? w - x0 : BLUR_TILE, high = h - y0 < BLUR_TILE ? h - y0 : BLUR_TILE;
-    // The pixel of the picture that m->in begins with.
-    const int ox = x0 - BLUR_REACH, oy = y0 - BLUR_REACH;
-    const int half_wide = ((right + 1) / 2 - left / 2 + 3) & ~3;
-    VxGather list[SIDE] __attribute__((aligned(16)));
     int x, y;
 
-    if (right - left != BLUR_TILE + 2 * across || bottom - top != BLUR_TILE + 2 * down) {
-        // What is outside the picture does not count.
-        memset(m->motion, 0, sizeof(m->motion));
-        memset(m->in, 0, sizeof(m->in));
-    }
-    vxio_get_lines(&m->in[top - oy][left - ox], SIDE * 4, got.from + (uint32_t) top * got.pitch + (uint32_t) left * 4, got.pitch,
-                   (uint32_t) (right - left) * 4, (uint32_t) (bottom - top));
-    vxio_get_lines(&m->motion[(top - oy) / 2][(left - ox) / 2], HALF_SIDE * 4,
-                   got.depth + (uint32_t) (top / 2) * got.depth_pitch + (uint32_t) (left / 2) * 4, got.depth_pitch,
-                   (uint32_t) half_wide * 4, (uint32_t) ((bottom + 1) / 2 - top / 2));
-    spent(BLUR_READ);
-    for (y = 0; y < high; y++) {
-        memcpy(m->out[y], &m->in[BLUR_REACH + y][BLUR_REACH], sizeof(m->out[y]));
-    }
-    for (y = top - oy; y < bottom - oy; y += 2) {
-        const V pairs = { 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7 }, pairs2 = { 8, 9, 10, 11, 8, 9, 10, 11, 12, 13, 14, 15, 12, 13, 14, 15 };
-        const W one = { 0x1000000, 0x1000000, 0x1000000, 0x1000000 };
-        const W* v = (const W*) &m->motion[y / 2][(left - ox) / 2];
-        W *a = (W*) &m->in[y][left - ox], *b = (W*) &m->in[y + 1][left - ox];
-
-        for (x = left - ox; x < right - ox; x += 8, v++, a += 2, b += 2) {
-            const W still = still_near(v, y <= top - oy, y + 2 >= bottom - oy, x <= left - ox, x + 8 >= right - ox), s0 = (W) SHUFFLE(still, still, pairs), s1 = (W) SHUFFLE(still, still, pairs2);
-
-            a[0] = ((a[0] & 0xFFFFFF) | one) & ~s0;
-            a[1] = ((a[1] & 0xFFFFFF) | one) & ~s1;
-            b[0] = ((b[0] & 0xFFFFFF) | one) & ~s0;
-            b[1] = ((b[1] & 0xFFFFFF) | one) & ~s1;
-        }
-    }
     for (y = 0; y < high; y += 4) {
         for (x = 0; x < wide; x += 8) {
             const W* moves = (const W*) &m->motion[(BLUR_REACH + y) / 2][(BLUR_REACH + x) / 2];
@@ -617,17 +580,85 @@ static void tile(Memory* m, uint32_t n)
             }
             // All of it moves alike, but for half a pixel.
             if (x + 8 <= wide && y + 4 <= high &&
-                !ANY((W) (((H) four - near) > 64) | (W) (((H) more - near) > 64) | (W) (in[0] == 0) | (W) (in[1] == 0) |
-                     (W) (in[2 * NEXT] == 0) | (W) (in[2 * NEXT + 1] == 0))) {
-                spread_block((const uint8_t*) in, c, turns[(y / 4) & 3][(x / 8) & 3], (W*) &m->out[y][x]);
+                !ANY((W) (((H) four - near) > 64) | (W) (((H) more - near) > 64)) &&
+                (whole || !ANY((W) (in[0] == 0) | (W) (in[1] == 0) | (W) (in[2 * NEXT] == 0) | (W) (in[2 * NEXT + 1] == 0)))) {
+                spread_block((const uint8_t*) in, c, turns[(y / 4) & 3][(x / 8) & 3], (W*) &m->out[y][x], whole);
                 continue;
             }
             for (y2 = y; y2 < y + 4 && y2 < high; y2 += 2) {
                 for (x2 = x; x2 < x + 8 && x2 < wide; x2 += 4) {
-                    small_block(m, x2, y2);
+                    small_block(m, x2, y2, whole);
                 }
             }
         }
+    }
+}
+
+// Whether each point of the tile and of those that its margins touch has a motion.
+static int all_move(uint32_t row, uint32_t column)
+{
+    uint32_t r, c, some = 0;
+
+    for (r = row - 1; r != row + 2; r++) {
+        for (c = column - 1; c != column + 2; c++) {
+            some |= reach[r][c];
+        }
+    }
+    return !(some & BLUR_STILL);
+}
+
+static void tile(Memory* m, uint32_t n)
+{
+    const uint32_t row = n / BLUR_COLUMNS, column = n % BLUR_COLUMNS;
+    const int x0 = (int) column * BLUR_TILE, y0 = (int) row * BLUR_TILE;
+    const int w = (int) (m->job.width + 3) & ~3, h = (int) m->job.height;
+    // As much around the tile as its motions reach, in whole 16 pixels.
+    const int across = around(reach[row][column] & (BLUR_STILL - 1u)), down = around(reach[row][BLUR_DOWN + column]);
+    const int left = x0 - across > 0 ? x0 - across : 0, right = x0 + BLUR_TILE + across < w ? x0 + BLUR_TILE + across : w;
+    const int top = y0 - down > 0 ? y0 - down : 0, bottom = y0 + BLUR_TILE + down < h ? y0 + BLUR_TILE + down : h;
+    const int wide = w - x0 < BLUR_TILE ? w - x0 : BLUR_TILE, high = h - y0 < BLUR_TILE ? h - y0 : BLUR_TILE;
+    // The pixel of the picture that m->in begins with.
+    const int ox = x0 - BLUR_REACH, oy = y0 - BLUR_REACH;
+    const int half_wide = ((right + 1) / 2 - left / 2 + 3) & ~3;
+    const int inside = right - left == BLUR_TILE + 2 * across && bottom - top == BLUR_TILE + 2 * down;
+    // Then every pixel counts, as most do on a road.
+    const int whole = inside && row > 0 && column > 0 && column + 1 < BLUR_COLUMNS && row + 1 < BLUR_ROWS && all_move(row, column);
+    VxGather list[SIDE] __attribute__((aligned(16)));
+    int x, y;
+
+    if (!inside) {
+        // What is outside the picture does not count.
+        memset(m->motion, 0, sizeof(m->motion));
+        memset(m->in, 0, sizeof(m->in));
+    }
+    vxio_get_lines(&m->in[top - oy][left - ox], SIDE * 4, got.from + (uint32_t) top * got.pitch + (uint32_t) left * 4, got.pitch,
+                   (uint32_t) (right - left) * 4, (uint32_t) (bottom - top));
+    vxio_get_lines(&m->motion[(top - oy) / 2][(left - ox) / 2], HALF_SIDE * 4,
+                   got.depth + (uint32_t) (top / 2) * got.depth_pitch + (uint32_t) (left / 2) * 4, got.depth_pitch,
+                   (uint32_t) half_wide * 4, (uint32_t) ((bottom + 1) / 2 - top / 2));
+    spent(BLUR_READ);
+    for (y = 0; y < high; y++) {
+        memcpy(m->out[y], &m->in[BLUR_REACH + y][BLUR_REACH], sizeof(m->out[y]));
+    }
+    for (y = top - oy; !whole && y < bottom - oy; y += 2) {
+        const V pairs = { 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 4, 5, 6, 7 }, pairs2 = { 8, 9, 10, 11, 8, 9, 10, 11, 12, 13, 14, 15, 12, 13, 14, 15 };
+        const W one = { 0x1000000, 0x1000000, 0x1000000, 0x1000000 };
+        const W* v = (const W*) &m->motion[y / 2][(left - ox) / 2];
+        W *a = (W*) &m->in[y][left - ox], *b = (W*) &m->in[y + 1][left - ox];
+
+        for (x = left - ox; x < right - ox; x += 8, v++, a += 2, b += 2) {
+            const W still = still_near(v, y <= top - oy, y + 2 >= bottom - oy, x <= left - ox, x + 8 >= right - ox), s0 = (W) SHUFFLE(still, still, pairs), s1 = (W) SHUFFLE(still, still, pairs2);
+
+            a[0] = ((a[0] & 0xFFFFFF) | one) & ~s0;
+            a[1] = ((a[1] & 0xFFFFFF) | one) & ~s1;
+            b[0] = ((b[0] & 0xFFFFFF) | one) & ~s0;
+            b[1] = ((b[1] & 0xFFFFFF) | one) & ~s1;
+        }
+    }
+    if (whole) {
+        means(m, wide, high, 1);
+    } else {
+        means(m, wide, high, 0);
     }
     spent(BLUR_MEAN);
     for (y = 0; y < high; y++) {
@@ -680,10 +711,16 @@ int blur_spu_step(uint32_t shared_ea, uint32_t worker, uint8_t* memory)
         return 1;
     }
     vxio_get(reach, shared_at + (uint32_t) __builtin_offsetof(BlurShared, reach), rows * 128);
+    finest = TAPS;
     while ((n = take(NEXT_TILE, 1)) < rows * BLUR_COLUMNS) {
-        if (n % BLUR_COLUMNS < columns && (reach[n / BLUR_COLUMNS][n % BLUR_COLUMNS] | reach[n / BLUR_COLUMNS][BLUR_DOWN + n % BLUR_COLUMNS]) != 0) {
+        if (n % BLUR_COLUMNS < columns && ((reach[n / BLUR_COLUMNS][n % BLUR_COLUMNS] & (BLUR_STILL - 1u)) | reach[n / BLUR_COLUMNS][BLUR_DOWN + n % BLUR_COLUMNS]) != 0) {
+            const uint32_t took = start - ticks(), all = rows * BLUR_COLUMNS;
+
+            // A quarter of the time for the motions, then the tiles in step with it.
+            finest = took > got.limit / 4 + got.limit / 10 * 7 / all * n ? TAPS_LATE : TAPS;
+            mine.coarse += finest != TAPS;
             // A tile that stays sharp is better than a picture that is late.
-            if (start - ticks() <= got.limit) {
+            if (took <= got.limit) {
                 tile(m, n);
                 mine.blurred++;
             } else {
