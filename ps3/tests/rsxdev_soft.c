@@ -1482,7 +1482,7 @@ void dev_barrier(void) {}
 
 void dev_time(bool on) {}
 
-// No RSX: FZGX_HOST_ADAPT=n has every n-th picture of a pair of groups of n take long, to see the other numbers of samples.
+// No RSX: FZGX_HOST_ADAPT=n has every n-th picture of a pair of groups of n take long, to see both numbers of samples.
 u32 dev_picture_us(u32* picture)
 {
     static int every = -1;
