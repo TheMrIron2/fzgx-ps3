@@ -18,17 +18,18 @@ enum {
     OPT_CUT,           // GX_RSX_CUT; not in the menu
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
     OPT_ANISO,         // gx_rsx_set_aniso; not in the menu
-    OPT_SMOOTH,        // antialiasing: SMOOTH_*
+    OPT_MSAA,          // antialiasing by the RSX: MSAA_*
+    OPT_MLAA,          // antialiasing by the SPUs, also with MSAA
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
-    OPT_JETS,          // with MSAA 4x at 1920x1080: decomp/src/rel/main_rel/burner.c. To be judged on the PS3, and then to go
+    OPT_JETS,          // with MSAA 4x or Auto at 1920x1080: decomp/src/rel/main_rel/burner.c. To be judged on the PS3, and then to go
     OPT_SORT,          // far parts last (fe_sort.h). The same
     OPT_FRESH,         // GX_RSX_FRESH; not in the menu
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };
 
-enum { SMOOTH_MSAA, SMOOTH_MLAA, SMOOTH_OFF, SMOOTH_MSAA4, SMOOTH_BOTH, SMOOTH_ADAPT };
+enum { MSAA_AUTO, MSAA_OFF, MSAA_2X, MSAA_4X };
 
 typedef struct Ps3Option {
     const char* key;

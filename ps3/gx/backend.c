@@ -214,6 +214,8 @@ static struct {
 } bare;
 static void bare_enter(void);
 static void bare_leave(void);
+static bool depthless(void);
+static void flat_deepen(void);
 
 static void wipe_run(int kind, int i)
 {
@@ -223,8 +225,8 @@ static void wipe_run(int kind, int i)
     int k;
 
     wipes[kind].r[i] = wipes[kind].r[--wipes[kind].n];
-    // The depths that wait are not the plain picture's, which has none.
-    for (k = 0; k < wipes[!kind].n && !bare.on; k++) {
+    // The depths that wait are not those of a plain picture that has none.
+    for (k = 0; k < wipes[!kind].n && !depthless(); k++) {
         const Wipe* o = &wipes[!kind].r[k];
 
         // The same pixels of both: the RSX does them at once.
@@ -295,7 +297,7 @@ static void wipes_join(int kind)
 // the clears in parts are the one difference found.
 static void wipes_due(int x0, int y0, int x1, int y1)
 {
-    const int kinds = bare.on ? 1 : 2;
+    const int kinds = depthless() ? 1 : 2;
     int kind, i;
 
     for (kind = 0; kind < 2 && (ways & GX_RSX_FRESH); kind++) {
@@ -337,6 +339,7 @@ static void wipe_put(int kind, int x0, int y0, int x1, int y1, u32 value)
     if (wipes[kind].n > (WIPES - 1) / 4) {
         if (kind == WIPE_DEPTH) {
             bare_leave();
+            flat_deepen();
         }
         wipes_due(0, 0, DEV_SURFACE_PITCH, DEV_SURFACE_PITCH);
     }
@@ -483,7 +486,8 @@ static const EfbSize efb_sizes[][2] = {
 // the EFB's colours and depths are at its start, else the depths of the plain EFB. The rest is on loan to the pool of surfaces.
 static struct {
     bool on, due; // due: wanted, but the surfaces are still in use
-    bool adapt; // GX_RSX_ADAPT: nothing is on loan, so the samples can change between any two pictures
+    bool adapt; // GX_RSX_ADAPT: the room for four samples is never on loan, so their number can change between any two
+                // pictures. With one, the EFB is in the same memory still, and on is true
     u8 across, down; // the samples of a pixel as texels, 1 and 1 when off
     u8 samples;
     void* mem;
@@ -496,7 +500,12 @@ static u32 multi_tries;
 // screen as it is, so the samples are averaged once a picture, as without the SPUs.
 static struct {
     bool on;
-    void* depth; // a surface of the pool, kept; NULL: none yet
+    bool deep_now; // this flat part has depths (flat_deepen)
+    // Their memory, while flat parts needed it lately. NULL: none. Not a surface of the pool, if there is other room: with four
+    // samples at 1920x1080 the GP thread would wait for the screen to give one back.
+    void* depth;
+    bool pool;
+    u32 idle; // the pictures since that did not need it
     u32 depth_offset;
     DevTarget samples; // efb_target of the picture with samples
     u8 across, down;
@@ -1965,6 +1974,7 @@ static bool apply_state(const GpState* s)
         bare.deep |= !even;
         if (!even) {
             bare_leave();
+            flat_deepen();
         } else if (bare.may) {
             bare_enter();
         }
@@ -2034,7 +2044,7 @@ static bool apply_state(const GpState* s)
         wipes_due(x0, y0, x1, y1);
     }
     dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
-    if ((zmode & 1) && !veil.on && !bare.on) {
+    if ((zmode & 1) && !veil.on && !depthless()) {
         set_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
     } else {
         // As Dolphin: no depth writes without the depth test.
@@ -5649,6 +5659,35 @@ static struct {
     u32 at; // stats.xfb_copies when it was made
 } scene;
 
+// The EFB is a plain picture without depths of its own; clears of them wait.
+static bool depthless(void)
+{
+    return bare.on || (flat.on && !flat.deep_now);
+}
+
+// A draw or a copy needs the depths of the flat part, which are those of its clears.
+static void flat_deepen(void)
+{
+    if (!flat.on || flat.deep_now) {
+        return;
+    }
+    if (flat.depth == NULL) {
+        flat.depth = dev_local_alloc_top(1u << 16, EFB_PITCH * ((efb->height + 63u) & ~63u), &flat.depth_offset);
+        flat.pool = flat.depth == NULL;
+        if (flat.pool) {
+            flat.depth = dev_surface_take(&flat.depth_offset);
+        }
+        ps3_log("backend: a flat part has depths, in %s\n", flat.pool ? "a surface" : "memory of its own");
+    }
+    flat.deep_now = true;
+    flat.idle = 0;
+    efb_target.depth_offset = flat.depth_offset;
+    efb_target.depth_pitch = EFB_PITCH;
+    // Earlier draws may still read this memory.
+    dev_barrier();
+    efb_bound = false;
+}
+
 // The colours of the EFB with samples, averaged, become the plain EFB.
 static bool flat_begin(void)
 {
@@ -5658,11 +5697,8 @@ static bool flat_begin(void)
     const u32 lines = efb_line(448);
     DevTarget t = { 0, EFB_PITCH, 0, 0, efb->width, (u16) lines };
 
-    if (flat.depth == NULL) {
-        flat.depth = dev_surface_take(&flat.depth_offset);
-    }
     mem = dev_surface_take(&offset);
-    if (flat.depth == NULL || mem == NULL) {
+    if (mem == NULL) {
         return false;
     }
     // All that waits is for the EFB with samples.
@@ -5680,8 +5716,9 @@ static bool flat_begin(void)
     multi.across = multi.down = 1;
     efb_color = mem;
     efb_target.color_offset = offset;
-    efb_target.depth_offset = flat.depth_offset;
-    efb_target.color_pitch = efb_target.depth_pitch = EFB_PITCH;
+    efb_target.depth_offset = efb_target.depth_pitch = 0;
+    flat.deep_now = false;
+    efb_target.color_pitch = EFB_PITCH;
     efb_target.samples = 1;
     wipe_add(WIPE_DEPTH, 0, 0, efb->width, efb->height, 0xFFFFFF);
     fp_current = NULL;
@@ -5689,13 +5726,29 @@ static bool flat_begin(void)
     return true;
 }
 
-// The picture is copied: the next one is drawn with samples.
-static void flat_end(void)
+static void flat_drop(void)
 {
-    if (!flat.on) {
+    if (flat.depth == NULL || flat.on) {
         return;
     }
-    dev_surface_give(efb_target.color_offset);
+    if (flat.pool) {
+        dev_surface_give(flat.depth_offset);
+    } else {
+        // The RSX may still draw a picture that has it.
+        if (flat.idle < 4) {
+            dev_finish();
+        }
+        dev_local_free(flat.depth);
+    }
+    flat.depth = NULL;
+}
+
+// The picture is copied, or its memory went to the screen (shown): the next one is drawn with samples.
+static void flat_end(bool shown)
+{
+    if (!shown) {
+        dev_surface_give(efb_target.color_offset);
+    }
     wipes[WIPE_COLOR].n = wipes[WIPE_DEPTH].n = 0;
     efb_target = flat.samples;
     efb_color = multi.mem;
@@ -5709,13 +5762,8 @@ static void flat_end(void)
     if (++flat.pictures % 600 == 0) {
         ps3_log("backend: %u pictures with a plain flat part: %u draws in it, %u with depths\n", flat.pictures, flat.draws, flat.deep);
     }
-}
-
-static void flat_drop(void)
-{
-    if (flat.depth != NULL && !flat.on) {
-        dev_surface_give(flat.depth_offset);
-        flat.depth = NULL;
+    if (!flat.deep_now && ++flat.idle >= 60) {
+        flat_drop();
     }
 }
 
@@ -5745,7 +5793,7 @@ static void scene_end(GpState* s)
     if (!(ways & GX_RSX_SMOOTH) || !multi.on) {
         flat_drop();
     }
-    if (!(ways & GX_RSX_SMOOTH) || flat.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
+    if (!(ways & GX_RSX_SMOOTH) || flat.on || bare.on || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
         return;
     }
@@ -5822,43 +5870,67 @@ static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
 {
     // The RSX clears whole blocks of lines: a clear of 1273 went at least 3 lines past the end, over the copies' fragment
     // program, and each copy took 3.6 s. The size of a block is not known; ZCull's areas are 64 lines.
-    *pitch = dev_target_pitch(e->width * 8u);
-    return *pitch * ((e->height + 63u) & ~63u) * (samples / 2);
+    *pitch = dev_target_pitch(e->width * (samples > 1 ? 8u : 4u));
+    return *pitch * ((e->height + 63u) & ~63u) * (samples > 2 ? 2 : 1);
 }
 
 // GX_RSX_ADAPT: how many samples the next picture gets. Four take the RSX a third more than two in the benchmark at 1920x1080, and 1.14 times
 // as much without the mean of the samples, which is 4.1 and 1.9 ms there. Fewer at once when a picture was near the limit, and
-// more only after two seconds in which each would have had time for them.
+// more only after two seconds in which each would have had time for them. From two to one, where edges begin to show, only
+// after two pictures in a row that did take too long; and when two samples were too many again soon after a return to them,
+// the next return waits twice as long.
 #define ADAPT_MOST 16200 // us, of 16,683
+#define ADAPT_OVER 16650
 #define ADAPT_BACK 14500
 #define ADAPT_CALM 120
+#define ADAPT_CALM_MOST 960
+#define ADAPT_SOON 600
 static u32 multi_adapt(void)
 {
-    static u32 last, calm, changes, low_pictures, pictures;
-    u32 picture, us = dev_picture_us(&picture), age = stats.xfb_copies - multi.since;
+    static u32 last, calm, over, changes, with[2], pictures, wait = ADAPT_CALM;
+    static bool back; // two samples since a return from one
+    // The mean of four samples, of two, and the copy of one, us: by the pixels of the picture.
+    const u32 kpixels = efb->width * efb_line(448) / 1000;
+    const u32 mean4 = 4100 * kpixels / 2073, mean2 = 1900 * kpixels / 2073, mean1 = 1000 * kpixels / 2073;
+    const u32 now = multi.samples, age = stats.xfb_copies - multi.since;
+    u32 picture, us = dev_picture_us(&picture), mean, more, next = now;
 
     pictures++;
-    low_pictures += multi.samples == 2;
+    if (now < 4) {
+        with[now - 1]++;
+    }
     if (pictures % 1800 == 0) {
-        ps3_log("backend: samples by load: %u changes, %u of %u pictures with two\n", changes, low_pictures, pictures);
+        ps3_log("backend: samples by load: %u changes, of %u pictures %u with two and %u with one\n", changes, pictures, with[1],
+                with[0]);
     }
     // The first ones known after a change are from before it.
     if (us == 0 || picture == last || age < 6) {
-        return multi.samples == 2 ? 2 : 4;
+        return now;
     }
     last = picture;
-    if (multi.samples != 2) {
-        calm = 0;
-        changes += us > ADAPT_MOST;
-        return us > ADAPT_MOST ? 2 : 4;
+    if (now == 2 && back && age > ADAPT_SOON) {
+        back = false;
+        wait = ADAPT_CALM;
     }
-    calm = (us > 1900 ? us - 1900 : 0) * 5 / 4 + 4100 < ADAPT_BACK ? calm + 1 : 0;
-    if (calm < ADAPT_CALM) {
-        return 2;
+    over = us > ADAPT_OVER ? over + 1 : 0;
+    mean = now == 1 ? mean1 : mean2;
+    more = now == 1 ? mean2 : mean4;
+    calm = now < 4 && (us > mean ? us - mean : 0) * 5 / 4 + more < ADAPT_BACK ? calm + 1 : 0;
+    if (now == 4 && us > ADAPT_MOST) {
+        next = 2;
+        back = false;
+    } else if (now == 2 && over >= 2) {
+        next = 1;
+        wait = back && wait < ADAPT_CALM_MOST ? wait * 2 : wait;
+    } else if (calm >= (now == 1 ? wait : ADAPT_CALM)) {
+        next = now * 2;
+        back = now == 1;
     }
-    calm = 0;
-    changes++;
-    return 4;
+    if (next != now) {
+        calm = over = 0;
+        changes++;
+    }
+    return next;
 }
 
 // Nothing is on loan (multi_ready), or the samples change by load.
@@ -5873,9 +5945,9 @@ static void multi_change(u32 samples)
         dev_surface_give(efb_target.color_offset);
     }
     local_full = false;
-    multi.on = samples > 1;
+    multi.on = samples > 1 || multi.adapt;
     multi.samples = (u8) samples;
-    multi.across = multi.on ? 2 : 1;
+    multi.across = samples > 1 ? 2 : 1;
     multi.down = samples == 4 ? 2 : 1;
     if (multi.on) {
         multi.size = multi_size(efb, samples, &pitch);
@@ -5995,6 +6067,12 @@ static void efb_change(void)
     if (multi_new) {
         multi.adapt = adapt;
         multi_change(samples);
+        if (adapt) {
+            u32 pitch;
+
+            // What four samples do not need.
+            multi_lend(multi_size(efb, 4, &pitch) * 2);
+        }
     }
     if (resized || multi_new) {
         dev_zcull(efb_target.depth_offset, efb->width, efb->height, efb_target.samples);
@@ -6263,20 +6341,26 @@ static void efb_copy(GpState* s)
         {
             static const float ident[28] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
                                              255, 255, 255, 255, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f };
-            void* next;
-            u32 next_offset;
+            void* next = NULL;
+            u32 next_offset = 0;
 
             // The older picture at this address goes back; the screen may still show it.
             if (x->mem != NULL) {
                 dev_surface_give(x->offset);
             }
-            next = dev_surface_take(&next_offset);
+            // The whole EFB, cleared next: it becomes the picture itself, and another surface the EFB.
+            const bool whole = !multi.on && rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
+                               ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s));
+            // After a flat part the EFB is the memory with samples again.
+            const bool flat_whole = whole && flat.on;
+
+            if (!flat_whole) {
+                next = dev_surface_take(&next_offset);
+            }
             x->width = (u16) rw;
             x->height = (u16) lines;
             x->wide = wide_wanted;
-            // The whole EFB, cleared next: it becomes the picture itself, and another surface the EFB.
-            if (!multi.on && rx == 0 && ry == 0 && rw == efb->width && lines == rh && ((v >> 11) & 1) &&
-                ((s->bp[0x41] >> 3) & 1) && (((s->bp[0x41] >> 4) & 1) || !efb_has_alpha(s))) {
+            if (whole) {
                 wipes_due((int) rx, (int) ry, (int) (rx + rw), (int) (ry + rh));
                 wipes[WIPE_COLOR].n = 0;
                 x->mem = efb_color;
@@ -6299,7 +6383,7 @@ static void efb_copy(GpState* s)
             }
             stats.xfb_copies++;
             if (flat.on) {
-                flat_end();
+                flat_end(flat_whole);
                 fresh = false;
             }
             if (bare.on && fresh) {
@@ -6328,6 +6412,7 @@ static void efb_copy(GpState* s)
 
         if (depth) {
             bare_leave();
+            flat_deepen();
         }
         if (fmt == 6 && !intensity && !half && !depth && ((v >> 11) & 1) && rx == 0 && ry == 0 &&
             copy_by_swap(s, addr, dw, dh, cw, ch)) {
@@ -6393,7 +6478,7 @@ static void efb_copy(GpState* s)
     } else if (!((v >> 23) & 1) && ((v >> 11) & 1) && rw * rh * 4 >= (u32) efb->width * efb_line(448)) {
         bare.may = true;
     }
-    bare.may = bare.may && multi.on && bare.hold == 0 && !(ways & GX_RSX_SMOOTH);
+    bare.may = bare.may && multi.on && bare.hold == 0;
     // The pass changed the RSX state the GX draws keep, and a texture at addr may now be the copy.
     fp_current = NULL;
     memo.state_ok = false;

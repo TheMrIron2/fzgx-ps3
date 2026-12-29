@@ -20,7 +20,7 @@ static const char* const memories[] = { "RSX memory", "Main memory" };
 static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
-static const char* const smooth_ways[] = { "MSAA 2x", "MLAA", "Off", "MSAA 4x", "2x + MLAA", "4x or 2x" };
+static const char* const msaa_ways[] = { "Auto", "Off", "2x", "4x" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const jets[] = { "Full", "Half" };
 static const char* const off_on[] = { "Off", "On" };
@@ -54,15 +54,17 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     // Not in the menu: on the PS3 at 1920x1080, 16x takes the RSX 0.2 to 0.6 ms more than none.
     [OPT_ANISO] = { "samples", "ANISOTROPIC FILTER",
                     { "A CLEARER ROAD AHEAD. ORIGINAL IS THE", "GAMECUBE'S: 4X ON A FEW TEXTURES." }, anisotropies, 6, 5 },
-    // On the PS3 at 1920x1080, two samples take the RSX 0.8 ms a picture more than MLAA (docs/native-design.md).
-    [OPT_SMOOTH] = { "aa", "Antialiasing",
-                     { "4x or 2x: 4x where the RSX has the time.", "MLAA shows the 3D one picture later." }, smooth_ways, 6, SMOOTH_MSAA },
+    // What each costs on the PS3: docs/native-design.md.
+    [OPT_MSAA] = { "msaa", "MSAA",
+                   { "Smooths edges on the RSX. Auto: 4x, and", "less while the RSX has too much to do." }, msaa_ways, 4, MSAA_AUTO },
+    [OPT_MLAA] = { "mlaa", "MLAA",
+                   { "Smooths edges on the SPEs, also with MSAA.", "It shows the 3D one picture later." }, off_on, 2, 0 },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
     [OPT_JETS] = { "jets", "Engine jets",
-                   { "At 1080p with MSAA 4x: Half draws them", "with half the layers, each brighter." }, jets, 2, 1 },
+                   { "At 1080p, MSAA Auto or 4x: Half draws them", "with half the layers, each brighter." }, jets, 2, 1 },
     [OPT_FRESH] = { "fresh", "Race clear",
                     { "A test: On clears each picture of a race", "in one go. The look is the same." }, off_on, 2, 1 },
     [OPT_SORT] = { "sort", "Far parts last",
@@ -190,7 +192,7 @@ int ps3_popup_size(void)
 // Whether each pixel costs the RSX so much that some effects are thinner.
 static bool heavy(void)
 {
-    return resolution == GX_RSX_1920X1080 && (ps3_option(OPT_SMOOTH) == SMOOTH_MSAA4 || ps3_option(OPT_SMOOTH) == SMOOTH_ADAPT);
+    return resolution == GX_RSX_1920X1080 && (ps3_option(OPT_MSAA) == MSAA_4X || ps3_option(OPT_MSAA) == MSAA_AUTO);
 }
 
 // For burner.c. Every other way of drawing has time for all of them.
@@ -228,14 +230,16 @@ void ps3_options_size(int* w, int* h)
     gx_rsx_size(ps3_option(OPT_RESOLUTION), ps3_option(OPT_ASPECT) != 0, w, h);
 }
 
-// GX_RSX_SMOOTH, GX_RSX_MULTI with or without GX_RSX_MULTI4, GX_RSX_MULTI with GX_RSX_SMOOTH, both MULTIs with GX_RSX_ADAPT, or 0.
 static unsigned smoothing(void)
 {
-    const int way = ps3_option(OPT_SMOOTH);
+    static const unsigned multi[] = {
+        [MSAA_AUTO] = GX_RSX_MULTI | GX_RSX_MULTI4 | GX_RSX_ADAPT,
+        [MSAA_OFF] = 0,
+        [MSAA_2X] = GX_RSX_MULTI,
+        [MSAA_4X] = GX_RSX_MULTI | GX_RSX_MULTI4,
+    };
 
-    return way == SMOOTH_MLAA ? GX_RSX_SMOOTH : way == SMOOTH_MSAA ? GX_RSX_MULTI :
-           way == SMOOTH_MSAA4 ? GX_RSX_MULTI | GX_RSX_MULTI4 : way == SMOOTH_BOTH ? GX_RSX_MULTI | GX_RSX_SMOOTH :
-           way == SMOOTH_ADAPT ? GX_RSX_MULTI | GX_RSX_MULTI4 | (ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? GX_RSX_ADAPT : 0) : 0;
+    return multi[ps3_option(OPT_MSAA)] | (ps3_option(OPT_MLAA) ? GX_RSX_SMOOTH : 0);
 }
 
 void ps3_options_apply(void)
