@@ -21,8 +21,7 @@ enum {
     OPT_SMOOTH,        // antialiasing: SMOOTH_*
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
-    OPT_JETS,          // with MSAA 4x or Auto at 1920x1080: decomp/src/rel/main_rel/burner.c. To be judged on the PS3, and then to go
-    OPT_SORT,          // far parts last (fe_sort.h). The same
+    OPT_SORT,          // far parts last (fe_sort.h). To be judged on the PS3, and then to go
     OPT_FRESH,         // GX_RSX_FRESH; not in the menu
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT

@@ -882,22 +882,72 @@ static inline f32 fn_1_98F28_clamp(f32 v, f32 lo, f32 hi) {
 }
 
 #ifdef TARGET_PS3
-/* ps3/os/options.c: whether the RSX has so much to do for each pixel that a jet gets by with half of its sprites. */
-extern int ps3_jets_half(void);
+/* ps3/gx/jets.h: 0 while the RSX has time for all of a jet's sprites, 1 when half of them must do, and a fade in between. */
+extern f32 ps3_jets_thin(void);
+extern void ps3_jets_area(f32 screens);
+extern void lbl_8006E1D8(void *, f32, f32, f32);
 
-/* Each two sprites become one with the light of both. The color takes as much of it as fits, and the alpha the rest: the TEV
- * doubles that (jet_draw), so 128 is one. */
-static s32 jet_thin(s32 n, fn_1_98F28_Sprite *list) {
-    s32 i, k;
+#define JET_MOST 21
+/* The screen's width over its height, for the estimate. */
+#define JET_ASPECT 1.5f
+/* Beyond this many screens bg_draw_sprite_list adds them up at a smaller size, and fewer sprites save little more. */
+#define JET_SCREENS 1.5f
+
+static f32 jet_overlap(f32 at, f32 half, f32 limit) {
+    f32 a = at - half < -limit ? -limit : at - half;
+    f32 b = at + half > limit ? limit : at + half;
+
+    return b > a ? b - a : 0.0f;
+}
+
+/* How many screens of pixels the sprites cover, without the black ones, which cost next to nothing. */
+static f32 jet_area(s32 n, const fn_1_98F28_Sprite *s) {
+    const f32 tan = get_perspective_tan();
+    f32 screens = 0.0f;
+
+    for (; n > 0; n--, s++) {
+        f32 v[3], half;
+
+        if (s->color.r + s->color.g + s->color.b == 0) {
+            continue;
+        }
+        lbl_8006E1D8(v, s->pos.x, s->pos.y, s->pos.z);
+        if (v[2] > -0.1f) {
+            continue;
+        }
+        half = s->size / -v[2];
+        screens += jet_overlap(v[0] / -v[2], half, tan * JET_ASPECT) * jet_overlap(v[1] / -v[2], half, tan) /
+                   (4.0f * tan * tan * JET_ASPECT);
+    }
+    return screens < JET_SCREENS ? screens : JET_SCREENS;
+}
+
+/* Of each two sprites, the first takes so much of the second's light, and the second keeps the rest or, without any, is gone.
+ * The color takes as much of the light as fits, and the alpha the rest: the TEV doubles that (jet_draw), so 128 is one. The
+ * second ones go to the end: they only add to the picture, so the order does not matter, and like colors stay together. */
+static s32 jet_thin(s32 n, fn_1_98F28_Sprite *list, f32 thin) {
+    fn_1_98F28_Sprite rest[JET_MOST / 2 + 1];
+    s32 i, k, m = 0;
 
     for (i = 0, k = 0; i < n; i += 2, k++) {
         const fn_1_98F28_Color a = list[i].color;
         s32 r = a.r, g = a.g, b = a.b, most, alpha;
 
         if (i + 1 < n) {
-            r += list[i + 1].color.r;
-            g += list[i + 1].color.g;
-            b += list[i + 1].color.b;
+            const fn_1_98F28_Color c = list[i + 1].color;
+            const s32 dr = (s32)(c.r * thin), dg = (s32)(c.g * thin), db = (s32)(c.b * thin);
+
+            r += dr;
+            g += dg;
+            b += db;
+            if (thin < 1.0f) {
+                rest[m] = list[i + 1];
+                rest[m].color.r = (u8)(c.r - dr);
+                rest[m].color.g = (u8)(c.g - dg);
+                rest[m].color.b = (u8)(c.b - db);
+                rest[m].color.a = 128;
+                m++;
+            }
         }
         most = r > g ? r : g;
         most = b > most ? b : most;
@@ -915,15 +965,21 @@ static s32 jet_thin(s32 n, fn_1_98F28_Sprite *list) {
         list[k].color.b = (u8)b;
         list[k].color.a = (u8)alpha;
     }
+    for (i = 0; i < m; i++) {
+        list[k++] = rest[i];
+    }
     return k;
 }
 
 static void jet_draw(s32 n, fn_1_98F28_Sprite *list) {
-    if (!ps3_jets_half()) {
+    const f32 thin = ps3_jets_thin();
+
+    ps3_jets_area(jet_area(n, list));
+    if (thin <= 0.0f || n > JET_MOST) {
         bg_draw_sprite_list(n, list);
         return;
     }
-    n = jet_thin(n, list);
+    n = jet_thin(n, list, thin);
     fn_80072E20(0, 0, 0, 1, 1, 0);
     bg_draw_sprite_list(n, list);
     fn_80072E20(0, 0, 0, 0, 1, 0);

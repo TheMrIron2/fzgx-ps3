@@ -22,7 +22,6 @@ static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
 static const char* const smooth_ways[] = { "Off", "Auto", "MLAA", "MSAA 2x", "MSAA 4x" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
-static const char* const jets[] = { "Full", "Half" };
 static const char* const off_on[] = { "Off", "On" };
 
 const Ps3Option ps3_options[OPT_COUNT] = {
@@ -61,8 +60,6 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
-    [OPT_JETS] = { "jets", "Engine jets",
-                   { "At 1080p with Auto or 4x: Half draws them", "with half the layers, each brighter." }, jets, 2, 1 },
     [OPT_FRESH] = { "fresh", "Race clear",
                     { "A test: On clears each picture of a race", "in one go. The look is the same." }, off_on, 2, 1 },
     [OPT_SORT] = { "sort", "Far parts last",
@@ -193,13 +190,7 @@ static bool heavy(void)
     return resolution == GX_RSX_1920X1080 && (ps3_option(OPT_SMOOTH) == SMOOTH_MSAA4 || ps3_option(OPT_SMOOTH) == SMOOTH_AUTO);
 }
 
-// For burner.c. Every other way of drawing has time for all of them.
-int ps3_jets_half(void)
-{
-    return heavy() && ps3_option(OPT_JETS);
-}
-
-// For face.c: the same. There each redrawn face takes the RSX some 0.25 ms.
+// For face.c. Every other way of drawing has time for all of them. There each redrawn face takes the RSX some 0.25 ms.
 int ps3_faces_in_turn(void)
 {
     return heavy();

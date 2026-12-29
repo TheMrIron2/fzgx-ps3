@@ -18,6 +18,7 @@
 #include "fe.h"
 #include "fe_sort.h"
 #include "fpgen.h"
+#include "jets.h"
 #include "rsxdev.h"
 #include "tevgen.h"
 #include "texdec.h"
@@ -5743,36 +5744,52 @@ static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
 #define ADAPT_MOST 16200 // us, of 16,683
 #define ADAPT_BACK 14500
 #define ADAPT_CALM 120
-static u32 multi_adapt(void)
+static u32 multi_adapt(u32 us)
 {
-    static u32 last, calm, changes, low_pictures, pictures;
+    static u32 calm, changes, low_pictures, pictures;
     // The mean of four samples and of two, us: by the pixels of the picture.
     const u32 kpixels = efb->width * efb_line(448) / 1000;
     const u32 mean4 = 4100 * kpixels / 2073, mean2 = 1900 * kpixels / 2073;
-    u32 picture, us = dev_picture_us(&picture), age = stats.xfb_copies - multi.since;
+    u32 four;
 
     pictures++;
     low_pictures += multi.samples == 2;
     if (pictures % 1800 == 0) {
         ps3_log("backend: samples by load: %u changes, %u of %u pictures with two\n", changes, low_pictures, pictures);
     }
-    // The first ones known after a change are from before it.
-    if (us == 0 || picture == last || age < 6) {
+    if (us == 0) {
         return multi.samples == 2 ? 2 : 4;
     }
-    last = picture;
     if (multi.samples != 2) {
         calm = 0;
         changes += us > ADAPT_MOST;
         return us > ADAPT_MOST ? 2 : 4;
     }
-    calm = (us > mean2 ? us - mean2 : 0) * 5 / 4 + mean4 < ADAPT_BACK ? calm + 1 : 0;
+    // Four samples with half of the jets' sprites come before two with all of them.
+    four = (us > mean2 ? us - mean2 : 0) * 5 / 4 + mean4;
+    calm = four < ADAPT_BACK + jets_to_save(4, kpixels) ? calm + 1 : 0;
     if (calm < ADAPT_CALM) {
         return 2;
     }
     calm = 0;
     changes++;
+    if (four >= ADAPT_BACK) {
+        jets_halve();
+    }
     return 4;
+}
+
+// The RSX's time on a picture that was not known before, or 0. The first ones known after a change of the samples are from before it.
+static u32 load_new(void)
+{
+    static u32 last;
+    u32 picture, us = dev_picture_us(&picture);
+
+    if (picture == last || stats.xfb_copies - multi.since < 6) {
+        return 0;
+    }
+    last = picture;
+    return us;
 }
 
 // Nothing is on loan (multi_ready), or the samples change by load.
@@ -5852,10 +5869,12 @@ static void efb_change(void)
 {
     unsigned w = ways_wanted;
     const bool resized = efb != efb_wanted;
+    const u32 us = load_new();
     const bool adapt = (w & GX_RSX_ADAPT) && (w & GX_RSX_MULTI4) && (w & GX_RSX_MULTI);
-    const u32 samples = !(w & GX_RSX_MULTI) ? 1 : adapt && multi.adapt && !resized ? multi_adapt() : (w & GX_RSX_MULTI4) ? 4 : 2;
+    const u32 samples = !(w & GX_RSX_MULTI) ? 1 : adapt && multi.adapt && !resized ? multi_adapt(us) : (w & GX_RSX_MULTI4) ? 4 : 2;
     const bool multi_new = samples != multi.samples || (resized && samples > 1) || adapt != multi.adapt;
 
+    jets_step(us, multi.samples, efb->width * efb_line(448) / 1000);
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;
