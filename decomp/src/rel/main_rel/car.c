@@ -5577,6 +5577,9 @@ void fn_1_83CB0(CarBody *obj) {
 /* fzgx:end fn_1_83CB0 */
 
 /* fzgx:begin fn_1_83D28 */
+#ifdef TARGET_PS3
+extern f32 ps3_picture_scale(void); /* ps3/os/options.c */
+#endif
 s8 fn_1_83D28(Car *car, f32 scale)
 {
     s8 result = -1;
@@ -5631,9 +5634,19 @@ for (i = 0; i < 6; i++) {
                 lbl_1_bss_6D980[car->index] = 1;
             }
         }
+#ifdef TARGET_PS3
+        /* The models' sizes are in the GameCube's pixels. The last one that is drawn stays as far as it was. */
+        if (i < 3) {
+            threshold /= ps3_picture_scale();
+        }
+#endif
         if (distance > threshold) {
             if (i > 0) {
+#ifdef TARGET_PS3
+                f32 ratio = distance / (car->lods[i - 1].unk_8 / ps3_picture_scale() + threshold);
+#else
                 f32 ratio = distance / (car->lods[i - 1].unk_8 + threshold);
+#endif
                 if (ratio > 0.5f) {
                     ((u8 *)&lbl_1_bss_6D9A0)[car->index] = 0;
                 } else {
@@ -11075,6 +11088,10 @@ lbl_1_data_1FFE0 = 8.0f;
 } else {
 lbl_1_data_1FFE0 = 5.0f;
 }
+#ifdef TARGET_PS3
+/* The times of the table are those of this machine, taken when the race began. */
+limit = (u32)(limit * ps3_picture_scale());
+#endif
 for (i = 0; i < info.count; i++) {
 car = get_car_8DD54(i);
 car->lod = fn_1_84408((void *)car);
@@ -11086,6 +11103,27 @@ total += 50;
 total += lbl_1_bss_6E82C[i][state];
 }
 }
+#ifdef TARGET_PS3
+{
+static u32 pictures, most, sum, over;
+sum += total;
+most = total > most ? total : most;
+over += total > limit;
+if (++pictures % 600 == 0) {
+s32 n[6] = {0, 0, 0, 0, 0, 0};
+for (i = 0; i < info.count; i++) {
+s16 l = get_car_8DD54(i)->lod;
+if (l >= 0 && l < 6) {
+n[l]++;
+}
+}
+OSReport("machines: models by size now %d %d %d %d, %d none; us to send %u, most %u, of %u; over it %u of 600; the first's %u %u %u %u\n",
+         (int)n[0], (int)n[1], (int)n[2], (int)(n[3] + n[4]), (int)n[5], (unsigned)(sum / 600), (unsigned)most, (unsigned)limit, (unsigned)over,
+         lbl_1_bss_6E82C[0][0], lbl_1_bss_6E82C[0][1], lbl_1_bss_6E82C[0][2], lbl_1_bss_6E82C[0][3]);
+sum = most = over = 0;
+}
+}
+#endif
 if (total > limit || lbl_1_bss_6D854) {
 for (i = 0; i < info.count; i++) {
 car = get_car_8DD54(i);

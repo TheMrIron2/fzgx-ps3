@@ -458,6 +458,8 @@ void GXCopyTex(void *dest, GXBool doClear);
 #ifdef TARGET_PS3
 /* While set, GXCopyTex only clears (ps3/gx/backend.c, efb_copy). */
 int ps3_gx_clear_only;
+/* While set, a texture of half the size keeps all the pixels it is made from. */
+int ps3_gx_copy_whole;
 #endif
 
 void GXCopyTex(void* dest, GXBool clear) {
@@ -509,7 +511,7 @@ void GXCopyTex(void* dest, GXBool clear) {
     SET_REG_FIELD(gx->cpTex, 1, 14, 0);
     SET_REG_FIELD(gx->cpTex, 8, 24, 0x52);
 #ifdef TARGET_PS3
-    GX_WRITE_RAS_REG(gx->cpTex | (ps3_gx_clear_only ? 1u << 23 : 0));
+    GX_WRITE_RAS_REG(gx->cpTex | (ps3_gx_clear_only ? 1u << 23 : 0) | (ps3_gx_copy_whole ? 1u << 22 : 0));
 #else
     GX_WRITE_RAS_REG(gx->cpTex);
 #endif

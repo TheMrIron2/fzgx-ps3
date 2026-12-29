@@ -196,6 +196,12 @@ int ps3_faces_in_turn(void)
     return heavy();
 }
 
+// For car.c, which chooses a machine's model by its size in the pixels of the GameCube's picture: how many there are of these for one.
+float ps3_picture_scale(void)
+{
+    return resolution == GX_RSX_1920X1080 ? 1080.0f / 448.0f : resolution == GX_RSX_1280X720 ? 720.0f / 448.0f : 1.0f;
+}
+
 static void apply_resolution(void)
 {
     const int wanted = ps3_option(OPT_RESOLUTION);

@@ -144,6 +144,9 @@ void dev_blend(bool enable, uint16_t src, uint16_t dst, uint16_t eq);
 // the alpha that was there stays by the part the program's leaves: from it to alpha / 255 by the program's.
 void dev_blend_alpha(uint16_t src, uint16_t dst, uint16_t eq, uint8_t alpha, bool over);
 void dev_alpha_test(bool enable, uint32_t func, uint8_t ref);
+// In a target with several samples in each pixel: a pixel's alpha is the part of its samples that is drawn, in place of a test
+// for more than a half. Off after a change of the target.
+void dev_alpha_cover(bool on);
 void dev_color_mask(bool rgb, bool alpha);
 // cull_cw: cull the primitives that are clockwise on the screen; cull_ccw the others.
 void dev_cull(bool cull_cw, bool cull_ccw);

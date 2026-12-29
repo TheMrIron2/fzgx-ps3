@@ -45,6 +45,7 @@ static int blend_alpha = -1; // dev_blend_alpha's, or -1
 static bool alpha_on;
 static u32 alpha_func;
 static u8 alpha_ref;
+static bool alpha_cover;
 static bool mask_rgb = true, mask_alpha = true;
 static bool cull_cw, cull_ccw;
 static float point_size = 1.0f;
@@ -663,6 +664,12 @@ void dev_alpha_test(bool enable, u32 func, u8 ref)
     alpha_ref = ref;
 }
 
+// Each sample has an alpha of its own here, so the test it stands for does.
+void dev_alpha_cover(bool on)
+{
+    alpha_cover = on;
+}
+
 void dev_color_mask(bool rgb, bool alpha)
 {
     mask_rgb = rgb;
@@ -810,7 +817,7 @@ uint32_t dev_debug_raster(void* out, uint32_t size)
     RASTER(blend_alpha_over)
     RASTER(alpha_on)
     RASTER(alpha_func)
-    RASTER(alpha_ref)
+    RASTER(alpha_ref) RASTER(alpha_cover)
     RASTER(mask_rgb)
     RASTER(mask_alpha)
     RASTER(cull_cw)
@@ -1049,6 +1056,10 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     }
     for (i = 0; i < 4; i++) {
         col[i] = clamp01(col[i]);
+    }
+    if (alpha_cover && col[3] <= 0.5f) {
+        row_killed++;
+        return 0;
     }
     if (alpha_on && !compare(alpha_func, floorf(col[3] * 255.0f + 0.5f), (float) alpha_ref)) {
         row_killed++;

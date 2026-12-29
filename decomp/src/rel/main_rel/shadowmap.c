@@ -198,6 +198,9 @@ static inline void shadow_set_chan(ShadowColor color) {
     fn_800725DC(color);
 }
 
+#ifdef TARGET_PS3
+extern int ps3_gx_clear_only, ps3_gx_copy_whole; /* GXFrameBuf.c */
+#endif
 void shadowmap_render(ShadowMap *map) {
     ShadowTarget *target;
     ShadowModel *model;
@@ -272,7 +275,14 @@ void shadowmap_render(ShadowMap *map) {
     fn_80074300(0, 0, 128, 128);
     fn_80074438(64, 64, 0, 1);
     fn_800744F8((ShadowColor){0, 0, 0, 0}, 0x00FFFFFF);
+#ifdef TARGET_PS3
+    /* For its clear; the copy below makes the texture. */
+    ps3_gx_clear_only = 1;
+#endif
     GXCopyTex(map->texBuf, 1);
+#ifdef TARGET_PS3
+    ps3_gx_clear_only = 0;
+#endif
     fn_80007C2C();
 
     if (flag) {
@@ -302,7 +312,13 @@ void shadowmap_render(ShadowMap *map) {
     }
 
     fn_80077BAC(0);
+#ifdef TARGET_PS3
+    ps3_gx_copy_whole = 1;
+#endif
     GXCopyTex(map->texBuf, 1);
+#ifdef TARGET_PS3
+    ps3_gx_copy_whole = 0;
+#endif
     GXInvalidateTexAll();
     GXSetViewport(viewport[0], viewport[1], viewport[2], viewport[3], viewport[4], viewport[5]);
     fn_80074188(left, top, width, height);
@@ -443,11 +459,25 @@ void shadowmap_draw_quad(ShadowQuad *quad) {
     GXSetTevColor(1, &color);
     fn_80072C24(0, 0xF, 0xF, 0xF, 2);
     fn_80072D64(0, 0, 0, 0, 1, 0);
+#ifdef TARGET_PS3
+    /* The texture has more texels here than on the GameCube, but a test of its alpha leaves an edge of whole pixels. So the
+     * alpha rises over half a texel at the same place: with several samples in each pixel it is the part of them that is
+     * drawn (dev_alpha_cover in ps3/gx/rsxdev.h), else the test stays. The texture has 0.56 inside, the intensity of its green,
+     * so (the texture's - 48/255) * 4 is a half at 0x4F, as the test was, and 1 inside. */
+    color.a = 48;
+    GXSetTevColor(1, &color);
+    fn_80072CC4(0, 1, 7, 7, 4);
+    fn_80072E20(0, 1, 0, 2, 1, 0);
+    fn_800720B0(0);
+    fn_80072864(2);
+    GXSetAlphaCompare(4, 0x7F, 0, 3, 0xFF);
+#else
     fn_80072CC4(0, 7, 7, 7, 4);
     fn_80072E20(0, 0, 0, 0, 1, 0);
     fn_800720B0(0);
     fn_80072864(2);
     GXSetAlphaCompare(4, 0x4F, 0, 3, 0xFF);
+#endif
     fn_800728A8(1, 7, 6, 0);
     fn_80074918(1, quad->mode, 0);
     lbl_8006D758();

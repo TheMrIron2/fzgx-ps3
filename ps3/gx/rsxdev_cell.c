@@ -1082,6 +1082,7 @@ void* dev_ring_alloc(u32 size, u32* io_offset)
 }
 
 static bool more_samples; // the target has more than one in each pixel
+static bool alpha_cover;
 
 static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth_offset, u32 depth_pitch, u32 w,
                         u32 h, u32 samples)
@@ -1108,8 +1109,9 @@ static void set_surface(u32 format, u32 color_offset, u32 color_pitch, u32 depth
     sf.width = (u16) w;
     sf.height = (u16) h;
     rsxSetSurface(ctx, &sf);
-    if ((samples > 1) != more_samples) {
+    if ((samples > 1) != more_samples || alpha_cover) {
         more_samples = samples > 1;
+        alpha_cover = false;
         rsxSetAntialiasingControl(ctx, more_samples ? GCM_TRUE : GCM_FALSE, GCM_FALSE, GCM_FALSE, 0xFFFF);
     }
     for (i = 0; i < 8; i++) {
@@ -1239,6 +1241,14 @@ void dev_alpha_test(bool enable, u32 func, u8 ref)
         p = cmd_2(p, NV40TCL_ALPHA_TEST_FUNC, func, ref);
     }
     cmd_end(p);
+}
+
+void dev_alpha_cover(bool on)
+{
+    if (on != alpha_cover && more_samples) {
+        alpha_cover = on;
+        rsxSetAntialiasingControl(ctx, GCM_TRUE, on ? GCM_TRUE : GCM_FALSE, GCM_FALSE, 0xFFFF);
+    }
 }
 
 void dev_color_mask(bool rgb, bool alpha)

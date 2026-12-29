@@ -1948,7 +1948,7 @@ static bool apply_state(const GpState* s)
     u32 zmode = s->bp[0x40], cm0 = s->bp[0x41], cull = (s->bp[0x00] >> 14) & 3;
     float scale[4], offset[4];
     int ox, oy, x0, y0, x1, y1, i;
-    bool efb_alpha = efb_has_alpha(s);
+    bool efb_alpha = efb_has_alpha(s), cover;
 
     if (!veil.on) {
         // Not tested against the depths, nor written to them.
@@ -2058,6 +2058,13 @@ static bool apply_state(const GpState* s)
         (ways & GX_RSX_SOLID)) {
         set_alpha_test(true, DEV_FUNC_NEVER + 4, 0);
     }
+    // The one hard edge in a texture that the game has: a machine's shadow (shadowmap.c), whose blend has no use for its alpha.
+    cover = multi.on && !bare.on && !veil.on && memo.alpha.on && memo.alpha.func == DEV_FUNC_NEVER + 4 && memo.alpha.ref == 0x7F &&
+            memo.dst_mode == DST_OFF && memo.blend_on && memo.blend_src != DEV_SRC_ALPHA && memo.blend_dst != DEV_ONE_MINUS_SRC_ALPHA;
+    if (cover) {
+        set_alpha_test(true, DEV_FUNC_NEVER + 4, 0);
+    }
+    dev_alpha_cover(cover);
     return true;
 }
 
@@ -5381,6 +5388,7 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
     dev_scissor(x, y, w, h);
     dev_depth(func != 7 || fp->depth, DEV_FUNC_NEVER + func, fp->depth);
     dev_alpha_test(false, 0, 0);
+    dev_alpha_cover(false);
     dev_color_mask(true, true);
     dev_cull(false, false);
     dev_texture(0, src);
@@ -6254,7 +6262,9 @@ static void efb_copy(GpState* s)
         u32 tpf = (v >> 3) & 0xF, fmt = tpf / 2 + (tpf & 1) * 8;
         bool intensity = (v >> 15) & 1, half = (v >> 9) & 1;
         u32 dw = half ? (sw + 1) / 2 : sw, dh = half ? (sh + 1) / 2 : sh;
-        u32 cw = half ? (rw + 1) / 2 : rw, ch = half ? (rh + 1) / 2 : rh;
+        // Bit 22: the RSX's texture has all pixels (ps3_gx_copy_whole in GXFrameBuf.c).
+        const bool less = half && !((v >> 22) & 1);
+        u32 cw = less ? (rw + 1) / 2 : rw, ch = less ? (rh + 1) / 2 : rh;
         float colmat[28];
         TexEntry* e;
         // PE pixel format Z24: GXCopyTex of a z format, the formats as for colour (Dolphin).
@@ -6301,7 +6311,7 @@ static void efb_copy(GpState* s)
                 // At least the texture data's size: 4 bits a texel.
                 e->bytes = dw * dh / 2;
                 e->stamp = ps3_mem_stamp();
-                copy_pass(&t, rx, ry, rw, rh, fp, half, depth);
+                copy_pass(&t, rx, ry, rw, rh, fp, less, depth);
                 // lbshadow.c's shadows are 256x256.
                 if ((ps3_diag.gx_ab & 131072) && dw == 256 && dh == 256) {
                     check_shadow(e);
