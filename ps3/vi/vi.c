@@ -12,6 +12,7 @@
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
 #include "../gx/smooth_shared.h"
+#include "../gx/texjob.h"
 #include "../gx/vxjob.h"
 #include "../os/diag.h"
 #include "../os/intr.h"
@@ -247,7 +248,7 @@ void ps3_audio_load(SpuLoad* out);
 // vertices share an SPU; neither counts the other.
 static void log_spus(u32 n)
 {
-    static const char* const names[] = { "sound", "vertices", "commands", "smooth 0", "smooth 1", "smooth 2", "smooth 3" };
+    static const char* const names[] = { "sound", "vertices", "commands", "worker 0", "worker 1", "worker 2", "worker 3" };
     enum { SPUS = sizeof(names) / sizeof(names[0]) };
     static u32 last[SPUS];
     static uint64_t last_time;
@@ -263,7 +264,7 @@ static void log_spus(u32 n)
         if (i == 0) {
             ps3_audio_load(&l);
         } else {
-            runs = i == 1 ? vx_load(&l) : i == 2 ? fe_load(&l) : dev_smooth_load(i - 3, &l);
+            runs = i == 1 ? vx_load(&l) : i == 2 ? fe_load(&l) : dev_smooth_load(i - 3, &l) || tex_job_load(i - 3, &l);
         }
         if (runs && ticks != 0) {
             len += snprintf(line + len, sizeof(line) - len, "%s %s %u (%u)", len != 0 ? "," : "", names[i],

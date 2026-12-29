@@ -396,7 +396,9 @@ bool dev_debug_dump_stall(void)
 #define SMOOTH_THRESHOLD 24
 static SmoothShared* smooth;
 static u32 smooth_off, smooth_asked, smooth_late;
+static bool smooth_runs;
 bool smooth_start(SmoothShared* shared);
+void smooth_stop(void);
 
 // The screen shows the last flip that the RSX came to before a retrace, and tells of it once: were there two, on_flip counts one
 // too few, for good. Then dev_present waits without an end after the second time. LABEL_FLIP says how far the RSX is. What it
@@ -1037,6 +1039,11 @@ void dev_write_local(void* dst, const void* src, u32 size)
     }
 }
 
+void dev_local_written(void)
+{
+    tex_dirty = true;
+}
+
 void* dev_ring_reserve(u32 min, u32* avail, u32* io_offset)
 {
     const u32 seg = RING_SIZE / RING_SEGMENTS;
@@ -1508,7 +1515,8 @@ static bool smooth_open(void)
     const u32 rows = (SMOOTH_DOWN + 2) * SMOOTH_BLOCK, columns = (SMOOTH_DOWN + 4) * SMOOTH_BLOCK;
 
     if (tried) {
-        return smooth != NULL;
+        smooth_runs = smooth_runs || (smooth != NULL && smooth_start(smooth));
+        return smooth_runs;
     }
     tried = true;
     mem = memalign(1 << 20, SMOOTH_SIZE);
@@ -1534,6 +1542,7 @@ static bool smooth_open(void)
         smooth = NULL;
         return false;
     }
+    smooth_runs = true;
     ps3_log("rsxdev: antialiasing on %u SPUs, picture at %p, IO offset %08x\n", smooth->workers, mem, smooth_off);
     return true;
 }
@@ -1558,7 +1567,7 @@ static void smooth_log(void)
 
 bool dev_smooth_load(u32 i, SpuLoad* out)
 {
-    if (smooth == NULL || i >= smooth->workers) {
+    if (!smooth_runs || i >= smooth->workers) {
         return false;
     }
     *out = smooth->worker[i].load;
@@ -1569,6 +1578,16 @@ void dev_smooth_wait(void)
 {
     if (smooth != NULL && smooth_asked != 0) {
         rsxSetWaitLabel(ctx, LABEL_SMOOTH, smooth_asked);
+    }
+}
+
+void dev_smooth_end(void)
+{
+    if (smooth_runs) {
+        dev_smooth_wait();
+        dev_finish();
+        smooth_stop();
+        smooth_runs = false;
     }
 }
 

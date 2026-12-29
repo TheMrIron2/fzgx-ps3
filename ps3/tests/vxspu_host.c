@@ -37,6 +37,18 @@ void vxio_gather(void* ls, const VxGather* list, uint32_t n)
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
 }
 
+void vxio_spread(const void* ls, const VxGather* list, uint32_t n)
+{
+    const uint8_t* s = ls;
+    uint32_t i;
+
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    for (i = 0; i < n; i++) {
+        memcpy((void*) (uintptr_t) list[i].ea, s, list[i].size);
+        s += list[i].size;
+    }
+}
+
 void vxio_wait_us(uint32_t us)
 {
     usleep(us < 20 ? 20 : us);

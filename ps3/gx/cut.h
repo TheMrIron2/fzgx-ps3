@@ -10,9 +10,9 @@
 // texel with an alpha above 0 somewhere in the cell.
 #define CUT_CELLS 16
 
-// The map of a texture as tex_convert made it, from its first two levels: for draws that read no others.
-// False when no cell is clear, or the kind has no alpha.
-bool cut_map(u16 cells[CUT_CELLS], const void* texels, u32 kind, u32 pitch, u32 w, u32 h, u32 levels);
+// tex_cells (texblock.h) makes the map of a texture from its first two levels: for draws that read no others. Whether it has a clear
+// cell.
+bool cut_any(const u16 cells[CUT_CELLS]);
 
 // A part of a quad, in fractions of it: x0 to x1 across, y0 to y1 down.
 typedef struct CutRect {

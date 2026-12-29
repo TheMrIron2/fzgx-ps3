@@ -8,6 +8,7 @@
 #include "../gx/cut.h"
 #include "../gx/rsxdev.h"
 #include "../gx/tevgen.h"
+#include "../gx/texblock.h"
 #include "../gx/texdec.h"
 #include "../gx/xfgen.h"
 #include "rsx_interp.h"
@@ -508,6 +509,7 @@ static void cut_case(int n)
     int rects, j, tries;
     static CutMesh m;
     static u8 set[256][256];
+    static u32 xs[256], ys[256];
 
     memset(texels, 0, sizeof(texels));
     memset(set, 0, sizeof(set));
@@ -535,7 +537,15 @@ static void cut_case(int n)
             }
         }
     }
-    if (!cut_map(cells, texels, kind, pitch, w, h, 1)) {
+    for (i = 0; i < w || i < h; i++) {
+        const u32 lw = (u32) __builtin_ctz(w), lh = (u32) __builtin_ctz(h);
+
+        xs[i] = i >= w ? 0 : swizzled ? tex_swizzle(i, 0, lw, lh) : i;
+        ys[i] = i >= h ? 0 : swizzled ? tex_swizzle(0, i, lw, lh) : i * (pitch / unit);
+    }
+    memset(cells, 0, sizeof(cells));
+    tex_cells(cells, texels, kind, xs, ys, 0, 0, w, h, w, h);
+    if (!cut_any(cells)) {
         return;
     }
     for (k = 0; k < 2; k++) {

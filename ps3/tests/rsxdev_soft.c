@@ -2,6 +2,7 @@
 // only (qemu-ppc64): vertex and texel data are read as the RSX reads them.
 #include "../gx/pool.h"
 #include "../gx/rsxdev.h"
+#include "../gx/texblock.h"
 #include "../gx/texdec.h"
 
 #include <malloc.h>
@@ -433,6 +434,10 @@ void dev_write_local(void* dst, const void* src, u32 size)
     memcpy(dst, src, size);
 }
 
+void dev_local_written(void)
+{
+}
+
 void* dev_ring_reserve(u32 min, u32* avail, u32* io_offset)
 {
     u32 pos = (ring_pos + 15) & ~15u, end;
@@ -493,6 +498,10 @@ static bool surface_busy(int i)
 bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
 {
     return true;
+}
+
+void dev_smooth_end(void)
+{
 }
 
 struct SpuLoad;

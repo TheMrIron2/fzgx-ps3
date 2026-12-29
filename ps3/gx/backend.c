@@ -22,6 +22,7 @@
 #include "rsxdev.h"
 #include "tevgen.h"
 #include "texdec.h"
+#include "texjob.h"
 #include "vpgen.h"
 #include "vtx.h"
 #include "vxjob.h"
@@ -2609,30 +2610,56 @@ static bool main_full;
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
     const uint64_t t0 = ps3_prof_now();
-    u32 size = tex_convert(tex_temp, &e->kind, &e->pitch, &e->opaque, src, e->fmt, e->width, e->height, e->levels, tlut,
-                           e->tlut_fmt, tlut_entries);
-    const uint64_t t1 = ps3_prof_now();
-    uint64_t t2, t3, t4;
+    static TexPlan plan;
+    uint64_t t1, t2, t3, t4;
+    u32 size, level, i, at = 0, done;
+    u16* cells;
 
-    e->cut = !e->opaque && cut_map(e->cells, tex_temp, e->kind, e->pitch, e->width, e->height, e->levels);
-    t2 = t3 = ps3_prof_now();
+    tex_plan(&plan, src, e->fmt, e->width, e->height, e->levels, tlut, e->tlut_fmt, tlut_entries);
+    t1 = ps3_prof_now();
+    size = plan.bytes;
+    e->kind = plan.kind;
+    e->pitch = plan.pitch;
+    e->opaque = e->kind != TEX_I8 && e->kind != TEX_AI8;
+    // Only these have an alpha of 8 bits.
+    cells = e->kind == TEX_ARGB8 || !e->opaque ? e->cells : NULL;
+    memset(e->cells, 0, sizeof(e->cells));
     e->mem = (ways & GX_RSX_MAIN_TEXTURES) || local_full ? dev_texture_alloc(size, &e->offset) : NULL;
     e->main = e->mem != NULL;
-    if (e->main) {
-        memcpy(e->mem, tex_temp, size);
-    } else {
+    if (!e->main) {
         e->mem = tex_alloc(size, &e->offset, false);
         if (e->mem == NULL) {
             return false;
         }
-        t3 = ps3_prof_now();
-        dev_write_local(e->mem, tex_temp, size);
         if ((ways & GX_RSX_MAIN_TEXTURES) && !main_full) {
             main_full = true;
             ps3_log("backend: the main memory for textures is full at %u KB; the rest go to the RSX's\n",
                     dev_texture_used() >> 10);
         }
     }
+    t2 = ps3_prof_now();
+    // The large levels go straight to their place, the small ones by way of tex_temp.
+    done = tex_job(e->mem, !e->main, &plan, src, cells, &e->opaque);
+    t3 = ps3_prof_now();
+    for (level = 0, i = 0; level < e->levels; level++) {
+        const u32 bytes = tex_level_bytes(&plan, level);
+
+        if (level < done) {
+            at += bytes;
+        } else {
+            e->opaque = tex_level((u8*) tex_temp + i, &plan, src, level, level < 2 ? cells : NULL) && e->opaque;
+            i += bytes;
+        }
+        src += tex_size(e->fmt, e->width >> level ? e->width >> level : 1, e->height >> level ? e->height >> level : 1);
+    }
+    if (done < e->levels) {
+        if (e->main) {
+            memcpy((u8*) e->mem + at, tex_temp, size - at);
+        } else {
+            dev_write_local((u8*) e->mem + at, tex_temp, size - at);
+        }
+    }
+    e->cut = cells != NULL && !e->opaque && cut_any(e->cells);
     stats.texture_uploads++;
     ps3_prof.upload_bytes += size;
     t4 = ps3_prof_now();
@@ -2642,7 +2669,7 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
 
         if (logged < 200) {
             logged++;
-            ps3_log("backend: a slow texture, %ux%u, format %u, %u KB; us: converted in %u, clear parts %u, place %u, sent %u\n",
+            ps3_log("backend: a slow texture, %ux%u, format %u, %u KB; us: read in %u, place %u, large levels %u, small ones %u\n",
                     e->width, e->height, e->fmt, size >> 10, (u32) (t1 - t0) / us, (u32) (t2 - t1) / us, (u32) (t3 - t2) / us,
                     (u32) (t4 - t3) / us);
         }
@@ -5667,6 +5694,9 @@ static void scene_end(GpState* s)
 
     (void) s;
     batch_flush();
+    if (!(ways & GX_RSX_SMOOTH)) {
+        dev_smooth_end();
+    }
     // A flat picture has nothing to smooth, and need not come later.
     if (!(ways & GX_RSX_SMOOTH) || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
@@ -6627,6 +6657,7 @@ bool gx_rsx_init(void)
         OSReport("GX RSX: no memory for the EFB and texture buffers\n");
         return false;
     }
+    tex_job_start();
     memset(tex_bucket, 0xFF, sizeof(tex_bucket));
     // Without its memory the display list cache stays off: lists run as commands.
     vc_reset();

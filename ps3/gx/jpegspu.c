@@ -56,9 +56,6 @@ void jpeg_spu_main(uint32_t shared_ea)
 
     for (;;) {
         if (!jpeg_spu_step(shared_ea, memory)) {
-            if (sh.leave) {
-                return;
-            }
             vxio_wait_us(WAIT_US);
         }
     }

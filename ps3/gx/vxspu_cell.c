@@ -48,6 +48,13 @@ void vxio_gather(void* ls, const VxGather* list, uint32_t n)
     mfc_read_tag_status_all();
 }
 
+void vxio_spread(const void* ls, const VxGather* list, uint32_t n)
+{
+    mfc_putl((void*) ls, 0, list, n * sizeof(VxGather), TAG, 0, 0);
+    mfc_write_tag_mask(1 << TAG);
+    mfc_read_tag_status_all();
+}
+
 void vxio_wait_us(uint32_t us)
 {
     uint32_t start = spu_read_decrementer();

@@ -2,90 +2,14 @@
 #include "cut.h"
 
 #include "rsxdev.h"
-#include "texdec.h"
 
 // Cells across a quad, or down: a texture that repeats three times.
 #define LINES 48
 
-static u32 log2_of(u32 v)
+bool cut_any(const u16 cells[CUT_CELLS])
 {
-    return 31 - (u32) __builtin_clz(v);
-}
-
-// The cells with places where a linear filter mixes texel i of n in: up to one texel from its middle, and 1/256 of the
-// texture more for the rounding of texcoords, but not over a texel. The texture may repeat.
-static u32 cells_near(u32 i, u32 n)
-{
-    const float more = n > 256 ? 1.0f : (float) n / 256.0f, cell = (float) CUT_CELLS / (float) n;
-    const int from = (int) (((float) i - 0.5f - more) * cell + CUT_CELLS) - CUT_CELLS;
-    const int to = (int) (((float) i + 1.5f + more) * cell);
-    u32 bits = 0;
-    int c;
-
-    for (c = from; c <= to; c++) {
-        bits |= 1u << (c & (CUT_CELLS - 1));
-    }
-    return bits;
-}
-
-static void map_level(u16 cells[CUT_CELLS], const u8* texels, u32 kind, u32 row_texels, u32 w, u32 h)
-{
-    static u16 near_x[1024];
-    static u32 xs[1024];
-    const bool swizzled = row_texels == 0;
-    const u32 lw = log2_of(w), lh = log2_of(h);
-    u32 x, y, c;
-
-    for (x = 0; x < w; x++) {
-        near_x[x] = (u16) cells_near(x, w);
-        xs[x] = swizzled ? tex_swizzle(x, 0, lw, lh) : x;
-    }
-    for (y = 0; y < h; y++) {
-        const u32 row = swizzled ? tex_swizzle(0, y, lw, lh) : y * row_texels;
-        const u32 rows = cells_near(y, h);
-        u32 bits = 0;
-
-        if (kind == TEX_ARGB8) {
-            const u32* t = (const u32*) texels + row;
-
-            for (x = 0; x < w; x++) {
-                bits |= t[xs[x]] >> 24 ? near_x[x] : 0;
-            }
-        } else if (kind == TEX_AI8) {
-            const u16* t = (const u16*) texels + row;
-
-            for (x = 0; x < w; x++) {
-                bits |= t[xs[x]] >> 8 ? near_x[x] : 0;
-            }
-        } else {
-            const u8* t = texels + row;
-
-            for (x = 0; x < w; x++) {
-                bits |= t[xs[x]] ? near_x[x] : 0;
-            }
-        }
-        for (c = 0; c < CUT_CELLS; c++) {
-            cells[c] |= (rows >> c) & 1 ? (u16) bits : 0;
-        }
-    }
-}
-
-bool cut_map(u16 cells[CUT_CELLS], const void* texels, u32 kind, u32 pitch, u32 w, u32 h, u32 levels)
-{
-    const u32 unit = kind == TEX_ARGB8 ? 4 : kind == TEX_AI8 ? 2 : 1;
     u32 c, all = 0xFFFF;
 
-    if ((kind != TEX_ARGB8 && kind != TEX_AI8 && kind != TEX_I8) || w > 1024 || h > 1024) {
-        return false;
-    }
-    for (c = 0; c < CUT_CELLS; c++) {
-        cells[c] = 0;
-    }
-    map_level(cells, texels, kind, pitch / unit, w, h);
-    if (levels > 1) {
-        // Only swizzled textures have more levels, one after the other.
-        map_level(cells, (const u8*) texels + w * h * unit, kind, 0, w > 1 ? w / 2 : 1, h > 1 ? h / 2 : 1);
-    }
     for (c = 0; c < CUT_CELLS; c++) {
         all &= cells[c];
     }

@@ -7,6 +7,7 @@
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
 #include "../gx/texdec.h"
+#include "../gx/texjob.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
 #include "gx_api.h"
@@ -44,6 +45,81 @@ static u32 next_random(void)
 
     r = r * 1664525 + 1013904223;
     return r >> 8;
+}
+
+// The large levels as the spare SPUs and the PPU make them together, block by block, against each level made in one go: every
+// texel, the clear cells, and whether it is opaque. Each a few times, as the blocks go to others each time.
+static void check_tex_job(void)
+{
+    static const u16 sizes[][3] = { { 128, 64, 8 }, { 64, 256, 9 }, { 256, 256, 9 }, { 1024, 64, 2 }, { 512, 256, 10 },
+                                    { 432, 432, 1 }, { 100, 84, 1 }, { 720, 200, 1 } };
+    static const u32 fmts[] = { TF_I4, TF_I8, TF_IA4, TF_IA8, TF_RGB565, TF_RGB5A3, TF_RGBA8, TF_C4, TF_C8, TF_CMPR };
+    const u32 most = 1024 * 1024;
+    u32 *src = memalign(32, most * 4 / 3 + 64), *out = memalign(128, most * 4 / 3 + 128), *want = memalign(128, most * 4 / 3 + 128);
+    static u16 tlut[256];
+    static TexPlan p;
+    u32 f, z, set, i, k, jobs = 0, bad = 0, clears = 0, opaques = 0;
+
+    for (i = 0; i < 256; i++) {
+        tlut[i] = (u16) next_random();
+    }
+    for (f = 0; f < sizeof(fmts) / sizeof(fmts[0]); f++) {
+        for (z = 0; z < sizeof(sizes) / sizeof(sizes[0]); z++) {
+            // 0: any data, 1: opaque, 2: none but for a small part.
+            for (set = 0; set < 3; set++, jobs++) {
+                const u32 w = sizes[z][0], h = sizes[z][1], levels = sizes[z][2];
+                const u8* s = (const u8*) src;
+                u16 cells[16] = { 0 }, cells_want[16] = { 0 };
+                bool opaque = true, opaque_want = true;
+                u32 at = 0, done, level;
+
+                for (i = 0; i < most / 3; i++) {
+                    src[i] = set == 2 && i % 4096 > 60 ? 0 : next_random() << 16 | (next_random() & 0xFFFF);
+                    if (set == 1) {
+                        src[i] = fmts[f] == TF_CMPR ? (i & 1 ? src[i] : (src[i] | 0x80000000) & 0xFFFF7FFF) :
+                                 fmts[f] == TF_RGBA8 ? (i / 8 & 1 ? src[i] : src[i] | 0xFF00FF00) : src[i] | 0x80008000;
+                    }
+                }
+                tex_plan(&p, s, fmts[f], w, h, levels, (const u8*) tlut, TL_RGB5A3, 256);
+                memset(out, 0xCD, p.bytes);
+                done = tex_job(out, jobs & 1, &p, s, cells, &opaque);
+                if (p.kind == TEX_I8 || p.kind == TEX_AI8) {
+                    opaque = false;
+                }
+                if (done == 0) {
+                    bad++;
+                }
+                for (level = 0; level < done; level++) {
+                    const u32 bytes = tex_level_bytes(&p, level), row = p.pitch != 0 ? p.pitch : bytes;
+                    const u32 used = p.pitch != 0 ? w * (p.kind == TEX_ARGB8 ? 4 : p.kind == TEX_I8 ? 1 : 2) : bytes;
+
+                    opaque_want = tex_level(want, &p, s, level, level < 2 && p.kind != TEX_DXT1 ? cells_want : NULL) && opaque_want;
+                    for (k = 0; k < bytes; k += row) {
+                        bad += memcmp((u8*) out + at + k, (u8*) want + k, used) != 0;
+                    }
+                    at += bytes;
+                    s += tex_size(fmts[f], w >> level, h >> level);
+                }
+                bad += opaque != opaque_want;
+                opaques += opaque;
+                if (p.kind == TEX_ARGB8 || p.kind == TEX_I8 || p.kind == TEX_AI8) {
+                    bad += memcmp(cells, cells_want, sizeof(cells)) != 0;
+                    for (i = 0; i < 16; i++) {
+                        clears += 16 - (u32) __builtin_popcount(cells[i]);
+                    }
+                }
+                if (bad != 0) {
+                    printf("FAIL texture job: format %u, %ux%u, data %u: %u wrong\n", fmts[f], w, h, set, bad);
+                    failures++;
+                    bad = 0;
+                }
+            }
+        }
+    }
+    printf("texture jobs: %u, %u opaque, %u clear cells\n", jobs, opaques, clears);
+    free(src);
+    free(out);
+    free(want);
 }
 
 // Every texel of every level that tex_convert makes, read back as the RSX would, against tex_decode's.
@@ -254,6 +330,7 @@ int main(int argc, char** argv)
     check_large(GX_RSX_1920X1080, true, 1920, 1080);
     check_large(GX_RSX_1920X1080, false, 1440, 1080);
     check_textures();
+    check_tex_job();
     printf("%s (%d failures)\n", failures == 0 ? "PASS" : "FAIL", failures);
     return failures != 0;
 }

@@ -15,8 +15,7 @@ typedef struct JpegShared {
     // PPU.
     uint32_t asked; // the number of pictures asked for; written last
     uint32_t in_ea, in_size, out_ea;
-    uint32_t leave; // the program ends once it has done what was asked for: another goes on (smoothspu.c)
-    uint32_t ppu_pad[27];
+    uint32_t ppu_pad[28];
 
     // SPU. Written after the picture.
     uint32_t done; // the last picture that the SPU is done with

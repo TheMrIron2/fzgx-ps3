@@ -1,5 +1,6 @@
-/* PSL1GHT's lv2.ld with SUBALIGN(32) on .rodata, .data and .bss: GameCube code expects 32-byte aligned
-   static buffers for DMA and GX, as the DOL's layout gave them. */
+/* PSL1GHT's lv2.ld with SUBALIGN on .rodata, .data and .bss: GameCube code expects 32-byte aligned static buffers for DMA
+   and GX, as the DOL's layout gave them. SUBALIGN also lowers what a variable asks for, so it is 128 where the blocks
+   shared with the SPUs are: their atomic commands ignore the lower bits of an address. */
 OUTPUT_FORMAT("elf64-powerpc", "elf64-powerpc", "elf64-powerpc")
 OUTPUT_ARCH(powerpc:common64)
 
@@ -201,7 +202,7 @@ SECTIONS
 	
 	. = ALIGN(64K);
 
-	.data           : SUBALIGN(32)
+	.data           : SUBALIGN(128)
 	{
 		*(.data .data.* .gnu.linkonce.d.*)
 		KEEP (*(.gnu.linkonce.d.*personality*))
@@ -233,7 +234,7 @@ SECTIONS
 		PROVIDE (___sbss_end = .);
 	}
 	.plt            : { *(.plt) }
-	.bss            : SUBALIGN(32)
+	.bss            : SUBALIGN(128)
 	{
 		*(.dynbss)
 		*(.bss .bss.* .gnu.linkonce.b.*)

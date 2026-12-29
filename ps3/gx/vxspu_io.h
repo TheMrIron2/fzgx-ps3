@@ -16,6 +16,8 @@ void vxio_get(void* ls, uint32_t ea, uint32_t size);
 void vxio_put(const void* ls, uint32_t ea, uint32_t size);
 // The n windows of list, one after the other from ls; at most 2048.
 void vxio_gather(void* ls, const VxGather* list, uint32_t n);
+// The other way round.
+void vxio_spread(const void* ls, const VxGather* list, uint32_t n);
 void vxio_wait_us(uint32_t us);
 
 // The program; shared_ea is the VxShared block's address.

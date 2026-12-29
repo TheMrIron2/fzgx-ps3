@@ -82,7 +82,7 @@ $(SDK_ADDRESSES): $(DECOMP)/config/GFZE01/ldscript.tpl
 	sed -nE 's/^\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+)\s*;.*/#define FZGX_ADDR_\1 \2/p' $< > $@
 
 # The layer. The *_cell.c files are its PSL1GHT side; the *spu*.c ones run on an SPU; sync_host.c is for the tests.
-LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/fespu.c gx/jpegspu.c gx/smoothspu.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
+LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/fespu.c gx/jpegspu.c gx/smoothspu.c gx/texspu.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
               $(wildcard audio/*.c dvd/*.c gx/*.c math/*.c os/*.c pad/*.c sdk/*.c vi/*.c))
 # The game files that the layer needs changes in.
 LAYER_GAME_SRCS := src/dol/os/heap.c src/dol/adx/adx_mgc.c
@@ -166,7 +166,7 @@ $(BUILD)/%_spu.o: $(BUILD)/spu/%_spu.elf
 	echo '.section .spu_image,"a"; .balign 128; .globl $*_spu_elf; $*_spu_elf: .incbin "$<"' | $(CC) -x assembler -c - -o $@
 eboot: $(BUILD)/fzgx.elf
 $(BUILD)/fzgx.elf: $(BUILD)/game/layout.ld $(filter $(BUILD)/ps3/%,$(LAYER_OBJS)) $(BUILD)/ps3/game_eboot.o $(BUILD)/ax_spu.o \
-                   $(BUILD)/vx_spu.o $(BUILD)/fe_spu.o $(BUILD)/jpeg_spu.o $(BUILD)/smooth_spu.o melee.ld
+                   $(BUILD)/vx_spu.o $(BUILD)/fe_spu.o $(BUILD)/tex_spu.o $(BUILD)/smooth_spu.o melee.ld
 	$(call imports,$(filter %.o,$^))
 	$(CC) -mcpu=cell -L$(<D) -T melee.ld -Wl,-Map,$@.map,--emit-stub-syms -o $@ $(filter %.o,$^) $(PLACED_OBJS) $(PS3_LIBS)
 	@! $(PPU)readelf -SW $@ | grep -E ' \.(lib\.stub|data\.sceFStub|rodata\.sceFNID)\.' || \
@@ -200,24 +200,27 @@ abicheck:
 	$(MAKE) game $(if $(filter linux,$(TOOLCHAIN)),tests,check) BUILD=$(BUILD)/abi EXTRA_CFLAGS="$(EXTRA_CFLAGS) -g"
 	python3 $(ROOT)/tools/abicheck.py $(BUILD)/abi $(PS3DEV)/ppu/bin/ppu-readelf
 
-# The SPU programs: the AX mixer, the vertex converter, the GX command reader, the decoder of the start line's video
-# and antialiasing.
+# The SPU programs: the AX mixer, the vertex converter, the GX command reader, textures and antialiasing; both of these with the
+# decoder of the start line's video.
 SPU_CC := $(PS3DEV)/spu/bin/spu-gcc
 SPU_CFLAGS := -O2 -Wall -ffunction-sections -fdata-sections -I$(PS3DEV)/spu/include
-spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/jpeg_spu.elf $(BUILD)/spu/smooth_spu.elf
+spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/tex_spu.elf $(BUILD)/spu/smooth_spu.elf
 $(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c gx/spu_load.h $(wildcard audio/*.h) gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
 $(BUILD)/spu/vx_spu.elf: gx/spu_load.h gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
 $(BUILD)/spu/fe_spu.elf: gx/spu_load.h gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
-# The game's decoder, as it is; the antialiasing program has it too, for the time between two pictures.
+# The game's decoder, as it is, for the time between two pictures.
 JPEG_SPU_SRCS := gx/jpegspu.c gx/vxspu_cell.c gx/jpeg_shared.h gx/vxspu_io.h $(addprefix $(DECOMP)/src/dol/thp/,THPDec.c THPDec_draw.c THPBits.c)
-$(BUILD)/spu/jpeg_spu.elf: $(JPEG_SPU_SRCS)
+$(BUILD)/spu/tex_spu.elf: $(BUILD)/spu/texspu.o $(BUILD)/spu/texblock.o $(JPEG_SPU_SRCS)
+$(BUILD)/spu/tex%.o: gx/tex%.c gx/texblock.h gx/tex_shared.h gx/texel.h gx/texdec.h gx/rsxdev.h gx/spu_load.h gx/jpeg_shared.h
+	@mkdir -p $(dir $@)
+	$(SPU_CC) $(SPU_CFLAGS) -I$(DECOMP)/include -Iinclude -DTARGET_PS3 -O3 -c $< -o $@
 # Only the filter is worth -O3: with all of it the two do not fit into an SPU's 256 KB.
 $(BUILD)/spu/smooth_spu.elf: $(BUILD)/spu/smoothspu.o $(JPEG_SPU_SRCS)
 $(BUILD)/spu/smoothspu.o: gx/smoothspu.c gx/spu_load.h gx/smooth_shared.h gx/jpeg_shared.h
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -O3 -c $< -o $@
-$(BUILD)/spu/jpeg_spu.elf $(BUILD)/spu/smooth_spu.elf: SPU_CFLAGS += -I$(DECOMP)/include -DTARGET_PS3 -fno-strict-aliasing -fwrapv -Wno-unused-variable -Wno-unused-but-set-variable
-$(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/jpeg_spu.elf: SPU_CFLAGS += -DSPU_MAIN=$(*F)_main
+$(BUILD)/spu/tex_spu.elf $(BUILD)/spu/smooth_spu.elf: SPU_CFLAGS += -I$(DECOMP)/include -DTARGET_PS3 -fno-strict-aliasing -fwrapv -Wno-unused-variable -Wno-unused-but-set-variable
+$(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf: SPU_CFLAGS += -DSPU_MAIN=$(*F)_main
 $(BUILD)/spu/%.elf:
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -Wl,--gc-sections -s $(filter %.c %.o,$^) -L$(PS3DEV)/spu/lib -lsputhread -o $@
@@ -242,7 +245,7 @@ $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp
 $(BUILD)/unpack_test: $(call objs,dvd/unpack.c)
 $(BUILD)/jets_test: $(call objs,gx/jets.c)
 $(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c os/mem.c)
-$(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
+$(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texblock.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
 MSL_MATH_OBJS := $(addprefix $(BUILD)/decomp/src/dol/mtx/,mtx.o mtx44.o) $(patsubst %,$(BUILD)/decomp/src/dol/runtime/%.test.o,e_acos e_log \
                  e_pow e_rem_pio2 k_cos k_rem_pio2 k_sin k_tan float s_copysign s_cos s_floor s_frexp s_ldexp s_modf s_sin s_tan \
                  w_acos w_log w_pow math_ppc)
@@ -276,7 +279,7 @@ $(BUILD)/fe_test: $(GX_LAYER) $(call objs,gx/fespu.c gx/vxspu.c tests/vxspu_host
 $(BUILD)/gx_game_test: $(GX_LAYER) $(GX_OBJS) $(addprefix $(BUILD)/decomp/src/dol/av/,avdisp.o gxutil.o)
 $(BUILD)/gx_game_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
 $(BUILD)/gx_scene_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
-                        tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c gx/jpeg.c gx/jpegspu.c gx/smoothspu.c gx/material.c,$(wildcard gx/*.c)))
+                        tests/texspu_host.c tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c gx/jpeg.c gx/jpegspu.c gx/smoothspu.c gx/material.c,$(wildcard gx/*.c)))
 # Beside librsx's own code.
 $(BUILD)/ps3/tests/rsxcmd_test.o: CFLAGS += -idirafter $(PS3DEV)/ppu/include
 $(BUILD)/librsx_commands.o: $(PS3DEV)/ppu/lib/librsx.a
@@ -288,8 +291,8 @@ $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 	$(CC) -static -Wl,--no-warn-mismatch $(LINK_FLAGS) -o $@ $(filter %.o,$^) -lpthread -lm
 
 # The whole game on the PC, with the host's side of the layer.
-HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/fespu.c gx/jpegspu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c jpegspu_host.c \
-             pad_host.c profile.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c udplog_host.c vxspu_host.c))
+HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/fespu.c gx/jpegspu.c gx/texspu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c jpegspu_host.c \
+             pad_host.c profile.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c texspu_host.c udplog_host.c vxspu_host.c))
 game_host: $(BUILD)/game_host
 $(BUILD)/game_host: $(BUILD)/game/layout.ld $(HOST_OBJS)
 	$(call imports,$(HOST_OBJS))

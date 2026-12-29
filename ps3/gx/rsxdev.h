@@ -112,6 +112,8 @@ void dev_surface_recall_end(void);
 // worked on, and after limit_us the rest stays as it is: commands from a second call on wait until the first is done, as those after dev_smooth_wait do.
 bool dev_smooth(uint32_t offset, uint32_t w, uint32_t h, uint32_t limit_us);
 void dev_smooth_wait(void);
+// Its SPUs are free for other work again, until the next dev_smooth.
+void dev_smooth_end(void);
 // The load of its SPU i; false when there is none.
 struct SpuLoad;
 bool dev_smooth_load(uint32_t i, struct SpuLoad* out);
@@ -124,6 +126,8 @@ void dev_memory_modes(bool tiled, bool zcull);
 void dev_shutdown(void);
 // Sequential stores into local memory (write-combined on the PS3); size a multiple of 4.
 void dev_write_local(void* dst, const void* src, uint32_t size);
+// After others (SPUs) have written textures.
+void dev_local_written(void);
 // The vertex ring in main memory the RSX reads. Returns NULL when size does not fit; may wait for the RSX.
 void* dev_ring_alloc(uint32_t size, uint32_t* io_offset);
 // The free ring space up to the end of its segment, at least min bytes, 16-byte aligned; it may wait for the RSX.

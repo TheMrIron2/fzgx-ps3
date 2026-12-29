@@ -24,7 +24,19 @@ void tex_decode(u32* dst, u32 pitch, const u8* src, u32 fmt, u32 width, u32 heig
 u32 tex_convert(void* dst, u32* kind, u32* pitch, bool* opaque, const u8* src, u32 fmt, u32 width, u32 height, u32 levels,
                 const u8* tlut, u32 tlut_fmt, u32 tlut_entries);
 
-// The RSX swizzled (Morton) offset of texel (x, y) in a 2^lw x 2^lh texture, in texels.
-u32 tex_swizzle(u32 x, u32 y, u32 lw, u32 lh);
+// The same in steps: what the texture becomes, then level by level.
+#define TEX_SIDE_MAX 1024
+typedef struct TexPlan {
+    u32 kind, pitch, bytes; // as tex_convert's
+    u32 fmt, width, height, levels;
+    const u8* tlut;
+    u32 tlut_fmt, tlut_entries;
+    u32 pal[256] __attribute__((aligned(16))); // of C4 and C8, as texels
+} TexPlan;
+void tex_plan(TexPlan* p, const u8* src, u32 fmt, u32 width, u32 height, u32 levels, const u8* tlut, u32 tlut_fmt, u32 tlut_entries);
+// The bytes of a level as it becomes; they come one after the other.
+u32 tex_level_bytes(const TexPlan* p, u32 level);
+// src: the level's own data. cells: gets the level's cells too (cut.h), or NULL. Whether every texel has an alpha of 1.
+bool tex_level(void* dst, const TexPlan* p, const u8* src, u32 level, u16* cells);
 
 #endif
