@@ -66,6 +66,7 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 21 | PSL1GHT `io/pad.h` | `padCapabilityInfo` names the wrong bits: `has_vibrate` is never set | Tested with ppu-gcc | No | To do |
 | 22 | librsx | A scaled blit with a source of 2160 lines stops the RSX | Tested on PS3 | Yes | To do |
 | 23 | rsx-cgc | `-help` prints 84 false errors; a comparison made a number takes three instructions for one | Tested | n/a | To do |
+| 24 | PSL1GHT `rsx/gcm_sys.h`, `rsx/nv40.h` | Wrong comment on `GCM_REPLACE`; the stencil registers have front and back swapped | Read | n/a | To do |
 
 ## Details
 
@@ -519,6 +520,18 @@ Both with PSL1GHT `71237ca`. The compiler's sources come from cgcomp-v2, so the 
   C1013: function "normalize" is already defined`. It should stop after the usage.
 - `(a.x < a.y) ? 1.0 : 0.0` becomes `SLTC RC.x`, `MOV R0.w, 0` and `MOV R0.w(NE.x), 1`. `SLT` alone gives this number.
   `step(a.y, a.x)` does become one `SGE`.
+
+**Submission:** Proposal. No upstream patch yet.
+
+### 24. Names around the stencil
+
+Read in PSL1GHT `71237ca` and `552247e`. The functions write the right registers; only the words are wrong.
+
+- `GCM_REPLACE` (0x1E01) has the comment "set stencil buffer value to 0". It sets the reference value. Zero is `GCM_ZERO`, whose
+  comment speaks of blend factors only.
+- `nv40.h` calls 0x328 to 0x344 `NV40TCL_STENCIL_BACK_*` and 0x348 to 0x364 `NV40TCL_STENCIL_FRONT_*`. The first are the front's,
+  or both sides' without the two-sided test: `rsxSetStencilFunc` writes 0x330 and `rsxSetBackStencilFunc` 0x350. Who uses the
+  registers by name gets the other side.
 
 **Submission:** Proposal. No upstream patch yet.
 

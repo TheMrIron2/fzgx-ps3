@@ -13,6 +13,8 @@
 // draws (ps3_gx_veil, ps3_gx_glow).
 // Only from the reader, before a list, with a word: whether the list is solid is to go to fe_tell with that word.
 #define OP_PS3_ASK 0x76
+// ps3_gx_owner
+#define OP_PS3_OWNER 0x75
 // ps3_gx_scene_end
 #define OP_PS3_SCENE_END 0x77
 // ps3_gx_wipe

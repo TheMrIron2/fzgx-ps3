@@ -1053,7 +1053,12 @@ static void run(Src* s)
             p = pass(s, n);
             break;
         case OP_PS3_SCENE_END:
-            n = 1;
+            n = 2;
+            p = pass(s, n);
+            break;
+        case OP_PS3_OWNER:
+            n = 2;
+            release_all(FE_WHY_OTHER);
             p = pass(s, n);
             break;
         case OP_PS3_WIPE:

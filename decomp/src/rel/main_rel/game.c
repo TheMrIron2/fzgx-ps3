@@ -9747,6 +9747,9 @@ void fn_1_3F8D0(void) {
 /* fzgx:begin yajirushi_disp */
 #include "mathutil_mtxA_z_axis_scaled.h"
 
+#ifdef TARGET_PS3
+extern void ps3_gx_owner(int who); /* ps3/gx/gp.h */
+#endif
 void yajirushi_disp(f32 arg0) {
     s16 e;
     ObjA *a;
@@ -9800,6 +9803,9 @@ void yajirushi_disp(f32 arg0) {
                         mathutil_mtxA_rotate_x(xa);
                         fn_8006E294(&vec);
                         mathutil_mtxA_rotate_z((s16)-lbl_8006D24C(vec.x, vec.y));
+#ifdef TARGET_PS3
+                        ps3_gx_owner(30); /* PS3_GX_FLAT */
+#endif
                         fn_80072558();
                         if (cnt < 20) {
                             fn_1_55FF0(cnt / (20.0f));
@@ -9808,6 +9814,9 @@ void yajirushi_disp(f32 arg0) {
                         fn_1_560F0(0, lbl_801A6D00->unk_60);
                         fn_1_556B8(lbl_1_bss_38460[SCENE_MODELS_RACE]->entries[33].model);
                         fn_1_56018(0);
+#ifdef TARGET_PS3
+                        ps3_gx_owner(-1);
+#endif
                     }
                 }
             }

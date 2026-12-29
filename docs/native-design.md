@@ -147,6 +147,16 @@ The menu, Antialiasing: Off, Auto (the default), MLAA, MSAA 2x and MSAA 4x. The 
 
 **Anisotropic filtering**, always 16x. A slanted surface needs more samples along its slope than across it. The RSX's texture units do this while they shade, for the surfaces that need it. On the PS3 at 1920x1080 it costs 0.2 ms a picture in Fire Field and 0.6 ms in Sand Ocean's worst corner, so it is not a choice in the menu (`samples` in `options.txt` still is one). The game itself asks for 4 samples on a few textures: 15 of about 1,000 in the title demo. Only textures with smaller levels take part, so the 2D costs nothing more.
 
+**Motion blur** (GRAPHICS, MOTION BLUR): OFF, LIGHT, MEDIUM or HEAVY, OFF by default. It is that of a camera whose shutter is open for a quarter, half or all of the time between two pictures. The game's own look is OFF.
+
+- Where the 3D of a picture ends, the RSX copies it and every second depth of every second line to main memory. The SPEs that convert textures turn each depth into the way its point has gone on the screen since the last picture (`blur.c` has the matrices), then give each pixel the mean along its way, at most 96 pixels at 1920 across, straight into the RSX's memory (`blurspu.c`).
+- The 3D is shown one picture later, so the RSX never waits in the usual case. The HUD of the current picture is drawn over it afterwards and is never blurred. Tags over the machines and the arrow for the wrong way are 3D models; they stay sharp too.
+- Whose a pixel is stands in the stencil, which goes to main memory with the depth: the course, one of the 30 machines, or a sign. A machine takes its own way. One that moves on the screen less than a third as fast as the road there stays wholly sharp: the player's own, and rivals that keep up. Boxes around the machines were tried before; they cut a sharp wedge out of the road under a machine that banks.
+- What stays sharp is not in the mean of what is beside it, so a machine leaves no ghost on the road.
+- After a change of camera, with more than one view and outside races there is no blur. Tiles that are not done after 13 ms stay sharp.
+- Not together with MLAA, whose program fills the same SPEs; MLAA then goes first.
+- RPCS3 needs Read Color Buffers as well as Write Color Buffers, or the 3D is black or torn.
+
 **Integer HUD** (GRAPHICS, RACE DISPLAY). Built for the race, the title screen and the company logos before it, 2X SMOOTH by default. The game lays its 2D out on 640x480 units. At 1080 lines a unit is 2.25 pixels, so every texel is blurred over its neighbours. At exactly 2 it is sharp, and the HUD is 89% of its size. At 720 lines a unit is 1.5 pixels, so there it is 1 or 2, neither a good size: 1080p is the case that works well.
 
 - Nearly all sprites pass through one queue (`sprite.c`, `fn_1_4F734`), so one place can scale them. Three other places set up a 2D view of their own.

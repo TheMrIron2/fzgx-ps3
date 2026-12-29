@@ -49,6 +49,15 @@ void vxio_spread(const void* ls, const VxGather* list, uint32_t n)
     }
 }
 
+void vxio_get_lines(void* ls, uint32_t ls_step, uint32_t ea, uint32_t ea_step, uint32_t size, uint32_t n)
+{
+    uint32_t i;
+
+    for (i = 0; i < n; i++) {
+        memcpy((uint8_t*) ls + i * ls_step, (const void*) (uintptr_t) (ea + i * ea_step), size);
+    }
+}
+
 void vxio_wait_us(uint32_t us)
 {
     usleep(us < 20 ? 20 : us);

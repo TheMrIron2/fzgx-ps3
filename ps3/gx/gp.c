@@ -1,5 +1,6 @@
 // The GP thread: decodes the FIFO the SDK's GX library writes, keeps the CP, XF and BP registers, runs display
 // lists, and hands draws and EFB operations to the backend. Opcodes and register layout as in Dolphin.
+#include "blur.h"
 #include "gp.h"
 
 #include <stdint.h>
@@ -669,9 +670,21 @@ static bool run_command(Src* s, bool in_list)
         gp_list_unseen = true;
         break;
     case OP_PS3_SCENE_END:
+        if ((p = take(s, 1)) == NULL) {
+            return false;
+        }
         if (backend->scene_end != NULL) {
             ps3_diag_at.gp_site = "scene end";
-            backend->scene_end(&state);
+            backend->scene_end(&state, p[0]);
+        }
+        break;
+    case OP_PS3_OWNER:
+        if ((p = take(s, 1)) == NULL) {
+            return false;
+        }
+        if (backend->owner != NULL) {
+            ps3_diag_at.gp_site = "owner";
+            backend->owner(&state, p[0]);
         }
         break;
     case OP_PS3_WIPE:
@@ -829,6 +842,19 @@ void gp_post_mem_changed(const void* p, u32 size)
 void ps3_gx_scene_end(void)
 {
     __GXPipe_u8(OP_PS3_SCENE_END);
+    __GXPipe_u8((u8) blur_picture());
+}
+
+void ps3_gx_owner(int who)
+{
+    static bool told;
+
+    // The end of what was told, too, if the blur goes off in between.
+    if (blur_owned() || (told && who == PS3_GX_COURSE)) {
+        told = who != PS3_GX_COURSE;
+        __GXPipe_u8(OP_PS3_OWNER);
+        __GXPipe_u8((u8) (who < PS3_GX_FLAT ? who + 1 : BLUR_FLAT));
+    }
 }
 
 void ps3_gx_wipe(u32 argb)

@@ -211,6 +211,9 @@ static inline f32 remap(f32 x, f32 base, f32 rate) {
     return base + x * rate;
 }
 
+#ifdef TARGET_PS3
+extern void ps3_gx_owner(int who); /* ps3/gx/gp.h */
+#endif
 void CheckDisp(void) {
     s32 player;
     f32 dist;
@@ -245,7 +248,13 @@ void CheckDisp(void) {
     if (fn_1_6EC0(player) == 0) {
         return;
     }
+#ifdef TARGET_PS3
+    ps3_gx_owner(30); /* PS3_GX_FLAT */
     accessory_b_draw_overhead_tags();
+    ps3_gx_owner(-1);
+#else
+    accessory_b_draw_overhead_tags();
+#endif
     if (dist < -100.0f) {
         return;
     }

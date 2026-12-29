@@ -8,6 +8,7 @@
 #include <dolphin/os.h>
 
 #include "../gx/backend.h"
+#include "../gx/blur.h"
 #include "../gx/fe.h"
 #include "../gx/gp.h"
 #include "../gx/rsxdev.h"
@@ -21,6 +22,7 @@ static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
 static const char* const smooth_ways[] = { "Off", "Auto", "MLAA", "MSAA 2x", "MSAA 4x" };
+static const char* const blurs[] = { "Off", "Light", "Medium", "Heavy" };
 static const char* const button_sets[] = { "Auto", "GameCube", "PlayStation" };
 static const char* const off_on[] = { "Off", "On" };
 
@@ -56,6 +58,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
     // What each costs on the PS3: docs/native-design.md.
     [OPT_SMOOTH] = { "antialiasing", "Antialiasing",
                      { "Auto: MSAA 4x, or 2x while the RSX is busy.", "MLAA: by the SPEs, the 3D a picture later." }, smooth_ways, 5, SMOOTH_AUTO },
+    [OPT_BLUR] = { "motion_blur", "Motion blur",
+                   { "What rushes past in a race is spread, by the", "SPEs. The 3D a picture later. Not with MLAA." }, blurs, 4, 0 },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
     [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
@@ -250,6 +254,7 @@ void ps3_options_apply(void)
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
                     smoothing());
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
+    ps3_blur_set(ps3_option(OPT_SMOOTH) == SMOOTH_MLAA ? 0 : ps3_option(OPT_BLUR));
     // Not an option: an SPU always reads the commands first, unless it does not answer.
     gp_use_reader(true);
     fe_set_unseen((u32) ps3_option(OPT_UNSEEN));

@@ -1,5 +1,5 @@
 // The program of the SPUs that nothing else needs: it converts textures, block by block and together with the PPU, and decodes
-// the start line's video. It ends when antialiasing on the SPUs begins (vxjob_cell.c).
+// the start line's video, and blurs pictures (blurspu.c). It ends when antialiasing on the SPUs begins (vxjob_cell.c).
 #include "tex_shared.h"
 #include "vxspu_io.h"
 
@@ -95,6 +95,7 @@ int tex_spu_step(uint32_t shared_ea, uint32_t worker, uint8_t* memory)
 #ifdef __SPU__
 #include <sys/spu_thread.h>
 
+#include "blurspu.h"
 #include "jpeg_shared.h"
 
 int jpeg_spu_step(uint32_t shared_ea, uint8_t* memory);
@@ -102,10 +103,10 @@ int jpeg_spu_step(uint32_t shared_ea, uint8_t* memory);
 // arg: the TexShared; the worker's number in the upper half.
 int main(uint64_t arg)
 {
-    static uint8_t memory[JPEG_MEMORY] __attribute__((aligned(128)));
+    static uint8_t memory[BLUR_MEMORY] __attribute__((aligned(128)));
     const uint32_t shared_ea = (uint32_t) arg, worker = (uint32_t) (arg >> 32);
 
-    _Static_assert(JPEG_MEMORY >= 2 * TEX_BLOCK_BYTES, "the blocks do not fit");
+    _Static_assert(BLUR_MEMORY >= 2 * TEX_BLOCK_BYTES && BLUR_MEMORY >= JPEG_MEMORY, "the memory");
     spu_write_decrementer(0xFFFFFFFF);
     // The numbers go on where the programs before these ended.
     vxio_get(&mine, shared_ea + __builtin_offsetof(TexShared, worker) + worker * sizeof(mine), sizeof(mine));
@@ -113,6 +114,15 @@ int main(uint64_t arg)
     for (;;) {
         if (tex_spu_step(shared_ea, worker, memory)) {
             continue;
+        }
+        if (line[4] != 0) {
+            load_begin();
+            if (blur_spu_step(line[4], worker, memory)) {
+                load_end(&mine.load);
+                vxio_put(&mine, shared_ea + __builtin_offsetof(TexShared, worker) + worker * sizeof(mine), sizeof(mine));
+                continue;
+            }
+            load_clock.on = 0;
         }
         if (line[2]) {
             break;

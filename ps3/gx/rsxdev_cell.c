@@ -19,6 +19,7 @@
 #include "pool.h"
 #include "ranges.h"
 #include "rsxcmd.h"
+#include "blur.h"
 #include "smooth_shared.h"
 
 // Main memory mapped for the RSX: the command buffer, the vertex ring, then what the RSX writes for the PPE. The samples'
@@ -33,6 +34,7 @@
 #define LABEL_RING 201
 #define LABEL_SMOOTH 202
 #define LABEL_FLIP 203
+#define LABEL_BLUR 204
 #define WAIT_US 2000000
 // Unverified on hardware: the GCM front face whose triangles are clockwise on the screen (window y down).
 #define SCREEN_CW_FRONTFACE GCM_FRONTFACE_CW
@@ -390,11 +392,18 @@ bool dev_debug_dump_stall(void)
     return true;
 }
 
-// The picture for the SPUs, and what they share. NULL until the first dev_smooth.
-#define SMOOTH_SIZE (9u << 20)
+// The picture for the SPUs, and what they share. NULL until the first dev_smooth or dev_blur, of which only one is in use: the picture
+// is at the same place, and the blur has the depths behind it.
+#define SMOOTH_SIZE (12u << 20)
+#define SMOOTH_DEPTHS (9u << 20)
+#define SMOOTH_BLUR 32768u // the blur's shared block
 #define SMOOTH_PICTURE 65536u // behind the shared block; a tile also reads a row before and behind the picture
 #define SMOOTH_THRESHOLD 24
 static SmoothShared* smooth;
+static u8* smooth_mem;
+static BlurShared* blur;
+static BlurJob* blur_jobs;
+static u32 blur_asked, blur_late;
 static u32 smooth_off, smooth_asked, smooth_late;
 static bool smooth_runs;
 bool smooth_start(SmoothShared* shared);
@@ -429,6 +438,17 @@ static void on_vblank(const u32 head)
         if (done == last && (s32) (done - *label) > 0) {
             *label = done;
             smooth_late++;
+        }
+        last = done;
+    }
+    if (blur != NULL) {
+        volatile u32* label = (volatile u32*) gcmGetLabelAddress(LABEL_BLUR);
+        static u32 last;
+        const u32 done = *(volatile u32*) &blur->done;
+
+        if (done == last && (s32) (done - *label) > 0) {
+            *label = done;
+            blur_late++;
         }
         last = done;
     }
@@ -1184,6 +1204,16 @@ void dev_depth(bool test, u32 func, bool write)
     cmd_end(cmd_depth(p, test, func, write));
 }
 
+void dev_owner(int who)
+{
+    rsxSetStencilTestEnable(ctx, who >= 0 ? GCM_TRUE : GCM_FALSE);
+    if (who >= 0) {
+        rsxSetStencilMask(ctx, 0xFF);
+        rsxSetStencilFunc(ctx, GCM_ALWAYS, (u32) who, 0xFF);
+        rsxSetStencilOp(ctx, GCM_KEEP, GCM_KEEP, GCM_REPLACE);
+    }
+}
+
 void dev_depth_bounds(bool on, float min, float max)
 {
     CmdPtr p = cmd_begin(CMD_DEPTH_BOUNDS_WORDS);
@@ -1508,26 +1538,47 @@ void dev_barrier(void)
     rsxSetWaitLabel(ctx, LABEL_SYNC, sync_value);
 }
 
+static bool smooth_memory(void)
+{
+    static bool tried;
+
+    if (!tried) {
+        tried = true;
+        smooth_mem = memalign(1 << 20, SMOOTH_SIZE);
+        if (smooth_mem != NULL && gcmMapMainMemory(smooth_mem, SMOOTH_SIZE, &smooth_off) != 0) {
+            free(smooth_mem);
+            smooth_mem = NULL;
+        }
+        if (smooth_mem != NULL) {
+            memset(smooth_mem, 0, SMOOTH_SIZE);
+        }
+    }
+    return smooth_mem != NULL;
+}
+
 static bool smooth_open(void)
 {
     static bool tried;
     u8 *mem, *bits;
     const u32 rows = (SMOOTH_DOWN + 2) * SMOOTH_BLOCK, columns = (SMOOTH_DOWN + 4) * SMOOTH_BLOCK;
 
+    if (!smooth_runs && blur_asked != 0) {
+        // These SPUs change their program.
+        dev_blur_wait();
+        dev_finish();
+    }
     if (tried) {
         smooth_runs = smooth_runs || (smooth != NULL && smooth_start(smooth));
         return smooth_runs;
     }
     tried = true;
-    mem = memalign(1 << 20, SMOOTH_SIZE);
+    mem = smooth_memory() ? smooth_mem : NULL;
     bits = memalign(128, rows + columns);
-    if (mem == NULL || bits == NULL || gcmMapMainMemory(mem, SMOOTH_SIZE, &smooth_off) != 0) {
+    if (mem == NULL || bits == NULL) {
         ps3_log("rsxdev: no memory for antialiasing\n");
-        free(mem);
         free(bits);
         return false;
     }
-    memset(mem, 0, SMOOTH_SIZE);
     memset(bits, 0, rows + columns);
     smooth = (SmoothShared*) mem;
     smooth->from = (u32) (uintptr_t) (mem + SMOOTH_PICTURE);
@@ -1625,6 +1676,110 @@ bool dev_smooth(u32 offset, u32 w, u32 h, u32 limit_us)
     flush();
     if (smooth_asked % 300 == 0) {
         smooth_log();
+    }
+    return true;
+}
+
+static bool blur_open(void)
+{
+    static bool tried;
+
+    if (!tried && smooth_memory()) {
+        BlurShared* b = (BlurShared*) (smooth_mem + SMOOTH_BLUR);
+
+        blur_jobs = memalign(128, 4 * sizeof(BlurJob));
+        if (blur_jobs != NULL) {
+            _Static_assert(sizeof(SmoothShared) <= SMOOTH_BLUR && SMOOTH_BLUR + sizeof(BlurShared) <= SMOOTH_PICTURE &&
+                           SMOOTH_PICTURE + BLUR_WIDTH * 4 * BLUR_HEIGHT <= SMOOTH_DEPTHS &&
+                           SMOOTH_DEPTHS + BLUR_WIDTH * BLUR_HEIGHT <= SMOOTH_SIZE, "the memory");
+            b->ask.from = (u32) (uintptr_t) (smooth_mem + SMOOTH_PICTURE);
+            b->ask.pitch = BLUR_WIDTH * 4;
+            b->ask.depth = (u32) (uintptr_t) (smooth_mem + SMOOTH_DEPTHS);
+            b->ask.depth_pitch = BLUR_WIDTH * 2;
+            b->ask.to_pitch = DEV_SURFACE_PITCH;
+            b->ask.label = (u32) (uintptr_t) gcmGetLabelAddress(LABEL_BLUR);
+            *(volatile u32*) gcmGetLabelAddress(LABEL_BLUR) = 0;
+            __asm__ volatile("sync" ::: "memory");
+            blur = b;
+            ps3_log("rsxdev: motion blur, %s\n", tex_job_blur(b) ? "on the SPUs that convert textures" : "but no SPUs");
+        } else {
+            ps3_log("rsxdev: no memory for motion blur\n");
+        }
+    }
+    tried = true;
+    return blur != NULL && tex_job_blur(blur);
+}
+
+static void blur_log(void)
+{
+    static u32 ticks, pictures, tiles, left, spent[BLUR_STEPS];
+    const double ms = 1000.0 / ps3_sys_timebase_freq();
+    const u32 n = blur->done - pictures, t = blur->ticks;
+    u32 now = 0, late = 0, i, k;
+    double each[BLUR_STEPS];
+
+    for (i = 0; i < BLUR_WORKERS; i++) {
+        now += blur->worker[i].blurred;
+        late += blur->worker[i].left;
+    }
+    for (k = 0; k < BLUR_STEPS; k++) {
+        u32 sum = 0;
+
+        for (i = 0; i < BLUR_WORKERS; i++) {
+            sum += blur->worker[i].spent[k];
+        }
+        each[k] = n != 0 ? (sum - spent[k]) * ms / n : 0.0;
+        spent[k] = sum;
+    }
+    ps3_log("blur: %u pictures, %.2f ms each, %.2f the longest so far; %u tiles each, %u left; label by the PPU %u times\n", n,
+            n != 0 ? (t - ticks) * ms / n : 0.0, blur->most * ms, n != 0 ? (now - tiles) / n : 0, late - left, blur_late);
+    ps3_log("blur: the SPUs together, ms a picture: motions %.2f, waiting %.2f, tiles in %.2f, means %.2f, out %.2f\n", each[BLUR_MOTIONS],
+            each[BLUR_OTHERS], each[BLUR_READ], each[BLUR_MEAN], each[BLUR_WRITE]);
+    ticks = t;
+    pictures += n;
+    tiles = now;
+    left = late;
+}
+
+void dev_blur_wait(void)
+{
+    if (blur_asked != 0) {
+        rsxSetWaitLabel(ctx, LABEL_BLUR, blur_asked);
+    }
+}
+
+static void blit_points(u32 mode, u32 dst_offset, u32 dst_pitch, u32 src_offset, u32 src_pitch, u32 num, u32 den, u32 dy, u32 w, u32 h);
+
+bool dev_blur(u32 offset, u32 w, u32 h, u32 depth, u32 depth_pitch, u32 across, u32 down, const struct BlurJob* job, u32 limit_us)
+{
+    const int i = surface_at(offset);
+    u32 *number, at;
+
+    if (i < 0 || w > BLUR_WIDTH || h > BLUR_HEIGHT || !blur_open()) {
+        return false;
+    }
+    number = dev_ring_alloc(16, &at);
+    if (number == NULL) {
+        return false;
+    }
+    dev_blur_wait();
+    *number = ++blur_asked;
+    // The job of four pictures ago is long done: the GP thread is no more than two ahead of the RSX.
+    blur_fit(&blur_jobs[blur_asked % 4], job, w, h);
+    blur->ask.limit = (u32) ((u64) ps3_sys_timebase_freq() * limit_us / 1000000);
+    blur->ask.job[blur_asked % 4] = (u32) (uintptr_t) &blur_jobs[blur_asked % 4];
+    blur->ask.to[blur_asked % 4] = (u32) (uintptr_t) surfaces[i].mem;
+    __asm__ volatile("sync" ::: "memory");
+    dev_barrier();
+    rsxSetTransferImage(ctx, GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_PICTURE, BLUR_WIDTH * 4, 0, 0, offset, DEV_SURFACE_PITCH,
+                        0, 0, w, h, 4);
+    blit_points(GCM_TRANSFER_LOCAL_TO_MAIN, smooth_off + SMOOTH_DEPTHS, BLUR_WIDTH * 2, depth, depth_pitch, 2 * across, 1, 2 * down,
+                (w + 1) / 2, (h + 1) / 2);
+    dev_barrier();
+    rsxSetTransferData(ctx, GCM_TRANSFER_MAIN_TO_MAIN, smooth_off + SMOOTH_BLUR, 16, at, 16, 4, 1);
+    flush();
+    if (blur_asked % 300 == 0) {
+        blur_log();
     }
     return true;
 }
