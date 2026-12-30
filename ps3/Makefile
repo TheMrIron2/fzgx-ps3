@@ -246,7 +246,7 @@ $(BUILD)/audio_test: $(OS_OBJS) $(call objs,audio/sdk_audio.c audio/ax_spu.c os/
 	powerpc64-linux-gnu-objcopy -w --set-section-alignment '.bss*=32' $< $@
 $(BUILD)/thread_test: $(OS_OBJS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp/src/dol/os/heap.o
-$(BUILD)/unpack_test: $(call objs,dvd/unpack.c)
+$(BUILD)/unpack_test: $(call objs,dvd/unpack.c dvd/early.c os/sync_host.c tests/udplog_host.c)
 $(BUILD)/jets_test: $(call objs,gx/jets.c)
 $(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c os/mem.c)
 $(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texblock.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)

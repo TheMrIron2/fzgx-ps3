@@ -10,6 +10,7 @@
 #include "../os/diag.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
+#include "aram.h"
 #include "audio_backend.h"
 #include "ax_shared.h"
 
@@ -47,6 +48,9 @@ static struct {
     ARQRequest* request;
 } arq_pending[MAX_ARQ_PENDING];
 static u32 arq_head, arq_tail;
+
+void (*ps3_aram_written)(uint32_t at, uint32_t size);
+_Static_assert(PS3_ARAM_SIZE == AX_ARAM_SIZE, "one ARAM");
 
 static void ensure_aram(void)
 {
@@ -416,6 +420,12 @@ u32 ARFree(u32* length)
     return sp;
 }
 
+const uint8_t* ps3_aram(void)
+{
+    ensure_aram();
+    return aram;
+}
+
 // ARAM addresses wrap at 16 MB, as the GameCube's DMA does.
 static void aram_copy(u32 type, u32 mram, u32 aram_addr, u32 length)
 {
@@ -426,6 +436,9 @@ static void aram_copy(u32 type, u32 mram, u32 aram_addr, u32 length)
         u32 at = aram_addr & (AX_ARAM_SIZE - 1);
         u32 n = length < AX_ARAM_SIZE - at ? length : AX_ARAM_SIZE - at;
         if (type == ARAM_DIR_MRAM_TO_ARAM) {
+            if (ps3_aram_written != NULL) {
+                ps3_aram_written(at, n);
+            }
             memcpy(aram + at, m, n);
         } else {
             memcpy(m, aram + at, n);

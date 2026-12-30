@@ -1,0 +1,251 @@
+// See early.h. A thread that runs when no other wants the CPU unpacks into memory of its own. What it made stays, as menus open
+// the same scenes again, until its place in ARAM is written to or the memory is wanted for a newer file.
+#include "early.h"
+
+#include <altivec.h>
+#include <malloc.h>
+#include <stdbool.h>
+#include <string.h>
+
+#include <ps3_thread.h>
+
+#include "../audio/aram.h"
+#include "../os/load_time.h"
+#include "../os/sync.h"
+#include "../os/udplog.h"
+#include "unpack.h"
+
+#define FILES 16
+#define MOST_BYTES (32u << 20)
+#define SLICE 0x2000
+#define PRIORITY (PS_PRIORITY_GAME + 100)
+
+enum { FREE, ASKED, BUSY, READY }; // BUSY: unpacked, or copied for the game
+typedef struct File {
+    uint32_t at, size, unpacked;
+    uint32_t number; // the order they came in
+    uint8_t* data;
+    int state;
+    bool stale; // written to while BUSY
+    bool wanted; // the game waits for it
+} File;
+
+static PsMutex mutex = PS_MUTEX_INIT;
+static PsCond asked = PS_COND_INIT, ready = PS_COND_INIT;
+static File files[FILES];
+static uint32_t total, numbers; // bytes held; files so far
+static bool runs;
+
+static uint32_t le32(const uint8_t* p)
+{
+    return (uint32_t) p[3] << 24 | (uint32_t) p[2] << 16 | (uint32_t) p[1] << 8 | p[0];
+}
+
+// With the mutex.
+static void drop(File* f)
+{
+    if (f->data != NULL) {
+        free(f->data);
+        total -= f->unpacked;
+    }
+    memset(f, 0, sizeof(*f));
+}
+
+// The oldest file in a state, or NULL.
+static File* oldest(int state)
+{
+    File* best = NULL;
+    int i;
+
+    for (i = 0; i < FILES; i++) {
+        if (files[i].state == state && (best == NULL || files[i].number < best->number)) {
+            best = &files[i];
+        }
+    }
+    return best;
+}
+
+static void written(uint32_t at, uint32_t size)
+{
+    int i;
+
+    ps_mutex_lock(&mutex);
+    for (i = 0; i < FILES; i++) {
+        File* f = &files[i];
+
+        if (f->state == FREE || at >= f->at + f->size || f->at >= at + size) {
+            continue;
+        }
+        if (f->state == BUSY) {
+            f->stale = true;
+        } else {
+            drop(f);
+        }
+    }
+    ps_mutex_unlock(&mutex);
+}
+
+static void work(void* arg)
+{
+    (void) arg;
+    ps_thread_set_priority(PRIORITY);
+    ps_mutex_lock(&mutex);
+    for (;;) {
+        File* f = oldest(ASKED);
+        const uint8_t *src, *end;
+        unsigned long long began;
+        Unpack u;
+
+        if (f == NULL) {
+            ps_cond_wait(&asked, &mutex);
+            continue;
+        }
+        while (total + f->unpacked > MOST_BYTES && oldest(READY) != NULL) {
+            drop(oldest(READY));
+        }
+        f->data = total + f->unpacked > MOST_BYTES ? NULL : memalign(128, f->unpacked);
+        if (f->data == NULL) {
+            drop(f);
+            continue;
+        }
+        total += f->unpacked;
+        f->state = BUSY;
+        began = ps3_load_now();
+        src = ps3_aram() + f->at + 8;
+        end = src + le32(src - 8);
+        u.start = u.out = f->data;
+        u.end = f->data + f->unpacked;
+        while (end - src > SLICE && !f->stale) {
+            const bool hurry = f->wanted;
+
+            ps_mutex_unlock(&mutex);
+            if (hurry) {
+                ps_thread_set_priority(PS_PRIORITY_GAME);
+            }
+            src = ps3_unpack(&u, src, src + SLICE, false);
+            ps_mutex_lock(&mutex);
+        }
+        if (!f->stale) {
+            ps3_unpack(&u, src, end, true);
+        }
+        if (f->wanted) {
+            ps_thread_set_priority(PRIORITY);
+        }
+        if (f->stale) {
+            drop(f);
+        } else {
+            f->state = READY;
+            ps3_log("early: %u KB unpacked to %u KB in %u us\n", f->size >> 10, f->unpacked >> 10, ps3_load_us(began));
+        }
+        ps_cond_broadcast(&ready);
+    }
+}
+
+void ps3_early_file(uint32_t at, uint32_t size)
+{
+    const uint8_t* p = ps3_aram() + (at & (PS3_ARAM_SIZE - 1));
+    uint32_t packed, unpacked;
+    File* f;
+
+    at &= PS3_ARAM_SIZE - 1;
+    if (size < 32 || size > PS3_ARAM_SIZE - at) {
+        return;
+    }
+    packed = le32(p);
+    unpacked = le32(p + 4);
+    // The two sizes say whether it is an .lz: the file ends within 32 bytes of the packed data.
+    if (packed > size - 8 || size - 8 - packed >= 32 || unpacked == 0 || unpacked > MOST_BYTES) {
+        return;
+    }
+    ps_mutex_lock(&mutex);
+    if (!runs) {
+        ps3_aram_written = written;
+        runs = ps_thread_start(work, NULL, "early") == 0;
+    }
+    f = oldest(FREE);
+    if (f == NULL && (f = oldest(READY)) != NULL) {
+        drop(f);
+    }
+    if (runs && f != NULL) {
+        f->at = at;
+        f->size = size;
+        f->unpacked = unpacked;
+        f->number = ++numbers;
+        f->state = ASKED;
+        ps_cond_signal(&asked);
+    }
+    ps_mutex_unlock(&mutex);
+}
+
+// Whole 16-byte pieces by AltiVec, and each line of dst that is written whole is not read first.
+static void copy(uint8_t* dst, const uint8_t* src, uint32_t n)
+{
+    uint32_t i, k;
+
+    // The thread's memory is 128-byte aligned, the game's 32.
+    if (((uintptr_t) dst & 15) == 0) {
+        for (; n >= 256 && ((uintptr_t) dst & 127) != 0; dst += 16, src += 16, n -= 16) {
+            vec_st(vec_ld(0, src), 0, dst);
+        }
+        for (i = 0; n >= 128; n -= 128, dst += 128, src += 128) {
+            __asm__ volatile("dcbt 0,%0\n\tdcbz 0,%1" ::"r"(src + 1024), "r"(dst) : "memory");
+            for (k = 0; k < 128; k += 16) {
+                vec_st(vec_ld(k, src), k, dst);
+            }
+            // For the music's decoder.
+            if ((++i & 511) == 0) {
+                ps3_thread_handover();
+            }
+        }
+    }
+    memcpy(dst, src, n);
+}
+
+uint32_t ps3_early_take(uint32_t at, uint32_t size, uint8_t* dst)
+{
+    unsigned long long began = ps3_load_now();
+    uint32_t unpacked = 0;
+    int i;
+
+    at &= PS3_ARAM_SIZE - 1;
+    ps_mutex_lock(&mutex);
+    for (i = 0; i < FILES; i++) {
+        File* f = &files[i];
+
+        if (f->state == FREE || f->stale || f->at != at || f->size != size) {
+            continue;
+        }
+        if (f->state == ASKED) {
+            // The caller is as quick.
+            drop(f);
+            break;
+        }
+        f->wanted = true;
+        while (f->state == BUSY && !f->stale) {
+            ps_cond_timedwait(&ready, &mutex, 500);
+            ps_mutex_unlock(&mutex);
+            ps3_thread_handover();
+            ps_mutex_lock(&mutex);
+        }
+        if (f->state == READY) {
+            // Without the mutex, as another thread of the game may run meanwhile and write to ARAM.
+            f->state = BUSY;
+            f->wanted = false;
+            ps_mutex_unlock(&mutex);
+            copy(dst, f->data, f->unpacked);
+            ps_mutex_lock(&mutex);
+            unpacked = f->unpacked;
+            f->state = READY;
+            if (f->stale) {
+                drop(f);
+            }
+        }
+        break;
+    }
+    ps_mutex_unlock(&mutex);
+    if (unpacked != 0) {
+        ps3_load_unpack_since(began);
+        ps3_log("early: %u KB taken in %u us\n", unpacked >> 10, ps3_load_us(began));
+    }
+    return unpacked;
+}

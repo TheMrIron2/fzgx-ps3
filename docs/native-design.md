@@ -194,6 +194,16 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
 - `som.c` waits for the read itself, and unpacks each 64 KB while the next are read.
 - `dvd.c` keeps the last eight small reads, each made 128 KB. The game opens a packed file twice, first for the 32 bytes that say how large it is.
 - A set of files that are already unpacked was the first idea. It would make the hard disk read twice as much (381 MB for 197 MB), and unpacking is the faster of the two.
+- **Unpacked ahead** (`ps3/dvd/early.c`): the game reads the packed files of some scenes into ARAM while the scene before still shows,
+  among them the machines of the machine select. A thread with the lowest priority unpacks them at once, into up to 32 MB of the
+  PS3's own memory, and the opening scene copies. A file that is not ready is waited for, or unpacked as before when it was not begun.
+  Whatever is written to a file's place in ARAM drops its copy.
+- **Display lists by the SPEs** (`ps3/gx/listjob.c`, `listspu.c`): a scene's first picture converts up to 2,500 lists. The graphics thread
+  finds a list's sizes and its place in the RSX's memory, and goes on to the draw; one of the four spare SPEs reads the list, writes its
+  vertices and indices there, and finds the box and the directions for the command reader. Before the RSX may go on, and
+  before the game hears that its draws are done, the graphics thread waits for what is missing. Lists of up to 8 vertices, those with indexed data and the
+  largest stay on the PPU, as do all of them while MLAA has the SPEs. A check build (`GX_VCACHE_CHECK`) compares each cached list with
+  the PPU's conversion.
 - The log of late pictures says how long the game waited for reads, how long it unpacked, and how often the disk was read.
 
 ## Button pictures for the pad in use

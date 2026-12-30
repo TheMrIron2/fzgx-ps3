@@ -74,6 +74,10 @@ extern void reset_exec(void);
 extern void timer_slot_start(u32 arg0);
 extern u32 lbl_1_bss_958[2];
 
+#ifdef TARGET_PS3
+#include "../../../../ps3/dvd/early.h"
+#endif
+
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern u32 GXSetTevColor(u32, Ps3Color);
@@ -327,6 +331,9 @@ void fn_1_451E4(void) {
         if (lbl_1_bss_384CC != 0) {
             break;
         }
+#ifdef TARGET_PS3 /* unpacked before the game opens it */
+        ps3_early_file(lbl_1_bss_3DD34.slot->addr, lbl_1_bss_3DD34.slot->size);
+#endif
         switch (lbl_1_bss_3DD24) {
         case 0:
             lbl_1_bss_3DD34.slot->flags = 0x40000000;
@@ -389,6 +396,14 @@ int fn_1_45730(const char *name, LoadHandle *handle) {
     handle->kind = 0;
     return fn_80006C2C(status, &handle->file);
 }
+
+#ifdef TARGET_PS3
+u32 ps3_take_early(void *file, u8 *dst) {
+    const LoadHandle *handle = file;
+
+    return handle->kind == 1 ? ps3_early_take(handle->slot.addr, handle->slot.size, dst) : 0;
+}
+#endif
 
 s32 fn_1_45850(LoadHandle *handle) {
     s32 result;

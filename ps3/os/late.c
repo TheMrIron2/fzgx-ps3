@@ -75,6 +75,11 @@ unsigned long long ps3_load_now(void)
     return ps3_prof_now();
 }
 
+unsigned ps3_load_us(unsigned long long began)
+{
+    return to_us(ps3_prof_now() - began);
+}
+
 void ps3_load_read_since(unsigned long long began)
 {
     ps3_prof.ticks[PROF_FILE_READ] += ps3_prof_now() - began;

@@ -1,11 +1,15 @@
 // dvd/unpack.c beside the original's decoder (som_decode_lzss_mem): on data of its own, and on each .lz file of the user's
-// disc, in one piece and in pieces.
+// disc, in one piece and in pieces. Then dvd/early.c on the disc's files, some written over while it works on them.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
+#include "../audio/aram.h"
+#include "../dvd/early.h"
+#include "../os/load_time.h"
 #include "../dvd/unpack.h"
 
 static int errors, files;
@@ -67,6 +71,85 @@ static uint32_t original(const uint8_t* p, uint32_t packed, uint8_t* out)
         }
     }
     return (uint32_t) (dst - out);
+}
+
+static uint8_t aram[PS3_ARAM_SIZE] __attribute__((aligned(128)));
+void (*ps3_aram_written)(uint32_t at, uint32_t size);
+volatile _Bool ps3_thread_hint;
+static uint32_t taken, not_taken;
+
+const uint8_t* ps3_aram(void)
+{
+    return aram;
+}
+
+void ps3_thread_spin(void) {}
+
+unsigned long long ps3_load_now(void)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000ull + (unsigned long long) t.tv_nsec / 1000;
+}
+
+unsigned ps3_load_us(unsigned long long began)
+{
+    return (unsigned) (ps3_load_now() - began);
+}
+
+void ps3_load_unpack_since(unsigned long long began)
+{
+    (void) began;
+}
+
+static void load(uint32_t at, const uint8_t* file, uint32_t size)
+{
+    if (ps3_aram_written != NULL) {
+        ps3_aram_written(at, size);
+    }
+    memcpy(aram + at, file, size);
+    ps3_early_file(at, size);
+}
+
+// The file as preloaded and opened: at once, soon or much later; again; and after another one took its place.
+static void check_early(const char* name, const uint8_t* file, uint32_t size)
+{
+    static uint8_t want[16 << 20], got[(16 << 20) + 256] __attribute__((aligned(128)));
+    static uint32_t at;
+    uint32_t made = original(file + 8, le32(file), want), n, pass, off = 32 * (rnd() % 4), other;
+
+    if (made > sizeof(want) || size > 8 << 20) {
+        return;
+    }
+    at = at + size + 64 > PS3_ARAM_SIZE ? 0 : at;
+    load(at, file, size);
+    usleep(rnd() % 3 * (rnd() % 20000));
+    for (pass = 0; pass < 3; pass++) {
+        memset(got, 0xA5, off + made + 64);
+        n = ps3_early_take(at, size, got + off);
+        taken += n != 0;
+        not_taken += n == 0;
+        if (n != 0 && (pass == 2 || n != made || memcmp(got + off, want, made) != 0)) {
+            printf("%s: early, pass %u: %u bytes, not %u, or others\n", name, pass, n, made);
+            errors++;
+        }
+        for (other = 0; other < 64 && got[off + made + other] == 0xA5; other++) {
+        }
+        if (other != 64 || (off != 0 && got[off - 1] != 0xA5)) {
+            printf("%s: early writes outside\n", name);
+            errors++;
+        }
+        if (pass == 1) {
+            // Half the time while it is worked on again.
+            if (rnd() & 1) {
+                load(at, file, size);
+                usleep(rnd() % 2000);
+            }
+            ps3_aram_written(at + size / 2, 1);
+        }
+    }
+    at = (at + size + 31) & ~31u;
 }
 
 static double now(void)
@@ -162,6 +245,7 @@ static void check_disc(const char* path)
             errors++;
         } else {
             check(name, data + 8, le32(data), le32(data + 4));
+            check_early(name, data, size);
         }
         free(data);
     }
@@ -187,6 +271,10 @@ int main(int argc, char** argv)
         bytes = 0;
         seconds[0] = seconds[1] = 0;
         check_disc(argv[1]);
+    }
+    printf("early: %u taken, %u not\n", taken, not_taken);
+    if (argc > 1 && taken < not_taken / 2) {
+        errors++;
     }
     printf("%d files, %llu bytes; the original's way %.2f s, this %.2f s\n%s: %d errors\n", files, (unsigned long long) bytes,
            seconds[0], seconds[1], errors == 0 ? "PASS" : "FAIL", errors);

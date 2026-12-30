@@ -71,6 +71,8 @@ extern BOOL OSDisableInterrupts(void);
 extern BOOL OSRestoreInterrupts(BOOL level);
 static OSThreadQueue ps3_part_queue;
 
+extern u32 ps3_take_early(void *file, u8 *dst); /* load.c */
+
 extern u32 fn_1_45964(void *file, void *addr, s32 length, u32 offset, void (*callback)(u32));
 extern void pad_update_connections(void);
 extern void reset_exec(void);
@@ -111,9 +113,13 @@ static const u8 *ps3_unpack_slices(Unpack *u, const u8 *src, const u8 *end, int 
 /* An open file; closes it. The unpacked size, 0 for an empty file. */
 static u32 ps3_decode_file(void *file, u8 *dst) {
     Unpack u;
-    u32 size = fn_1_45B2C(file), at = 0, end = size, left = 0, unpacked = 0;
+    u32 size = fn_1_45B2C(file), at = 0, end = size, left = 0, unpacked = ps3_take_early(file, dst);
     s32 part = 0;
 
+    if (unpacked != 0) {
+        fn_1_45850(file);
+        return unpacked;
+    }
     ps3_part_read = 0;
     fn_1_45964(file, ps3_parts[0] + PS3_LEFT, ((size < PS3_PART ? size : PS3_PART) + 0x1F) & ~0x1F, 0, ps3_part_done);
     while (at < end) {
