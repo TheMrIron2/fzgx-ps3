@@ -463,9 +463,11 @@ static bool load_fst(void)
 
 // What stays in memory (resident.h), by the start of its path. The sound packs first: the mode select waited 84 ms for one.
 static const char* const resident_paths[] = { "snd/normal_se/", "init/", "vehicle/carcmntex.tpl", "cam/", "stage/COLI", "enemy_line/",
-    "motion/BIGFISH", "jpeg/compo.arc", "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_adv" };
+    "motion/BIGFISH", "jpeg/compo.arc", "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_adv", "bmp_e/bmp_sel", "bmp_e/bmp_sto",
+    "bmp_e/bmp_gra.tpl.lz", "bmp_e/bmp_res", "bmp_e/carname/", "bmp_e/stg/", "stage/selst", "fze.sel.rel", "bmp_e/bmp_cha" };
 // Those that a scene unpacks as it opens are unpacked here too.
-static const char* const unpacked_paths[] = { "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_advgc.tpl.lz" };
+static const char* const unpacked_paths[] = { "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_advgc.tpl.lz",
+    "bmp_e/bmp_sel1", "bmp_e/bmp_sel4p.tpl.lz", "bmp_e/bmp_selfa.tpl.lz", "bmp_e/bmp_selta.tpl.lz", "bmp_e/bmp_res.tpl.lz", "bmp_e/bmp_resgc.tpl.lz" };
 
 // Not in the tests without early.c.
 void ps3_early_keep(uint32_t disc, const uint8_t* file, uint32_t size) __attribute__((weak));
@@ -511,6 +513,43 @@ static void want_residents(void)
     }
 }
 
+static volatile bool ahead_asked;
+
+// The game opens vehicle/<name>_p.arc.lz when a player has chosen that machine. Seconds later the machine settings, and then the
+// race, want the pictures in vehicle/<name>/, one after another while the picture stands still.
+static void read_ahead(u32 entry)
+{
+    static const char tail[] = "_p.arc.lz";
+    const char* const name = entry_name(entry);
+    const size_t length = strlen(name);
+    const u32 dir = disc.parent[entry];
+    u32 i, k, from = 0xFFFFFFFF, to = 0;
+
+    if (disc.source == SRC_FOLDER || length < sizeof(tail) || strcmp(name + length - (sizeof(tail) - 1), tail) != 0) {
+        return;
+    }
+    for (i = dir + 1; i < entry_size(dir); i = entry_is_dir(i) ? entry_size(i) : i + 1) {
+        if (!entry_is_dir(i) || strncmp(entry_name(i), name, length - (sizeof(tail) - 1)) != 0 ||
+            entry_name(i)[length - (sizeof(tail) - 1)] != '\0') {
+            continue;
+        }
+        for (k = i + 1; k < entry_size(i); k++) {
+            if (!entry_is_dir(k)) {
+                from = entry_offset(k) < from ? entry_offset(k) : from;
+                to = entry_offset(k) + entry_size(k) > to ? entry_offset(k) + entry_size(k) : to;
+            }
+        }
+        if (from < to) {
+            ps3_resident_ahead(from, to - from);
+            ps_mutex_lock(&req_lock);
+            ahead_asked = true;
+            ps_cond_broadcast(&req_cond);
+            ps_mutex_unlock(&req_lock);
+        }
+        return;
+    }
+}
+
 // Reads one more piece. False when there is nothing left to do.
 static bool read_resident(void)
 {
@@ -520,8 +559,13 @@ static bool read_resident(void)
     bool ok;
 
     if (!ps3_resident_next(&at, &dst, &size)) {
-        ps3_log("dvd: %u KB of the disc's files stay in memory\n", ps3_resident_held() >> 10);
-        keep_unpacked();
+        static u32 told;
+
+        if (told != ps3_resident_held()) {
+            told = ps3_resident_held();
+            ps3_log("dvd: %u KB of the disc's files stay in memory\n", told >> 10);
+            keep_unpacked();
+        }
         return false;
     }
     ps_mutex_lock(&io_lock);
@@ -859,6 +903,11 @@ static void reader_main(void* arg)
 
         ps_mutex_lock(&req_lock);
         while (req_head == req_tail) {
+            if (ahead_asked) {
+                ahead_asked = false;
+                more = true;
+                quiet = 5;
+            }
             if (!more) {
                 ps_cond_wait(&req_cond, &req_lock);
                 continue;
@@ -932,7 +981,8 @@ static s32 path_to_entry(const char* path)
             // The SDK compares names without case.
             for (i = cur + 1; i < entry_size(cur); i = entry_is_dir(i) ? entry_size(i) : i + 1) {
                 const char* name = entry_name(i);
-                if (strncasecmp(name, path, len) == 0 && name[len] == '\0') {
+                // Most differ in the first letter.
+                if (((name[0] ^ path[0]) & 0x5F) == 0 && strncasecmp(name, path, len) == 0 && name[len] == '\0') {
                     break;
                 }
             }
@@ -976,12 +1026,21 @@ u8* ps3_dvd_read_file(const char* path, u32* size)
     return data;
 }
 
+// Not in the tests without the backend. Files are opened when another scene comes.
+void gx_rsx_scene(void) __attribute__((weak));
+
 // Each path in the log, as a trail of what the game loads (step 3 diagnostics).
 s32 DVDConvertPathToEntrynum(const char* path)
 {
     s32 entry = path_to_entry(path);
 
     OSReport("dvd: %s -> %d\n", path, entry);
+    if (gx_rsx_scene != NULL) {
+        gx_rsx_scene();
+    }
+    if (entry > 0) {
+        read_ahead((u32) entry);
+    }
     return entry;
 }
 

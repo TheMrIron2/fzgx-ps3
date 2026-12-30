@@ -4,6 +4,8 @@
 #include <malloc.h>
 #include <string.h>
 
+#include "../os/sync.h"
+
 #define RANGES 256
 // Files this near to each other are one range: a read of what is between them takes less than another search on the disk.
 #define GAP 0x8000
@@ -15,6 +17,12 @@ static struct Range {
 } ranges[RANGES];
 static uint32_t count, current, wanted, held;
 
+// Read ahead. All of it with the mutex, but for the bytes that the reader brings to the one that is busy, which stays where it is.
+static PsMutex mutex = PS_MUTEX_INIT;
+static struct Range ahead[AHEAD_FILES];
+static uint32_t ahead_used[AHEAD_FILES], ahead_uses;
+static struct Range* busy;
+
 void ps3_resident_reset(void)
 {
     uint32_t i;
@@ -23,6 +31,13 @@ void ps3_resident_reset(void)
         free(ranges[i].data);
     }
     memset(ranges, 0, sizeof(ranges));
+    ps_mutex_lock(&mutex);
+    for (i = 0; i < AHEAD_FILES; i++) {
+        free(ahead[i].data);
+    }
+    memset(ahead, 0, sizeof(ahead));
+    busy = NULL;
+    ps_mutex_unlock(&mutex);
     count = current = wanted = held = 0;
 }
 
@@ -53,17 +68,64 @@ void ps3_resident_want(uint32_t at, uint32_t size)
     count++;
 }
 
+void ps3_resident_ahead(uint32_t at, uint32_t size)
+{
+    uint32_t i, oldest = AHEAD_FILES;
+
+    size = (size + 31) & ~31u;
+    if (size == 0 || size > AHEAD_BYTES) {
+        return;
+    }
+    ps_mutex_lock(&mutex);
+    for (i = 0; i < AHEAD_FILES; i++) {
+        if (ahead[i].size == size && ahead[i].at == at) {
+            oldest = i;
+            break;
+        }
+        if (&ahead[i] != busy && (oldest == AHEAD_FILES || ahead_used[i] < ahead_used[oldest])) {
+            oldest = i;
+        }
+    }
+    if (i == AHEAD_FILES) {
+        struct Range* r = &ahead[oldest];
+
+        free(r->data);
+        r->at = at;
+        r->have = 0;
+        r->data = memalign(128, size);
+        r->size = r->data != NULL ? size : 0;
+    }
+    ahead_used[oldest] = ++ahead_uses;
+    ps_mutex_unlock(&mutex);
+}
+
+static bool piece(struct Range* r, uint32_t* at, void** dst, uint32_t* size)
+{
+    *at = r->at + r->have;
+    *dst = r->data + r->have;
+    *size = r->size - r->have < RESIDENT_PIECE ? r->size - r->have : RESIDENT_PIECE;
+    return true;
+}
+
 bool ps3_resident_next(uint32_t* at, void** dst, uint32_t* size)
 {
     struct Range* r;
+    uint32_t i;
 
+    ps_mutex_lock(&mutex);
+    for (i = 0; i < AHEAD_FILES; i++) {
+        if (ahead[i].have < ahead[i].size) {
+            busy = &ahead[i];
+            piece(busy, at, dst, size);
+            ps_mutex_unlock(&mutex);
+            return true;
+        }
+    }
+    ps_mutex_unlock(&mutex);
     for (; current < count; current++) {
         r = &ranges[current];
         if (r->have < r->size && (r->data != NULL || (r->data = memalign(128, r->size)) != NULL)) {
-            *at = r->at + r->have;
-            *dst = r->data + r->have;
-            *size = r->size - r->have < RESIDENT_PIECE ? r->size - r->have : RESIDENT_PIECE;
-            return true;
+            return piece(r, at, dst, size);
         }
     }
     return false;
@@ -72,8 +134,22 @@ bool ps3_resident_next(uint32_t* at, void** dst, uint32_t* size)
 void ps3_resident_got(bool ok)
 {
     struct Range* r = &ranges[current];
-    const uint32_t size = r->size - r->have < RESIDENT_PIECE ? r->size - r->have : RESIDENT_PIECE;
+    uint32_t size;
 
+    ps_mutex_lock(&mutex);
+    if (busy != NULL) {
+        r = busy;
+        size = r->size - r->have < RESIDENT_PIECE ? r->size - r->have : RESIDENT_PIECE;
+        r->have += size;
+        if (!ok) {
+            r->size = r->have = 0;
+        }
+        busy = NULL;
+        ps_mutex_unlock(&mutex);
+        return;
+    }
+    ps_mutex_unlock(&mutex);
+    size = r->size - r->have < RESIDENT_PIECE ? r->size - r->have : RESIDENT_PIECE;
     if (!ok) {
         current++;
         return;
@@ -101,10 +177,22 @@ const uint8_t* ps3_resident_at(uint32_t at, uint32_t size)
 bool ps3_resident_read(uint32_t at, void* dst, uint32_t size)
 {
     const uint8_t* from = ps3_resident_at(at, size);
+    uint32_t i;
 
     if (from != NULL) {
         memcpy(dst, from, size);
+        return true;
     }
+    ps_mutex_lock(&mutex);
+    for (i = 0; i < AHEAD_FILES && from == NULL; i++) {
+        const struct Range* r = &ahead[i];
+
+        if (at >= r->at && at - r->at < r->have && size <= r->have - (at - r->at)) {
+            from = r->data + (at - r->at);
+            memcpy(dst, from, size);
+        }
+    }
+    ps_mutex_unlock(&mutex);
     return from != NULL;
 }
 

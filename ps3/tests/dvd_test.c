@@ -208,6 +208,37 @@ static void test_residents(const char* path)
     fclose(image);
 }
 
+// The pictures of a machine come when its archive is opened; those of the machines before it stay, up to AHEAD_FILES.
+static void test_ahead(const char* path)
+{
+    static const char* const machines[] = { "bfalcon", "qmete", "gstar", "wcat", "rrock", "fsting", "gfox", "bfalcon" };
+    static u8 want[AHEAD_BYTES] __attribute__((aligned(32)));
+    FILE* image = fopen(path, "rb");
+    DVDFileInfo file, old;
+    char name[64];
+    u32 i, k;
+
+    CHECK(DVDOpen("/vehicle/bfalcon/bfalcon_cv1.tpl", &old));
+    CHECK(!ps3_resident_read(old.startAddr, want, 32));
+    for (i = 0; i < sizeof(machines) / sizeof(machines[0]); i++) {
+        snprintf(name, sizeof(name), "/vehicle/%s_p.arc.lz", machines[i]);
+        CHECK(DVDOpen(name, &file));
+        snprintf(name, sizeof(name), "/vehicle/%s/%s_cv3.tpl", machines[i], machines[i]);
+        CHECK(DVDOpen(name, &file));
+        for (k = 0; k < 400 && !ps3_resident_read(file.startAddr, buf, file.length); k++) {
+            usleep(5000);
+        }
+        CHECK(k < 400);
+        fseek(image, (long) file.startAddr, SEEK_SET);
+        CHECK(fread(want, 1, file.length, image) == file.length && memcmp(buf, want, file.length) == 0);
+        memset(buf, 0, file.length);
+        CHECK(DVDReadPrio(&file, buf, (s32) ((file.length + 31) & ~31u), 0, 2) > 0 && memcmp(buf, want, file.length) == 0);
+        // Six machines later the first is gone; asked for again, it is back.
+        CHECK(ps3_resident_read(old.startAddr, buf, 32) == (i < AHEAD_FILES || i == 7));
+    }
+    fclose(image);
+}
+
 int main(int argc, char** argv)
 {
     static OSThread thread;
@@ -230,5 +261,6 @@ int main(int argc, char** argv)
     test_paths();
     test_cancel();
     test_residents(argv[1]);
+    test_ahead(argv[1]);
     finish();
 }

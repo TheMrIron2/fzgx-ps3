@@ -5887,9 +5887,17 @@ static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
 #define ADAPT_MOST 16200 // us, of 16,683
 #define ADAPT_BACK 14500
 #define ADAPT_CALM 120
+
+// Two samples when a scene opens: a calm menu before it had four, with which its first pictures took the RSX twice 17 ms and more.
+static volatile u32 scenes;
+void gx_rsx_scene(void)
+{
+    scenes++;
+}
+
 static u32 multi_adapt(u32 us)
 {
-    static u32 calm, changes, low_pictures, pictures;
+    static u32 calm, changes, low_pictures, pictures, scenes_seen;
     // The mean of four samples and of two, us: by the pixels of the picture.
     const u32 kpixels = efb->width * efb_line(448) / 1000;
     const u32 mean4 = 4100 * kpixels / 2073, mean2 = 1900 * kpixels / 2073;
@@ -5899,6 +5907,12 @@ static u32 multi_adapt(u32 us)
     low_pictures += multi.samples == 2;
     if (pictures % 1800 == 0) {
         ps3_log("backend: samples by load: %u changes, %u of %u pictures with two\n", changes, low_pictures, pictures);
+    }
+    if (scenes_seen != scenes) {
+        scenes_seen = scenes;
+        calm = 0;
+        changes += multi.samples != 2;
+        return 2;
     }
     if (us == 0) {
         return multi.samples == 2 ? 2 : 4;

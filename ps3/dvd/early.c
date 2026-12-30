@@ -15,9 +15,9 @@
 #include "../os/udplog.h"
 #include "unpack.h"
 
-#define FILES 64 // a race has 30 machines
+#define FILES 80 // a race has 30 machines
 #define NOTED (512u << 10) // the log has the larger ones
-#define MOST_BYTES (32u << 20)
+#define MOST_BYTES (36u << 20)
 #define SLICE 0x2000
 #define PRIORITY (PS_PRIORITY_GAME + 100)
 

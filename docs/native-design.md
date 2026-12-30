@@ -195,7 +195,7 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
 - `dvd.c` keeps the last eight small reads, each made 128 KB. The game opens a packed file twice, first for the 32 bytes that say how large it is.
 - A set of files that are already unpacked was the first idea. It would make the hard disk read twice as much (381 MB for 197 MB), and unpacking is the faster of the two.
 - **Unpacked ahead** (`ps3/dvd/early.c`): the game reads the packed files of some scenes into ARAM while the scene before still shows,
-  among them the machines of the machine select. A thread with the lowest priority unpacks them at once, into up to 32 MB of the
+  among them the machines of the machine select. A thread with the lowest priority unpacks them at once, into up to 36 MB of the
   PS3's own memory, and the opening scene copies. A file that is not ready is waited for, or unpacked as before when it was not begun.
   Whatever is written to a file's place in ARAM drops its copy.
 - **Display lists by the SPEs** (`ps3/gx/listjob.c`, `listspu.c`): a scene's first picture converts up to 2,500 lists. The graphics thread
@@ -204,7 +204,7 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
   before the game hears that its draws are done, the graphics thread waits for what is missing. Lists of up to 8 vertices, those with indexed data and the
   largest stay on the PPU, as do all of them while MLAA has the SPEs. A check build (`GX_VCACHE_CHECK`) compares each cached list with
   the PPU's conversion.
-- **Files that stay in memory** (`ps3/dvd/resident.c`): the sound packs, `init/`, the courses' collision and cameras, 21 MB in all, are
+- **Files that stay in memory** (`ps3/dvd/resident.c`): the sound packs, `init/`, the courses' collision and cameras, the menus' pictures, 32 MB in all, are
   read again each time a scene opens. The mode select waited 84 ms for one pack of 4.4 MB. The read thread now reads them once, 128 KB
   at a time, whenever nobody has asked it for anything for 60 ms, and later reads are copies. Until a file is there it comes from the disk as
   before. Not for a disc that is a folder of files.
@@ -213,10 +213,19 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
   retraces for the television. While it waited for files it looked once a retrace; now each millisecond (`ps3_thread_spin`). The machine settings, with
   four buffers and more, stood still for 521 ms on the PS3. It waited
   for the sound's next 5 ms before and after a new sound pack; now only before.
+- **Read ahead**: when the game opens `vehicle/<name>_p.arc.lz`, a player has chosen that machine, and `dvd.c` reads the rest of its pictures
+  (`vehicle/<name>/`, up to 1.7 MB) at once. The machine settings want them seconds later. The six machines chosen last stay.
+- **The load queue** (`ps3_load_wait` in `load.c`): the game takes one step of its queue a turn, about 40 for the machine settings, and slept up to
+  1 ms after each. Now it sleeps only when the queue did not move, and an interrupt's end wakes it. In RPCS3 that opening took 47 ms, now under 12.
+- **The log's own thread** (`udplog_cell.c`): a line took the thread that wrote it 0.44 ms on the PS3, and the machine settings open
+  100 files, each with a line. Lines now wait in memory for a thread that sends them. Times in the log are up to 4 ms late, or more under load, and a
+  crash loses the last ones. A package without `LOG_IP` never had this cost.
+- **Two samples as a scene opens** (`gx_rsx_scene`): with Auto antialiasing a calm menu had four samples, and the scene after it began with them. When
+  the game opens a file it goes to two, and back to four after two calm seconds as before.
 - The game drew each machine of a race with each of its models as the scene opened, to measure them (`fn_1_8DBB0`): up to 120 draws, with
   their lists and textures. The times choose the models only when all machines together would take too long, which no race came near. They
   are fixed now, so the same race also gives the same pictures each time.
-- Three packed files that each race, flyover or title demo opens (`bmp_rac`, `bmp_view`, `bmp_advgc`) also stay unpacked (`ps3_early_keep`).
+- The packed files that a race, a flyover, the title demo, the menus or the results open themselves also stay unpacked (`ps3_early_keep`).
 - To find such places: a package built with `EXTRA_CFLAGS="-finstrument-functions -DCALL_TIMES=200"` in a `BUILD` of its own logs the calls
   of a picture whose step took over 20 ms, and `tools/calltimes.py` shows them as a tree (`ps3/os/calltrace.c`).
 - The log of late pictures says how long the game waited for reads, how long it unpacked, and how often the disk was read.
