@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../os/mem.h"
+#include "fe_facing.h"
 #include "fe_unseen.h"
 #include "../os/udplog.h"
 
@@ -14,6 +15,7 @@
 
 static FeShared* shared;
 static FeBox* boxes; // two to a line
+static FeFacing* facings; // NULL: no memory for them
 static u32* solids;
 
 FeShared* fe_get(u8* ring, u32 size)
@@ -45,6 +47,11 @@ FeShared* fe_get(u8* ring, u32 size)
         memset(boxes, 0, 128u << FE_BOX_LINE_BITS);
         s->boxes_ea = (u32) (uintptr_t) boxes;
         s->pages_ea = (u32) (uintptr_t) ps3_mem_page_writes();
+        facings = memalign(128, sizeof(FeFacing) * 2 << FE_BOX_LINE_BITS);
+        if (facings != NULL) {
+            memset(facings, 0, sizeof(FeFacing) * 2 << FE_BOX_LINE_BITS);
+            s->facings_ea = (u32) (uintptr_t) facings;
+        }
     }
     solids = memalign(128, 4u << FE_SOLID_BITS);
     if (solids != NULL) {
@@ -82,13 +89,14 @@ bool fe_load(SpuLoad* out)
     return true;
 }
 
-bool fe_lists(u32* called, u32* unseen, u32* empty_draws)
+bool fe_lists(u32* called, u32* unseen, u32* away, u32* empty_draws)
 {
     if (shared == NULL || !(shared->turn & 1)) {
         return false;
     }
     *called = __atomic_load_n(&shared->lists, __ATOMIC_RELAXED);
     *unseen = __atomic_load_n(&shared->unseen_lists, __ATOMIC_RELAXED);
+    *away = __atomic_load_n(&shared->away_lists, __ATOMIC_RELAXED);
     *empty_draws = __atomic_load_n(&shared->empty_draws, __ATOMIC_RELAXED);
     return true;
 }
@@ -132,7 +140,7 @@ bool fe_sorted(u32* held, u32 why[FE_WHYS])
     return true;
 }
 
-void fe_put_box(const FeBox* box)
+void fe_put_box(const FeBox* box, const FeFacing* facing)
 {
     FeBox* b;
     FeBox full = *box;
@@ -145,6 +153,9 @@ void fe_put_box(const FeBox* box)
     if (b->paddr != box->paddr || b->size != box->size) {
         if (b[1].paddr != box->paddr || b[1].size != box->size) {
             b[0] = b[1];
+            if (facings != NULL) {
+                facings[b - boxes] = facings[b - boxes + 1];
+            }
             __atomic_thread_fence(__ATOMIC_RELEASE);
         }
         b++;
@@ -152,4 +163,14 @@ void fe_put_box(const FeBox* box)
     full.check = fe_box_check(&full);
     // Half written, its check is wrong.
     *b = full;
+    if (facings != NULL) {
+        FeFacing f = { { 0 } };
+
+        // Another box's, or half written, its check is wrong too.
+        if (facing != NULL) {
+            f = *facing;
+        }
+        f.check = fe_facing_check(&f, full.check) ^ (facing == NULL);
+        facings[b - boxes] = f;
+    }
 }

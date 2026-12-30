@@ -3,6 +3,7 @@
 #include <malloc.h>
 #include <pthread.h>
 
+#include "../gx/fe_facing.h"
 #include "../gx/fe_sort.h"
 #include "../gx/pool.h"
 #include "../gx/fifo.h"
@@ -584,6 +585,82 @@ static void test_unseen(void)
     check_eq("both kinds of boxes", unseen > 10000 && visible > 10000, true);
 }
 
+// Random patches of triangles, flat to very bent, and matrices, some of which mirror: when a patch is called away, none of its
+// triangles may show the side that is drawn, worked out in doubles.
+static void test_away(void)
+{
+    u32 seed = 23, k, i, j, t, called = 0, really = 0, wrong = 0;
+
+    for (k = 0; k < 200000; k++) {
+        enum { TRIANGLES = 6 };
+        const float size = rndf(&seed, 0, 1) < 0.5f ? 1.0f : 300.0f, bent = k % 3 == 0 ? 0.0f : rndf(&seed, 0, 1) * size;
+        const float away = size * (k % 2 ? 4.0f : 40.0f), slope[2] = { rndf(&seed, -2, 2), rndf(&seed, -2, 2) };
+        const u32 cull = 1 + (k >> 4) % 2;
+        float at[3 * TRIANGLES][3], lo[3], hi[3], center[3];
+        double mf[12];
+        u32 xf[0x58] = { 0 }, m[12], shown = 0;
+        u16 idx[3 * TRIANGLES];
+        FeFacing f;
+        bool out;
+
+        for (i = 0; i < 3 * TRIANGLES; i++) {
+            const float around = 2.1f * (float) (i % 3) + rndf(&seed, 0, 1);
+
+            // Each goes round the same way.
+            if (i % 3 == 0) {
+                at[i][0] = rndf(&seed, -size, size);
+                at[i][1] = rndf(&seed, -size, size);
+            } else {
+                at[i][0] = at[i - i % 3][0] + cosf(around) * size;
+                at[i][1] = at[i - i % 3][1] + sinf(around) * size;
+            }
+            at[i][2] = slope[0] * at[i][0] + slope[1] * at[i][1] + rndf(&seed, -bent, bent);
+            idx[i] = (u16) i;
+            for (j = 0; j < 3; j++) {
+                lo[j] = i == 0 || at[i][j] < lo[j] ? at[i][j] : lo[j];
+                hi[j] = i == 0 || at[i][j] > hi[j] ? at[i][j] : hi[j];
+            }
+        }
+        for (j = 0; j < 3; j++) {
+            center[j] = 0.5f * (lo[j] + hi[j]);
+        }
+        for (i = 0; i < 12; i++) {
+            const float v = i % 4 == 3 ? rndf(&seed, -away, away) : rndf(&seed, -2, 2);
+
+            m[i] = f2u(v);
+            mf[i] = v;
+        }
+        xf[0x1A] = f2u(rndf(&seed, 10, 400));
+        xf[0x1B] = f2u(rndf(&seed, 10, 300) * (k % 7 == 0 ? 1.0f : -1.0f));
+        xf[0x20] = f2u(rndf(&seed, 0.5f, 4) * (k % 11 == 0 ? -1.0f : 1.0f));
+        xf[0x22] = f2u(rndf(&seed, 0.5f, 4));
+        out = fe_facing(&f, at[0], idx, 3 * TRIANGLES, center) && fe_away(&f, center, m, xf, cull);
+        for (t = 0; t < TRIANGLES; t++) {
+            double x[3], y[3], w[3], turn;
+
+            for (j = 0; j < 3; j++) {
+                double eye[3];
+
+                for (i = 0; i < 3; i++) {
+                    eye[i] = mf[4 * i] * at[3 * t + j][0] + mf[4 * i + 1] * at[3 * t + j][1] + mf[4 * i + 2] * at[3 * t + j][2] + mf[4 * i + 3];
+                }
+                w[j] = -eye[2];
+                x[j] = eye[0] * fe_float(xf[0x20]) * fe_float(xf[0x1A]);
+                y[j] = eye[1] * fe_float(xf[0x22]) * fe_float(xf[0x1B]);
+            }
+            // The screen's y goes down: positive is clockwise. With a w for each corner it holds behind the eye too.
+            turn = x[0] * (y[1] * w[2] - y[2] * w[1]) - y[0] * (x[1] * w[2] - x[2] * w[1]) + w[0] * (x[1] * y[2] - x[2] * y[1]);
+            shown += cull == 1 ? turn > 0 : turn < 0;
+        }
+        called += out;
+        really += shown == 0;
+        wrong += out && shown != 0;
+    }
+    printf("away: of 200000 patches %u show nothing, %u called away\n", really, called);
+    check_eq("patches called away that show a triangle", wrong, 0);
+    check_eq("patches called away", called > really / 2, true);
+}
+
 // Random boxes, hollow or not, turned and scaled, near the eye or around it: no point of one is outside of its range. And parts that may
 // change places are farther apart than the depth buffer rounds.
 static void test_ranges(void)
@@ -736,6 +813,7 @@ int main(void)
     test_stream();
     test_pool();
     test_unseen();
+    test_away();
     test_ranges();
     gp_get_stats(&st);
     printf("GP: %u commands, %u draws, %u vertices, %u display lists\n", st.commands, st.draws, st.vertices,

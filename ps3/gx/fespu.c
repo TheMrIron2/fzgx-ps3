@@ -6,6 +6,7 @@
 
 #include "fe_shared.h"
 #include "fe_sort.h"
+#include "fe_facing.h"
 #include "fe_unseen.h"
 #include "gx_regs.h"
 #include "vxspu_io.h"
@@ -855,6 +856,29 @@ static int box_holds(const FeBox* b)
            !(b->base != 0 && written_since(b->read_at, b->read_size, b->stamp));
 }
 
+// Whether all that is in the box, which find_box gave, faces away.
+static int away(const FeBox* b, uint32_t paddr, uint32_t size)
+{
+    static FeFacing line[2] __attribute__((aligned(128)));
+    const uint32_t cull = (bp_want[0x00] >> 14) & 3, one = b->matrices & FE_BOX_MATRICES;
+    const FeFacing* f = line;
+    uint32_t row, second;
+
+    // With more matrices the parts turn on their own.
+    if (ppu.facings_ea == 0 || cull == 0 || cull == 3 || one == 0 || (one & (one - 1)) != 0) {
+        return 0;
+    }
+    vxio_get(line, ppu.facings_ea + fe_box_slot(paddr, size) * (uint32_t) sizeof(line), sizeof(line));
+    // Which of the line's two: the one that was made for this box.
+    second = fe_facing_check(&line[1], b->check) == line[1].check;
+    if (!second && fe_facing_check(&line[0], b->check) != line[0].check) {
+        return 0;
+    }
+    f += second;
+    row = one == FE_BOX_ANY_MATRIX ? xf_want[XF_MEM_SIZE + 0x18] & 0x3F : 3 * (31 - __builtin_clz(one));
+    return fe_away(f, b->center, &xf_want[4 * row], &xf_want[XF_MEM_SIZE], cull);
+}
+
 // Whether what is in the box has nothing in the picture.
 static int unseen(const FeBox* b)
 {
@@ -880,6 +904,7 @@ static void call_list(const uint8_t* command)
     uint32_t ea = translate(be32(command + 1)), size = be32(command + 5);
     const FeBox* b;
     int holds = -1; // not asked yet
+    int out, back;
     uint32_t ask = 0;
     uint8_t c[9];
 
@@ -891,8 +916,11 @@ static void call_list(const uint8_t* command)
     wait_copies();
     spu.lists++;
     b = find_box(be32(c + 1), size);
-    if (b != NULL && ppu.unseen != FE_UNSEEN_DRAW && unseen(b) && (holds = box_holds(b))) {
+    out = b != NULL && ppu.unseen != FE_UNSEEN_DRAW && unseen(b);
+    back = !out && b != NULL && ppu.unseen != FE_UNSEEN_DRAW && away(b, be32(c + 1), size);
+    if ((out || back) && (holds = box_holds(b))) {
         spu.unseen_lists++;
+        spu.away_lists += back;
         if (ppu.unseen == FE_UNSEEN_DROP) {
             return;
         }

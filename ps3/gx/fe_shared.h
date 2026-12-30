@@ -51,7 +51,8 @@ typedef struct FeShared {
     uint32_t unseen;   // FE_UNSEEN_*
     uint32_t sort;     // far parts last (fe_sort.h)
     uint32_t solids_ea; // uint32_t[1 << FE_SOLID_BITS]: the words of the lists that were solid, each at its upper bits
-    uint32_t ppu_pad[18];
+    uint32_t facings_ea; // FeFacing[2 << FE_BOX_LINE_BITS], as the boxes
+    uint32_t ppu_pad[17];
 
     // SPU. Written after the output it counts.
     uint32_t in_tail;  // bytes read. Equal to in_head only once all they change is in the output
@@ -65,7 +66,8 @@ typedef struct FeShared {
     uint32_t held;     // parts that waited for nearer ones
     uint32_t why[FE_WHYS]; // how often they were drawn for each reason
     uint32_t empty_draws; // gx_draw_is_empty
-    uint32_t spu_pad[19 - FE_WHYS];
+    uint32_t away_lists;  // those of unseen_lists that are in the picture, but face away
+    uint32_t spu_pad[18 - FE_WHYS];
 } __attribute__((aligned(128))) FeShared;
 
 typedef struct FeRegion {
@@ -90,6 +92,14 @@ typedef struct FeBox {
     float center[3], half[3];
     uint32_t check;
 } FeBox;
+
+// The directions that the triangles of a box's list face, for fe_facing.h. In the same places as the boxes.
+typedef struct FeFacing {
+    float axis[3];      // about the middle of them, of length 1
+    float cosine, sine; // of the largest angle from there to a triangle's normal
+    float least, most;  // how far the triangles' planes are from the box's center, along their normals
+    uint32_t check;     // fe_facing_check: made for the box that is there
+} FeFacing;
 
 // The registers as the reader keeps them (fespu.c).
 #define FE_BP_SLOTS 272 // 256-271: the TEV registers 0xE0-0xE7 by their set, then register

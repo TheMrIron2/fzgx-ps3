@@ -255,7 +255,7 @@ static void* watchdog(void* arg)
 static u32 run(u32 first, bool off)
 {
     pthread_t dog;
-    u32 read = 0, kept = 0, idle, lists, unseen, empty = 0;
+    u32 read = 0, kept = 0, idle, lists, unseen, away, empty = 0;
     GpStats st;
 
     pthread_create(&dog, NULL, watchdog, NULL);
@@ -273,7 +273,7 @@ static u32 run(u32 first, bool off)
     gp_get_stats(&st);
     gp_use_reader(!off);
     fe_counts(&read, &kept, &idle);
-    if (!off && (!fe_lists(&lists, &unseen, &empty) || empty < 100)) {
+    if (!off && (!fe_lists(&lists, &unseen, &away, &empty) || empty < 100)) {
         printf("FAIL: the reader left out %u draws\n", empty);
         _exit(2);
     }

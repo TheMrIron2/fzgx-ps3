@@ -17,6 +17,7 @@
 #include "../os/udplog.h"
 #include "cut.h"
 #include "fe.h"
+#include "fe_facing.h"
 #include "fe_sort.h"
 #include "fpgen.h"
 #include "jets.h"
@@ -4975,12 +4976,38 @@ static u32 vc_hollow(const VtxLayout* l, const VcEntry* e, const u8* verts, cons
     return half > 0.0f ? (u32) (sqrtf(best) / half * 1023.0f) & FE_BOX_HOLLOW_MASK : 0;
 }
 
+// The most vertices of a list that vc_facing looks at.
+#define FACING_VERTICES 4096
+
+// The directions that the triangles of e face; NULL: too many, or not known.
+static const FeFacing* vc_facing(const VtxLayout* l, const VcEntry* e, const u8* verts, const FeBox* b, u32 count, u32 type)
+{
+    static float at[FACING_VERTICES][3];
+    static FeFacing f;
+    const u16* idx = (const u16*) (verts + e->idx_at);
+    u32 i, k;
+
+    if (e->nverts > FACING_VERTICES) {
+        return NULL;
+    }
+    for (i = 0; i < e->nverts; i++) {
+        const u8* p = verts + i * l->out_size + l->attr[VA_POS].offset;
+
+        for (k = 0; k < 3; k++) {
+            at[i][k] = k >= (l->pos3 ? 3u : 2u) || k >= count ? 0.0f :
+                       (type == VTX_F32 ? ((const float*) p)[k] : (float) ((const s16*) p)[k]) * l->dq[0];
+        }
+    }
+    return fe_facing(&f, at[0], idx, e->nidx, b->center) ? &f : NULL;
+}
+
 // The box of e's positions, for the command reader: with it, a list with nothing in the picture does not come here.
 static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, const u8* verts)
 {
     const u32 count = l->attr[VA_POS].count, type = l->attr[VA_POS].type;
     float lo[3] = { 0 }, hi[3] = { 0 };
     FeBox b = { e->paddr, e->size };
+    const FeFacing* facing = NULL;
     const u8* const all = verts;
     u32 i, k;
 
@@ -5017,6 +5044,7 @@ static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, c
     // With more matrices each part has a middle of its own.
     if ((b.matrices & (b.matrices - 1)) == 0) {
         b.matrices |= vc_hollow(l, e, all, &b, count, type) << FE_BOX_HOLLOW_SHIFT;
+        facing = vc_facing(l, e, all, &b, count, type);
     }
     b.format = fe_format(s->vcd_lo, s->vcd_hi, s->vat_a[e->vat], s->vat_b[e->vat], s->vat_c[e->vat]);
     b.stride_vat = e->vat;
@@ -5030,7 +5058,7 @@ static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, c
         b.read_size = e->read_len[0];
     }
     b.stamp = e->stamp;
-    fe_put_box(&b);
+    fe_put_box(&b, facing);
 }
 
 // A new entry for the list: cached when it holds only draws of one VAT and family that fit; NULL when its arrays
