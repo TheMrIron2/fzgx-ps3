@@ -14,6 +14,9 @@ typedef struct VxGather {
 // 16-byte aligned addresses, sizes a multiple of 16; larger than 16 KB is split.
 void vxio_get(void* ls, uint32_t ea, uint32_t size);
 void vxio_put(const void* ls, uint32_t ea, uint32_t size);
+// Begins a transfer into the SPU, of up to 16 KB. vxio_finish waits for all of them; so does each of the others.
+void vxio_start(void* ls, uint32_t ea, uint32_t size);
+void vxio_finish(void);
 // The n windows of list, one after the other from ls; at most 2048.
 void vxio_gather(void* ls, const VxGather* list, uint32_t n);
 // The other way round.

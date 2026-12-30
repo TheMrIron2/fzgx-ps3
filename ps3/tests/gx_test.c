@@ -524,12 +524,12 @@ static void test_unseen(void)
     u32 seed = 7, k, i, j, n, unseen = 0, visible = 0, wrong = 0;
 
     for (k = 0; k < 200000; k++) {
-        u32 xf[0x58] = { 0 }, m[12], c0, c1, out;
+        u32 xf[0x58] = { 0 }, m[12] __attribute__((aligned(16))), c0, c1, out;
         const bool ortho = rndf(&seed, 0, 1) < 0.3f;
         const float far = rndf(&seed, 0, 1) < 0.5f ? 30.0f : 3000.0f;
         const int x0 = 342 + (int) rndf(&seed, 0, 600), y0 = 342 + (int) rndf(&seed, 0, 400);
         const int x1 = x0 + (int) rndf(&seed, 0, 640), y1 = y0 + (int) rndf(&seed, 0, 448);
-        float center[3], half[3];
+        float center[4] __attribute__((aligned(16))) = { 0 }, half[4] __attribute__((aligned(16))) = { 0 };
         double mf[12], p[6];
         bool in = false;
         FeView v;
@@ -596,9 +596,9 @@ static void test_away(void)
         const float size = rndf(&seed, 0, 1) < 0.5f ? 1.0f : 300.0f, bent = k % 3 == 0 ? 0.0f : rndf(&seed, 0, 1) * size;
         const float away = size * (k % 2 ? 4.0f : 40.0f), slope[2] = { rndf(&seed, -2, 2), rndf(&seed, -2, 2) };
         const u32 cull = 1 + (k >> 4) % 2;
-        float at[3 * TRIANGLES][3], lo[3], hi[3], center[3];
+        float at[3 * TRIANGLES][3], lo[3], hi[3], center[4] __attribute__((aligned(16))) = { 0 };
         double mf[12];
-        u32 xf[0x58] = { 0 }, m[12], shown = 0;
+        u32 xf[0x58] = { 0 }, m[12] __attribute__((aligned(16))), shown = 0;
         u16 idx[3 * TRIANGLES];
         FeFacing f;
         bool out;

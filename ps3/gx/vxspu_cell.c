@@ -35,6 +35,17 @@ void vxio_get(void* ls, uint32_t ea, uint32_t size)
     dma(ls, ea, size, 0);
 }
 
+void vxio_start(void* ls, uint32_t ea, uint32_t size)
+{
+    mfc_get(ls, ea, size, TAG, 0, 0);
+}
+
+void vxio_finish(void)
+{
+    mfc_write_tag_mask(1 << TAG);
+    mfc_read_tag_status_all();
+}
+
 void vxio_put(const void* ls, uint32_t ea, uint32_t size)
 {
     dma((void*) ls, ea, size, 1);

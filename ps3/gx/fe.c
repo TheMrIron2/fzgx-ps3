@@ -101,6 +101,20 @@ bool fe_lists(u32* called, u32* unseen, u32* away, u32* empty_draws)
     return true;
 }
 
+bool fe_parts(u32 parts[FE_PARTS], u32* busy)
+{
+    int i;
+
+    if (shared == NULL || !(shared->turn & 1)) {
+        return false;
+    }
+    for (i = 0; i < FE_PARTS; i++) {
+        parts[i] = __atomic_load_n(&shared->parts[i], __ATOMIC_RELAXED);
+    }
+    *busy = __atomic_load_n(&shared->load.busy, __ATOMIC_RELAXED);
+    return true;
+}
+
 void fe_set_unseen(u32 what)
 {
     if (shared != NULL) {

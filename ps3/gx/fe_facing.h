@@ -17,13 +17,7 @@
 
 static inline uint32_t fe_facing_check(const FeFacing* f, uint32_t box_check)
 {
-    uint32_t w[8], h = box_check ^ 0x5BD1E995u, i;
-
-    memcpy(w, f, sizeof(w));
-    for (i = 0; i < 7; i++) {
-        h = (h << 5 | h >> 27) ^ w[i];
-    }
-    return h;
+    return fe_check(f, sizeof(*f) / 4, box_check ^ 0x5BD1E995u);
 }
 
 // The normal of a triangle, of length 1. False when it has no area.
@@ -106,48 +100,46 @@ static inline int fe_facing(FeFacing* f, const float* at, const uint16_t* idx, u
     return found != 0;
 }
 
+static inline FeVec fe_cross(FeVec a, FeVec b)
+{
+    const FeBits next = { 1, 2, 0, 3 };
+    const FeVec c = a * __builtin_shuffle(b, next) - __builtin_shuffle(a, next) * b;
+
+    return __builtin_shuffle(c, next);
+}
+
+// With the sum of the sizes of both products.
+static inline FeVec fe_cross_size(FeVec a, FeVec b)
+{
+    const FeBits next = { 1, 2, 0, 3 };
+    const FeVec c = a * __builtin_shuffle(b, next) + __builtin_shuffle(a, next) * b;
+
+    return __builtin_shuffle(c, next);
+}
+
 // m: the 3x4 matrix to eye space; xf: the XF registers (0x1000 on); cull: BP 0x00's, 1 for the triangles that go
-// counterclockwise on the screen, 2 for the others.
-static inline int fe_away(const FeFacing* f, const float center[3], const uint32_t* m, const uint32_t* xf, uint32_t cull)
+// counterclockwise on the screen, 2 for the others. f, center (with a fourth number, which does not count) and m are at
+// multiples of 16 bytes.
+static inline int fe_away(const FeFacing* f, const float center[4], const uint32_t* m, const uint32_t* xf, uint32_t cull)
 {
     // Which way round the view shows a triangle that is seen from its front.
     const float turn = fe_float(xf[0x1A]) * fe_float(xf[0x20]), tilt = fe_float(xf[0x1B]) * fe_float(xf[0x22]);
-    float row[3][3], eye[3], size[3], to[3], det, along, across, whole, off, error, most;
-    int i, j, front;
+    const FeVec c = fe_vec(center), r0 = fe_vec(m), r1 = fe_vec(m + 4), r2 = fe_vec(m + 8);
+    const FeVec c0 = fe_cross(r1, r2), c1 = fe_cross(r2, r0), c2 = fe_cross(r0, r1);
+    const FeVec ac = fe_abs4(c), a0 = fe_abs4(r0), a1 = fe_abs4(r1), a2 = fe_abs4(r2);
+    // From the eye to the center in the part's own space, times the matrix's determinant, whose sign says whether the matrix
+    // mirrors: the inverse without its division.
+    const FeVec to = c0 * FE_ALL(fe_sum3(r0 * c) + r0[3]) + c1 * FE_ALL(fe_sum3(r1 * c) + r1[3]) + c2 * FE_ALL(fe_sum3(r2 * c) + r2[3]);
+    const FeVec size = fe_cross_size(a1, a2) * FE_ALL(fe_sum3(a0 * ac) + a0[3]) + fe_cross_size(a2, a0) * FE_ALL(fe_sum3(a1 * ac) + a1[3]) +
+                       fe_cross_size(a0, a1) * FE_ALL(fe_sum3(a2 * ac) + a2[3]);
+    const float det = fe_sum3(r0 * c0), whole = fe_sum3(to * to), error = fe_sum3(size);
+    float along = fe_sum3(fe_vec(f->axis) * to), across, off, most;
 
     if ((xf[0x26] & 1) || (cull != 1 && cull != 2) || turn == 0.0f || tilt == 0.0f) {
         return 0;
     }
-    for (i = 0; i < 3; i++) {
-        eye[i] = fe_float(m[4 * i + 3]);
-        size[i] = fe_abs(eye[i]);
-        for (j = 0; j < 3; j++) {
-            row[i][j] = fe_float(m[4 * i + j]);
-            eye[i] += row[i][j] * center[j];
-            size[i] += fe_abs(row[i][j] * center[j]);
-        }
-    }
-    // From the eye to the center in the part's own space, times the matrix's determinant, whose sign says whether the matrix
-    // mirrors: the inverse without its division.
-    error = 0.0f;
-    for (j = 0; j < 3; j++) {
-        const int a = (j + 1) % 3, b = (j + 2) % 3;
-
-        to[j] = 0.0f;
-        for (i = 0; i < 3; i++) {
-            const int p = (i + 1) % 3, q = (i + 2) % 3;
-
-            to[j] += (row[p][a] * row[q][b] - row[p][b] * row[q][a]) * eye[i];
-            error += (fe_abs(row[p][a] * row[q][b]) + fe_abs(row[p][b] * row[q][a])) * size[i];
-        }
-    }
-    det = row[0][0] * (row[1][1] * row[2][2] - row[1][2] * row[2][1]) + row[0][1] * (row[1][2] * row[2][0] - row[1][0] * row[2][2]) +
-          row[0][2] * (row[1][0] * row[2][1] - row[1][1] * row[2][0]);
     // The sign that every triangle's normal times the way to it must have.
-    front = ((turn > 0.0f) != (tilt > 0.0f)) == (cull == 2);
-    along = fe_dot(f->axis, to);
-    whole = fe_dot(to, to);
-    if (front) {
+    if (((turn > 0.0f) != (tilt > 0.0f)) == (cull == 2)) {
         off = det > 0.0f ? det * f->least : det * f->most;
     } else {
         along = -along;

@@ -279,7 +279,24 @@ static void log_spus(u32 n)
         last[i] = l.busy;
     }
     if (last_time != 0) {
+        static u32 last_parts[FE_PARTS], last_busy;
+        u32 parts[FE_PARTS], busy;
+
         OSReport("heartbeat %u: SPUs, per mille at work (longest us):%s\n", n, line);
+        if (fe_parts(parts, &busy) && ticks != 0) {
+            u32 left = busy - last_busy, share[FE_PARTS];
+            int k;
+
+            for (k = 0; k < FE_PARTS; k++) {
+                left -= parts[k] - last_parts[k];
+                share[k] = (u32) ((uint64_t) (parts[k] - last_parts[k]) * 1000 / ticks);
+                last_parts[k] = parts[k];
+            }
+            last_busy = busy;
+            OSReport("heartbeat %u: commands' SPU, per mille: stream %u, tests %u, writes since %u, lists %u, registers sent %u, "
+                     "the rest %d\n", n, share[FE_PART_STREAM], share[FE_PART_TEST], share[FE_PART_HOLDS], share[FE_PART_LIST],
+                     share[FE_PART_SEND], (int) ((int64_t) (s32) left * 1000 / (int64_t) ticks));
+        }
     }
     last_time = time;
 }

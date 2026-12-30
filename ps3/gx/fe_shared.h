@@ -37,6 +37,10 @@ enum { FE_WHY_CLEAR, FE_WHY_BOX, FE_WHY_VIEW, FE_WHY_STREAM, FE_WHY_EFFECT, FE_W
 #define FE_SORT_LOOKS 100 // of some 2 us each
 
 // Positions count the bytes of a stream, modulo 2^32. Each 128-byte line has one side that writes it.
+// Where the reader's time goes: waits for the stream and the output's transfers, the tests of a list, the looks at whether it was
+// written since, reading a list, and sending registers. What is left is taking the stream apart.
+enum { FE_PART_STREAM, FE_PART_TEST, FE_PART_HOLDS, FE_PART_LIST, FE_PART_SEND, FE_PARTS };
+
 typedef struct FeShared {
     // PPU.
     uint32_t in_head;  // bytes the game wrote
@@ -67,7 +71,8 @@ typedef struct FeShared {
     uint32_t why[FE_WHYS]; // how often they were drawn for each reason
     uint32_t empty_draws; // gx_draw_is_empty
     uint32_t away_lists;  // those of unseen_lists that are in the picture, but face away
-    uint32_t spu_pad[18 - FE_WHYS];
+    uint32_t parts[FE_PARTS]; // ticks at each part of the work (fespu.c), so far
+    uint32_t spu_pad[18 - FE_WHYS - FE_PARTS];
 } __attribute__((aligned(128))) FeShared;
 
 typedef struct FeRegion {
@@ -91,7 +96,7 @@ typedef struct FeBox {
     uint32_t matrices; // bit n: matrix 3n is used by some vertex; bits 21-30: fe_sort.h's hollow
     float center[3], half[3];
     uint32_t check;
-} FeBox;
+} __attribute__((aligned(16))) FeBox;
 
 // The directions that the triangles of a box's list face, for fe_facing.h. In the same places as the boxes.
 typedef struct FeFacing {
@@ -99,7 +104,7 @@ typedef struct FeFacing {
     float cosine, sine; // of the largest angle from there to a triangle's normal
     float least, most;  // how far the triangles' planes are from the box's center, along their normals
     uint32_t check;     // fe_facing_check: made for the box that is there
-} FeFacing;
+} __attribute__((aligned(16))) FeFacing;
 
 // The registers as the reader keeps them (fespu.c).
 #define FE_BP_SLOTS 272 // 256-271: the TEV registers 0xE0-0xE7 by their set, then register

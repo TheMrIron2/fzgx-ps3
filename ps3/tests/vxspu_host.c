@@ -19,6 +19,13 @@ void vxio_get(void* ls, uint32_t ea, uint32_t size)
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
 }
 
+void vxio_start(void* ls, uint32_t ea, uint32_t size)
+{
+    vxio_get(ls, ea, size);
+}
+
+void vxio_finish(void) {}
+
 void vxio_put(const void* ls, uint32_t ea, uint32_t size)
 {
     __atomic_thread_fence(__ATOMIC_RELEASE);

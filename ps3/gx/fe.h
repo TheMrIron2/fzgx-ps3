@@ -14,6 +14,8 @@ FeShared* fe_get(u8* ring, u32 size);
 // So far: register writes that the reader has read and passed on, and its waits in microseconds. False while it is off.
 bool fe_counts(u32* read, u32* kept, u32* idle_us);
 
+// The ticks of each part of its work, and the load to compare them with.
+bool fe_parts(u32 parts[FE_PARTS], u32* busy);
 // The lists called so far, those of them that had nothing in the picture, those of these that only faced away, and the draws left out by gx_draw_is_empty.
 bool fe_lists(u32* called, u32* unseen, u32* away, u32* empty_draws);
 bool fe_load(SpuLoad* out);

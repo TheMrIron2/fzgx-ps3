@@ -11,6 +11,71 @@
 #include "gx_regs.h"
 #include "vxspu_io.h"
 
+// The SPU has only whole, aligned loads and stores of 16 bytes: a byte costs as much as all of them.
+#ifdef __SPU__
+#include <spu_intrinsics.h>
+
+// The 8 bytes at p.
+static inline uint64_t load8(const uint8_t* p)
+{
+    const qword* q = (const qword*) ((uintptr_t) p & ~(uintptr_t) 15);
+    const int at = (int) ((uintptr_t) p & 15);
+
+    return si_to_ullong(si_or(si_shlqby(q[0], si_from_int(at)), si_rotqmby(q[1], si_from_int(at - 16))));
+}
+
+// Writes the 8 bytes; those after them, up to the next multiple of 16, are lost.
+static inline void store8(uint8_t* p, uint64_t v)
+{
+    qword* q = (qword*) ((uintptr_t) p & ~(uintptr_t) 15);
+    const int at = (int) ((uintptr_t) p & 15);
+    const qword bytes = si_from_ullong(v), right = si_from_int(-at);
+
+    q[0] = si_selb(q[0], si_rotqmby(bytes, right), si_rotqmby(si_il(-1), right));
+    if (at > 8) {
+        q[1] = si_shlqby(bytes, si_from_int(16 - at));
+    }
+}
+
+// Four words from anywhere to a multiple of 16 bytes.
+static inline void copy16(uint32_t* to, const uint8_t* p)
+{
+    const qword* q = (const qword*) ((uintptr_t) p & ~(uintptr_t) 15);
+    const int at = (int) ((uintptr_t) p & 15);
+
+    *(qword*) to = si_or(si_shlqby(q[0], si_from_int(at)), si_rotqmby(q[1], si_from_int(at - 16)));
+}
+
+// Which of the four words differ, the first in bit 3. Both are aligned.
+static inline uint32_t differ(const uint32_t* a, const uint32_t* b)
+{
+    return ~si_to_uint(si_gb(si_ceq(*(const qword*) a, *(const qword*) b))) & 15;
+}
+
+// For the parts of the work (FE_PART_*): counts down, but not while the reader waits.
+static uint32_t idled;
+static inline uint32_t part_now(void) { return spu_read_decrementer() + idled; }
+#else
+static inline uint64_t load8(const uint8_t* p)
+{
+    uint64_t v;
+
+    memcpy(&v, p, 8);
+    return v;
+}
+
+static inline void store8(uint8_t* p, uint64_t v) { memcpy(p, &v, 8); }
+static inline void copy16(uint32_t* to, const uint8_t* p) { memcpy(to, p, 16); }
+
+static inline uint32_t differ(const uint32_t* a, const uint32_t* b)
+{
+    return (a[0] != b[0]) << 3 | (a[1] != b[1]) << 2 | (a[2] != b[2]) << 1 | (a[3] != b[3]);
+}
+
+static uint32_t idled;
+static inline uint32_t part_now(void) { return idled; }
+#endif
+
 #define LINE 128u
 // A window on a stream or a display list. Every command but a draw's vertices fits.
 #define WIN (16u << 10)
@@ -99,8 +164,11 @@ static inline uint32_t least(uint32_t a, uint32_t b)
 // Each look at the shared lines takes them from the PPU's cache: not all the time.
 static void idle(void)
 {
+    const uint32_t from = part_now();
+
     load_end(&spu.load);
     vxio_wait_us(2);
+    idled += from - part_now();
     spu.idle_us += 2;
 }
 
@@ -157,6 +225,19 @@ static void put(const void* data, uint32_t n)
     }
 }
 
+// The first n of the bytes of v, at most 8.
+static inline void put8(uint64_t v, uint32_t n)
+{
+    const uint32_t at = out_pos - out_base;
+
+    if (OUT_WIN - at <= 8) {
+        put(&v, n);
+        return;
+    }
+    store8(out_buf + at, v);
+    out_pos += n;
+}
+
 // Registers.
 
 static inline void set_bit(uint32_t* map, uint32_t i)
@@ -177,9 +258,7 @@ static void send_cp(void)
 
             bits &= ~(0x80000000u >> b);
             if (cp_sent[i] != v) {
-                uint8_t c[6] = { OP_LOAD_CP, i, v >> 24, v >> 16, v >> 8, v };
-
-                put(c, 6);
+                put8((uint64_t) (OP_LOAD_CP << 8 | i) << 48 | (uint64_t) v << 16, 6);
                 cp_sent[i] = v;
                 spu.kept++;
             }
@@ -191,9 +270,8 @@ static void send_cp(void)
 static void send_xf_run(uint32_t first, uint32_t n)
 {
     uint32_t addr = first < XF_MEM_SIZE ? first : first - XF_MEM_SIZE + XF_REG_BASE, count = n - 1;
-    uint8_t c[5] = { OP_LOAD_XF, count >> 8, count, addr >> 8, addr };
 
-    put(c, 5);
+    put8((uint64_t) OP_LOAD_XF << 56 | (uint64_t) count << 40 | (uint64_t) addr << 24, 5);
     put(&xf_want[first], 4 * n);
     memcpy(&xf_sent[first], &xf_want[first], 4 * n);
     spu.kept++;
@@ -208,19 +286,16 @@ static void send_xf(void)
 
         xf_dirty[w] = 0;
         while (bits != 0) {
-            uint32_t b = __builtin_clz(bits), g = w * 32 + b, a = 4 * g, z = a + 4;
+            uint32_t b = __builtin_clz(bits), g = w * 32 + b, a = 4 * g, z = a + 4, words;
 
             bits &= ~(0x80000000u >> b);
             // Only the words that changed: a register beside them may cost the GP thread work.
-            while (a < z && xf_want[a] == xf_sent[a]) {
-                a++;
-            }
-            if (a == z) {
+            words = differ(&xf_want[a], &xf_sent[a]);
+            if (words == 0) {
                 continue;
             }
-            while (xf_want[z - 1] == xf_sent[z - 1]) {
-                z--;
-            }
+            a += (uint32_t) __builtin_clz(words) - 28;
+            z -= (uint32_t) __builtin_ctz(words);
             // A command with its 5 bytes is worth no more than the two words between runs.
             if (end != 0 && a - end < 2 && z - first <= 256 && (first < XF_MEM_SIZE) == (z <= XF_MEM_SIZE) &&
                 (a == end || first < XF_MEM_SIZE)) {
@@ -241,9 +316,7 @@ static void send_xf(void)
 
 static void send_bp_value(uint32_t reg, uint32_t v)
 {
-    uint8_t c[5] = { OP_LOAD_BP, reg, v >> 16, v >> 8, v };
-
-    put(c, 5);
+    put8((uint64_t) OP_LOAD_BP << 56 | (uint64_t) (reg << 24 | (v & 0xFFFFFF)) << 24, 5);
     spu.kept++;
 }
 
@@ -271,10 +344,13 @@ static void send_bp(void)
 static void send_registers(void)
 {
     if (any_dirty) {
+        const uint32_t from = part_now();
+
         any_dirty = 0;
         send_cp();
         send_xf();
         send_bp();
+        spu.parts[FE_PART_SEND] += from - part_now();
     }
 }
 
@@ -581,8 +657,14 @@ static void xf_words(uint32_t first, const uint8_t* p, uint32_t n)
 {
     uint32_t g;
 
-    view_known &= first + n <= XF_MEM_SIZE;
-    memcpy(&xf_want[first], p, 4 * n);
+    view_known &= first + n <= XF_MEM_SIZE + 0x1A || first > XF_MEM_SIZE + 0x26;
+    if (((first | n) & 3) == 0) {
+        for (g = 0; g < n; g += 4) {
+            copy16(&xf_want[first + g], p + 4 * g);
+        }
+    } else {
+        memcpy(&xf_want[first], p, 4 * n);
+    }
     for (g = first >> 2; g <= (first + n - 1) >> 2; g++) {
         set_bit(xf_dirty, g);
     }
@@ -683,7 +765,7 @@ static void read_stream(Src* s)
 {
     uint32_t have = s->end, start, end, at, n;
     int waited = 0;
-    uint32_t looks = 0;
+    uint32_t looks = 0, from;
 
     // What is read so far goes back to the game.
     read_shared();
@@ -721,6 +803,7 @@ static void read_stream(Src* s)
         load_begin();
         waited = 1;
     }
+    from = part_now();
     if (!waited) {
         publish();
     }
@@ -734,6 +817,7 @@ static void read_stream(Src* s)
     }
     s->start = start;
     s->end = end;
+    spu.parts[FE_PART_STREAM] += from - part_now();
 }
 
 static void read_list(Src* s)
@@ -801,15 +885,28 @@ static int only_draws(uint32_t ea, uint32_t size)
 }
 
 // Whether something was written to physical [paddr, paddr + size) after stamp, as far as one look can say.
-static int written_since(uint32_t paddr, uint32_t size, uint32_t stamp)
+typedef struct Pages {
+    uint32_t number[LINE / 4 + 4] __attribute__((aligned(128)));
+} Pages;
+
+static void pages_start(Pages* p, uint32_t paddr, uint32_t size)
 {
-    static uint32_t page[LINE / 4 + 4] __attribute__((aligned(128)));
-    uint32_t first = paddr >> 12, n = ((paddr + size - 1) >> 12) - first + 1, skip = first & 3, i;
+    const uint32_t first = paddr >> 12, n = ((paddr + size - 1) >> 12) - first + 1, skip = first & 3;
+
+    if (n <= LINE / 4) {
+        vxio_start(p->number, ppu.pages_ea + 4 * (first - skip), (4 * (skip + n) + 15) & ~15u);
+    }
+}
+
+// After pages_start with the same place, and vxio_finish.
+static int written_since(const Pages* p, uint32_t paddr, uint32_t size, uint32_t stamp)
+{
+    const uint32_t *page = p->number, first = paddr >> 12, n = ((paddr + size - 1) >> 12) - first + 1, skip = first & 3;
+    uint32_t i;
 
     if (n > LINE / 4) {
         return 1;
     }
-    vxio_get(page, ppu.pages_ea + 4 * (first - skip), (4 * (skip + n) + 15) & ~15u);
     for (i = skip; i < skip + n; i++) {
         if ((int32_t) (page[i] - stamp) > 0) {
             return 1;
@@ -817,6 +914,8 @@ static int written_since(uint32_t paddr, uint32_t size, uint32_t stamp)
     }
     return 0;
 }
+
+static FeFacing facing_line[2] __attribute__((aligned(128)));
 
 // The box of a list, as it says for the registers as they are; NULL: none. box_holds then has to say that it is whole and still right.
 static const FeBox* find_box(uint32_t paddr, uint32_t size)
@@ -828,7 +927,12 @@ static const FeBox* find_box(uint32_t paddr, uint32_t size)
     if (ppu.boxes_ea == 0 || size == 0) {
         return NULL;
     }
-    vxio_get(line, ppu.boxes_ea + fe_box_slot(paddr, size) * LINE, LINE);
+    // The facings too, for away: a second trip would take as long as this one.
+    vxio_start(line, ppu.boxes_ea + fe_box_slot(paddr, size) * LINE, LINE);
+    if (ppu.facings_ea != 0) {
+        vxio_start(facing_line, ppu.facings_ea + fe_box_slot(paddr, size) * (uint32_t) sizeof(facing_line), sizeof(facing_line));
+    }
+    vxio_finish();
     if (b->paddr != paddr || b->size != size) {
         b++;
         if (b->paddr != paddr || b->size != size) {
@@ -852,23 +956,33 @@ static const FeBox* find_box(uint32_t paddr, uint32_t size)
 // The game says that it wrote before it writes the call.
 static int box_holds(const FeBox* b)
 {
-    return (b->matrices & FE_BOX_MATRICES) != 0 && b->check == fe_box_check(b) && !written_since(b->paddr, b->size, b->stamp) &&
-           !(b->base != 0 && written_since(b->read_at, b->read_size, b->stamp));
+    static Pages list, array;
+
+    if ((b->matrices & FE_BOX_MATRICES) == 0 || b->check != fe_box_check(b)) {
+        return 0;
+    }
+    pages_start(&list, b->paddr, b->size);
+    if (b->base != 0) {
+        pages_start(&array, b->read_at, b->read_size);
+    }
+    vxio_finish();
+    return !written_since(&list, b->paddr, b->size, b->stamp) &&
+           !(b->base != 0 && written_since(&array, b->read_at, b->read_size, b->stamp));
 }
 
 // Whether all that is in the box, which find_box gave, faces away.
-static int away(const FeBox* b, uint32_t paddr, uint32_t size)
+static int away(const FeBox* b)
 {
-    static FeFacing line[2] __attribute__((aligned(128)));
+    const FeFacing* const line = facing_line;
     const uint32_t cull = (bp_want[0x00] >> 14) & 3, one = b->matrices & FE_BOX_MATRICES;
     const FeFacing* f = line;
+    float center[4] __attribute__((aligned(16)));
     uint32_t row, second;
 
     // With more matrices the parts turn on their own.
     if (ppu.facings_ea == 0 || cull == 0 || cull == 3 || one == 0 || (one & (one - 1)) != 0) {
         return 0;
     }
-    vxio_get(line, ppu.facings_ea + fe_box_slot(paddr, size) * (uint32_t) sizeof(line), sizeof(line));
     // Which of the line's two: the one that was made for this box.
     second = fe_facing_check(&line[1], b->check) == line[1].check;
     if (!second && fe_facing_check(&line[0], b->check) != line[0].check) {
@@ -876,23 +990,29 @@ static int away(const FeBox* b, uint32_t paddr, uint32_t size)
     }
     f += second;
     row = one == FE_BOX_ANY_MATRIX ? xf_want[XF_MEM_SIZE + 0x18] & 0x3F : 3 * (31 - __builtin_clz(one));
-    return fe_away(f, b->center, &xf_want[4 * row], &xf_want[XF_MEM_SIZE], cull);
+    memcpy(center, b->center, sizeof(b->center));
+    center[3] = 0.0f;
+    return fe_away(f, center, &xf_want[4 * row], &xf_want[XF_MEM_SIZE], cull);
 }
 
 // Whether what is in the box has nothing in the picture.
 static int unseen(const FeBox* b)
 {
-    uint32_t left, out = (1u << FE_SIDES) - 1;
+    float center[4] __attribute__((aligned(16))), half[4] __attribute__((aligned(16)));
+    uint32_t left, out = ~0u;
 
     if (!view_known) {
         fe_view(&view, &xf_want[XF_MEM_SIZE], bp_want[BP_SCISSOR_0], bp_want[BP_SCISSOR_1]);
         view_known = 1;
     }
+    memcpy(center, b->center, sizeof(b->center));
+    memcpy(half, b->half, sizeof(b->half));
+    center[3] = half[3] = 0.0f;
     for (left = b->matrices & FE_BOX_MATRICES; left != 0 && out != 0; left &= left - 1) {
         uint32_t bit = 31 - __builtin_clz(left & -left);
         uint32_t row = bit == 31 ? xf_want[XF_MEM_SIZE + 0x18] & 0x3F : 3 * bit;
 
-        out &= fe_outside(&view, b->center, b->half, &xf_want[4 * row]);
+        out &= fe_outside(&view, center, half, &xf_want[4 * row]);
     }
     return out != 0;
 }
@@ -903,9 +1023,8 @@ static void call_list(const uint8_t* command)
 {
     uint32_t ea = translate(be32(command + 1)), size = be32(command + 5);
     const FeBox* b;
-    int holds = -1; // not asked yet
-    int out, back;
-    uint32_t ask = 0;
+    int holds = 0, out, back, draws;
+    uint32_t ask = 0, from, to;
     uint8_t c[9];
 
     memcpy(c, command, 9);
@@ -915,10 +1034,16 @@ static void call_list(const uint8_t* command)
     }
     wait_copies();
     spu.lists++;
+    from = part_now();
     b = find_box(be32(c + 1), size);
     out = b != NULL && ppu.unseen != FE_UNSEEN_DRAW && unseen(b);
-    back = !out && b != NULL && ppu.unseen != FE_UNSEEN_DRAW && away(b, be32(c + 1), size);
-    if ((out || back) && (holds = box_holds(b))) {
+    back = !out && b != NULL && ppu.unseen != FE_UNSEEN_DRAW && away(b);
+    to = part_now();
+    spu.parts[FE_PART_TEST] += from - to;
+    holds = b != NULL && box_holds(b);
+    from = part_now();
+    spu.parts[FE_PART_HOLDS] += to - from;
+    if ((out || back) && holds) {
         spu.unseen_lists++;
         spu.away_lists += back;
         if (ppu.unseen == FE_UNSEEN_DROP) {
@@ -928,10 +1053,11 @@ static void call_list(const uint8_t* command)
         send_registers();
         put("\x79", 1);
     }
-    if (only_draws(ea, size)) {
-        if (b != NULL && ppu.sort && solid() && !(holds < 0 ? box_holds(b) : holds)) {
-            b = NULL;
-        }
+    // Only lists of draws have a box (backend.c).
+    draws = holds || only_draws(ea, size);
+    spu.parts[FE_PART_LIST] += from - part_now();
+    if (draws) {
+        b = holds ? b : NULL;
         if (hold(c, b, &ask)) {
             return;
         }
@@ -1018,7 +1144,30 @@ static void run(Src* s)
     uint32_t n, i;
 
     while ((p = peek(s, 1)) != NULL) {
-        uint32_t op = p[0];
+        uint32_t op;
+
+        // Most of the stream: registers, one after the other, as far as buf has them.
+        for (n = s->pos; s->end - n >= 8; ) {
+            const uint64_t w = load8(s->buf + (n - s->start));
+
+            op = (uint32_t) (w >> 56);
+            if (op == OP_LOAD_BP) {
+                bp_write((uint32_t) (w >> 24));
+                n += 5;
+            } else if (op == OP_LOAD_CP) {
+                cp_write((uint32_t) (w >> 48) & 0xFF, (uint32_t) (w >> 16));
+                n += 6;
+            } else if (op == OP_NOP) {
+                n++;
+            } else {
+                break;
+            }
+        }
+        if (n != s->pos) {
+            s->pos = n;
+            continue;
+        }
+        op = p[0];
 
         if (op & OP_DRAW) {
             if ((p = peek(s, 3)) == NULL || !draw(s, p)) {

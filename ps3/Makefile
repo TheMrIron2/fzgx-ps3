@@ -207,7 +207,8 @@ SPU_CFLAGS := -O2 -Wall -ffunction-sections -fdata-sections -I$(PS3DEV)/spu/incl
 spu: $(BUILD)/spu/ax_spu.elf $(BUILD)/spu/vx_spu.elf $(BUILD)/spu/fe_spu.elf $(BUILD)/spu/tex_spu.elf $(BUILD)/spu/smooth_spu.elf
 $(BUILD)/spu/ax_spu.elf: audio/ax_spu.c audio/spu_io_cell.c gx/spu_load.h $(wildcard audio/*.h) gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
 $(BUILD)/spu/vx_spu.elf: gx/spu_load.h gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h gx/vtx_step.h gx/vxspu_io.h
-$(BUILD)/spu/fe_spu.elf: gx/spu_load.h gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
+$(BUILD)/spu/fe_spu.elf: gx/spu_load.h gx/fespu.c gx/vxspu_cell.c $(wildcard gx/fe_*.h) gx/gx_regs.h gx/vxspu_io.h
+$(BUILD)/spu/fe_spu.elf: SPU_CFLAGS += -O3
 # The game's decoder, as it is, for the time between two pictures.
 JPEG_SPU_SRCS := gx/jpegspu.c gx/vxspu_cell.c gx/jpeg_shared.h gx/vxspu_io.h $(addprefix $(DECOMP)/src/dol/thp/,THPDec.c THPDec_draw.c THPBits.c)
 $(BUILD)/spu/tex_spu.elf: $(BUILD)/spu/texspu.o $(BUILD)/spu/texblock.o $(JPEG_SPU_SRCS)
