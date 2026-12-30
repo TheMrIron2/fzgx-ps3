@@ -151,6 +151,22 @@ static struct Kept {
 static u32 kept_used;
 volatile u32 ps3_dvd_reads, ps3_dvd_kb;
 
+// Without a buffer, newlib's fread hands a read to the system as it is. With one, all of it goes through that buffer, block by
+// block: a call to the system and a copy for each (docs/PSL1GHT-fixes.md, 25).
+static FILE* open_direct(const char* path)
+{
+    FILE* f = fopen(path, "rb");
+    struct stat st;
+
+    if (f != NULL) {
+        setvbuf(f, NULL, _IONBF, 0);
+        if (fstat(fileno(f), &st) == 0) {
+            OSReport("dvd: %s has blocks of %d bytes\n", path, (int) st.st_blksize);
+        }
+    }
+    return f;
+}
+
 static bool disk_read(u64 at, u8* out, u32 n, size_t* got)
 {
     if (fseek(disc.image, (long) at, SEEK_SET) != 0) {
@@ -279,7 +295,7 @@ static bool folder_read(u32 entry, u32 offset, void* dst, u32 length)
             fclose(disc.open_file);
         }
         disc.open_entry = 0;
-        disc.open_file = entry_path(entry, path, sizeof(path)) ? fopen(path, "rb") : NULL;
+        disc.open_file = entry_path(entry, path, sizeof(path)) ? open_direct(path) : NULL;
         if (disc.open_file == NULL) {
             OSReport("dvd: cannot open %s\n", path);
             return false;
@@ -343,7 +359,7 @@ static bool open_image(const char* path, u8* header)
     u8 magic[8];
     u32 fst_offset;
 
-    disc.image = fopen(path, "rb");
+    disc.image = open_direct(path);
     if (disc.image == NULL || fread(magic, 1, sizeof(magic), disc.image) != sizeof(magic)) {
         return false;
     }
@@ -753,6 +769,8 @@ static s32 read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset, cons
 // Reads in request order, so the callbacks keep that order too.
 static void reader_main(void* arg)
 {
+    // Not before the game: what it reads in a race or a menu would cost pictures.
+    ps_thread_set_priority(PS_PRIORITY_GAME);
     for (;;) {
         Request* r;
         s32 result;

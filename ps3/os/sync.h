@@ -34,6 +34,7 @@ void ps_thread_exit(void) __attribute__((noreturn));
 const char* ps_thread_name(void);
 // The calling thread's lv2 priority (lower runs first; ps_thread_start gives 1001, the main thread has 1100).
 // Returns 0, or an error code; nothing on the host.
+#define PS_PRIORITY_GAME 1100 // of the game's own threads, which run after the port's (1001)
 int ps_thread_set_priority(int priority);
 
 #endif
