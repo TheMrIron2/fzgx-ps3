@@ -123,6 +123,12 @@ $(BUILD)/ds3.bin: $(ROOT)/tools/pad_picture.py pad/ds3/pad.png pad/ds3/lit.png
 	python3 $< pack $@ $(filter %.png,$^)
 $(BUILD)/ps3/pad/ds3.o: $(BUILD)/ds3.bin
 $(BUILD)/ps3/pad/ds3.o: CFLAGS += -DDS3_BIN='"$(BUILD)/ds3.bin"'
+# The signs that say PlayStation.
+$(BUILD)/signs.bin: $(ROOT)/tools/signs.py $(patsubst %,os/signs/%.png,blue red strip label)
+	@mkdir -p $(@D)
+	python3 $< pack $@ $(filter %.png,$^)
+$(BUILD)/ps3/os/signs.o: $(BUILD)/signs.bin
+$(BUILD)/ps3/os/signs.o: CFLAGS += -DSIGNS_BIN='"$(BUILD)/signs.bin"'
 
 # The game's REL modules. Each has entry points of its own. tools/layout.py gives each one's variables sections of its own,
 # so that os/module.c can give them their first values each time that the game loads the module.

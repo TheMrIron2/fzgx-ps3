@@ -403,6 +403,13 @@ u32 fn_80071470(struct fn_80071470_Arg0 *arg0, u32 arg1) {
     return ((u32)arg0 + arg0->unk_8[arg1].unk_0);
 }
 
+#ifdef TARGET_PS3 /* PlayStation signs instead of the GameCube's: ps3/os/signs.c */
+extern void ps3_signs(s32 *file);
+#define SIGNS(file) ps3_signs(file);
+#else
+#define SIGNS(file)
+#endif
+
 struct AvTextureList *fn_80071484(const char *path) {
     s32 size;
     struct AvTextureList *list;
@@ -426,6 +433,7 @@ struct AvTextureList *fn_80071484(const char *path) {
     ((s32 (*)(s32, void *, s32, s32))(lbl_801A6D18))(handle, file, size, 0);
     ((s32 (*)(s32))(lbl_801A6D14))(handle);
     ((s32 (*)(s32))(lbl_801A6D10))(handle);
+    SIGNS(file)
     list->count = *file;
     list->entries = file + 1;
     list->file = file;
@@ -449,6 +457,7 @@ struct AvTextureList *fn_800715A0(u32 address, u32 size) {
     ARStartDMA(1, file, address, size);
     while (ARGetDMAStatus() != 0) {
     }
+    SIGNS(file)
     list->count = *file;
     list->entries = file + 1;
     list->file = file;
@@ -466,6 +475,7 @@ struct AvTextureList *fn_80071678(s32 *file, struct AvTextureList *list) {
         }
         allocated = 1;
     }
+    SIGNS(file)
     list->count = *file;
     list->entries = file + 1;
     list->file = file;
