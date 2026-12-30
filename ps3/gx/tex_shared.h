@@ -15,7 +15,8 @@ typedef struct TexShared {
     uint32_t left, number;
     uint32_t leave; // the programs end
     uint32_t jpeg;  // a JpegShared: worker 0 decodes the video's pictures too; 0: none
-    uint32_t atomic_pad[28];
+    uint32_t lists; // a ListShared: display lists to convert, after the textures; 0: none
+    uint32_t atomic_pad[27];
 
     // PPU, while no block is left.
     TexJob job __attribute__((aligned(128)));

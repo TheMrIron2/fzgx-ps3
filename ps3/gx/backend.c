@@ -21,6 +21,7 @@
 #include "fe_sort.h"
 #include "fpgen.h"
 #include "jets.h"
+#include "listjob.h"
 #include "rsxdev.h"
 #include "tevgen.h"
 #include "texdec.h"
@@ -3121,75 +3122,6 @@ static u32 prim_family(int prim)
     return prim <= GP_TRIANGLE_FAN ? DEV_PRIM_TRIANGLES : prim == GP_POINTS ? DEV_PRIM_POINTS : DEV_PRIM_LINES;
 }
 
-// Indices of count vertices of GX primitive prim in its family.
-static u32 index_count(int prim, u32 count)
-{
-    switch (prim) {
-    case GP_QUADS:
-    case GP_QUADS2:
-        return count / 4 * 6;
-    case GP_TRIANGLES:
-        return count / 3 * 3;
-    case GP_TRIANGLE_STRIP:
-    case GP_TRIANGLE_FAN:
-        return count >= 3 ? 3 * (count - 2) : 0;
-    case GP_LINES:
-        return count / 2 * 2;
-    case GP_LINE_STRIP:
-        return count >= 2 ? 2 * (count - 1) : 0;
-    default:
-        return count;
-    }
-}
-
-// The triangles as the RSX splits quads, strips and fans: each keeps the facing it had.
-static void put_indices(u16* d, int prim, u32 b, u32 count)
-{
-    u32 i, n;
-
-    switch (prim) {
-    case GP_QUADS:
-    case GP_QUADS2:
-        for (i = 0; i + 3 < count; i += 4, d += 6) {
-            d[0] = (u16) (b + i);
-            d[1] = (u16) (b + i + 1);
-            d[2] = (u16) (b + i + 2);
-            d[3] = (u16) (b + i);
-            d[4] = (u16) (b + i + 2);
-            d[5] = (u16) (b + i + 3);
-        }
-        break;
-    case GP_TRIANGLE_STRIP:
-        // Odd triangles swap their first two vertices.
-        for (i = 0; i + 2 < count; i++, d += 3) {
-            d[0] = (u16) (b + i + (i & 1));
-            d[1] = (u16) (b + i + 1 - (i & 1));
-            d[2] = (u16) (b + i + 2);
-        }
-        break;
-    case GP_TRIANGLE_FAN:
-        for (i = 1; i + 1 < count; i++, d += 3) {
-            d[0] = (u16) b;
-            d[1] = (u16) (b + i);
-            d[2] = (u16) (b + i + 1);
-        }
-        break;
-    case GP_LINE_STRIP:
-        for (i = 0; i + 1 < count; i++, d += 2) {
-            d[0] = (u16) (b + i);
-            d[1] = (u16) (b + i + 1);
-        }
-        break;
-    default:
-        // Triangles, lines and points in order, whole primitives only.
-        n = index_count(prim, count);
-        for (i = 0; i < n; i++) {
-            d[i] = (u16) (b + i);
-        }
-        break;
-    }
-}
-
 #ifdef GX_ATTRIB_CHECK
 // Check build (host): after each bind the device's registers must hold what the old per-slot dev_attrib calls set.
 static void attrib_check(const VtxLayout* l, u32 io)
@@ -3927,7 +3859,7 @@ static bool batch_add(const GpState* s, int prim, u32 count, const u8* data, u32
         stats.dropped_draws++;
         return true;
     }
-    put_indices(batch_idx + batch.nidx, prim, first, count);
+    list_put_indices(batch_idx + batch.nidx, prim, first, count);
     batch.verts = verts;
     batch.nidx = total;
     return true;
@@ -4521,7 +4453,7 @@ static void cut_setup(const GpState* s, const VtxLayout* l)
 static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
 {
     const VtxLayout* l;
-    u32 family = prim_family(prim), nidx = index_count(prim, count);
+    u32 family = prim_family(prim), nidx = list_index_count(prim, count);
     uint64_t t0 = draw_timed(), t = t0;
 
     stats.draws++;
@@ -4594,6 +4526,7 @@ typedef struct VcEntry {
     bool cached;
     u8 vat, prim;
     u8 quads; // how many vc_quads has of the list
+    bool pending; // the SPUs still convert it
     // The arrays the vertices were converted with (the rest of that state is in its VcKey).
     u16 arrays;
     u32 base[VTX_ARRAYS];
@@ -4706,6 +4639,9 @@ static bool vc_evict_oldest(void)
     VcEntry* e = &vc_entries[vc_order[vc_order_first]];
     const bool busy = rsx_reads(e->frame);
 
+    if (e->pending) {
+        list_drain();
+    }
     vc_order_first = (vc_order_first + 1) % VC_ENTRIES;
     vc_order_count--;
     vc_release(e);
@@ -4904,209 +4840,143 @@ static bool vc_current(VcEntry* e)
     return true;
 }
 
-// Converts the n list draws in vc_draws into vc_stage: the vertices, then at *idx_at the indices. Their sizes,
-// or false when an array maps to nothing.
-static bool vc_convert(GpState* s, const VtxLayout* l, u32 n, u32* nverts, u32* nidx, u32* idx_at, u32* bytes)
+// The sizes of the n list draws in vc_draws as converted: the vertices, then at *idx_at the indices. False: too large.
+static bool vc_measure(const VtxLayout* l, u32 n, u32* nverts, u32* nidx, u32* idx_at, u32* bytes)
 {
     u32 v = 0, x = 0, i, at;
 
     for (i = 0; i < n; i++) {
         v += vc_draws[i].count;
-        x += index_count(vc_draws[i].prim, vc_draws[i].count);
+        x += list_index_count(vc_draws[i].prim, vc_draws[i].count);
     }
     at = (v * l->out_size + 15) & ~15u;
     *nverts = v;
     *nidx = x;
     *idx_at = at;
     *bytes = at + ((x * 2 + 15) & ~15u);
-    if (v > BATCH_VERTICES || *bytes > VC_STAGE) {
-        return false;
-    }
+    return v <= BATCH_VERTICES && *bytes <= VC_STAGE;
+}
+
+// Converts them into vc_stage. False when an array maps to nothing.
+static bool vc_convert(GpState* s, const VtxLayout* l, u32 n, u32 at, u32 bytes)
+{
+    u32 v = 0, x = 0, i;
+
     // The padding too, so a check build compares equal bytes.
-    memset(vc_stage, 0, *bytes);
-    v = 0;
-    x = 0;
+    memset(vc_stage, 0, bytes);
     for (i = 0; i < n; i++) {
         const GpListDraw* d = &vc_draws[i];
 
         if (!vtx_convert(l, s, d->data, d->count, vc_stage + v * l->out_size)) {
             return false;
         }
-        put_indices((u16*) (vc_stage + at) + x, d->prim, v, d->count);
+        list_put_indices((u16*) (vc_stage + at) + x, d->prim, v, d->count);
         v += d->count;
-        x += index_count(d->prim, d->count);
+        x += list_index_count(d->prim, d->count);
     }
     return true;
 }
 
-// VcEntry's col_one of converted vertices. A channel without a colour of its own takes the first, or else white, as the
-// vertex programs do (xfgen.c).
-static u32 colours_one(const VtxLayout* l, const u8* verts, u32 count)
+// VcEntry's col_one of the n list draws in vc_draws, whose vertices may not be converted yet. A channel without a colour of its
+// own takes the first, or else white, as the vertex programs do (xfgen.c).
+static u32 colours_one(const GpState* s, const VtxLayout* l, u32 n)
 {
-    u32 one[2] = { 1, 1 }, i, j;
+    u32 one[2] = { 1, 1 }, i, j, v;
 
     for (j = 0; j < 2; j++) {
-        if ((l->attrs >> (VA_COL0 + j)) & 1) {
-            const u8* alpha = verts + l->attr[VA_COL0 + j].offset + 3;
+        const VtxStep* st = NULL;
 
-            for (i = 0; i < count && *alpha == 255; i++) {
-                alpha += l->out_size;
+        if (!((l->attrs >> (VA_COL0 + j)) & 1)) {
+            one[j] = j == 0 || one[0];
+            continue;
+        }
+        for (i = 0; i < l->nsteps; i++) {
+            if (l->step[i].op >= VTX_OP_RGB565 && l->step[i].op <= VTX_OP_RGBA8 && l->step[i].dst == l->attr[VA_COL0 + j].offset) {
+                st = &l->step[i];
             }
-            one[j] = i == count;
-        } else if (j == 1) {
-            one[1] = one[0];
+        }
+        // The others have no alpha.
+        if (st == NULL || st->op < VTX_OP_RGBA4) {
+            continue;
+        }
+        for (i = 0; i < n && one[j]; i++) {
+            const u8* p = vc_draws[i].data + st->src;
+
+            for (v = 0; v < vc_draws[i].count && one[j]; v++, p += l->in_size) {
+                const u8* c = p;
+
+                if (st->array != 0xFF) {
+                    c = (const u8*) OSPhysicalToCached(s->array_base[st->array]) +
+                        (st->idx16 ? vtx_be16(p) : p[0]) * s->array_stride[st->array] + st->elem_off;
+                }
+                one[j] = st->op == VTX_OP_RGBA4   ? (c[1] & 0xF) == 0xF :
+                         st->op == VTX_OP_RGBA6 ? (c[2] & 0x3F) == 0x3F : c[3] == 0xFF;
+            }
         }
     }
     return one[0] | one[1] << 1;
 }
 
-// The distance of p from the triangle abc, squared (the nearest point is a corner, on a side, or inside).
-static float off_triangle(const float p[3], const float a[3], const float b[3], const float c[3])
-{
-    const float* at[3] = { a, b, c };
-    float n[3], e[3][3], best = 1e30f, nn = 0.0f, d = 0.0f;
-    int i, k, inside = 1;
-
-    for (i = 0; i < 3; i++) {
-        for (k = 0; k < 3; k++) {
-            e[i][k] = at[(i + 1) % 3][k] - at[i][k];
-        }
-    }
-    for (k = 0; k < 3; k++) {
-        n[k] = e[0][(k + 1) % 3] * e[1][(k + 2) % 3] - e[0][(k + 2) % 3] * e[1][(k + 1) % 3];
-        nn += n[k] * n[k];
-        d += n[k] * (p[k] - a[k]);
-    }
-    for (i = 0; i < 3; i++) {
-        float ee = 0.0f, t = 0.0f, side = 0.0f, dd = 0.0f;
-
-        for (k = 0; k < 3; k++) {
-            const float q = p[k] - at[i][k], x = n[(k + 1) % 3] * e[i][(k + 2) % 3] - n[(k + 2) % 3] * e[i][(k + 1) % 3];
-
-            ee += e[i][k] * e[i][k];
-            t += q * e[i][k];
-            side += q * x;
-        }
-        inside = inside && side >= 0.0f;
-        t = ee > 0.0f ? t / ee : 0.0f;
-        t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
-        for (k = 0; k < 3; k++) {
-            const float q = p[k] - at[i][k] - t * e[i][k];
-
-            dd += q * q;
-        }
-        best = dd < best ? dd : best;
-    }
-    return inside && nn > 0.0f && d * d / nn < best ? d * d / nn : best;
-}
-
-// How near a triangle of e comes to the middle of its box, for fe_sort.h: 0 to 1023 of 1024 parts of the longest side's half.
-static u32 vc_hollow(const VtxLayout* l, const VcEntry* e, const u8* verts, const FeBox* b, u32 count, u32 type)
-{
-    const u16* idx = (const u16*) (verts + e->idx_at);
-    const float longest = b->half[0] > b->half[1] ? b->half[0] : b->half[1], half = b->half[2] > longest ? b->half[2] : longest;
-    float best = half * half;
-    u32 i, j, k;
-
-    for (i = 0; i + 3 <= e->nidx && best > 0.0f; i += 3) {
-        float p[3][3] = { { 0 } }, d;
-
-        for (j = 0; j < 3; j++) {
-            const u8* at = verts + idx[i + j] * l->out_size + l->attr[VA_POS].offset;
-
-            for (k = 0; k < 3 && k < (l->pos3 ? 3u : 2u) && k < count; k++) {
-                p[j][k] = (type == VTX_F32 ? ((const float*) at)[k] : (float) ((const s16*) at)[k]) * l->dq[0];
-            }
-        }
-        d = off_triangle(b->center, p[0], p[1], p[2]);
-        best = d < best ? d : best;
-    }
-    return half > 0.0f ? (u32) (sqrtf(best) / half * 1023.0f) & FE_BOX_HOLLOW_MASK : 0;
-}
-
-// The most vertices of a list that vc_facing looks at.
-#define FACING_VERTICES 4096
-
-// The directions that the triangles of e face; NULL: too many, or not known.
-static const FeFacing* vc_facing(const VtxLayout* l, const VcEntry* e, const u8* verts, const FeBox* b, u32 count, u32 type)
-{
-    static float at[FACING_VERTICES][3];
-    static FeFacing f;
-    const u16* idx = (const u16*) (verts + e->idx_at);
-    u32 i, k;
-
-    if (e->nverts > FACING_VERTICES) {
-        return NULL;
-    }
-    for (i = 0; i < e->nverts; i++) {
-        const u8* p = verts + i * l->out_size + l->attr[VA_POS].offset;
-
-        for (k = 0; k < 3; k++) {
-            at[i][k] = k >= (l->pos3 ? 3u : 2u) || k >= count ? 0.0f :
-                       (type == VTX_F32 ? ((const float*) p)[k] : (float) ((const s16*) p)[k]) * l->dq[0];
-        }
-    }
-    return fe_facing(&f, at[0], idx, e->nidx, b->center) ? &f : NULL;
-}
-
 // The box of e's positions, for the command reader: with it, a list with nothing in the picture does not come here.
-static void vc_put_box(const GpState* s, const VtxLayout* l, const VcEntry* e, const u8* verts)
+static void vc_put_box(FeBox* b, const ListLook* look)
 {
-    const u32 count = l->attr[VA_POS].count, type = l->attr[VA_POS].type;
-    float lo[3] = { 0 }, hi[3] = { 0 };
-    FeBox b = { e->paddr, e->size };
-    const FeFacing* facing = NULL;
-    const u8* const all = verts;
-    u32 i, k;
+    u32 k;
 
-    // Lines and points are wider than their positions.
-    if (e->family != DEV_PRIM_TRIANGLES || (type != VTX_F32 && type != VTX_S16)) {
+    if (!(look->has & LIST_HAS_BOX)) {
         return;
     }
-    for (i = 0; i < e->nverts; i++, verts += l->out_size) {
-        const u8* at = verts + l->attr[VA_POS].offset;
-
-        for (k = 0; k < 3 && k < (l->pos3 ? 3u : 2u) && k < count; k++) {
-            float v = (type == VTX_F32 ? ((const float*) at)[k] : (float) ((const s16*) at)[k]) * l->dq[0];
-
-            lo[k] = i == 0 || v < lo[k] ? v : lo[k];
-            hi[k] = i == 0 || v > hi[k] ? v : hi[k];
-        }
-        if (s->vcd_lo & 1) {
-            u32 row = verts[l->attr[VA_MIDX_A].offset] & 0x3F;
-
-            if (row % 3 != 0) {
-                return;
-            }
-            b.matrices |= 1u << (row / 3);
-        }
-    }
-    if (!(s->vcd_lo & 1)) {
-        b.matrices = FE_BOX_ANY_MATRIX;
-    }
+    b->matrices = look->matrices;
     for (k = 0; k < 3; k++) {
-        b.center[k] = (lo[k] + hi[k]) * 0.5f;
-        // A little more than the rounding of the two.
-        b.half[k] = (hi[k] - lo[k]) * 0.500001f + fabsf(b.center[k]) * 1e-6f;
+        b->center[k] = look->center[k];
+        b->half[k] = look->half[k];
     }
-    // With more matrices each part has a middle of its own.
-    if ((b.matrices & (b.matrices - 1)) == 0) {
-        b.matrices |= vc_hollow(l, e, all, &b, count, type) << FE_BOX_HOLLOW_SHIFT;
-        facing = vc_facing(l, e, all, &b, count, type);
-    }
-    b.format = fe_format(s->vcd_lo, s->vcd_hi, s->vat_a[e->vat], s->vat_b[e->vat], s->vat_c[e->vat]);
-    b.stride_vat = e->vat;
+    fe_put_box(b, (look->has & LIST_HAS_FACING) ? &look->facing : NULL);
+}
+
+// The box of e but for its place. False when it gets none.
+static bool vc_begin_box(const GpState* s, const VcEntry* e, FeBox* b)
+{
+    memset(b, 0, sizeof(*b));
+    b->paddr = e->paddr;
+    b->size = e->size;
+    b->format = fe_format(s->vcd_lo, s->vcd_hi, s->vat_a[e->vat], s->vat_b[e->vat], s->vat_c[e->vat]);
+    b->stride_vat = e->vat;
     if (e->arrays & 1) {
-        if (e->base[0] == 0) {
-            return;
-        }
-        b.base = e->base[0];
-        b.stride_vat |= s->array_stride[0] << 3;
-        b.read_at = e->read_at[0];
-        b.read_size = e->read_len[0];
+        b->base = e->base[0];
+        b->stride_vat |= s->array_stride[0] << 3;
+        b->read_at = e->read_at[0];
+        b->read_size = e->read_len[0];
     }
-    b.stamp = e->stamp;
-    fe_put_box(&b, facing);
+    b->stamp = e->stamp;
+    // Lines and points are wider than their positions.
+    return e->family == DEV_PRIM_TRIANGLES && (!(e->arrays & 1) || e->base[0] != 0);
+}
+
+// The lists that the SPUs convert, in the order they were asked for: more than can be unfinished at one time.
+static struct {
+    FeBox box;
+    u32 entry;
+} vc_asked[2 * LIST_JOBS];
+static u32 vc_nasked;
+
+static void vc_finished(u32 tag, const ListLook* look)
+{
+    VcEntry* e = &vc_entries[vc_asked[tag].entry];
+
+    e->pending = false;
+    if (look != NULL) {
+        vc_put_box(&vc_asked[tag].box, look);
+    } else if (e->linked) {
+        // The game wrote to it meanwhile.
+        vc_drop(e);
+    }
+}
+
+// Before the RSX goes on.
+static void vc_drain(void)
+{
+    list_drain();
+    vx_drain();
 }
 
 // A new entry for the list: cached when it holds only draws of one VAT and family that fit; NULL when its arrays
@@ -5119,6 +4989,9 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
     const u32* m;
     VcEntry* e = vc_new(paddr, size);
     VcKey* c;
+    ListShape shape;
+    FeBox box;
+    bool spu, looks;
 
     if (e == NULL) {
         return NULL;
@@ -5141,14 +5014,16 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
     if (!(l->attrs & (1u << VA_POS))) {
         return e;
     }
-    if (!vc_convert(s, l, n, &nverts, &nidx, &idx_at, &bytes)) {
-        if (nverts > BATCH_VERTICES || bytes > VC_STAGE) {
-            return e;
-        }
+    if (!vc_measure(l, n, &nverts, &nidx, &idx_at, &bytes) || nidx == 0) {
+        return e;
+    }
+    // The smallest are done sooner than asked for, and cut_write wants their quads now.
+    spu = nverts > 8 && list_job_takes(l, size, nverts, bytes);
+    if (!spu && !vc_convert(s, l, n, idx_at, bytes)) {
         vc_release(e);
         return NULL;
     }
-    if (nidx == 0 || !vc_alloc(bytes, &off)) {
+    if (!vc_alloc(bytes, &off)) {
         return e;
     }
     for (k = 0; k < VTX_ARRAYS; k++) {
@@ -5167,8 +5042,7 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
             e->read_len[k] = (hi[k] - lo[k]) * s->array_stride[k] + l->extent[k];
         }
     }
-    dev_write_local((u8*) vc_mem + off, vc_stage, bytes);
-    e->col_one = colours_one(l, vc_stage, nverts);
+    e->col_one = colours_one(s, l, n);
     e->cached = true;
     vc_nuncached--;
     e->vat = vc_draws[0].vat;
@@ -5189,7 +5063,19 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
     e->ndraws = n;
     e->nverts = nverts;
     vc_order[(vc_order_first + vc_order_count++) % VC_ENTRIES] = (s32) (e - vc_entries);
-    vc_put_box(s, l, e, vc_stage);
+    if (spu) {
+        const u32 tag = vc_nasked++ % (2 * LIST_JOBS);
+
+        looks = vc_begin_box(s, e, &vc_asked[tag].box);
+        vc_asked[tag].entry = (u32) (e - vc_entries);
+        e->pending = true;
+        list_job(l, s, list, size, (u8*) vc_mem + off, bytes, idx_at, nverts, nidx, looks, tag, vc_finished);
+        return e;
+    }
+    dev_write_local((u8*) vc_mem + off, vc_stage, bytes);
+    if (vc_begin_box(s, e, &box) && list_shape(l, &shape)) {
+        vc_put_box(&box, list_look_here(&shape, vc_stage, nverts, (const u16*) (vc_stage + idx_at), nidx));
+    }
     k = 0;
     if (nverts <= 8 && cut_reads(l)) {
         bool flat = false;
@@ -5213,9 +5099,10 @@ static VcEntry* vc_build(GpState* s, u32 paddr, const u8* list, u32 size)
 static void vc_check(GpState* s, const VcEntry* e, const u8* list, u32 size)
 {
     static u32 hits, errors;
-    u32 n = gp_list_draws(s, list, size, vc_draws, VC_MAX_DRAWS), nverts = 0, nidx = 0, idx_at = 0, bytes = 0;
-    bool same = n == e->ndraws && vc_convert(s, current_layout(s, e->vat), n, &nverts, &nidx, &idx_at, &bytes) &&
-                bytes == e->bytes && nidx == e->nidx && memcmp(vc_stage, (u8*) vc_mem + e->off, bytes) == 0;
+    // (The SPUs have it first.)
+    u32 n = (list_drain(), gp_list_draws(s, list, size, vc_draws, VC_MAX_DRAWS)), nverts = 0, nidx = 0, idx_at = 0, bytes = 0;
+    bool same = n == e->ndraws && vc_measure(current_layout(s, e->vat), n, &nverts, &nidx, &idx_at, &bytes) &&
+                vc_convert(s, current_layout(s, e->vat), n, idx_at, bytes) && bytes == e->bytes && nidx == e->nidx && memcmp(vc_stage, (u8*) vc_mem + e->off, bytes) == 0;
 
     hits++;
     if (!same && ++errors <= 20) {
@@ -6769,6 +6656,8 @@ static void finish(GpState* s)
 
     (void) s;
     batch_flush();
+    // The game may write to its lists again.
+    list_drain();
     if (trace_left != 0) {
         ps3_log("backend: finish %u waits for the RSX\n", frame);
     }
@@ -6881,7 +6770,7 @@ bool gx_rsx_init(void)
     efb_base = 0xFF000000;
     // The ring draws' vertices from the SPU, written before the RSX may read them.
     vx_init();
-    dev_set_flush_hook(vx_drain);
+    dev_set_flush_hook(vc_drain);
     dev_set_full_hook(make_room);
     initialized = true;
     return true;

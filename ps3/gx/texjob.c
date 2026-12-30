@@ -14,6 +14,7 @@
 
 bool tex_start(TexShared* shared);
 bool tex_runs(void);
+bool tex_works(void);
 
 static TexShared shared;
 static bool lost;
@@ -30,6 +31,16 @@ bool tex_job_load(u32 worker, SpuLoad* out)
     }
     *out = shared.worker[worker].load;
     return true;
+}
+
+void tex_job_lists(struct ListShared* lists)
+{
+    __atomic_store_n(&shared.lists, (u32) (uintptr_t) lists, __ATOMIC_RELEASE);
+}
+
+bool tex_job_runs(void)
+{
+    return !lost && tex_works();
 }
 
 static int take(void)

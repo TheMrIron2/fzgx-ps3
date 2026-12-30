@@ -20,6 +20,18 @@ static inline uint32_t fe_facing_check(const FeFacing* f, uint32_t box_check)
     return fe_check(f, sizeof(*f) / 4, box_check ^ 0x5BD1E995u);
 }
 
+// a / b. An SPU has only an estimate of 1 / b, which one step makes good to the last bit or two.
+static inline float fe_over(float a, float b)
+{
+#ifdef __SPU__
+    const vector float v = spu_promote(b, 0), one = spu_splats(1.0f), e = spu_re(v);
+
+    return a * spu_extract(spu_madd(spu_nmsub(e, v, one), e, e), 0);
+#else
+    return a / b;
+#endif
+}
+
 // The normal of a triangle, of length 1. False when it has no area.
 static inline int fe_normal(float n[3], const float* a, const float* b, const float* c)
 {
@@ -34,11 +46,11 @@ static inline int fe_normal(float n[3], const float* a, const float* b, const fl
         n[i] = d[(i + 1) % 3] * e[(i + 2) % 3] - d[(i + 2) % 3] * e[(i + 1) % 3];
     }
     length = fe_dot(n, n);
-    // A sliver's direction is mostly rounding.
-    if (!(length > 1e-8f * fe_dot(d, d) * fe_dot(e, e)) || !(length > 1e-30f)) {
+    // A sliver's direction is mostly rounding, and an SPU's is twice the PPU's.
+    if (!(length > 4e-8f * fe_dot(d, d) * fe_dot(e, e)) || !(length > 1e-30f)) {
         return length > 0.0f ? -1 : 0;
     }
-    length = 1.0f / __builtin_sqrtf(length);
+    length = fe_over(1.0f, fe_root(length));
     for (i = 0; i < 3; i++) {
         n[i] *= length;
     }
@@ -66,7 +78,7 @@ static inline int fe_facing(FeFacing* f, const float* at, const uint16_t* idx, u
     if (!(length > 1e-6f)) {
         return 0;
     }
-    length = 1.0f / __builtin_sqrtf(length);
+    length = fe_over(1.0f, fe_root(length));
     for (k = 0; k < 3; k++) {
         f->axis[k] *= length;
     }
@@ -94,7 +106,7 @@ static inline int fe_facing(FeFacing* f, const float* at, const uint16_t* idx, u
     }
     // Rounding, to the safe side.
     f->cosine -= 1e-5f;
-    f->sine = __builtin_sqrtf(1.0f - f->cosine * f->cosine);
+    f->sine = fe_root(1.0f - f->cosine * f->cosine) * 1.000001f;
     f->least -= 1e-5f * reach;
     f->most += 1e-5f * reach;
     return found != 0;

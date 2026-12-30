@@ -20,6 +20,7 @@ bool smooth_start(SmoothShared* shared);
 void smooth_stop(void);
 bool tex_start(TexShared* shared);
 bool tex_runs(void);
+bool tex_works(void);
 
 // The Makefile names the embedded SPU ELFs after their files.
 extern const u8 vx_spu_elf[];
@@ -143,6 +144,11 @@ bool tex_start(TexShared* shared)
 }
 
 bool tex_runs(void)
+{
+    return tex_count != 0;
+}
+
+bool tex_works(void)
 {
     return tex_count != 0;
 }

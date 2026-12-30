@@ -10,6 +10,7 @@
 #include "../gx/backend.h"
 #include "../gx/fe.h"
 #include "../gx/gp.h"
+#include "../gx/listjob.h"
 #include "../gx/rsxdev.h"
 #include "../gx/smooth_shared.h"
 #include "../gx/texjob.h"
@@ -111,6 +112,7 @@ static void log_calltrace(u32 n)
 // The share of the last second each GP and main thread phase took (prof.h), and the draw counts behind them.
 static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
 {
+    static ListTimes last_times;
     static uint64_t last_now, last[PROF_COUNT], last_bytes;
     static u32 last_draws, last_batchable, last_reuses, last_reloads, last_vp, last_uploads, last_presents;
     static u32 last_batched, last_rsx, last_alpha, last_hits, last_builds, last_runs, last_evictions, last_tex_hashes;
@@ -147,6 +149,12 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                  ps3_prof.xf_reloads - last_reloads, rs->vp_loads - last_vp,
                  rs->texture_uploads - last_uploads, (u32) ((ps3_prof.upload_bytes - last_bytes) >> 10));
         // OSReport keeps 511 characters: the caches get their own line.
+        if (list_times.lists != last_times.lists) {
+            OSReport("heartbeat %u: lists by the SPUs: %u, %u waits of %u us\n", n, list_times.lists - last_times.lists,
+                     list_times.waits - last_times.waits,
+                     (u32) ((list_times.waited - last_times.waited) * 1000000 / ps3_sys_timebase_freq()));
+        }
+        last_times = list_times;
         OSReport("heartbeat %u: GP per mille, of the vertices: finding lists %u, cut quads %u\n", n, pm[PROF_VTX_FIND], pm[PROF_VTX_CUT]);
         OSReport("heartbeat %u: per second: display lists: %u drawn from the vertex cache, %u converted, %u run as "
                  "commands, %u evicted; textures: %u hashes, %u evicted, %u waits, %u not found; %u indirect TEVs, "

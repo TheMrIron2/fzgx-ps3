@@ -13,5 +13,9 @@ void tex_job_start(void);
 // texture. Adds to *cells (cut.h) unless NULL, and clears *opaque when a texel has an alpha below 1. src is in main memory.
 u32 tex_job(void* dst, bool local, const TexPlan* p, const u8* src, u16* cells, bool* opaque);
 bool tex_job_load(u32 worker, SpuLoad* out);
+// The same SPUs convert display lists (listjob.c). Whether they run now: not while antialiasing has them.
+struct ListShared;
+void tex_job_lists(struct ListShared* lists);
+bool tex_job_runs(void);
 
 #endif

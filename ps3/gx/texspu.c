@@ -96,16 +96,18 @@ int tex_spu_step(uint32_t shared_ea, uint32_t worker, uint8_t* memory)
 #include <sys/spu_thread.h>
 
 #include "jpeg_shared.h"
+#include "list_shared.h"
 
 int jpeg_spu_step(uint32_t shared_ea, uint8_t* memory);
+int list_spu_step(uint32_t shared_ea, uint8_t* memory);
 
 // arg: the TexShared; the worker's number in the upper half.
 int main(uint64_t arg)
 {
-    static uint8_t memory[JPEG_MEMORY] __attribute__((aligned(128)));
+    static uint8_t memory[JPEG_MEMORY > LIST_MEMORY ? JPEG_MEMORY : LIST_MEMORY] __attribute__((aligned(128)));
     const uint32_t shared_ea = (uint32_t) arg, worker = (uint32_t) (arg >> 32);
 
-    _Static_assert(JPEG_MEMORY >= 2 * TEX_BLOCK_BYTES, "the blocks do not fit");
+    _Static_assert(LIST_MEMORY >= 2 * TEX_BLOCK_BYTES, "the blocks do not fit");
     spu_write_decrementer(0xFFFFFFFF);
     // The numbers go on where the programs before these ended.
     vxio_get(&mine, shared_ea + __builtin_offsetof(TexShared, worker) + worker * sizeof(mine), sizeof(mine));
@@ -114,6 +116,17 @@ int main(uint64_t arg)
         if (tex_spu_step(shared_ea, worker, memory)) {
             continue;
         }
+        // One at a time: the PPU waits for a texture.
+        if (line[4] != 0) {
+            load_begin();
+            if (list_spu_step(line[4], memory)) {
+                load_end(&mine.load);
+                vxio_put(&mine, shared_ea + __builtin_offsetof(TexShared, worker) + worker * sizeof(mine), sizeof(mine));
+                continue;
+            }
+            load_clock.on = 0;
+        }
+        // Not before the lists that were asked for until then are done.
         if (line[2]) {
             break;
         }
