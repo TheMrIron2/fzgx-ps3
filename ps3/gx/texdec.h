@@ -34,6 +34,8 @@ typedef struct TexPlan {
     u32 pal[256] __attribute__((aligned(16))); // of C4 and C8, as texels
 } TexPlan;
 void tex_plan(TexPlan* p, const u8* src, u32 fmt, u32 width, u32 height, u32 levels, const u8* tlut, u32 tlut_fmt, u32 tlut_entries);
+// Whether every texel has an alpha of 1, from the data as it is. It may say no for one whose unused texels, which fill its tiles, have not.
+bool tex_is_opaque(const TexPlan* p, const u8* src);
 // The bytes of a level as it becomes; they come one after the other.
 u32 tex_level_bytes(const TexPlan* p, u32 level);
 // src: the level's own data. cells: gets the level's cells too (cut.h), or NULL. Whether every texel has an alpha of 1.

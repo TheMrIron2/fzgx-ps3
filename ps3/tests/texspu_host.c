@@ -7,7 +7,6 @@
 #include "../gx/list_shared.h"
 #include "../gx/tex_shared.h"
 
-int tex_spu_step(uint32_t shared_ea, uint32_t worker, uint8_t* memory);
 bool tex_start(TexShared* shared);
 bool tex_runs(void);
 bool tex_works(void);
@@ -20,8 +19,9 @@ static void* thread_main(void* arg)
     static __thread uint8_t memory[LIST_MEMORY] __attribute__((aligned(128)));
 
     for (;;) {
-        if (!tex_spu_step((uint32_t) (uintptr_t) the, (uint32_t) (uintptr_t) arg, memory) &&
-            (the->lists == 0 || !list_spu_step(the->lists, memory))) {
+        const uint32_t lists = __atomic_load_n(&the->lists, __ATOMIC_ACQUIRE);
+
+        if (lists == 0 || !list_spu_step(lists, memory)) {
             usleep(200);
         }
     }

@@ -5,6 +5,7 @@
 #include "../gx/backend.h"
 #include "../gx/fifo.h"
 #include "../gx/gp.h"
+#include "../gx/listjob.h"
 #include "../gx/rsxdev.h"
 #include "../gx/texdec.h"
 #include "../gx/texjob.h"
@@ -47,18 +48,33 @@ static u32 next_random(void)
     return r >> 8;
 }
 
-// The large levels as the spare SPUs and the PPU make them together, block by block, against each level made in one go: every
-// texel, the clear cells, and whether it is opaque. Each a few times, as the blocks go to others each time.
+static u16 job_cells[16];
+static u32 job_parts;
+
+static void part_done(u32 tag, const ListDone* done)
+{
+    u32 i;
+
+    failures += tag != 7;
+    for (i = 0; i < 16; i++) {
+        job_cells[i] |= done->sum.cells[i];
+    }
+    job_parts++;
+}
+
+// Textures as the spare SPUs make them, in parts, against each level made in one go: every texel, the clear cells, and whether it is
+// opaque.
 static void check_tex_job(void)
 {
     static const u16 sizes[][3] = { { 128, 64, 8 }, { 64, 256, 9 }, { 256, 256, 9 }, { 1024, 64, 2 }, { 512, 256, 10 },
-                                    { 432, 432, 1 }, { 100, 84, 1 }, { 720, 200, 1 } };
-    static const u32 fmts[] = { TF_I4, TF_I8, TF_IA4, TF_IA8, TF_RGB565, TF_RGB5A3, TF_RGBA8, TF_C4, TF_C8, TF_CMPR };
+                                    { 432, 432, 1 }, { 100, 84, 1 }, { 720, 200, 1 },
+                                    { 32, 32, 6 }, { 8, 128, 8 }, { 4, 4, 3 }, { 1, 2, 2 }, { 20, 36, 1 }, { 256, 32, 9 } };
+    static const u32 fmts[] = { TF_I4, TF_I8, TF_IA4, TF_IA8, TF_RGB565, TF_RGB5A3, TF_RGBA8, TF_CMPR };
     const u32 most = 1024 * 1024;
     u32 *src = memalign(32, most * 4 / 3 + 64), *out = memalign(128, most * 4 / 3 + 128), *want = memalign(128, most * 4 / 3 + 128);
     static u16 tlut[256];
     static TexPlan p;
-    u32 f, z, set, i, k, jobs = 0, bad = 0, clears = 0, opaques = 0;
+    u32 f, z, set, i, k, jobs = 0, bad = 0, clears = 0, opaques = 0, careful = 0;
 
     for (i = 0; i < 256; i++) {
         tlut[i] = (u16) next_random();
@@ -69,9 +85,9 @@ static void check_tex_job(void)
             for (set = 0; set < 3; set++, jobs++) {
                 const u32 w = sizes[z][0], h = sizes[z][1], levels = sizes[z][2];
                 const u8* s = (const u8*) src;
-                u16 cells[16] = { 0 }, cells_want[16] = { 0 };
+                u16 cells_want[16] = { 0 };
                 bool opaque = true, opaque_want = true;
-                u32 at = 0, done, level;
+                u32 at = 0, parts, level;
 
                 for (i = 0; i < most / 3; i++) {
                     src[i] = set == 2 && i % 4096 > 60 ? 0 : next_random() << 16 | (next_random() & 0xFFFF);
@@ -81,15 +97,17 @@ static void check_tex_job(void)
                     }
                 }
                 tex_plan(&p, s, fmts[f], w, h, levels, (const u8*) tlut, TL_RGB5A3, 256);
-                memset(out, 0xCD, p.bytes);
-                done = tex_job(out, jobs & 1, &p, s, cells, &opaque);
-                if (p.kind == TEX_I8 || p.kind == TEX_AI8) {
-                    opaque = false;
+                memset(out, 0xCD, p.bytes + 64);
+                memset(job_cells, 0, sizeof(job_cells));
+                job_parts = 0;
+                opaque = tex_is_opaque(&p, s);
+                parts = tex_job(out, jobs & 1, &p, s, true, 7, part_done);
+                list_drain();
+                bad += parts == 0 || parts != job_parts;
+                for (i = (p.bytes + 15) & ~15u; i < p.bytes + 64; i++) {
+                    bad += ((u8*) out)[i] != 0xCD;
                 }
-                if (done == 0) {
-                    bad++;
-                }
-                for (level = 0; level < done; level++) {
+                for (level = 0; level < levels; level++) {
                     const u32 bytes = tex_level_bytes(&p, level), row = p.pitch != 0 ? p.pitch : bytes;
                     const u32 used = p.pitch != 0 ? w * (p.kind == TEX_ARGB8 ? 4 : p.kind == TEX_I8 ? 1 : 2) : bytes;
 
@@ -98,14 +116,16 @@ static void check_tex_job(void)
                         bad += memcmp((u8*) out + at + k, (u8*) want + k, used) != 0;
                     }
                     at += bytes;
-                    s += tex_size(fmts[f], w >> level, h >> level);
+                    s += tex_size(fmts[f], w >> level ? w >> level : 1, h >> level ? h >> level : 1);
                 }
-                bad += opaque != opaque_want;
+                // It may be careful about the texels that fill the tiles.
+                bad += opaque && !opaque_want;
+                careful += opaque != opaque_want;
                 opaques += opaque;
                 if (p.kind == TEX_ARGB8 || p.kind == TEX_I8 || p.kind == TEX_AI8) {
-                    bad += memcmp(cells, cells_want, sizeof(cells)) != 0;
+                    bad += memcmp(job_cells, cells_want, sizeof(job_cells)) != 0;
                     for (i = 0; i < 16; i++) {
-                        clears += 16 - (u32) __builtin_popcount(cells[i]);
+                        clears += 16 - (u32) __builtin_popcount(job_cells[i]);
                     }
                 }
                 if (bad != 0) {
@@ -116,7 +136,7 @@ static void check_tex_job(void)
             }
         }
     }
-    printf("texture jobs: %u, %u opaque, %u clear cells\n", jobs, opaques, clears);
+    printf("texture jobs: %u, %u opaque and %u thought not to be, %u clear cells\n", jobs, opaques, careful, clears);
     free(src);
     free(out);
     free(want);

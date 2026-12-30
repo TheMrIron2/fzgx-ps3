@@ -215,7 +215,7 @@ $(BUILD)/spu/tex_spu.elf: $(BUILD)/spu/texspu.o $(BUILD)/spu/texblock.o $(BUILD)
 $(BUILD)/spu/tex%.o: gx/tex%.c gx/texblock.h gx/tex_shared.h gx/texel.h gx/texdec.h gx/rsxdev.h gx/spu_load.h gx/jpeg_shared.h $(wildcard gx/list_*.h gx/fe_*.h) gx/vtx_step.h
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -I$(DECOMP)/include -Iinclude -DTARGET_PS3 -O3 -c $< -o $@
-$(BUILD)/spu/listspu.o: gx/listspu.c $(wildcard gx/list_*.h gx/fe_*.h) gx/gx_regs.h gx/spu_load.h gx/vtx_step.h gx/vxspu_io.h
+$(BUILD)/spu/listspu.o: gx/listspu.c gx/texblock.h $(wildcard gx/list_*.h gx/fe_*.h) gx/gx_regs.h gx/spu_load.h gx/vtx_step.h gx/vxspu_io.h
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -fno-strict-aliasing -O3 -c $< -o $@
 # Only the filter is worth -O3: with all of it the two do not fit into an SPU's 256 KB.

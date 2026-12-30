@@ -41,7 +41,6 @@ typedef struct TexJob {
 
 // What the blocks add up to.
 typedef struct TexSum {
-    uint32_t clear; // a TEX_ARGB8 texel has an alpha below 1
     uint16_t cells[16];
 } TexSum;
 
@@ -54,5 +53,14 @@ typedef struct TexPlace {
 void tex_block_place(const TexJob* j, uint32_t n, TexPlace* p);
 // Converts it: in has the rows of tiles skip bytes apart; out gets the lines one after the other.
 void tex_block(const TexJob* j, const TexPlace* p, const void* in, uint32_t skip, void* out, const uint32_t* pal, TexSum* sum);
+
+// The levels from the first with a side below TEX_BLOCK on: one after the other on both sides.
+typedef struct TexTail {
+    uint32_t src, dst, src_bytes, dst_bytes;
+    uint32_t w, h; // the texture's
+    uint32_t level, levels;
+} TexTail;
+// Converts them from in to out. xs and ys: place for the texels of a side each. Not for C4, C8 and C14X2.
+void tex_tail(const TexJob* j, const TexTail* t, const uint8_t* in, uint8_t* out, uint32_t* xs, uint32_t* ys, TexSum* sum);
 
 #endif

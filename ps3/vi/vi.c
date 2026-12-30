@@ -149,8 +149,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                  ps3_prof.xf_reloads - last_reloads, rs->vp_loads - last_vp,
                  rs->texture_uploads - last_uploads, (u32) ((ps3_prof.upload_bytes - last_bytes) >> 10));
         // OSReport keeps 511 characters: the caches get their own line.
-        if (list_times.lists != last_times.lists) {
-            OSReport("heartbeat %u: lists by the SPUs: %u, %u waits of %u us\n", n, list_times.lists - last_times.lists,
+        if (list_times.lists != last_times.lists || list_times.parts != last_times.parts) {
+            OSReport("heartbeat %u: lists by the SPUs: %u, parts of textures: %u, %u waits of %u us\n", n, list_times.lists - last_times.lists,
+                     list_times.parts - last_times.parts,
                      list_times.waits - last_times.waits,
                      (u32) ((list_times.waited - last_times.waited) * 1000000 / ps3_sys_timebase_freq()));
         }

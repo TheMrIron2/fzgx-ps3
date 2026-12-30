@@ -1,4 +1,4 @@
-// The conversion of a display list on a spare SPU, beside the textures (texspu.c).
+// The spare SPUs' queue, and the conversion of a display list. texspu.c has that of a texture.
 #include "list_shared.h"
 
 #include "vxspu_io.h"
@@ -12,6 +12,8 @@
 LOCAL uint32_t line[32] __attribute__((aligned(128)));
 LOCAL ListJob job;
 LOCAL ListDone done;
+
+void tex_spu_part(const TexPart* p, TexSum* sum, uint8_t* memory);
 
 // The number of a job nobody has, or -1.
 static int take(uint32_t shared_ea)
@@ -44,12 +46,27 @@ static int take(uint32_t shared_ea)
     return (int) (n & 0x7FFFFFFF);
 }
 
-// Does one list. memory: LIST_MEMORY, 128-byte aligned.
-int list_spu_step(uint32_t shared_ea, uint8_t* memory)
+static void list(const ListWork* j, uint8_t* memory)
 {
     uint8_t *in = memory, *out = memory + LIST_IN_MAX + 128;
     float(*at)[3] = (float(*)[3]) (void*) (out + LIST_OUT_MAX);
-    uint32_t slot, off;
+    const uint32_t off = j->list_ea & 15;
+
+    vxio_get(in, j->list_ea - off, (off + j->size + 15) & ~15u);
+    // The padding too.
+    memset(out, 0, j->bytes);
+    done.bad = !list_convert(j, in + off, out);
+    done.look.has = 0;
+    if (j->look && !done.bad) {
+        list_look(&done.look, &j->shape, out, j->nverts, (const uint16_t*) (out + j->idx_at), j->nidx, at, LIST_VERTS_MAX);
+    }
+    vxio_put(out, j->out_ea, j->bytes);
+}
+
+// Does one job. memory: LIST_MEMORY, 128-byte aligned.
+int list_spu_step(uint32_t shared_ea, uint8_t* memory)
+{
+    uint32_t slot;
     int n;
 
     vxio_get(line, shared_ea, 128);
@@ -58,18 +75,14 @@ int list_spu_step(uint32_t shared_ea, uint8_t* memory)
     }
     slot = (uint32_t) n % LIST_JOBS;
     vxio_get(&job, shared_ea + __builtin_offsetof(ListShared, job) + slot * sizeof(job), sizeof(job));
-    off = job.list_ea & 15;
-    vxio_get(in, job.list_ea - off, (off + job.size + 15) & ~15u);
-    // The padding too.
-    memset(out, 0, job.bytes);
-    done.bad = !list_convert(&job, in + off, out);
-    done.look.has = 0;
-    if (job.look && !done.bad) {
-        list_look(&done.look, &job.shape, out, job.nverts, (const uint16_t*) (out + job.idx_at), job.nidx, at, LIST_VERTS_MAX);
+    if (job.is_texture) {
+        memset(&done, 0, sizeof(done));
+        tex_spu_part(&job.u.part, &done.sum, memory);
+    } else {
+        list(&job.u.list, memory);
     }
-    vxio_put(out, job.out_ea, job.bytes);
     done.number = (uint32_t) n + 1;
-    // The vertices are there before the number.
+    // The data is there before the number.
     vxio_put(&done, shared_ea + __builtin_offsetof(ListShared, done) + slot * sizeof(done), sizeof(done));
     return 1;
 }

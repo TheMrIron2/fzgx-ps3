@@ -100,7 +100,8 @@ typedef struct TexEntry {
     u32 offset, pitch, kind;
     bool opaque; // every texel of every level has an alpha of 1
     bool main;   // in main memory (dev_texture_alloc)
-    bool cut;    // cells has some that are clear
+    bool cut;    // cells has some that are clear; not known while pending
+    s16 pending; // parts that the SPUs still convert
     u16 cells[CUT_CELLS]; // cut.h
     u32 frame;
 } TexEntry;
@@ -2393,6 +2394,9 @@ static void tex_free(TexEntry* e)
     s16 idx = (s16) (e - tex_cache);
     s16* p = &tex_bucket[tex_bucket_of(e->addr)];
 
+    if (e->pending != 0) {
+        list_drain();
+    }
     while (*p != idx) {
         p = &tex_cache[*p].next;
     }
@@ -2657,23 +2661,76 @@ static u32 tex_levels_size(u32 image0, u32 levels)
 
 static bool main_full;
 
-// Converts a texture to a form the RSX reads and sends it to local memory, or to main (GX_RSX_MAIN_TEXTURES).
+#ifdef TEX_CHECK
+// Check build (host): the PPU makes each texture too.
+static void tex_compare(const TexEntry* e)
+{
+    static u32 count, bad, kinds;
+    static TexPlan p;
+    const u8 *src = OSPhysicalToCached(e->addr), *made = e->mem;
+    u16 cells[CUT_CELLS] = { 0 };
+    u32 level, k;
+    bool opaque = true;
+
+    if (tex_is_ci(e->fmt)) {
+        return;
+    }
+    tex_plan(&p, src, e->fmt, e->width, e->height, e->levels, NULL, 0, 0);
+    for (level = 0; level < e->levels; level++) {
+        const u32 bytes = tex_level_bytes(&p, level), row = p.pitch != 0 ? p.pitch : bytes;
+        const u32 used = p.pitch != 0 ? e->width * tex_kind_bytes[p.kind] : bytes;
+
+        opaque = tex_level(tex_temp, &p, src, level, level < 2 && (p.kind == TEX_ARGB8 || p.kind == TEX_I8 || p.kind == TEX_AI8) ? cells : NULL) && opaque;
+        for (k = 0; k < bytes; k += row) {
+            bad += memcmp(made + k, (u8*) tex_temp + k, used) != 0;
+        }
+        made += bytes;
+        src += tex_size(e->fmt, e->width >> level ? e->width >> level : 1, e->height >> level ? e->height >> level : 1);
+    }
+    bad += p.kind != e->kind || p.pitch != e->pitch || opaque != e->opaque || memcmp(cells, e->cells, sizeof(cells)) != 0;
+    kinds |= 1u << p.kind;
+    if (++count % 100 == 0 || (bad != 0 && bad < 20)) {
+        ps3_log("texture check: %u textures, kinds %x, %u rows or facts wrong\n", count, kinds, bad);
+    }
+}
+#endif
+
+static void tex_settled(TexEntry* e)
+{
+    e->cut = e->pending == 0 && !e->opaque && cut_any(e->cells);
+#ifdef TEX_CHECK
+    if (e->pending == 0) {
+        tex_compare(e);
+    }
+#endif
+}
+
+static void tex_part_done(u32 tag, const ListDone* done)
+{
+    TexEntry* e = &tex_cache[tag];
+    u32 i;
+
+    for (i = 0; i < CUT_CELLS; i++) {
+        e->cells[i] |= done->sum.cells[i];
+    }
+    if (--e->pending == 0) {
+        tex_settled(e);
+    }
+}
+
+// Has a texture converted to a form the RSX reads, in local memory or in main (GX_RSX_MAIN_TEXTURES).
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
-    const uint64_t t0 = ps3_prof_now();
     static TexPlan plan;
-    uint64_t t1, t2, t3, t4;
-    u32 size, level, i, at = 0, done;
-    u16* cells;
+    u32 size, level, parts;
+    bool cells;
 
     tex_plan(&plan, src, e->fmt, e->width, e->height, e->levels, tlut, e->tlut_fmt, tlut_entries);
-    t1 = ps3_prof_now();
     size = plan.bytes;
     e->kind = plan.kind;
     e->pitch = plan.pitch;
-    e->opaque = e->kind != TEX_I8 && e->kind != TEX_AI8;
     // Only these have an alpha of 8 bits.
-    cells = e->kind == TEX_ARGB8 || !e->opaque ? e->cells : NULL;
+    cells = e->kind == TEX_ARGB8 || e->kind == TEX_I8 || e->kind == TEX_AI8;
     memset(e->cells, 0, sizeof(e->cells));
     e->mem = (ways & GX_RSX_MAIN_TEXTURES) || local_full ? dev_texture_alloc(size, &e->offset) : NULL;
     e->main = e->mem != NULL;
@@ -2688,42 +2745,30 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
                     dev_texture_used() >> 10);
         }
     }
-    t2 = ps3_prof_now();
-    // The large levels go straight to their place, the small ones by way of tex_temp.
-    done = tex_job(e->mem, !e->main, &plan, src, cells, &e->opaque);
-    t3 = ps3_prof_now();
-    for (level = 0, i = 0; level < e->levels; level++) {
-        const u32 bytes = tex_level_bytes(&plan, level);
-
-        if (level < done) {
-            at += bytes;
-        } else {
-            e->opaque = tex_level((u8*) tex_temp + i, &plan, src, level, level < 2 ? cells : NULL) && e->opaque;
-            i += bytes;
-        }
-        src += tex_size(e->fmt, e->width >> level ? e->width >> level : 1, e->height >> level ? e->height >> level : 1);
-    }
-    if (done < e->levels) {
-        if (e->main) {
-            memcpy((u8*) e->mem + at, tex_temp, size - at);
-        } else {
-            dev_write_local((u8*) e->mem + at, tex_temp, size - at);
-        }
-    }
-    e->cut = cells != NULL && !e->opaque && cut_any(e->cells);
     stats.texture_uploads++;
     ps3_prof.upload_bytes += size;
-    t4 = ps3_prof_now();
-    if (t4 - t0 > ps3_sys_timebase_freq() / 100) {
-        static u32 logged;
-        const u32 us = (u32) (ps3_sys_timebase_freq() / 1000000);
+    // The draw needs to know now; the clear cells only spare work.
+    e->opaque = tex_is_opaque(&plan, src);
+    parts = tex_job(e->mem, !e->main, &plan, src, cells, (u32) (e - tex_cache), tex_part_done);
+    if (parts == 0) {
+        u32 at = 0;
 
-        if (logged < 200) {
-            logged++;
-            ps3_log("backend: a slow texture, %ux%u, format %u, %u KB; us: read in %u, place %u, large levels %u, small ones %u\n",
-                    e->width, e->height, e->fmt, size >> 10, (u32) (t1 - t0) / us, (u32) (t2 - t1) / us, (u32) (t3 - t2) / us,
-                    (u32) (t4 - t3) / us);
+        e->opaque = true;
+        for (level = 0; level < e->levels; level++) {
+            e->opaque = tex_level((u8*) tex_temp + at, &plan, src, level, level < 2 && cells ? e->cells : NULL) && e->opaque;
+            at += tex_level_bytes(&plan, level);
+            src += tex_size(e->fmt, e->width >> level ? e->width >> level : 1, e->height >> level ? e->height >> level : 1);
         }
+        if (e->main) {
+            memcpy(e->mem, tex_temp, size);
+        } else {
+            dev_write_local(e->mem, tex_temp, size);
+        }
+    }
+    // Some may be done already.
+    e->pending = (s16) (e->pending + (s16) parts);
+    if (e->pending == 0) {
+        tex_settled(e);
     }
     return true;
 }
@@ -4959,13 +5004,13 @@ static struct {
 } vc_asked[2 * LIST_JOBS];
 static u32 vc_nasked;
 
-static void vc_finished(u32 tag, const ListLook* look)
+static void vc_finished(u32 tag, const ListDone* done)
 {
     VcEntry* e = &vc_entries[vc_asked[tag].entry];
 
     e->pending = false;
-    if (look != NULL) {
-        vc_put_box(&vc_asked[tag].box, look);
+    if (done != NULL) {
+        vc_put_box(&vc_asked[tag].box, &done->look);
     } else if (e->linked) {
         // The game wrote to it meanwhile.
         vc_drop(e);

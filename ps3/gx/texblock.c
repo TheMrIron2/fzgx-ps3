@@ -280,17 +280,39 @@ void tex_block(const TexJob* j, const TexPlace* p, const void* in, uint32_t skip
         ys[i] = j->pitch == 0 ? tex_swizzle(0, i, 6, 6) : i * (p->dst_row / tex_kind_bytes[j->kind]);
     }
     tex_place(out, j->kind, in, skip, j->fmt, p->w, p->h, xs, ys, pal);
-    if (j->kind == TEX_ARGB8 && !sum->clear) {
-        uint32_t all = 0xFF000000, x, y;
-
-        for (y = 0; y < p->h; y++) {
-            for (x = 0; x < p->w; x++) {
-                all &= ((const uint32_t*) out)[xs[x] + ys[y]];
-            }
-        }
-        sum->clear = all != 0xFF000000;
-    }
     if (j->cells && p->level < 2) {
         tex_cells(sum->cells, out, j->kind, xs, ys, p->x, p->y, p->w, p->h, j->level[p->level].w, j->level[p->level].h);
+    }
+}
+
+void tex_tail(const TexJob* j, const TexTail* t, const uint8_t* in, uint8_t* out, uint32_t* xs, uint32_t* ys, TexSum* sum)
+{
+    const uint32_t tw = tex_tile_w[j->fmt], th = tex_tile_h[j->fmt], bytes = tex_kind_bytes[j->kind];
+    uint32_t level, i;
+
+    for (level = t->level; level < t->levels; level++) {
+        const uint32_t w = t->w >> level ? t->w >> level : 1, h = t->h >> level ? t->h >> level : 1;
+
+        if (j->kind == TEX_DXT1) {
+            const uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4;
+
+            tex_dxt1((uint32_t*) out, bw, (const uint32_t*) in, 0, bw, bh);
+            out += bw * bh * 8;
+        } else {
+            const uint32_t lw = log2_of(w), lh = log2_of(h);
+
+            for (i = 0; i < w; i++) {
+                xs[i] = j->pitch == 0 ? tex_swizzle(i, 0, lw, lh) : i;
+            }
+            for (i = 0; i < h; i++) {
+                ys[i] = j->pitch == 0 ? tex_swizzle(0, i, lw, lh) : i * (j->pitch / bytes);
+            }
+            tex_place(out, j->kind, in, 0, j->fmt, w, h, xs, ys, 0);
+            if (j->cells && level < 2) {
+                tex_cells(sum->cells, out, j->kind, xs, ys, 0, 0, w, h, w, h);
+            }
+            out += j->pitch != 0 ? j->pitch * h : w * h * bytes;
+        }
+        in += (w + tw - 1) / tw * ((h + th - 1) / th) * tex_tile_bytes[j->fmt];
     }
 }

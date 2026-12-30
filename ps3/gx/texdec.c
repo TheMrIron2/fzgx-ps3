@@ -150,6 +150,8 @@ static bool cmpr_clear(const u8* src, u32 width, u32 height, u32 levels)
 
         for (ty = 0; ty < bh; ty += 2) {
             for (tx = 0; tx < bw; tx += 2) {
+                // The PPE does not fetch ahead by itself.
+                __builtin_prefetch(s + 128);
                 for (i = 0; i < 4; i++, s += 2) {
                     if ((s[0] >> 16) <= (s[0] & 0xFFFF) && (s[1] & (s[1] >> 1) & 0x55555555) != 0 && tx + (i & 1) < bw &&
                         ty + (i >> 1) < bh) {
@@ -211,6 +213,41 @@ void tex_plan(TexPlan* p, const u8* src, u32 fmt, u32 width, u32 height, u32 lev
         p->bytes += tex_level_bytes(p, i);
     }
     p->bytes = (p->bytes + 3) & ~3u;
+}
+
+bool tex_is_opaque(const TexPlan* p, const u8* src)
+{
+    const u32* s = (const u32*) src;
+    u32 bytes = 0, all = 0xFF00FF00, i;
+
+    if (p->kind != TEX_ARGB8) {
+        return p->kind != TEX_I8 && p->kind != TEX_AI8;
+    }
+    if (p->fmt == TF_CMPR) {
+        return !cmpr_clear(src, p->width, p->height, p->levels);
+    }
+    for (i = 0; i < p->levels; i++) {
+        bytes += tex_size(p->fmt, side(p->width, i), side(p->height, i));
+    }
+    switch (p->fmt) {
+    case TF_RGB5A3:
+        for (i = 0; i < bytes / 4; i++) {
+            // Without the top bit three more are the alpha.
+            const u32 clear = ~s[i] & 0x80008000;
+
+            if ((~s[i] & (clear >> 1 | clear >> 2 | clear >> 3)) != 0) {
+                return false;
+            }
+        }
+        return true;
+    case TF_RGBA8:
+        for (i = 0; i < bytes / 4 && all == 0xFF00FF00; i++) {
+            all &= i & 8 ? all : s[i];
+        }
+        return all == 0xFF00FF00;
+    default:
+        return false;
+    }
 }
 
 bool tex_level(void* dst, const TexPlan* p, const u8* src, u32 level, u16* cells)

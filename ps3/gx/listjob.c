@@ -14,7 +14,7 @@
 #include "texjob.h"
 #include "xfgen.h"
 
-// A list takes some 20 us. After this long the SPUs are gone, and the PPU converts them all.
+// A job takes some 20 to 200 us. When none has been finished for this long the SPUs are gone, and the PPU does them all.
 #define WAIT_LIMIT_US 500000u
 
 _Static_assert(LIST_STEPS == VTX_MAX_STEPS, "a job holds every step");
@@ -26,6 +26,7 @@ static bool tried, lost;
 static struct {
     u32 tag;
     ListFinished finished;
+    bool local; // a texture for the RSX's memory
 } asked[LIST_JOBS];
 
 static bool begin(void)
@@ -80,19 +81,56 @@ const ListLook* list_look_here(const ListShape* shape, const u8* verts, u32 nver
     return &look;
 }
 
-// The SPUs are gone: the PPU does what they were asked for.
-static void rescue(const ListJob* j, u32 slot)
+static void store(u32 dst, const void* from, u32 bytes, bool local)
+{
+    if (local) {
+        dev_write_local((void*) (uintptr_t) dst, from, bytes);
+    } else {
+        memcpy((void*) (uintptr_t) dst, from, bytes);
+    }
+}
+
+static void part_here(const TexPart* part, bool local, TexSum* sum)
+{
+    static u8 out[TEX_TAIL_OUT] __attribute__((aligned(128)));
+    static u32 sides[TEX_TAIL_SIDES / 4];
+    const TexTail* t = &part->tail;
+    TexPlace p;
+    u32 n, i;
+
+    for (n = part->first; n < part->first + part->count; n++) {
+        tex_block_place(&part->tex, n, &p);
+        tex_block(&part->tex, &p, (const void*) (uintptr_t) p.src, p.src_step - p.src_row, out, NULL, sum);
+        for (i = 0; i < p.dst_rows; i++) {
+            store(p.dst + i * p.dst_step, out + i * p.dst_row, p.dst_row, local);
+        }
+    }
+    if (part->count == 0) {
+        tex_tail(&part->tex, t, (const u8*) (uintptr_t) t->src, out, sides, sides + TEX_TAIL_SIDES / 8, sum);
+        store(t->dst, out, (t->dst_bytes + 3) & ~3u, local);
+    }
+}
+
+// The PPU does what the SPUs were asked for.
+static void rescue(const ListJob* job, u32 slot)
 {
     static u8 out[LIST_OUT_MAX] __attribute__((aligned(128)));
-    static const ListLook nothing;
-    const ListLook* look = NULL;
+    static ListDone done;
+    const ListWork* j = &job->u.list;
 
+    memset(&done, 0, sizeof(done));
+    if (job->is_texture) {
+        part_here(&job->u.part, asked[slot].local, &done.sum);
+        asked[slot].finished(asked[slot].tag, &done);
+        return;
+    }
     memset(out, 0, j->bytes);
-    if (list_convert(j, (const u8*) (uintptr_t) j->list_ea, out)) {
-        look = j->look ? list_look_here(&j->shape, out, j->nverts, (const u16*) (out + j->idx_at), j->nidx) : &nothing;
+    done.bad = !list_convert(j, (const u8*) (uintptr_t) j->list_ea, out);
+    if (!done.bad && j->look) {
+        done.look = *list_look_here(&j->shape, out, j->nverts, (const u16*) (out + j->idx_at), j->nidx);
     }
     dev_write_local((void*) (uintptr_t) j->out_ea, out, j->bytes);
-    asked[slot].finished(asked[slot].tag, look);
+    asked[slot].finished(asked[slot].tag, done.bad ? NULL : &done);
 }
 
 // Waits until at most left jobs are not finished.
@@ -100,7 +138,7 @@ static void wait_for(u32 left)
 {
     static PsMutex m = PS_MUTEX_INIT;
     static PsCond c = PS_COND_INIT;
-    uint64_t from = 0;
+    uint64_t from = 0, last = 0;
     u32 spins = 0;
 
     while (head - tail > left) {
@@ -109,7 +147,8 @@ static void wait_for(u32 left)
 
         if (__atomic_load_n(&d->number, __ATOMIC_ACQUIRE) == (tail & 0x7FFFFFFF) + 1) {
             tail++;
-            asked[slot].finished(asked[slot].tag, d->bad ? NULL : &d->look);
+            last = 0;
+            asked[slot].finished(asked[slot].tag, d->bad ? NULL : d);
             continue;
         }
         if (from == 0) {
@@ -121,8 +160,11 @@ static void wait_for(u32 left)
             __asm__ volatile("or 1,1,1\n\tor 2,2,2");
             continue;
         }
-        if (ps3_prof_now() - from > (uint64_t) ps3_sys_timebase_freq() * WAIT_LIMIT_US / 1000000) {
-            ps3_log("listjob: the SPUs left %u lists; the PPU converts\n", head - tail);
+        if (last == 0) {
+            last = ps3_prof_now();
+        }
+        if (ps3_prof_now() - last > (uint64_t) ps3_sys_timebase_freq() * WAIT_LIMIT_US / 1000000) {
+            ps3_log("listjob: the SPUs left %u jobs; the PPU does them\n", head - tail);
             while (head != tail) {
                 const u32 k = tail++ % LIST_JOBS;
 
@@ -147,15 +189,38 @@ void list_drain(void)
     }
 }
 
-void list_job(const VtxLayout* l, const GpState* s, const u8* list, u32 size, void* out, u32 bytes, u32 idx_at, u32 nverts, u32 nidx,
-              bool look, u32 tag, ListFinished finished)
+// The next job's place, which is free once its result has been taken.
+static ListJob* next(u32 tag, ListFinished finished)
 {
-    ListJob* j = &shared->job[head % LIST_JOBS];
-
-    // The place of a job is free once its result has been taken.
     if (head - tail == LIST_JOBS) {
         wait_for(LIST_JOBS * 3 / 4);
     }
+    asked[head % LIST_JOBS].tag = tag;
+    asked[head % LIST_JOBS].finished = finished;
+    return &shared->job[head % LIST_JOBS];
+}
+
+static void send(void)
+{
+    if (lost) {
+        rescue(&shared->job[head % LIST_JOBS], head % LIST_JOBS);
+        return;
+    }
+    head++;
+    // The RSX is told to read its memory anew before the draw.
+    dev_local_written();
+    // The data and the job before the count.
+    __asm__ volatile("sync" ::: "memory");
+    __atomic_store_n(&shared->head, head, __ATOMIC_RELEASE);
+}
+
+void list_job(const VtxLayout* l, const GpState* s, const u8* list, u32 size, void* out, u32 bytes, u32 idx_at, u32 nverts, u32 nidx,
+              bool look, u32 tag, ListFinished finished)
+{
+    ListJob* job = next(tag, finished);
+    ListWork* j = &job->u.list;
+
+    job->is_texture = 0;
     j->list_ea = (u32) (uintptr_t) list;
     j->size = size;
     j->out_ea = (u32) (uintptr_t) out;
@@ -168,17 +233,25 @@ void list_job(const VtxLayout* l, const GpState* s, const u8* list, u32 size, vo
     j->look = list_shape(l, &j->shape) && look;
     vtx_default_midx(s, j->def);
     memcpy(j->step, l->step, l->nsteps * sizeof(VtxStep));
-    asked[head % LIST_JOBS].tag = tag;
-    asked[head % LIST_JOBS].finished = finished;
     list_times.lists++;
-    if (lost) {
-        rescue(j, head % LIST_JOBS);
+    send();
+}
+
+void list_job_texture(const TexPart* part, bool local, u32 tag, ListFinished finished)
+{
+    static ListDone done;
+    ListJob* job;
+
+    if (!begin()) {
+        memset(&done, 0, sizeof(done));
+        part_here(part, local, &done.sum);
+        finished(tag, &done);
         return;
     }
-    head++;
-    // The RSX is told to read its memory anew before the draw.
-    dev_local_written();
-    // The list and the job before the count.
-    __asm__ volatile("sync" ::: "memory");
-    __atomic_store_n(&shared->head, head, __ATOMIC_RELEASE);
+    job = next(tag, finished);
+    asked[head % LIST_JOBS].local = local;
+    job->is_texture = 1;
+    job->u.part = *part;
+    list_times.parts++;
+    send();
 }
