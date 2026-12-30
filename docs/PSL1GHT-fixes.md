@@ -26,6 +26,20 @@ Checked against: PSL1GHT `4c139d963` (2026-12-22), ps3toolchain `nightly-2026-12
    program, draws with both, reads the picture back, and writes the details to `/dev_hdd0/tmp/psl1ght-tests.txt`.
 9. RPCS3 is a first check only. A result from it is not hardware proof.
 
+## Withdrawn: `-mptr32`, `-mlong32`, `-ffp-contract=on`
+
+A maintainer objected in [gcc-PS3 #2](https://github.com/ps3dev/gcc-PS3/pull/2): options that change the size of basic types are
+doubtful, changes across `rs6000.cc` are a burden to keep, and what GCC 14 has should come with a newer GCC, not as a backport. The
+three patches were taken out of the pull request on 2026-12-28; only the `-Os` fix (entry 12) is left in it. This port must not depend on them
+either. It still does: `ps3/Makefile` compiles the game with all three. Until that ends:
+
+- Nothing new may need them, and the patches are not extended.
+- The way out to try first is GCC's own `-m32`, with `-Wa,-a64 -fno-asynchronous-unwind-tables` for 64-bit objects. All 497 game files compile so;
+  they are not linked or run yet. The 32-bit calls differ from the PS3's, so calls to and from PSL1GHT need glue.
+- Known fault of `-mptr32`, for the record only: every AltiVec load or store by address but `vec_ld` and `vec_st` (`vec_lvsl`, `vec_lde`,
+  `vec_ste`, `vec_dst`, `vec_lvlx` and others) stops the compiler, "in copy_to_mode_reg, at explow.cc:657". Tested 2026-12-30. `ps3/os/copy.c`
+  uses only the two that work, with any GCC.
+
 ## How to submit the GCC patches
 
 Open GCC pull requests against [ps3dev/gcc-PS3](https://github.com/ps3dev/gcc-PS3) (`master` is the PPU's GCC 13.2.0), not
@@ -48,15 +62,15 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 3 | librsx | `rsxSetupContextData` puts the buffer end 4 times too far away | Tested on PS3 | Yes | Merged: PSL1GHT #208 |
 | 4 | librsx | `rsxSetUserCallback` stores a callback the dispatcher cannot call | Tested on PS3 | Yes | Merged: PSL1GHT #208 |
 | 5 | libusb | `usbRegisterExtraLdd` passes a structure on its own stack | Read, effect not shown | No | PS3 test ready |
-| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Passed on a PS3, 2026-12-22 | Patch ready for C (`-mptr32`); known as ps3toolchain #129 |
+| 6 | GCC | Pointers use 8 bytes; the PS3's own ABI uses 4 | Tested | Passed on a PS3, 2026-12-22 | **Withdrawn**, 2026-12-28: not wanted upstream (gcc-PS3 #2) |
 | 7 | librsx | No call to set the line width | Read | No | Patch and PS3 test ready |
 | 8 | librsx | Only two vertex data types have names | Read | No | Patch and PS3 test ready |
 | 9 | net | `sendto` fails if `sin_len` is 0 | Reported; not so in RPCS3 | Reported by melee-ps3 | PS3 test ready |
 | 10 | librsx | Draws after a flip are lost until state is bound again | Tested in RPCS3 | Reported by melee-ps3 | PS3 test ready |
 | 11 | librsx | The shader structure change breaks source without a migration note | Tested | n/a | Patch ready |
-| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Passed on a PS3, 2026-12-22 | Patch ready, corrected 2026-12-22 |
-| 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | Patch ready |
-| 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Passed on a PS3, 2026-12-22 | Patch ready (`-mlong32`) |
+| 12 | GCC | `ppu-gcc -Os` crashes on ordinary functions | Tested | Passed on a PS3, 2026-12-22 | Open: gcc-PS3 #2, which now holds only this |
+| 13 | GCC | `-ffp-contract=on` silently means `off` | Tested | n/a | **Withdrawn**, 2026-12-28: not wanted upstream (gcc-PS3 #2) |
+| 14 | GCC | No 4-byte `long`, which source from 32-bit consoles expects | Tested | Passed on a PS3, 2026-12-22 | **Withdrawn**, 2026-12-28: not wanted upstream (gcc-PS3 #2) |
 | 15 | PSL1GHT sample | `msgdialog` shows its last dialog without an OK button | Tested | Passed on a PS3, 2026-12-22 | Merged: PSL1GHT #204 |
 | 16 | ps3dev releases | `pkg-config`, libtool and `*-config` files name the build machine's folder | Tested | n/a | Patch ready |
 | 17 | sprxlinker | Accepts a program whose imports the linker script left out; it then crashes | Tested | n/a | Patch ready |
