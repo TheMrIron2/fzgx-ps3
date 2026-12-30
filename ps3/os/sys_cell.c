@@ -142,6 +142,7 @@ void ps3_sys_exit(void)
     sysUtilUnregisterCallback(SYSUTIL_EVENT_SLOT0);
     // Where the exit path stops, if the console freezes on quit (step 3 diagnostics).
     ps3_log("fzgx: exit: XMB callback removed, calling exit()\n");
+    ps3_log_flush();
     // For tests: the program that sent this one (PS3LoadX) goes on, and can send the next.
     if (ps3_sys_setting("return", loader, sizeof(loader))) {
         sysProcessExitSpawn2(loader, NULL, NULL, NULL, 0, 1001, SYS_PROCESS_SPAWN_STACK_SIZE_1M);

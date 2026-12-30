@@ -25,3 +25,5 @@ void ps3_log_text(const char* text, int len)
         fwrite(text, 1, (size_t) len, stdout);
     }
 }
+
+void ps3_log_flush(void) {}
