@@ -3123,8 +3123,15 @@ static void bind_textures(const GpState* s, u32 units, u32 bent, int most)
     textures_bound = tex_frees == frees;
 }
 
-// The most anisotropy for draws that only add light.
+// The most anisotropy for draws that only add light, and while Auto has taken samples away for all that one sees through: Big Blue's
+// water, one texture on 0.8 million pixels, takes 4.6 million samples more at 16X, twice as many as all solid draws there. Sprites
+// take next to none: they face the camera.
 #define SOFT_ANISO 4
+
+static bool seen_through(const GpState* s)
+{
+    return (s->bp[0x41] & 1) && !((s->bp[0x40] >> 4) & 1);
+}
 
 // Whether the draw only adds to the picture: blend by one, or by its alpha, and one, without depth writes.
 static bool adds_light(const GpState* s)
@@ -4294,7 +4301,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     tex_ab = draw_ab & (256 | 262144);
     // Layers that only add light, as Fire Field's falls of lava: soft, often many deep and seen from the side, where 16X
     // costs the RSX the most and shows the least.
-    soft = aniso > SOFT_ANISO && adds_light(s);
+    soft = aniso > SOFT_ANISO && (adds_light(s) || (multi.adapt && multi.samples == 2 && seen_through(s)));
     tex_ab |= soft ? 1u << 31 : 0;
     tex_hit = memo.tex_ok && textures_bound && memo.tex_stamp == stamp && memo.tex_tluts == tlut_loads &&
               memo.tex_ab == tex_ab && (memo.tex_gen == s->tex_gen || tex_regs_same(s));
@@ -5885,6 +5892,7 @@ static u32 multi_size(const EfbSize* e, u32 samples, u32* pitch)
 // more only after two seconds in which each would have had time for them.
 // One sample is not a third step: on the PS3 it saves only 1 ms more, and what two samples take has had no late picture.
 #define ADAPT_MOST 16200 // us, of 16,683
+#define ADAPT_AHEAD 3     // pictures: a change shows this much later than the load that asked for it
 #define ADAPT_BACK 14500
 #define ADAPT_CALM 120
 
@@ -5893,6 +5901,23 @@ static volatile u32 scenes;
 void gx_rsx_scene(void)
 {
     scenes++;
+}
+
+// The load that is coming: as it has risen over the last two known pictures. A rise in one picture alone counts for a third.
+static u32 load_ahead(u32 us)
+{
+    static u32 before[2];
+    const u32 low = before[0] < before[1] ? before[0] : before[1];
+    const u32 high = before[0] < before[1] ? before[1] : before[0];
+    u32 rise = 0;
+
+    if (low != 0 && us > high) {
+        rise = us - high < (us - low) / 2 ? us - high : (us - low) / 2;
+        rise = rise * ADAPT_AHEAD + (us - high) / 3;
+    }
+    before[0] = before[1];
+    before[1] = us;
+    return us + rise;
 }
 
 static u32 multi_adapt(u32 us)
@@ -5918,9 +5943,11 @@ static u32 multi_adapt(u32 us)
         return multi.samples == 2 ? 2 : 4;
     }
     if (multi.samples != 2) {
+        const bool much = load_ahead(us) > ADAPT_MOST;
+
         calm = 0;
-        changes += us > ADAPT_MOST;
-        return us > ADAPT_MOST ? 2 : 4;
+        changes += much;
+        return much ? 2 : 4;
     }
     // Four samples with half of the jets' sprites come before two with all of them.
     four = (us > mean2 ? us - mean2 : 0) * 5 / 4 + mean4;
