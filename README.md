@@ -14,6 +14,10 @@ F-Zero GX PS3 offers:
 
 ^ Under heavy load at 1080p, certain effects will reduce to save bandwidth. Antialiasing also has an "auto" option that will select 2x or 4x MSAA depending on load.
 
+## Installation
+
+Install the PKG file to your PS3 and copy an NTSC ISO of F-Zero GX to /game/FZGX00001/USRDIR/games/.
+
 ### Thanks & Acknowledgements
 
 - Mayo1970: Initial porting assistance and plan; Melee-PS3 reference
