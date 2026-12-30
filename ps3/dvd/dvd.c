@@ -17,6 +17,8 @@
 #include "../os/mem.h"
 #include "../os/sync.h"
 #include "../os/thread.h"
+#include "../os/udplog.h"
+#include "resident.h"
 
 #ifndef PS3_APP_DIR
 // The title ID of the game's package.
@@ -458,6 +460,53 @@ static bool load_fst(void)
     return true;
 }
 
+// What stays in memory (resident.h), by the start of its path. The sound packs first: the mode select waited 84 ms for one.
+static const char* const resident_paths[] = { "snd/normal_se/", "init/", "vehicle/carcmntex.tpl", "cam/", "stage/COLI", "stage/line" };
+
+static void want_residents(void)
+{
+    const size_t root = strlen(disc.root) + 7; // "/files/"
+    u32 k, i;
+
+    ps3_resident_reset();
+    // Files of a folder are not in one piece; they are read as before.
+    if (disc.source == SRC_FOLDER) {
+        return;
+    }
+    for (k = 0; k < sizeof(resident_paths) / sizeof(resident_paths[0]); k++) {
+        for (i = 1; i < disc.entries; i++) {
+            char path[PATH_SIZE];
+
+            if (!entry_is_dir(i) && entry_path(i, path, sizeof(path)) &&
+                strncmp(path + root, resident_paths[k], strlen(resident_paths[k])) == 0) {
+                ps3_resident_want(entry_offset(i), entry_size(i));
+            }
+        }
+    }
+}
+
+// Reads one more piece. False when there is nothing left to do.
+static bool read_resident(void)
+{
+    const u32 reads = ps3_dvd_reads, kb = ps3_dvd_kb;
+    u32 at, size;
+    void* dst;
+    bool ok;
+
+    if (!ps3_resident_next(&at, &dst, &size)) {
+        ps3_log("dvd: %u KB of the disc's files stay in memory\n", ps3_resident_held() >> 10);
+        return false;
+    }
+    ps_mutex_lock(&io_lock);
+    ok = image_read(at, dst, size);
+    // Not reads that anything waited for.
+    ps3_dvd_reads = reads;
+    ps3_dvd_kb = kb;
+    ps_mutex_unlock(&io_lock);
+    ps3_resident_got(ok);
+    return true;
+}
+
 bool ps3_dvd_mount(const char* path)
 {
     u8 header[HEADER_SIZE];
@@ -480,6 +529,7 @@ bool ps3_dvd_mount(const char* path)
         return false;
     }
     memcpy(&disc.id, header, sizeof(disc.id));
+    want_residents();
     ps_mutex_unlock(&io_lock);
 
     OSReport("dvd: %s: %.4s%.2s revision %d, %u entries\n", path, disc.id.gameName,
@@ -749,10 +799,12 @@ static s32 read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset, cons
         if (cancelled != NULL && *cancelled) {
             return DVD_RESULT_CANCELED;
         }
-        ps_mutex_lock(&io_lock);
-        ok = disc.source == SRC_FOLDER ? folder_read(file->startAddr, (u32) (offset + done), dst, n)
-                                       : image_read((u64) file->startAddr + (u32) (offset + done), dst, n);
-        ps_mutex_unlock(&io_lock);
+        if (disc.source == SRC_FOLDER || !ps3_resident_read(file->startAddr + (u32) (offset + done), dst, n)) {
+            ps_mutex_lock(&io_lock);
+            ok = disc.source == SRC_FOLDER ? folder_read(file->startAddr, (u32) (offset + done), dst, n)
+                                           : image_read((u64) file->startAddr + (u32) (offset + done), dst, n);
+            ps_mutex_unlock(&io_lock);
+        }
         if (ok) {
             ps3_mem_written(dst, n);
             done += (s32) n;
@@ -769,6 +821,9 @@ static s32 read_file(DVDFileInfo* file, void* addr, s32 length, s32 offset, cons
 // Reads in request order, so the callbacks keep that order too.
 static void reader_main(void* arg)
 {
+    u32 quiet = 0; // waits of 10 ms without a request
+    bool more = true;
+
     // Not before the game: what it reads in a race or a menu would cost pictures.
     ps_thread_set_priority(PS_PRIORITY_GAME);
     for (;;) {
@@ -777,8 +832,19 @@ static void reader_main(void* arg)
 
         ps_mutex_lock(&req_lock);
         while (req_head == req_tail) {
-            ps_cond_wait(&req_cond, &req_lock);
+            if (!more) {
+                ps_cond_wait(&req_cond, &req_lock);
+                continue;
+            }
+            // Between two pieces too: music and movies are read in small parts all the time.
+            ps_cond_timedwait(&req_cond, &req_lock, 10000);
+            if (req_head == req_tail && ++quiet > 5) {
+                ps_mutex_unlock(&req_lock);
+                more = read_resident();
+                ps_mutex_lock(&req_lock);
+            }
         }
+        quiet = 0;
         // Its place in the ring is free only after post.
         r = &requests[req_head % MAX_PENDING];
         ps_mutex_unlock(&req_lock);

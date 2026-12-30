@@ -204,6 +204,10 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
   before the game hears that its draws are done, the graphics thread waits for what is missing. Lists of up to 8 vertices, those with indexed data and the
   largest stay on the PPU, as do all of them while MLAA has the SPEs. A check build (`GX_VCACHE_CHECK`) compares each cached list with
   the PPU's conversion.
+- **Files that stay in memory** (`ps3/dvd/resident.c`): the sound packs, `init/`, the courses' collision and cameras, 21 MB in all, are
+  read again each time a scene opens. The mode select waited 84 ms for one pack of 4.4 MB. The read thread now reads them once, 128 KB
+  at a time, whenever nobody has asked it for anything for 60 ms, and later reads are copies. Until a file is there it comes from the disk as
+  before. Not for a disc that is a folder of files.
 - The log of late pictures says how long the game waited for reads, how long it unpacked, and how often the disk was read.
 
 ## Button pictures for the pad in use

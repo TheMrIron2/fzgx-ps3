@@ -1,6 +1,7 @@
 // Host test of dvd/dvd.c on the user's disc: dvd_test <image or folder> < list, with "path size crc32" lines from
 // tools/disclist.py, an independent reader.
 #include "../dvd/dvd.h"
+#include "../dvd/resident.h"
 
 #include "../os/intr.h"
 #include "../os/thread.h"
@@ -174,6 +175,39 @@ static void test_cancel(void)
     CHECK(cancels == 2 && DVDGetCommandBlockStatus(&big.cb) == DVD_STATE_END);
 }
 
+// The files again once some of them stay in memory; and those, at any offset, against the image.
+static void test_residents(const char* path)
+{
+    static const char* const names[] = { "/snd/normal_se/PACK2.bin", "/init/race.gma", "/init/sel.tpl", "/stage/COLI_COURSE14.lz", "/cam/livecam_14.bin" };
+    static u8 want[8 << 20] __attribute__((aligned(32)));
+    FILE* image = fopen(path, "rb");
+    u32 last = 0, i, k;
+
+    for (i = 0; i < 1000 && (last != ps3_resident_held() || last == 0 || i % 10 != 0); i++) {
+        last = i % 10 == 0 ? ps3_resident_held() : last;
+        usleep(50000);
+    }
+    printf("%u KB stay in memory\n", ps3_resident_held() >> 10);
+    CHECK(ps3_resident_held() > 15 << 20);
+    test_files();
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        DVDFileInfo file;
+
+        CHECK(DVDOpen(names[i], &file));
+        for (k = 0; k < 20; k++) {
+            const u32 at = (u32) rand() % file.length & ~3u, n = k == 0 ? (file.length + 31) & ~31u : 32 * (1 + (u32) rand() % 64);
+            const u32 from = k == 0 ? 0 : at;
+
+            CHECK(ps3_resident_read(file.startAddr + from, want, 4));
+            fseek(image, (long) (file.startAddr + from), SEEK_SET);
+            CHECK(fread(want, 1, n, image) == n);
+            CHECK(DVDReadPrio(&file, buf, (s32) n, (s32) from, 2) == (s32) n && memcmp(buf, want, n) == 0);
+        }
+        DVDClose(&file);
+    }
+    fclose(image);
+}
+
 int main(int argc, char** argv)
 {
     static OSThread thread;
@@ -195,5 +229,6 @@ int main(int argc, char** argv)
     CHECK(background > 0);
     test_paths();
     test_cancel();
+    test_residents(argv[1]);
     finish();
 }
