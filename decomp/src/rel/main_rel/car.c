@@ -6106,10 +6106,6 @@ static inline s8 burner_pick_slot(Car *car) {
     return lo;
 }
 
-#ifdef TARGET_PS3
-extern void ps3_blur_machine(int index, const f32 *matrix, const f32 *center, f32 radius); /* ps3/gx/blur.h */
-extern void ps3_gx_owner(int who); /* ps3/gx/gp.h */
-#endif
 void fn_1_84860(Car *car) {
     GXColor color;
     GXColor shadow;
@@ -6191,10 +6187,6 @@ void fn_1_84860(Car *car) {
     if (0.0f != scale) {
         lbl_8006DFE8((void *)body->mtx);
         if (test_sphere_in_frustum((void *)&target->center, target->radius) != 0) {
-#ifdef TARGET_PS3
-            ps3_blur_machine(body->index, (const f32 *)body->mtx, (const f32 *)&target->center, target->radius);
-            ps3_gx_owner(body->index);
-#endif
             fn_1_566EC(1, 0xff);
             if (!(car->unk_390 & 0x200000) && 1.0f == scale) {
                 if (fn_1_3EFA8() == 0) {
@@ -6226,9 +6218,6 @@ void fn_1_84860(Car *car) {
                 fn_1_5631C(&c2);
             }
             fn_1_566EC(0, 0);
-#ifdef TARGET_PS3
-            ps3_gx_owner(-1);
-#endif
         }
         if (!(car->unk_390 & 0x200000)) {
             shadow.r = 0;

@@ -1,6 +1,4 @@
 // A GX test frame of nine cells through the SDK's GX API. See gx_scene.h.
-#include "../gx/blur.h"
-#include "../gx/gp.h"
 #include "gx_scene.h"
 
 #include <math.h>
@@ -545,51 +543,6 @@ void gx_scene_init(u8* a, u32 size)
     GXSetCopyFilter(mode.aa, mode.sample_pattern, GX_TRUE, mode.vfilter);
     // Clears the EFB.
     GXCopyDisp(xfb, GX_TRUE);
-}
-
-u32 gx_scene_rush(u32 n)
-{
-    const f32 at = (f32) n * 1.5f, view[12] = { 1, 0, 0, -at, 0, 1, 0, 0, 0, 0, 1, 0 };
-    f32 p[4][4], m[3][4];
-    int i;
-
-    cell(0, true);
-    GXSetViewport(0.0f, 0.0f, 640.0f, 448.0f, 0.0f, 1.0f);
-    GXSetScissor(0, 0, 640, 448);
-    perspective(p, 60.0f, 640.0f / 448.0f, 0.1f, 1000.0f);
-    GXSetProjection(p, GX_PERSPECTIVE);
-    mtx_identity(m);
-    m[0][3] = -at;
-    GXLoadPosMtxImm(m, GX_PNMTX0);
-    ps3_blur_camera(1, view, 60.0f, 640.0f / 448.0f, 0.1f, 1000.0f);
-    fmt0();
-    for (i = (int) at - 18; i < (int) at + 20; i++) {
-        quad((f32) i, -20.0f, (f32) i + 1.0f, 20.0f, -20.0f, i & 1 ? 0xFFFFFFFF : 0x000000FF, 1.0f);
-    }
-    // A sign that hangs among the 3D, without a depth: 80 pixels in the middle of the picture.
-    mtx_identity(m);
-    GXLoadPosMtxImm(m, GX_PNMTX0);
-    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_FALSE);
-    ps3_gx_owner(PS3_GX_FLAT);
-    for (i = 0; i < 8; i++) {
-        quad(-0.5f + (f32) i * 0.125f, -0.5f, -0.375f + (f32) i * 0.125f, 0.5f, -5.0f, i & 1 ? 0xFFFF00FF : 0x0000FFFF, 1.0f);
-    }
-    ps3_gx_owner(PS3_GX_COURSE);
-    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-    ps3_gx_scene_end();
-    ortho(p, 0.0f, 448.0f, 0.0f, 640.0f, 0.0f, 10.0f);
-    GXSetProjection(p, GX_ORTHOGRAPHIC);
-    mtx_identity(m);
-    GXLoadPosMtxImm(m, GX_PNMTX0);
-    GXSetZMode(GX_TRUE, GX_ALWAYS, GX_FALSE);
-    for (i = 40; i < 600; i += 32) {
-        quad((f32) i, 40.0f, (f32) i + 16.0f, 72.0f, -1.0f, (u32) i * 0x01030700 | 0xFF, 1.0f);
-    }
-    GXSetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
-    GXSetColorUpdate(GX_TRUE);
-    GXCopyDisp(xfb, GX_TRUE);
-    GXDrawDone();
-    return OSCachedToPhysical(xfb);
 }
 
 u32 gx_scene_frame(u32 n)

@@ -18,8 +18,6 @@ void vxio_put(const void* ls, uint32_t ea, uint32_t size);
 void vxio_gather(void* ls, const VxGather* list, uint32_t n);
 // The other way round.
 void vxio_spread(const void* ls, const VxGather* list, uint32_t n);
-// n lines of size bytes, ls_step and ea_step apart: what is between them stays.
-void vxio_get_lines(void* ls, uint32_t ls_step, uint32_t ea, uint32_t ea_step, uint32_t size, uint32_t n);
 void vxio_wait_us(uint32_t us);
 
 // The program; shared_ea is the VxShared block's address.

@@ -117,12 +117,6 @@ void dev_smooth_end(void);
 // The load of its SPU i; false when there is none.
 struct SpuLoad;
 bool dev_smooth_load(uint32_t i, struct SpuLoad* out);
-// Motion blur by the SPUs that convert textures (blur_shared.h), in the same way: the picture at offset, with a depth of
-// each second pixel of each second line, across texels and down lines from one to the next, at depth.
-struct BlurJob;
-bool dev_blur(uint32_t offset, uint32_t w, uint32_t h, uint32_t depth, uint32_t depth_pitch, uint32_t across, uint32_t down,
-              const struct BlurJob* job, uint32_t limit_us);
-void dev_blur_wait(void);
 // The part of the depth buffer at offset that ZCull keeps the farthest depths of, block by block: it throws whole blocks
 // of a draw's pixels away before the RSX shades them.
 void dev_zcull(uint32_t offset, uint32_t w, uint32_t h, uint32_t samples);
@@ -146,8 +140,6 @@ void dev_viewport(const float scale[4], const float offset[4]);
 void dev_scissor(uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 void dev_depth(bool test, uint32_t func, bool write);
 // Only pixels whose depth in memory is from min to max, both in 0..1, whatever the depth test.
-// The number that drawn pixels leave in the stencil; -1: none.
-void dev_owner(int who);
 void dev_depth_bounds(bool on, float min, float max);
 // Moves later polygons by units of the smallest depth step (negative: nearer); 0 turns the offset off.
 void dev_depth_bias(float units);

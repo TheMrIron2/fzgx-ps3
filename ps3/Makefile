@@ -82,7 +82,7 @@ $(SDK_ADDRESSES): $(DECOMP)/config/GFZE01/ldscript.tpl
 	sed -nE 's/^\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+)\s*;.*/#define FZGX_ADDR_\1 \2/p' $< > $@
 
 # The layer. The *_cell.c files are its PSL1GHT side; the *spu*.c ones run on an SPU; sync_host.c is for the tests.
-LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/blurspu.c gx/fespu.c gx/jpegspu.c gx/smoothspu.c gx/texspu.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
+LAYER_SRCS := $(filter-out audio/ax_spu.c audio/spu_io_cell.c gx/fespu.c gx/jpegspu.c gx/smoothspu.c gx/texspu.c gx/vxspu.c gx/vxspu_cell.c os/sync_host.c, \
               $(wildcard audio/*.c dvd/*.c gx/*.c math/*.c os/*.c pad/*.c sdk/*.c vi/*.c))
 # The game files that the layer needs changes in.
 LAYER_GAME_SRCS := src/dol/os/heap.c src/dol/adx/adx_mgc.c
@@ -210,11 +210,8 @@ $(BUILD)/spu/vx_spu.elf: gx/spu_load.h gx/vxspu.c gx/vxspu_cell.c gx/vx_shared.h
 $(BUILD)/spu/fe_spu.elf: gx/spu_load.h gx/fespu.c gx/vxspu_cell.c gx/fe_shared.h gx/gx_regs.h gx/vxspu_io.h
 # The game's decoder, as it is, for the time between two pictures.
 JPEG_SPU_SRCS := gx/jpegspu.c gx/vxspu_cell.c gx/jpeg_shared.h gx/vxspu_io.h $(addprefix $(DECOMP)/src/dol/thp/,THPDec.c THPDec_draw.c THPBits.c)
-$(BUILD)/spu/tex_spu.elf: $(BUILD)/spu/texspu.o $(BUILD)/spu/texblock.o $(BUILD)/spu/blurspu.o $(JPEG_SPU_SRCS)
-$(BUILD)/spu/blurspu.o: gx/blurspu.c gx/blurspu.h gx/blur_shared.h gx/vxspu_io.h
-	@mkdir -p $(dir $@)
-	$(SPU_CC) $(SPU_CFLAGS) -O3 -c $< -o $@
-$(BUILD)/spu/tex%.o: gx/tex%.c gx/blurspu.h gx/blur_shared.h gx/texblock.h gx/tex_shared.h gx/texel.h gx/texdec.h gx/rsxdev.h gx/spu_load.h gx/jpeg_shared.h
+$(BUILD)/spu/tex_spu.elf: $(BUILD)/spu/texspu.o $(BUILD)/spu/texblock.o $(JPEG_SPU_SRCS)
+$(BUILD)/spu/tex%.o: gx/tex%.c gx/texblock.h gx/tex_shared.h gx/texel.h gx/texdec.h gx/rsxdev.h gx/spu_load.h gx/jpeg_shared.h
 	@mkdir -p $(dir $@)
 	$(SPU_CC) $(SPU_CFLAGS) -I$(DECOMP)/include -Iinclude -DTARGET_PS3 -O3 -c $< -o $@
 # Only the filter is worth -O3: with all of it the two do not fit into an SPU's 256 KB.
@@ -232,7 +229,7 @@ $(BUILD)/spu/%.elf:
 # The host tests. stdio_host.c goes into each one.
 objs = $(patsubst %.c,$(BUILD)/ps3/%.o,$(1))
 OS_OBJS := $(call objs,os/intr.c os/thread.c os/globals.c os/sync_host.c)
-TESTS := unpack_test ranges_test jets_test blur_test card_test ax_test audio_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test gx_blur_test rsxcmd_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
+TESTS := unpack_test ranges_test jets_test card_test ax_test audio_test runtime_test thread_test os_test prog_test gx_test fe_test gx_game_test gx_scene_test rsxcmd_test $(if $(DISC),dvd_test mathutil_test kernels_test module_test)
 QEMU := timeout 100 qemu-ppc64 -R 0x100000000
 $(BUILD)/runtime_test: $(BUILD)/decomp/src/dol/runtime/runtime.o
 # The mixer beside the DSP program that it replaces.
@@ -247,7 +244,6 @@ $(BUILD)/thread_test: $(OS_OBJS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp/src/dol/os/heap.o
 $(BUILD)/unpack_test: $(call objs,dvd/unpack.c)
 $(BUILD)/jets_test: $(call objs,gx/jets.c)
-$(BUILD)/blur_test: $(call objs,gx/blur.c gx/blurspu.c gx/fespu.c gx/vxspu.c tests/vxspu_host.c)
 $(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c os/mem.c)
 $(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texblock.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
 MSL_MATH_OBJS := $(addprefix $(BUILD)/decomp/src/dol/mtx/,mtx.o mtx44.o) $(patsubst %,$(BUILD)/decomp/src/dol/runtime/%.test.o,e_acos e_log \
@@ -275,15 +271,15 @@ comma := ,
 $(BUILD)/module_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all,--wrap=fn_1_451C,--wrap=fn_1_45D0,--wrap=fn_1_46B4 \
                                     $(foreach m,$(MODULE_NAMES),-Wl$(comma)--wrap=$(m)_prolog$(comma)--wrap=$(m)_epilog) \
                                     -T $(BUILD)/modules/layout.ld $(patsubst src/%.c,$(BUILD)/modules/%.o,$(MODULE_SRCS))
-GX_LAYER := $(OS_OBJS) $(call objs,os/mem.c os/ppcarch.c os/ostime.c gx/fe.c gx/fifo.c gx/blur.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c)
+GX_LAYER := $(OS_OBJS) $(call objs,os/mem.c os/ppcarch.c os/ostime.c gx/fe.c gx/fifo.c gx/gp.c tests/udplog_host.c tests/gx_stubs.c)
 GX_OBJS := $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.o,$(wildcard $(DECOMP)/src/dol/gx/*.c))
 $(BUILD)/gx_test: $(GX_LAYER) $(GX_OBJS)
 $(BUILD)/fe_test: $(GX_LAYER) $(call objs,gx/fespu.c gx/vxspu.c tests/vxspu_host.c)
 # These two files call much of the game, which this test does not reach.
 $(BUILD)/gx_game_test: $(GX_LAYER) $(GX_OBJS) $(addprefix $(BUILD)/decomp/src/dol/av/,avdisp.o gxutil.o)
 $(BUILD)/gx_game_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all
-$(BUILD)/gx_scene_test $(BUILD)/gx_blur_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
-                        tests/texspu_host.c tests/vxspu_host.c $(filter-out %_cell.c gx/blur.c gx/fe.c gx/fifo.c gx/gp.c gx/jpeg.c gx/jpegspu.c gx/smoothspu.c gx/material.c,$(wildcard gx/*.c)))
+$(BUILD)/gx_scene_test: $(GX_LAYER) $(GX_OBJS) $(call objs,tests/gx_scene.c tests/rsxdev_soft.c tests/rsx_interp.c \
+                        tests/texspu_host.c tests/vxspu_host.c $(filter-out %_cell.c gx/fe.c gx/fifo.c gx/gp.c gx/jpeg.c gx/jpegspu.c gx/smoothspu.c gx/material.c,$(wildcard gx/*.c)))
 # Beside librsx's own code.
 $(BUILD)/ps3/tests/rsxcmd_test.o: CFLAGS += -idirafter $(PS3DEV)/ppu/include
 $(BUILD)/librsx_commands.o: $(PS3DEV)/ppu/lib/librsx.a
@@ -295,7 +291,7 @@ $(BUILD)/%_test: $(BUILD)/ps3/tests/%_test.o $(BUILD)/ps3/tests/stdio_host.o
 	$(CC) -static -Wl,--no-warn-mismatch $(LINK_FLAGS) -o $@ $(filter %.o,$^) -lpthread -lm
 
 # The whole game on the PC, with the host's side of the layer.
-HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/blurspu.c gx/fespu.c gx/jpegspu.c gx/texspu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c jpegspu_host.c \
+HOST_OBJS := $(call objs,$(filter-out %_cell.c,$(LAYER_SRCS)) audio/ax_spu.c gx/fespu.c gx/jpegspu.c gx/texspu.c gx/vxspu.c os/sync_host.c $(addprefix tests/,audio_host.c game_run.c jpegspu_host.c \
              pad_host.c profile.c rsx_interp.c rsxdev_soft.c stdio_host.c sys_host.c texspu_host.c udplog_host.c vxspu_host.c))
 game_host: $(BUILD)/game_host
 $(BUILD)/game_host: $(BUILD)/game/layout.ld $(HOST_OBJS)

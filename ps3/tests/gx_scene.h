@@ -16,9 +16,6 @@ extern const GxSceneCell gx_scene_cells[9];
 void gx_scene_init(u8* arena, u32 size);
 // Draws frame n (the sphere turns) and copies it to the XFB; returns the XFB's physical address.
 u32 gx_scene_frame(u32 n);
-// A wall of stripes, past which the eye goes, as a race's 3D, then a HUD over it: frame n of that, for the motion blur. The HUD's
-// blocks are at x from 40 to 600 and y from 40 to 72, 16 wide with 16 between, and their colours change along x.
-u32 gx_scene_rush(u32 n);
 // The EFB position of cell i's centre, for the checks.
 void gx_scene_cell_center(int i, u32* x, u32* y);
 

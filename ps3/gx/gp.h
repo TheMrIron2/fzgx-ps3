@@ -75,10 +75,8 @@ typedef struct GpBackend {
     void (*glow)(GpState* s, u32 step, const float bounds[6]);
     // ps3_gx_wipe.
     void (*wipe)(GpState* s, u32 argb);
-    // ps3_gx_scene_end; blur: blur_picture's.
-    void (*scene_end)(GpState* s, u32 blur);
-    // ps3_gx_owner: what the pixels from here on leave in the stencil.
-    void (*owner)(GpState* s, u32 who);
+    // ps3_gx_scene_end.
+    void (*scene_end)(GpState* s);
 } GpBackend;
 
 // One draw of a display list (gp_list_draws).
@@ -106,10 +104,6 @@ void gp_post_mem_changed(const void* p, u32 size);
 // depth, and each blends as 1 - (1 - picture) * (1 - draw), so their order does not count: Sand Ocean's clouds of dust.
 // Their textures are far larger on the screen than in memory, so the backend may join them at a smaller size first.
 void ps3_gx_veil(int on);
-// What is drawn from here on is a machine's (its number, from 0), hangs flat among the 3D and stays readable (PS3_GX_FLAT), or neither
-// (PS3_GX_COURSE). For motion blur; without it nothing is sent.
-enum { PS3_GX_COURSE = -1, PS3_GX_FLAT = 30 };
-void ps3_gx_owner(int who);
 // The game thread only, not in a display list: a rectangle of one colour at the far plane over the whole viewport, as far as
 // the scissor goes, written as the colour and depth modes say but whatever the depth test. Without a draw.
 void ps3_gx_wipe(u32 argb);

@@ -23,12 +23,6 @@ void tex_job_start(void)
     ps3_log("texjob: %s\n", tex_start(&shared) ? "SPUs convert textures too" : "no SPUs for textures");
 }
 
-bool tex_job_blur(void* blur)
-{
-    __atomic_store_n(&shared.blur, (u32) (uintptr_t) blur, __ATOMIC_RELEASE);
-    return tex_runs();
-}
-
 bool tex_job_load(u32 worker, SpuLoad* out)
 {
     if (worker >= TEX_WORKERS || !tex_runs()) {

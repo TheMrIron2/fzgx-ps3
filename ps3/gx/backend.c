@@ -1,6 +1,5 @@
 // The GP backend on the RSX. Register meanings as Dolphin's BPMemory/XFMemory; state mapping after DolphinPS3's
 // VertexManager. Runs on the GP thread only.
-#include "blur.h"
 #include "backend.h"
 
 #include <malloc.h>
@@ -1889,38 +1888,8 @@ static bool put_alpha(void)
     return memo.blend_over && (memo.dst_word & 0xFF) != 255 && !memo.alpha.on && (ways & GX_RSX_SOLID);
 }
 
-// Whose the pixels are, for motion blur (ps3_gx_owner): whatever writes a depth writes that beside it, and what is somebody's
-// without a depth too. From the first that is somebody's on: until then all is 0, as the clear left it.
-static struct {
-    bool on;
-    u8 who;
-    int set; // as the device has it; -1: off
-} owner = { false, 0, -1 };
-
-static void owner_put(bool write)
-{
-    const int want = owner.on && (write || owner.who != 0) ? owner.who : -1;
-
-    if (want != owner.set) {
-        owner.set = want;
-        dev_owner(want);
-    }
-}
-
-static void batch_flush(void);
-
-static void set_owner(GpState* s, u32 who)
-{
-    (void) s;
-    batch_flush();
-    owner.on = true;
-    owner.who = (u8) who;
-    owner_put(memo.depth_write);
-}
-
 static void set_depth(bool test, u32 func, bool write)
 {
-    owner_put(write);
     memo.depth_test = test;
     memo.depth_func = func;
     memo.depth_write = write;
@@ -5460,10 +5429,6 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
     dev_viewport(scale, offset);
     dev_scissor(x, y, w, h);
     dev_depth(func != 7 || fp->depth, DEV_FUNC_NEVER + func, fp->depth);
-    if (owner.set >= 0) {
-        owner.set = -1;
-        dev_owner(-1);
-    }
     dev_alpha_test(false, 0, 0);
     dev_alpha_cover(false);
     dev_color_mask(true, true);
@@ -5712,9 +5677,9 @@ static void bare_leave(void)
     tex_forget();
 }
 
-// GX_RSX_SMOOTH or motion blur. Where the 3D of a picture ends (ps3_gx_scene_end), it goes to the SPUs, and the EFB takes the 3D of
-// the picture before, which they have done by now. The flat part of the new picture is drawn over that one, so that no SPU ever
-// touches it: it is as early as without them, the 3D is one picture later, and the RSX need not wait.
+// GX_RSX_SMOOTH. Where the 3D of a picture ends (ps3_gx_scene_end), it goes to the SPUs, and the EFB takes the 3D of the picture
+// before, which they have done by now. The flat part of the new picture is drawn over that one: it is as early as without
+// antialiasing, the 3D is one picture later, and the RSX need not wait.
 static struct {
     void* mem; // NULL: none
     u32 offset;
@@ -5730,100 +5695,25 @@ static void scene_drop(void)
     if (scene.mem != NULL) {
         // The SPUs may be writing to it still.
         dev_smooth_wait();
-        dev_blur_wait();
         dev_surface_give(scene.offset);
         scene.mem = NULL;
     }
 }
 
-// All of a plain picture into another surface.
-static void scene_double(u32 to, u32 from, u16 height)
+static void scene_end(GpState* s)
 {
-    const DevTarget dst = { to, EFB_PITCH, 0, 0, efb->width, height };
-    DevTexture src;
-
-    memset(&src, 0, sizeof(src));
-    src.offset = from;
-    src.pitch = EFB_PITCH;
-    src.width = efb->width;
-    src.height = height;
-    src.levels = 1;
-    src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
-    src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
-    dev_barrier();
-    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height, 7, 0.5f);
-}
-
-// Every second depth of every second line, drawn small: the RSX's scaled copy of them takes four times as long. steps: from one
-// of dev_blur's depths to the next.
-static void scene_depths(u16 height, u32* offset, u32* pitch, u32 steps[2])
-{
-    static u32 at;
-    static bool tried;
-    DevTarget to = { 0, BLUR_WIDTH * 2, 0, 0, (u16) ((efb->width + 1) / 2), (u16) ((height + 1) / 2) };
-    const float across = 2.0f * (float) multi.across, down = 2.0f * (float) multi.down;
-    DevTexture src;
-    float left, top;
-
-    *offset = efb_target.depth_offset;
-    *pitch = efb_target.depth_pitch;
-    steps[0] = 2 * multi.across;
-    steps[1] = 2 * multi.down;
-    if (!tried) {
-        tried = true;
-        if (dev_local_alloc(128, BLUR_WIDTH * BLUR_HEIGHT, &at) == NULL) {
-            at = 0;
-        }
-    }
-    if (at == 0) {
-        return;
-    }
-    to.color_offset = at;
-    memset(&src, 0, sizeof(src));
-    src.offset = efb_target.depth_offset;
-    src.pitch = efb_target.depth_pitch;
-    src.width = (u16) (efb->width * multi.across);
-    src.height = (u16) (efb->height * multi.down);
-    src.levels = 1;
-    src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
-    src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
-    // The middle of the first texel of those that a pixel stands for.
-    left = (0.5f - across / 2) / src.width;
-    top = (0.5f - down / 2) / src.height;
-    dev_barrier();
-    dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
-    pass_quad(&to, &src, left, top, left + (float) to.width * across / src.width, top + (float) to.height * down / src.height, &plain, 0, 0,
-              to.width, to.height, 7, 0.5f);
-    efb_bound = false;
-    *offset = at;
-    *pitch = to.color_pitch;
-    steps[0] = steps[1] = 1;
-}
-
-static void scene_end(GpState* s, u32 number)
-{
-    static const float ident[28] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0,
-                                     255, 255, 255, 255, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f, 1 / 255.0f };
-    const bool smooth = (ways & GX_RSX_SMOOTH) != 0;
-    const BlurJob* blur = smooth ? NULL : blur_job(number);
-    // The 3D of this picture without samples, and of the one that is shown.
-    void *made = efb_color, *shown;
-    u32 made_at = efb_target.color_offset, shown_at;
+    void* next;
+    u32 offset;
     // The lines that are shown: the EFB has more.
     const u16 height = (u16) efb_line(448);
-    bool ok;
 
     (void) s;
     batch_flush();
-    owner.on = false;
-    owner.who = 0;
-    owner_put(false);
-    if (!smooth) {
+    if (!(ways & GX_RSX_SMOOTH)) {
         dev_smooth_end();
     }
     // A flat picture has nothing to smooth, and need not come later.
-    if ((!smooth && blur == NULL) || veil.on || bare.on || multi.due || efb_box[2] <= efb_box[0] || deep_draws == 0) {
+    if (!(ways & GX_RSX_SMOOTH) || veil.on || efb_box[2] <= efb_box[0] || deep_draws == 0) {
         scene_drop();
         return;
     }
@@ -5833,78 +5723,49 @@ static void scene_end(GpState* s, u32 number)
     }
     wipes_due(0, 0, efb->width, height);
     dev_time_kind(DEV_KIND_COPY);
-    if (multi.on) {
-        const FpEntry* fp = copy_program(ident, false);
-
-        made = fp != NULL ? dev_surface_take(&made_at) : NULL;
-        if (made == NULL) {
-            scene_drop();
-            return;
-        }
-        {
-            const DevTarget t = { made_at, EFB_PITCH, 0, 0, efb->width, height };
-
-            copy_pass(&t, 0, 0, efb->width, height, fp, false, false);
-        }
-    }
-    if (smooth) {
-        ok = dev_smooth(made_at, efb->width, height, SMOOTH_US);
-    } else if (blur->still) {
-        ok = true;
-    } else {
-        u32 depths, pitch, steps[2];
-
-        scene_depths(height, &depths, &pitch, steps);
-        ok = dev_blur(made_at, efb->width, height, depths, pitch, steps[0], steps[1], blur, SMOOTH_US);
-    }
-    if (!ok && !multi.on) {
+    if (!dev_smooth(efb_target.color_offset, efb->width, height, SMOOTH_US)) {
         scene_drop();
         return;
     }
     if (scene.mem != NULL) {
-        shown = scene.mem;
-        shown_at = scene.offset;
-        if (!smooth && blur->still) {
-            // Nobody waited for it yet.
-            dev_blur_wait();
-        }
+        next = scene.mem;
+        offset = scene.offset;
         dev_barrier();
     } else {
         // The first: this scene is shown twice, and the RSX waits for it this once.
-        shown = dev_surface_take(&shown_at);
+        DevTexture src;
+
+        next = dev_surface_take(&offset);
+        memset(&src, 0, sizeof(src));
+        src.offset = efb_target.color_offset;
+        src.pitch = EFB_PITCH;
+        src.width = efb->width;
+        src.height = height;
+        src.levels = 1;
+        src.wrap_s = src.wrap_t = DEV_WRAP_CLAMP;
+        src.min_filter = src.mag_filter = DEV_FILTER_NEAREST;
         dev_smooth_wait();
-        dev_blur_wait();
-        scene_double(shown_at, made_at, height);
         dev_barrier();
+        dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
+        {
+            DevTarget dst = { offset, EFB_PITCH, 0, 0, efb->width, height };
+
+            pass_quad(&dst, &src, 0.0f, 0.0f, 1.0f, 1.0f, &plain, 0, 0, dst.width, dst.height, 7, 0.5f);
+        }
+        dev_barrier();
+        fp_current = NULL;
+        tex_forget();
     }
-    scene.mem = made;
-    scene.offset = made_at;
+    scene.mem = efb_color;
+    scene.offset = efb_target.color_offset;
     scene.width = efb->width;
     scene.height = height;
     scene.at = stats.xfb_copies;
-    if (multi.on) {
-        // The flat part goes into the plain picture as in bare_enter, without the mean of the samples at the end.
-        bare.samples = efb_target;
-        bare.across = multi.across;
-        bare.down = multi.down;
-        // As the plain picture has no depths to give.
-        peek_copy(height);
-        bare.on = true;
-        bare.may = false;
-        multi.on = false;
-        multi.across = multi.down = 1;
-        efb_target.color_pitch = EFB_PITCH;
-        efb_target.depth_offset = efb_target.depth_pitch = 0;
-        efb_target.samples = 1;
-        wipes[WIPE_COLOR].n = 0;
-    }
-    efb_color = shown;
-    efb_target.color_offset = shown_at;
+    efb_color = next;
+    efb_target.color_offset = offset;
     copies_unread = false;
     efb_bound = false;
     memo.state_ok = false;
-    fp_current = NULL;
-    tex_forget();
     efb_touch(0, 0, efb->width, height);
 }
 
@@ -6777,7 +6638,7 @@ static void present(GpState* s, u32 xfb)
 }
 
 static const GpBackend backend = { draw, efb_copy, tlut_load, tex_invalidate, finish, present, mem_changed,
-                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end, set_owner };
+                                   call_list, dev_shutdown, veil_set, glow_step, wipe, scene_end };
 
 const GpBackend* gx_rsx_backend(void)
 {

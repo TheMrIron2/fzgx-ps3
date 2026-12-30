@@ -19,7 +19,6 @@ enum {
     OPT_HUD,           // the race's HUD at 1920x1080: decomp/src/rel/main_rel/sprite.c
     OPT_ANISO,         // gx_rsx_set_aniso; not in the menu
     OPT_SMOOTH,        // antialiasing: SMOOTH_*
-    OPT_BLUR,          // motion blur (gx/blur.h): off, light, medium, heavy; not while OPT_SMOOTH is MLAA
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_SORT,          // far parts last (fe_sort.h). To be judged on the PS3, and then to go

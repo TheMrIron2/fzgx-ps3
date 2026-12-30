@@ -55,18 +55,6 @@ void vxio_spread(const void* ls, const VxGather* list, uint32_t n)
     mfc_read_tag_status_all();
 }
 
-void vxio_get_lines(void* ls, uint32_t ls_step, uint32_t ea, uint32_t ea_step, uint32_t size, uint32_t n)
-{
-    uint8_t* p = ls;
-
-    // The MFC has room for 16; the program waits at the next one.
-    for (; n != 0; n--, p += ls_step, ea += ea_step) {
-        mfc_get(p, ea, size, TAG, 0, 0);
-    }
-    mfc_write_tag_mask(1 << TAG);
-    mfc_read_tag_status_all();
-}
-
 void vxio_wait_us(uint32_t us)
 {
     uint32_t start = spu_read_decrementer();

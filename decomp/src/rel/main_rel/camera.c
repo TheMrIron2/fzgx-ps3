@@ -547,9 +547,6 @@ static inline void camera_set_viewport_scale_y(CamViewport *camera, u32 slot, f3
     camera->scale[slot].y = y;
 }
 
-#ifdef TARGET_PS3
-extern void ps3_blur_camera(int count, const f32 *view, f32 angle, f32 aspect, f32 near, f32 far); /* ps3/gx/blur.h */
-#endif
 void fn_1_5948(u32 arg0) {
     f32 v6;
     f32 v7;
@@ -804,12 +801,6 @@ void fn_1_5948(u32 arg0) {
         }
     }
     set_perspective(v38, v40, v47, 90000.0f);
-#ifdef TARGET_PS3
-    /* For the motion blur, which only a single view gets. */
-    if (arg0 == 0) {
-        ps3_blur_camera(CAM_MODE == 0 || CAM_MODE == 9 ? 1 : 2, &lbl_801A6D00->mtxB[0][0], v38, v40, v47, 90000.0f);
-    }
-#endif
     fn_1_727C();
 }
 

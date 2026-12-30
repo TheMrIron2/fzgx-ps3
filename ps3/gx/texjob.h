@@ -4,7 +4,6 @@
 
 #include <stdbool.h>
 
-#include "blur.h"
 #include "spu_load.h"
 #include "texdec.h"
 

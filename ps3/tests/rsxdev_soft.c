@@ -2,8 +2,6 @@
 // only (qemu-ppc64): vertex and texel data are read as the RSX reads them.
 #include "../gx/pool.h"
 #include "../gx/rsxdev.h"
-#include "../gx/blur.h"
-#include "../gx/blurspu.h"
 #include "../gx/texblock.h"
 #include "../gx/texdec.h"
 
@@ -516,43 +514,6 @@ void dev_smooth_wait(void)
 {
 }
 
-// At once, by the same program.
-bool dev_blur(u32 offset, u32 w, u32 h, u32 depth, u32 depth_pitch, u32 across, u32 down, const struct BlurJob* job, u32 limit_us)
-{
-    static BlurShared shared;
-    static BlurJob fit;
-    static u8 memory[BLUR_MEMORY] __attribute__((aligned(128)));
-    static u32 colors[BLUR_HEIGHT][BLUR_WIDTH] __attribute__((aligned(128))), depths[BLUR_HEIGHT / 2][BLUR_WIDTH / 2] __attribute__((aligned(128)));
-    u32 y, x, n = shared.ask.asked + 1;
-
-    if (dropping()) {
-        return true;
-    }
-    for (y = 0; y < h; y++) {
-        memcpy(colors[y], local + offset + y * DEV_SURFACE_PITCH, w * 4);
-    }
-    for (y = 0; y < (h + 1) / 2; y++) {
-        for (x = 0; x < (w + 1) / 2; x++) {
-            depths[y][x] = *(const u32*) (local + depth + y * down * depth_pitch + x * across * 4);
-        }
-    }
-    blur_fit(&fit, job, w, h);
-    shared.ask.from = (u32) (uintptr_t) colors;
-    shared.ask.pitch = sizeof(colors[0]);
-    shared.ask.depth = (u32) (uintptr_t) depths;
-    shared.ask.depth_pitch = sizeof(depths[0]);
-    shared.ask.to_pitch = DEV_SURFACE_PITCH;
-    shared.ask.to[n % 4] = (u32) (uintptr_t) (local + offset);
-    shared.ask.job[n % 4] = (u32) (uintptr_t) &fit;
-    shared.ask.asked = n;
-    blur_spu_step((u32) (uintptr_t) &shared, 0, memory);
-    return shared.done == n;
-}
-
-void dev_blur_wait(void)
-{
-}
-
 void* dev_surface_take(u32* offset)
 {
     int i, best = -1;
@@ -675,13 +636,6 @@ void dev_depth(bool test, u32 func, bool write)
 
 static bool bounds_on;
 static float bounds_min, bounds_max;
-
-static int stencil = -1;
-
-void dev_owner(int who)
-{
-    stencil = who;
-}
 
 void dev_depth_bounds(bool on, float min, float max)
 {
@@ -1156,9 +1110,6 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
         // As deep as what was there, to 1 / 2^18: the same surface, once more.
         row_level += (now > was ? now - was : was - now) < 64;
         *zp = now << 8 | (*zp & 0xFF);
-    }
-    if (zp != NULL && stencil >= 0) {
-        *zp = (*zp & 0xFFFFFF00) | (u32) stencil;
     }
     return 1;
 }
