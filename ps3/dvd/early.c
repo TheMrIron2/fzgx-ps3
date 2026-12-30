@@ -15,7 +15,8 @@
 #include "../os/udplog.h"
 #include "unpack.h"
 
-#define FILES 16
+#define FILES 64 // a race has 30 machines
+#define NOTED (512u << 10) // the log has the larger ones
 #define MOST_BYTES (32u << 20)
 #define SLICE 0x2000
 #define PRIORITY (PS_PRIORITY_GAME + 100)
@@ -135,7 +136,9 @@ static void work(void* arg)
             drop(f);
         } else {
             f->state = READY;
-            ps3_log("early: %u KB unpacked to %u KB in %u us\n", f->size >> 10, f->unpacked >> 10, ps3_load_us(began));
+            if (f->unpacked >= NOTED) {
+                ps3_log("early: %u KB unpacked to %u KB in %u us\n", f->size >> 10, f->unpacked >> 10, ps3_load_us(began));
+            }
         }
         ps_cond_broadcast(&ready);
     }
@@ -245,7 +248,9 @@ uint32_t ps3_early_take(uint32_t at, uint32_t size, uint8_t* dst)
     ps_mutex_unlock(&mutex);
     if (unpacked != 0) {
         ps3_load_unpack_since(began);
-        ps3_log("early: %u KB taken in %u us\n", unpacked >> 10, ps3_load_us(began));
+        if (unpacked >= NOTED) {
+            ps3_log("early: %u KB taken in %u us\n", unpacked >> 10, ps3_load_us(began));
+        }
     }
     return unpacked;
 }
