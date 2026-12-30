@@ -537,10 +537,11 @@ Read in PSL1GHT `71237ca` and `552247e`. The functions write the right registers
 
 ### 25. Large reads through `fread`
 
-Read in the toolchain's newlib (GCC 13.2 image). The effect on a PS3 has not been measured on its own yet.
+Read in the toolchain's newlib (GCC 13.2 image). On the PS3's hard disk a block is 512 bytes. The effect on a PS3 has not been
+measured on its own yet: the reads' time in the game's log did not change clearly.
 
 `fread` fills the stream's buffer again and again and copies from it, however large the read is. The buffer is as large as the
-file system says a block is, or 1,024 bytes. So a read of 1 MB makes hundreds of calls to lv2 and copies all of it once more. Only
+file system says a block is, or 1,024 bytes. So a read of 1 MB makes about 2,000 calls to lv2 and copies all of it once more. Only
 a stream without a buffer takes the short way: newlib then reads straight into the caller's memory.
 
 **Workaround:** `open_direct` in `ps3/dvd/dvd.c` calls `setvbuf(f, NULL, _IONBF, 0)` and logs the size of a block.
