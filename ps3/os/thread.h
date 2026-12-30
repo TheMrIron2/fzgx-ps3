@@ -11,6 +11,8 @@ void ps3_thread_init(void);
 
 // Set while a switch may be due. OSEnableInterrupts checks it, then calls ps3_thread_reschedule.
 extern volatile bool ps3_thread_hint;
+// Interrupt handlers ran, on the interrupts' thread: wakes a game thread from ps3_thread_spin. With interrupts disabled.
+void ps3_thread_interrupted(void);
 // The caller holds the interrupt lock.
 void ps3_thread_reschedule(void);
 

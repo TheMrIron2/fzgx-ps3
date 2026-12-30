@@ -6192,7 +6192,7 @@ void fn_7_3FCC(void) {
 /* fzgx:begin fn_7_4050 */
 #ifdef TARGET_PS3
 #include <ps3_thread.h> /* polls the files without a retrace each time */
-#define LOAD_WAIT() ps3_thread_spin()
+#define LOAD_WAIT() ps3_load_wait()
 #else
 #define LOAD_WAIT() VIWaitForRetrace()
 #endif

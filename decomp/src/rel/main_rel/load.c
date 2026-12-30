@@ -364,6 +364,22 @@ void fn_1_451E4(void) {
     }
 }
 
+#ifdef TARGET_PS3
+#include <ps3_thread.h>
+void ps3_load_wait(void) {
+    static s32 tail;
+    static u32 type, index;
+    const u32 now = lbl_1_bss_3C4D8[lbl_1_bss_384C4].type;
+
+    if (tail == lbl_1_bss_384C4 && type == now && index == lbl_1_bss_3DD34.index) {
+        ps3_thread_spin();
+    }
+    tail = lbl_1_bss_384C4;
+    type = now;
+    index = lbl_1_bss_3DD34.index;
+}
+#endif
+
 int fn_1_45730(const char *name, LoadHandle *handle) {
     LoadSlot *slot;
     int status;

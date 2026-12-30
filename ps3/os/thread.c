@@ -765,13 +765,24 @@ long OSCheckActiveThreads(void)
     return count;
 }
 
+static bool spinning;
+
+void ps3_thread_interrupted(void)
+{
+    if (spinning) {
+        ps_cond_signal(&running_slot->cond);
+    }
+}
+
 void ps3_thread_spin(void)
 {
     BOOL enabled = OSDisableInterrupts();
 
     if (self != NULL && self == running_slot && !ps3_intr_in_handler()) {
         if (!ps3_thread_hint) {
+            spinning = true;
             ps3_intr_wait(&self->cond, 1000);
+            spinning = false;
         }
         reschedule();
     }

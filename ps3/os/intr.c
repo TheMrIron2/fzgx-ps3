@@ -152,6 +152,7 @@ static void intr_main(void* arg)
         ps_mutex_unlock(&wake_lock);
         OSDisableInterrupts();
         run_raised();
+        ps3_thread_interrupted();
         OSEnableInterrupts();
     }
 }

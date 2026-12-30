@@ -9624,7 +9624,7 @@ void fn_1_3F75C(void) {
         fn_1_451E4();
         reset_exec();
 #ifdef TARGET_PS3 /* the files may be there long before the next retrace */
-        ps3_thread_spin();
+        ps3_load_wait();
 #else
         VIWaitForRetrace();
 #endif
