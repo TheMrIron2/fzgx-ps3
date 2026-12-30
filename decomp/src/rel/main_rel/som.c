@@ -9,6 +9,7 @@
 #include "rel/main_rel/globals.h"
 
 #ifdef TARGET_PS3
+#include "dolphin/os/OSThread.h"
 #include <ps3_thread.h>
 #include "../../../../ps3/dvd/unpack.h"
 #include "../../../../ps3/os/load_time.h"
@@ -64,6 +65,11 @@ u8 som_read_byte_sync(void *arg0, u8 *arg1);
 
 static u8 ps3_parts[2][PS3_LEFT + PS3_PART] __attribute__((aligned(32)));
 static volatile s32 ps3_part_read;
+extern void OSSleepThread(OSThreadQueue *queue);
+extern void OSWakeupThread(OSThreadQueue *queue);
+extern BOOL OSDisableInterrupts(void);
+extern BOOL OSRestoreInterrupts(BOOL level);
+static OSThreadQueue ps3_part_queue;
 
 extern u32 fn_1_45964(void *file, void *addr, s32 length, u32 offset, void (*callback)(u32));
 extern void pad_update_connections(void);
@@ -71,17 +77,22 @@ extern void reset_exec(void);
 
 static void ps3_part_done(u32 request) {
     ps3_part_read = 1;
+    OSWakeupThread(&ps3_part_queue);
 }
 
 static void ps3_wait_part(void) {
     unsigned long long began = ps3_load_now();
+    BOOL enabled;
 
+    fn_8000659C();
+    pad_update_connections();
+    reset_exec();
+    /* Asleep, so that the read thread has a CPU to run on (fn_80006354). */
+    enabled = OSDisableInterrupts();
     while (ps3_part_read == 0) {
-        ps3_thread_handover();
-        fn_8000659C();
-        pad_update_connections();
-        reset_exec();
+        OSSleepThread(&ps3_part_queue);
     }
+    OSRestoreInterrupts(enabled);
     ps3_load_read_since(began);
 }
 

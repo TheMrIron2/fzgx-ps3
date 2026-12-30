@@ -10,7 +10,6 @@
 #include "dolphin/gx.h"
 
 #ifdef TARGET_PS3
-#include <ps3_thread.h>
 #include "../../../../ps3/os/load_time.h"
 #endif
 
@@ -97,6 +96,9 @@ extern void C_MTXOrtho(void *, f32, f32, f32, f32, f32, f32);
 extern void fn_800737E4(struct Mtx44Struct *, s32);
 extern void GXInitTexObj(GXTexObj *, void *, u16, u16, s32, s32, s32, u8);
 extern u32 DVDReadAsyncPrio(u32, u32, u32, u32, u32, u32);
+#ifdef TARGET_PS3
+extern s32 DVDReadPrio(u32, u32, s32, s32, s32);
+#endif
 extern u32 OSGetFontEncode(void);
 extern void *OSAllocFromArenaHi(u32, u32);
 extern u32 OSLoadFont(OSFontHeader *, void *);
@@ -761,18 +763,18 @@ void fn_80006340(u32 arg0) {
 
 u32 fn_80006354(u32 arg0, u32 arg1, u32 arg2, u32 arg3) {
 #ifdef TARGET_PS3
+    /* Asleep: the read thread has the game's own priority, so it could not run beside a loop here while the graphics
+       thread has the other half of the CPU. The music's decoder runs meanwhile, as an interrupt let it. */
     unsigned long long began = ps3_load_now();
-#endif
+
+    DVDReadPrio(arg0, arg1, arg2, arg3, 2);
+    ps3_load_read_since(began);
+#else
     lbl_801A66DB = 1;
     DVDReadAsyncPrio(arg0, arg1, arg2, arg3, (u32)fn_80006340, 2);
     while ((s8)lbl_801A66DB != 0) {
-#ifdef TARGET_PS3 /* the music's decoder runs during the read, as an interrupt let it */
-        ps3_thread_handover();
-#endif
         fn_8000659C();
     }
-#ifdef TARGET_PS3
-    ps3_load_read_since(began);
 #endif
     return *(u32 *)(arg0 + 52);
 }
