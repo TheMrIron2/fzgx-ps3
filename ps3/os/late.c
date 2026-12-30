@@ -13,7 +13,7 @@
 #include "sys.h"
 
 #define KEPT 16
-#define MAX_RETRACES 8 // more is loading
+#define MAX_RETRACES 60 // more is the start of the game. 8 hid half a second at the machine settings
 
 #define TASKS 96
 #define LARGEST 8
@@ -73,6 +73,11 @@ static void read_counts(Picture* p)
 unsigned long long ps3_load_now(void)
 {
     return ps3_prof_now();
+}
+
+unsigned ps3_ticks_us(unsigned long long ticks)
+{
+    return to_us(ticks);
 }
 
 unsigned ps3_load_us(unsigned long long began)
@@ -204,6 +209,9 @@ static void end_picture(uint64_t* parts, uint64_t awake)
         keep(&p);
         last_kept = p.number;
     }
+#ifdef CALL_TIMES
+    ps3_calltimes_end(p.number, to_us(parts[LATE_GAME]) > 20000);
+#endif
     before = now;
     last = p;
     last_retrace = retrace;
@@ -259,6 +267,9 @@ void ps3_late_log(unsigned heartbeat)
     last_catch_ups = ps3_prof.catch_ups;
     most_work = wake_sum = wake_count = wake_most = 0;
     last_late = late;
+#ifdef CALL_TIMES
+    ps3_calltimes_log();
+#endif
     if (heartbeat % 10 == 0) {
         log_usual(heartbeat);
     }

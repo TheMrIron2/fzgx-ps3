@@ -26,5 +26,8 @@ void ps3_late_task_end(const char* name, unsigned long long began);
 extern volatile unsigned long long ps3_retrace_raised, ps3_retrace_handled, ps3_retrace_woken;
 // The heartbeat thread, once a second.
 void ps3_late_log(unsigned heartbeat);
+// calltrace.c, in a build with -finstrument-functions -DCALL_TIMES=<microseconds>: tools/calltimes.py reads its log.
+void ps3_calltimes_end(unsigned picture, int late);
+void ps3_calltimes_log(void);
 
 #endif
