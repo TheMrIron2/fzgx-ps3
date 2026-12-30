@@ -6190,11 +6190,17 @@ void fn_7_3FCC(void) {
 /* fzgx:end fn_7_3FCC */
 
 /* fzgx:begin fn_7_4050 */
+#ifdef TARGET_PS3
+#include <ps3_thread.h> /* polls the files without a retrace each time */
+#define LOAD_WAIT() ps3_thread_spin()
+#else
+#define LOAD_WAIT() VIWaitForRetrace()
+#endif
 void fn_7_4050(void) {
     while (fn_1_467F4() || som_is_thread_running()) {
         fn_1_451E4();
         reset_exec();
-        VIWaitForRetrace();
+        LOAD_WAIT();
     }
 }
 /* fzgx:end fn_7_4050 */

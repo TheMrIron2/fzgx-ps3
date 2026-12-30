@@ -401,7 +401,10 @@ int fn_1_45730(const char *name, LoadHandle *handle) {
 u32 ps3_take_early(void *file, u8 *dst) {
     const LoadHandle *handle = file;
 
-    return handle->kind == 1 ? ps3_early_take(handle->slot.addr, handle->slot.size, dst) : 0;
+    if (handle->kind == 1) {
+        return ps3_early_take(handle->slot.addr, handle->slot.size, dst);
+    }
+    return handle->file.kind == 0 ? ps3_early_take_kept(handle->file.info.startAddr, handle->file.info.length, dst) : 0;
 }
 #endif
 

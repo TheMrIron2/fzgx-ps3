@@ -9,5 +9,8 @@
 void ps3_early_file(uint32_t at, uint32_t size);
 // The unpacked file at dst: its size, or 0 when the caller must unpack it.
 uint32_t ps3_early_take(uint32_t at, uint32_t size, uint8_t* dst);
+// The same for a file of the disc, at disc, whose bytes stay at file: it is unpacked once and stays so.
+void ps3_early_keep(uint32_t disc, const uint8_t* file, uint32_t size);
+uint32_t ps3_early_take_kept(uint32_t disc, uint32_t size, uint8_t* dst);
 
 #endif

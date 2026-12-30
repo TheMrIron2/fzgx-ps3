@@ -208,6 +208,17 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
   read again each time a scene opens. The mode select waited 84 ms for one pack of 4.4 MB. The read thread now reads them once, 128 KB
   at a time, whenever nobody has asked it for anything for 60 ms, and later reads are copies. Until a file is there it comes from the disk as
   before. Not for a disc that is a folder of files.
+- **Waits that the GameCube needed** and the PS3 does not. Before it frees the buffer of a menu's picture, the game waited for the drawing
+  and then for a retrace, once for each buffer, up to eight; the drawing is enough. After a change of the television's mode it waited two
+  retraces for the television. While it waited for files it looked once a retrace; now each millisecond (`ps3_thread_spin`). The machine settings, with
+  four buffers and more, stood still for 521 ms on the PS3. It waited
+  for the sound's next 5 ms before and after a new sound pack; now only before.
+- The game drew each machine of a race with each of its models as the scene opened, to measure them (`fn_1_8DBB0`): up to 120 draws, with
+  their lists and textures. The times choose the models only when all machines together would take too long, which no race came near. They
+  are fixed now, so the same race also gives the same pictures each time.
+- Three packed files that each race, flyover or title demo opens (`bmp_rac`, `bmp_view`, `bmp_advgc`) also stay unpacked (`ps3_early_keep`).
+- To find such places: a package built with `EXTRA_CFLAGS="-finstrument-functions -DCALL_TIMES=200"` in a `BUILD` of its own logs the calls
+  of a picture whose step took over 20 ms, and `tools/calltimes.py` shows them as a tree (`ps3/os/calltrace.c`).
 - The log of late pictures says how long the game waited for reads, how long it unpacked, and how often the disk was read.
 
 ## Button pictures for the pad in use

@@ -9616,11 +9616,18 @@ void fn_1_3F5F8(void)
 /* fzgx:end fn_1_3F5F8 */
 
 /* fzgx:begin fn_1_3F75C */
+#ifdef TARGET_PS3
+#include <ps3_thread.h>
+#endif
 void fn_1_3F75C(void) {
     while (fn_1_467F4() || som_is_thread_running()) {
         fn_1_451E4();
         reset_exec();
+#ifdef TARGET_PS3 /* the files may be there long before the next retrace */
+        ps3_thread_spin();
+#else
         VIWaitForRetrace();
+#endif
     }
 }
 /* fzgx:end fn_1_3F75C */

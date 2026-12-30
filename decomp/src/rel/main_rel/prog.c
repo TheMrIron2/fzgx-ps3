@@ -611,6 +611,11 @@ static inline void set_overscan(u32 *mode) {
 }
 #endif
 
+#ifdef TARGET_PS3 /* no television has to follow a new mode */
+#define MODE_WAIT() ((void)0)
+#else
+#define MODE_WAIT() VIWaitForRetrace(), VIWaitForRetrace()
+#endif
 void fn_1_A6870(u32 *mode) {
     GXRenderModeObj *rmode;
     s32 tv;
@@ -675,8 +680,7 @@ void fn_1_A6870(u32 *mode) {
         GXAdjustForOverscan(lbl_801A6CF4, &lbl_8019E150, 0, 16);
         lbl_801A6CF4 = &lbl_8019E150;
         VIConfigure(&lbl_8019E150);
-        VIWaitForRetrace();
-        VIWaitForRetrace();
+        MODE_WAIT();
         VIFlush();
         *mode = 0;
         break;
@@ -684,8 +688,7 @@ void fn_1_A6870(u32 *mode) {
         GXAdjustForOverscan(lbl_801A6CF4, &lbl_8019E150, 0, 16);
         lbl_801A6CF4 = &lbl_8019E150;
         VIConfigure(&lbl_8019E150);
-        VIWaitForRetrace();
-        VIWaitForRetrace();
+        MODE_WAIT();
         VIFlush();
         *mode = 1;
         break;
@@ -697,8 +700,7 @@ void fn_1_A6870(u32 *mode) {
         GXAdjustForOverscan(lbl_801A6CF4, &lbl_8019E150, 0, 12);
         lbl_801A6CF4 = &lbl_8019E150;
         VIConfigure(&lbl_8019E150);
-        VIWaitForRetrace();
-        VIWaitForRetrace();
+        MODE_WAIT();
         VIFlush();
         *mode = 2;
         break;
@@ -706,8 +708,7 @@ void fn_1_A6870(u32 *mode) {
         GXAdjustForOverscan(lbl_801A6CF4, &lbl_8019E150, 0, 0);
         lbl_801A6CF4 = &lbl_8019E150;
         VIConfigure(&lbl_8019E150);
-        VIWaitForRetrace();
-        VIWaitForRetrace();
+        MODE_WAIT();
         VIFlush();
         *mode = 3;
         break;

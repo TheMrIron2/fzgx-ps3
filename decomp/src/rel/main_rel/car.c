@@ -10677,7 +10677,9 @@ void fn_1_8D0A4(Fn1_8D0A4State *state) {
 /* fzgx:begin fn_1_8D168 */
 void fn_1_8D168(Fn1_8D168State *state) {
     fn_8006FDEC();
+#ifndef TARGET_PS3 /* nothing draws from it any more; a retrace for each buffer stopped the game for up to eight */
     fn_8006FEFC();
+#endif
     if (state->field_60 != 0) {
         fn_1_46B4(__OSCurrHeap, (void *)state->field_60, (const char *)(lbl_1_data_1FFF0), VERSION_SELECT(0x1c04, 0x1c04, 0x1c00));
         state->field_60 = 0;
@@ -11002,6 +11004,18 @@ static inline s8 next_lod(Car *car, s8 lod) {
     return -1;
 }
 
+#ifdef TARGET_PS3
+/* The original draws each machine with each of its models here, to measure them, while the scene opens. These are the
+ * microseconds of the graphics thread that this gave; the machines of a race never came near the limit (SetAllCarLOD). */
+void fn_1_8DBB0(void) {
+    static const u16 usual[5] = {210, 100, 30, 14, 14};
+    s32 i;
+
+    for (i = 0; i < 30; i++) {
+        memcpy(lbl_1_bss_6E82C[i], usual, sizeof(usual));
+    }
+}
+#else
 void fn_1_8DBB0(void) {
     s16 *row;
     fn_1_8DBB0_Setup setup;
@@ -11042,6 +11056,7 @@ void fn_1_8DBB0(void) {
     }
     lbl_1_bss_6DA38 = 0;
 }
+#endif
 /* fzgx:end fn_1_8DBB0 */
 
 /* fzgx:begin SetAllCarLOD */
@@ -11089,7 +11104,7 @@ lbl_1_data_1FFE0 = 8.0f;
 lbl_1_data_1FFE0 = 5.0f;
 }
 #ifdef TARGET_PS3
-/* The times of the table are those of this machine, taken when the race began. */
+/* The limits are for 448 lines. */
 limit = (u32)(limit * ps3_picture_scale());
 #endif
 for (i = 0; i < info.count; i++) {

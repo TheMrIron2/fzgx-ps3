@@ -1854,7 +1854,9 @@ void sound_scene_begin(void) {
 #endif
     sound_wait_callback();
     sound_load_mode_bank();
+#ifndef TARGET_PS3 /* up to 5 ms; the bank is in memory when the call returns */
     sound_wait_callback();
+#endif
 
     if (lbl_1_bss_6EAD0 != NULL) {
         if (lbl_1_bss_6EAD0->bgm == 0) {

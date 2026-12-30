@@ -12,7 +12,7 @@
 #include "../os/load_time.h"
 #include "../dvd/unpack.h"
 
-static int errors, files;
+static int errors, files, kept_files;
 static double seconds[2];
 static uint64_t bytes;
 
@@ -152,6 +152,27 @@ static void check_early(const char* name, const uint8_t* file, uint32_t size)
     at = (at + size + 31) & ~31u;
 }
 
+// One that stays, whatever is loaded meanwhile.
+static void check_kept(const char* name, const uint8_t* file, uint32_t size, uint32_t disc)
+{
+    static uint8_t want[16 << 20], got[16 << 20] __attribute__((aligned(128)));
+    uint32_t made = original(file + 8, le32(file), want), i, n;
+
+    ps3_early_keep(disc, file, size);
+    for (i = 0; i < 400 && ps3_early_take_kept(disc, size, got) == 0; i++) {
+        usleep(1000);
+    }
+    for (i = 0; i < 3; i++) {
+        ps3_aram_written(0, PS3_ARAM_SIZE);
+        memset(got, 0xA5, made);
+        n = ps3_early_take_kept(disc, size, got);
+        if (n != made || memcmp(got, want, made) != 0 || ps3_early_take(disc, (size + 31) & ~31u, got) != 0) {
+            printf("%s: kept: %u bytes, not %u, or others\n", name, n, made);
+            errors++;
+        }
+    }
+}
+
 static double now(void)
 {
     struct timespec t;
@@ -246,6 +267,13 @@ static void check_disc(const char* path)
         } else {
             check(name, data + 8, le32(data), le32(data + 4));
             check_early(name, data, size);
+            if (strncmp(name, "bmp_rac.", 8) == 0 || strncmp(name, "bmp_view.", 9) == 0) {
+                uint8_t* whole = calloc(1, size + 32);
+
+                memcpy(whole, data, size);
+                check_kept(name, whole, size, be32(e + 4));
+                kept_files++;
+            }
         }
         free(data);
     }
@@ -273,7 +301,7 @@ int main(int argc, char** argv)
         check_disc(argv[1]);
     }
     printf("early: %u taken, %u not\n", taken, not_taken);
-    if (argc > 1 && taken < not_taken / 2) {
+    if (argc > 1 && (taken < not_taken / 2 || kept_files < 2)) {
         errors++;
     }
     printf("%d files, %llu bytes; the original's way %.2f s, this %.2f s\n%s: %d errors\n", files, (unsigned long long) bytes,

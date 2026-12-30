@@ -23,6 +23,8 @@
 
 enum { FREE, ASKED, BUSY, READY }; // BUSY: unpacked, or copied for the game
 typedef struct File {
+    const uint8_t* from; // the packed file
+    bool kept; // at is its place on the disc, not in ARAM
     uint32_t at, size, unpacked;
     uint32_t number; // the order they came in
     uint8_t* data;
@@ -59,7 +61,7 @@ static File* oldest(int state)
     int i;
 
     for (i = 0; i < FILES; i++) {
-        if (files[i].state == state && (best == NULL || files[i].number < best->number)) {
+        if (files[i].state == state && !(state == READY && files[i].kept) && (best == NULL || files[i].number < best->number)) {
             best = &files[i];
         }
     }
@@ -74,7 +76,7 @@ static void written(uint32_t at, uint32_t size)
     for (i = 0; i < FILES; i++) {
         File* f = &files[i];
 
-        if (f->state == FREE || at >= f->at + f->size || f->at >= at + size) {
+        if (f->state == FREE || f->kept || at >= f->at + f->size || f->at >= at + size) {
             continue;
         }
         if (f->state == BUSY) {
@@ -112,7 +114,7 @@ static void work(void* arg)
         total += f->unpacked;
         f->state = BUSY;
         began = ps3_load_now();
-        src = ps3_aram() + f->at + 8;
+        src = f->from + 8;
         end = src + le32(src - 8);
         u.start = u.out = f->data;
         u.end = f->data + f->unpacked;
@@ -144,16 +146,11 @@ static void work(void* arg)
     }
 }
 
-void ps3_early_file(uint32_t at, uint32_t size)
+static void add(uint32_t at, const uint8_t* p, uint32_t size, bool kept)
 {
-    const uint8_t* p = ps3_aram() + (at & (PS3_ARAM_SIZE - 1));
     uint32_t packed, unpacked;
     File* f;
 
-    at &= PS3_ARAM_SIZE - 1;
-    if (size < 32 || size > PS3_ARAM_SIZE - at) {
-        return;
-    }
     packed = le32(p);
     unpacked = le32(p + 4);
     // The two sizes say whether it is an .lz: the file ends within 32 bytes of the packed data.
@@ -170,6 +167,8 @@ void ps3_early_file(uint32_t at, uint32_t size)
         drop(f);
     }
     if (runs && f != NULL) {
+        f->from = p;
+        f->kept = kept;
         f->at = at;
         f->size = size;
         f->unpacked = unpacked;
@@ -178,6 +177,20 @@ void ps3_early_file(uint32_t at, uint32_t size)
         ps_cond_signal(&asked);
     }
     ps_mutex_unlock(&mutex);
+}
+
+void ps3_early_file(uint32_t at, uint32_t size)
+{
+    at &= PS3_ARAM_SIZE - 1;
+    if (size >= 32 && size <= PS3_ARAM_SIZE - at) {
+        add(at, ps3_aram() + at, size, false);
+    }
+}
+
+void ps3_early_keep(uint32_t disc, const uint8_t* file, uint32_t size)
+{
+    // Read in whole 32 bytes, as the game loads one into ARAM.
+    add(disc, file, (size + 31) & ~31u, true);
 }
 
 // Whole 16-byte pieces by AltiVec, and each line of dst that is written whole is not read first.
@@ -204,23 +217,24 @@ static void copy(uint8_t* dst, const uint8_t* src, uint32_t n)
     memcpy(dst, src, n);
 }
 
-uint32_t ps3_early_take(uint32_t at, uint32_t size, uint8_t* dst)
+static uint32_t take(uint32_t at, uint32_t size, uint8_t* dst, bool kept)
 {
     unsigned long long began = ps3_load_now();
     uint32_t unpacked = 0;
     int i;
 
-    at &= PS3_ARAM_SIZE - 1;
     ps_mutex_lock(&mutex);
     for (i = 0; i < FILES; i++) {
         File* f = &files[i];
 
-        if (f->state == FREE || f->stale || f->at != at || f->size != size) {
+        if (f->state == FREE || f->stale || f->kept != kept || f->at != at || f->size != size) {
             continue;
         }
         if (f->state == ASKED) {
             // The caller is as quick.
-            drop(f);
+            if (!kept) {
+                drop(f);
+            }
             break;
         }
         f->wanted = true;
@@ -253,4 +267,14 @@ uint32_t ps3_early_take(uint32_t at, uint32_t size, uint8_t* dst)
         }
     }
     return unpacked;
+}
+
+uint32_t ps3_early_take(uint32_t at, uint32_t size, uint8_t* dst)
+{
+    return take(at & (PS3_ARAM_SIZE - 1), size, dst, false);
+}
+
+uint32_t ps3_early_take_kept(uint32_t disc, uint32_t size, uint8_t* dst)
+{
+    return take(disc, (size + 31) & ~31u, dst, true);
 }

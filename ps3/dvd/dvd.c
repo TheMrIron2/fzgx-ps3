@@ -18,6 +18,7 @@
 #include "../os/sync.h"
 #include "../os/thread.h"
 #include "../os/udplog.h"
+#include "early.h"
 #include "resident.h"
 
 #ifndef PS3_APP_DIR
@@ -461,11 +462,39 @@ static bool load_fst(void)
 }
 
 // What stays in memory (resident.h), by the start of its path. The sound packs first: the mode select waited 84 ms for one.
-static const char* const resident_paths[] = { "snd/normal_se/", "init/", "vehicle/carcmntex.tpl", "cam/", "stage/COLI", "stage/line" };
+static const char* const resident_paths[] = { "snd/normal_se/", "init/", "vehicle/carcmntex.tpl", "cam/", "stage/COLI", "enemy_line/",
+    "motion/BIGFISH", "jpeg/compo.arc", "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_adv" };
+// Those that a scene unpacks as it opens are unpacked here too.
+static const char* const unpacked_paths[] = { "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_advgc.tpl.lz" };
+
+// Not in the tests without early.c.
+void ps3_early_keep(uint32_t disc, const uint8_t* file, uint32_t size) __attribute__((weak));
+
+static bool starts_with(u32 entry, const char* start)
+{
+    char path[PATH_SIZE];
+
+    return !entry_is_dir(entry) && entry_path(entry, path, sizeof(path)) &&
+           strncmp(path + strlen(disc.root) + 7, start, strlen(start)) == 0; // after "/files/"
+}
+
+static void keep_unpacked(void)
+{
+    u32 k, i;
+
+    for (k = 0; ps3_early_keep != NULL && k < sizeof(unpacked_paths) / sizeof(unpacked_paths[0]); k++) {
+        for (i = 1; i < disc.entries; i++) {
+            const u8* p = starts_with(i, unpacked_paths[k]) ? ps3_resident_at(entry_offset(i), entry_size(i)) : NULL;
+
+            if (p != NULL) {
+                ps3_early_keep(entry_offset(i), p, entry_size(i));
+            }
+        }
+    }
+}
 
 static void want_residents(void)
 {
-    const size_t root = strlen(disc.root) + 7; // "/files/"
     u32 k, i;
 
     ps3_resident_reset();
@@ -475,10 +504,7 @@ static void want_residents(void)
     }
     for (k = 0; k < sizeof(resident_paths) / sizeof(resident_paths[0]); k++) {
         for (i = 1; i < disc.entries; i++) {
-            char path[PATH_SIZE];
-
-            if (!entry_is_dir(i) && entry_path(i, path, sizeof(path)) &&
-                strncmp(path + root, resident_paths[k], strlen(resident_paths[k])) == 0) {
+            if (starts_with(i, resident_paths[k])) {
                 ps3_resident_want(entry_offset(i), entry_size(i));
             }
         }
@@ -495,6 +521,7 @@ static bool read_resident(void)
 
     if (!ps3_resident_next(&at, &dst, &size)) {
         ps3_log("dvd: %u KB of the disc's files stay in memory\n", ps3_resident_held() >> 10);
+        keep_unpacked();
         return false;
     }
     ps_mutex_lock(&io_lock);

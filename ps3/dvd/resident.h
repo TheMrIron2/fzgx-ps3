@@ -18,6 +18,7 @@ bool ps3_resident_next(uint32_t* at, void** dst, uint32_t* size);
 void ps3_resident_got(bool ok);
 // The bytes, when all of them are here. From any thread.
 bool ps3_resident_read(uint32_t at, void* dst, uint32_t size);
+const uint8_t* ps3_resident_at(uint32_t at, uint32_t size); // the bytes themselves, which stay; or NULL
 uint32_t ps3_resident_held(void); // bytes
 
 #endif

@@ -6832,6 +6832,12 @@ void fn_10_C49C(void) {
 /* fzgx:end fn_10_C49C */
 
 /* fzgx:begin fn_10_C594 */
+#ifdef TARGET_PS3
+#include <ps3_thread.h> /* polls the files without a retrace each time */
+#define LOAD_WAIT() ps3_thread_spin()
+#else
+#define LOAD_WAIT() VIWaitForRetrace()
+#endif
 void fn_10_C594(void) {
     // The retail loop checks its continuation conditions before entering the body.
     goto check;
@@ -6839,7 +6845,7 @@ body:
     fn_1_451E4();
     pad_update_connections();
     reset_exec();
-    VIWaitForRetrace();
+    LOAD_WAIT();
 check:
     if (fn_1_467F4() != 0) {
         goto body; // Continue the irreducible retail loop.

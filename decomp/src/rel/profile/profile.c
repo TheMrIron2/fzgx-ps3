@@ -3925,6 +3925,12 @@ void _prolog(void) {
     SprBufChg(drawPackets, 2000);
 #endif
 }
+#ifdef TARGET_PS3
+#include <ps3_thread.h> /* polls the files without a retrace each time */
+#define LOAD_WAIT() ps3_thread_spin()
+#else
+#define LOAD_WAIT() VIWaitForRetrace()
+#endif
 
 ProfileMode lbl_16_data_82C1C[6] = {
         { "SMD_PROFILE_TOP", mode_submode_error_init, mode_submode_noop_main, mode_submode_noop_exit },
@@ -4035,7 +4041,7 @@ void _epilog(void) {
         fn_1_451E4();
         pad_update_connections();
         reset_exec();
-        VIWaitForRetrace();
+        LOAD_WAIT();
     }
 #if VERSION == VERSION_PAL
     SprBufUnChg();

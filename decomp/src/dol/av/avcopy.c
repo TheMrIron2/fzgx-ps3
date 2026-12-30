@@ -2,6 +2,9 @@
 #include "types.h"
 #include "dolphin/os/OSCache.h"
 #include "msl/string.h"
+#ifdef TARGET_PS3
+extern void ps3_mem_fill(void *dst, int value, u32 size); /* ps3/os/mem.c */
+#endif
 
 s32 lbl_801A6DB8;
 u8 lbl_801A6DB4;
@@ -93,6 +96,11 @@ u32 fn_800793D4(u8 *arg0, u32 arg1, u32 arg2) {
     s32 did;
 
     did = 0;
+#ifdef TARGET_PS3 /* no locked cache to go through */
+    ps3_mem_fill(arg0, arg1 & 0xFF, arg2);
+    DCFlushRangeNoSync(arg0, arg2);
+    return 0;
+#endif
     if (lbl_801A6DB8 == 0) {
         return (u32)memset(arg0, arg1 & 0xFF, arg2);
     }

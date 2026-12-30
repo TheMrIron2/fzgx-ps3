@@ -218,3 +218,18 @@ void LCStoreBlocks(void* dst, void* tag, u32 blocks)
 }
 
 void LCQueueWait(u32 len) {}
+
+void ps3_mem_fill(void* dst, int value, u32 size)
+{
+    u8* p = dst;
+
+    if (value == 0 && size >= 1024) {
+        const u32 before = -(u32) (uintptr_t) p & 127;
+
+        memset(p, 0, before);
+        for (p += before, size -= before; size >= 128; p += 128, size -= 128) {
+            __asm__ volatile("dcbz 0,%0" ::"r"(p) : "memory");
+        }
+    }
+    memset(p, value, size);
+}

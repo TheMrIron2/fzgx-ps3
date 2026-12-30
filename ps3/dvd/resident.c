@@ -83,7 +83,7 @@ void ps3_resident_got(bool ok)
     __atomic_store_n(&r->have, r->have + size, __ATOMIC_RELEASE);
 }
 
-bool ps3_resident_read(uint32_t at, void* dst, uint32_t size)
+const uint8_t* ps3_resident_at(uint32_t at, uint32_t size)
 {
     uint32_t i;
 
@@ -92,11 +92,20 @@ bool ps3_resident_read(uint32_t at, void* dst, uint32_t size)
         const uint32_t from = at - r->at, have = __atomic_load_n(&r->have, __ATOMIC_ACQUIRE);
 
         if (at >= r->at && from < have && size <= have - from) {
-            memcpy(dst, r->data + from, size);
-            return true;
+            return r->data + from;
         }
     }
-    return false;
+    return NULL;
+}
+
+bool ps3_resident_read(uint32_t at, void* dst, uint32_t size)
+{
+    const uint8_t* from = ps3_resident_at(at, size);
+
+    if (from != NULL) {
+        memcpy(dst, from, size);
+    }
+    return from != NULL;
 }
 
 uint32_t ps3_resident_held(void)
