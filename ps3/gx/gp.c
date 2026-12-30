@@ -578,6 +578,9 @@ static bool run_command(Src* s, bool in_list)
         if ((p = take(s, count * size)) == NULL) {
             return false;
         }
+        if (gx_draw_is_empty(op, count, size, p)) {
+            return true;
+        }
         stats.draws++;
         stats.vertices += count;
         if (state.writes == draw_writes && vat == draw_vat) {

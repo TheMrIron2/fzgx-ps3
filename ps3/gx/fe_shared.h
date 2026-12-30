@@ -64,7 +64,8 @@ typedef struct FeShared {
     SpuLoad load;
     uint32_t held;     // parts that waited for nearer ones
     uint32_t why[FE_WHYS]; // how often they were drawn for each reason
-    uint32_t spu_pad[20 - FE_WHYS];
+    uint32_t empty_draws; // gx_draw_is_empty
+    uint32_t spu_pad[19 - FE_WHYS];
 } __attribute__((aligned(128))) FeShared;
 
 typedef struct FeRegion {

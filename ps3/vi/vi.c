@@ -175,13 +175,14 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
         }
     }
     if (rs->presents != last_presents) {
-        static u32 last_lists, last_unseen;
-        u32 lists, unseen;
+        static u32 last_lists, last_unseen, last_empty;
+        u32 lists, unseen, empty;
 
-        if (fe_lists(&lists, &unseen)) {
-            OSReport("heartbeat %u: lists, a picture: %u called, %u of them with nothing in the picture\n", n,
+        if (fe_lists(&lists, &unseen, &empty)) {
+            OSReport("heartbeat %u: lists, a picture: %u called, %u of them with nothing in the picture; %u draws without an area left out\n", n,
                      (lists - last_lists) / (rs->presents - last_presents),
-                     (unseen - last_unseen) / (rs->presents - last_presents));
+                     (unseen - last_unseen) / (rs->presents - last_presents), (empty - last_empty) / (rs->presents - last_presents));
+            last_empty = empty;
             last_lists = lists;
             last_unseen = unseen;
         }

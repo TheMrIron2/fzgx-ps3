@@ -215,7 +215,7 @@ static void test_call(void)
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
     GXBegin(GX_TRIANGLES, GX_VTXFMT0, 3);
     for (i = 0; i < 3; i++) {
-        GXPosition3f32(0, 1, 2);
+        GXPosition3f32((f32) i, (f32) (i & 1), 2);
     }
     gp_fifo_sync();
     CHECK(draws == 1 && vertices == 3);
@@ -233,7 +233,7 @@ static void test_call(void)
         GXCallDisplayList(list, size);
         GXBegin(GX_TRIANGLES, GX_VTXFMT0, 3);
         for (i = 0; i < 3; i++) {
-            GXPosition3f32(0, 1, 2);
+            GXPosition3f32((f32) i, (f32) (i & 1), 2);
         }
     }
     for (i = 0; i < 5000 && !idle; i++) {

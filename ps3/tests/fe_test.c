@@ -143,8 +143,10 @@ static void random_command(bool in_list)
         w8(OP_DRAW | rnd(8) << 3 | r);
         w16(n);
         n *= gx_vertex_size(vcd_lo, 0, vat_a[r], 0, 0);
+        // Some are gx_draw_is_empty, and some only as far as their last byte.
+        k = rnd(8);
         for (i = 0; i < n; i++) {
-            w8(seed + i);
+            w8(k > 1 || (k == 1 && i == n - 1) ? seed + i : 0);
         }
     } else if (k < 98) {
         if (rnd(3) == 0) {
@@ -253,7 +255,7 @@ static void* watchdog(void* arg)
 static u32 run(u32 first, bool off)
 {
     pthread_t dog;
-    u32 read = 0, kept = 0, idle;
+    u32 read = 0, kept = 0, idle, lists, unseen, empty = 0;
     GpStats st;
 
     pthread_create(&dog, NULL, watchdog, NULL);
@@ -271,12 +273,16 @@ static u32 run(u32 first, bool off)
     gp_get_stats(&st);
     gp_use_reader(!off);
     fe_counts(&read, &kept, &idle);
+    if (!off && (!fe_lists(&lists, &unseen, &empty) || empty < 100)) {
+        printf("FAIL: the reader left out %u draws\n", empty);
+        _exit(2);
+    }
     if ((read != 0) == off || switches >= 1000000) {
         printf("FAIL: the reader is the wrong one\n");
         _exit(2);
     }
-    printf("%s: %u events, %u commands on the GP thread, register writes %u -> %u, %u times switched\n",
-           off ? "PPE" : "SPU", events, st.commands, read, kept, switches);
+    printf("%s: %u events, %u commands on the GP thread, register writes %u -> %u, %u times switched, %u draws left out\n",
+           off ? "PPE" : "SPU", events, st.commands, read, kept, switches, empty);
     fflush(stdout);
     return events;
 }

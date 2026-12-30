@@ -118,4 +118,23 @@ static inline uint32_t gx_vertex_size(uint32_t lo, uint32_t hi, uint32_t a, uint
     return size;
 }
 
+// Whether a draw of this opcode shows nothing: a shape with an area whose vertices are all the same. size: gx_vertex_size,
+// p: the vertices. The game sends eight such before each sprite of an engine's flame.
+static inline int gx_draw_is_empty(uint32_t op, uint32_t count, uint32_t size, const uint8_t* p)
+{
+    const uint32_t n = (count - 1) * size;
+    uint32_t i;
+
+    // Lines and points have no area anyway.
+    if (((op >> 3) & 7) > 4 || count < 2) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (p[i] != p[i + size]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 #endif

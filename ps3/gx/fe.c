@@ -82,13 +82,14 @@ bool fe_load(SpuLoad* out)
     return true;
 }
 
-bool fe_lists(u32* called, u32* unseen)
+bool fe_lists(u32* called, u32* unseen, u32* empty_draws)
 {
     if (shared == NULL || !(shared->turn & 1)) {
         return false;
     }
     *called = __atomic_load_n(&shared->lists, __ATOMIC_RELAXED);
     *unseen = __atomic_load_n(&shared->unseen_lists, __ATOMIC_RELAXED);
+    *empty_draws = __atomic_load_n(&shared->empty_draws, __ATOMIC_RELAXED);
     return true;
 }
 

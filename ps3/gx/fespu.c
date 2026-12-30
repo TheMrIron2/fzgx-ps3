@@ -16,6 +16,7 @@
 #define LIST_WIN (4u << 10)
 #define OUT_WIN (4u << 10)
 #define MAX_COMMAND (WIN / 2)
+#define EMPTY_BYTES 512 // the most of a draw that gx_draw_is_empty looks at here
 
 typedef struct Src {
     uint8_t* buf;
@@ -936,7 +937,8 @@ static void load_indexed(const uint8_t* command)
 // The count and vertices of a draw. False at the end of a list that cuts it short.
 static int draw(Src* s, const uint8_t* p)
 {
-    uint32_t left = 3 + be16(p + 1) * vertex_size(p[0] & 7);
+    const uint32_t op = p[0], count = be16(p + 1), size = vertex_size(op & 7);
+    uint32_t left = 3 + count * size;
 
     if (left == 3) {
         s->pos += 3;
@@ -944,6 +946,12 @@ static int draw(Src* s, const uint8_t* p)
     }
     if (s->list && s->limit - s->pos < left) {
         return 0;
+    }
+    // A longer one goes on, and the GP thread looks (gp.c).
+    if (left <= EMPTY_BYTES && gx_draw_is_empty(op, count, size, peek(s, left) + 3)) {
+        spu.empty_draws++;
+        s->pos += left;
+        return 1;
     }
     release_all(FE_WHY_STREAM);
     send_registers();
