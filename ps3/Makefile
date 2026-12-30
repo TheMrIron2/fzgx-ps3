@@ -239,16 +239,16 @@ $(BUILD)/runtime_test: $(BUILD)/decomp/src/dol/runtime/runtime.o
 # The mixer beside the DSP program that it replaces.
 $(BUILD)/ax_test: $(call objs,tests/dsp.c) $(BUILD)/decomp/src/dol/ax/DSPCode.o
 # The SDK's AX library over the sound layer and the mixer, with the mixer on a thread.
-$(BUILD)/audio_test: $(OS_OBJS) $(call objs,audio/sdk_audio.c audio/ax_spu.c os/mem.c os/ostime.c tests/audio_host.c tests/udplog_host.c) \
+$(BUILD)/audio_test: $(OS_OBJS) $(call objs,audio/sdk_audio.c audio/ax_spu.c os/copy.c os/mem.c os/ostime.c tests/audio_host.c tests/udplog_host.c) \
                      $(patsubst $(DECOMP)/%.c,$(BUILD)/decomp/%.aligned.o,$(filter-out %/DSPCode.c,$(wildcard $(DECOMP)/src/dol/ax/*.c)))
 # The buffers for the DSP's DMA, which the game's layout aligns.
 %.aligned.o: %.o
 	powerpc64-linux-gnu-objcopy -w --set-section-alignment '.bss*=32' $< $@
 $(BUILD)/thread_test: $(OS_OBJS) $(BUILD)/decomp/src/dol/adx/adx_mgc.o
 $(BUILD)/os_test: $(OS_OBJS) $(call objs,os/alarm.c os/ostime.c) $(BUILD)/decomp/src/dol/os/heap.o
-$(BUILD)/unpack_test: $(call objs,dvd/unpack.c dvd/early.c os/sync_host.c tests/udplog_host.c)
+$(BUILD)/unpack_test: $(call objs,dvd/unpack.c dvd/early.c os/copy.c os/sync_host.c tests/udplog_host.c)
 $(BUILD)/jets_test: $(call objs,gx/jets.c)
-$(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c dvd/resident.c os/mem.c tests/udplog_host.c)
+$(BUILD)/dvd_test: $(OS_OBJS) $(call objs,dvd/dvd.c dvd/resident.c os/copy.c os/mem.c tests/udplog_host.c)
 $(BUILD)/prog_test: $(call objs,tests/rsx_interp.c gx/cut.c gx/texblock.c gx/texdec.c gx/fpgen.c gx/tevgen.c gx/vpgen.c gx/xfgen.c)
 MSL_MATH_OBJS := $(addprefix $(BUILD)/decomp/src/dol/mtx/,mtx.o mtx44.o) $(patsubst %,$(BUILD)/decomp/src/dol/runtime/%.test.o,e_acos e_log \
                  e_pow e_rem_pio2 k_cos k_rem_pio2 k_sin k_tan float s_copysign s_cos s_floor s_frexp s_ldexp s_modf s_sin s_tan \
@@ -270,7 +270,7 @@ MODULE_SRCS := $(filter $(MODULES:%=src/rel/%/%),$(GAME_SRCS))
 $(BUILD)/modules/layout.ld: $(call game_objs,$(MODULE_SRCS)) layout.txt $(LAYOUT)
 	rm -rf $(@D)
 	python3 $(LAYOUT) place layout.txt $(PPU) $(@D) $(call game_objs,$(MODULE_SRCS))
-$(BUILD)/module_test: $(BUILD)/modules/layout.ld $(OS_OBJS) $(call objs,tests/gekko.c dvd/dvd.c dvd/resident.c os/mem.c os/module.c tests/udplog_host.c)
+$(BUILD)/module_test: $(BUILD)/modules/layout.ld $(OS_OBJS) $(call objs,tests/gekko.c dvd/dvd.c dvd/resident.c os/copy.c os/mem.c os/module.c tests/udplog_host.c)
 comma := ,
 $(BUILD)/module_test: LINK_FLAGS := -Wl,--unresolved-symbols=ignore-all,--wrap=fn_1_451C,--wrap=fn_1_45D0,--wrap=fn_1_46B4 \
                                     $(foreach m,$(MODULE_NAMES),-Wl$(comma)--wrap=$(m)_prolog$(comma)--wrap=$(m)_epilog) \

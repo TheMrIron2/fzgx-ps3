@@ -213,6 +213,10 @@ The game reads a packed file on its own thread and unpacks it there, so a load s
   retraces for the television. While it waited for files it looked once a retrace; now each millisecond (`ps3_thread_spin`). The machine settings, with
   four buffers and more, stood still for 521 ms on the PS3. It waited
   for the sound's next 5 ms before and after a new sound pack; now only before.
+- **Copies** (`ps3/os/copy.c`): files in memory are copied with AltiVec, 128 bytes at a time, with the next lines asked for ahead and the
+  target's lines cleared instead of read. On the PS3 newlib's `memcpy` took 9.6 ms for the machine settings' files.
+- **Two copies of one file**: `bmp_sel.tpl.lz` and `bmp_selgf.tpl.lz` are read into ARAM by most menus. They stay unpacked, and a read of them into ARAM
+  takes that copy (`ps3_early_file`), so nothing is unpacked again.
 - **Read ahead**: when the game opens `vehicle/<name>_p.arc.lz`, a player has chosen that machine, and `dvd.c` reads the rest of its pictures
   (`vehicle/<name>/`, up to 1.7 MB) at once. The machine settings want them seconds later. The six machines chosen last stay.
 - **The load queue** (`ps3_load_wait` in `load.c`): the game takes one step of its queue a turn, about 40 for the machine settings, and slept up to

@@ -7,6 +7,7 @@
 
 #include <ps3_dolphin.h>
 
+#include "../os/copy.h"
 #include "../os/diag.h"
 #include "../os/intr.h"
 #include "../os/mem.h"
@@ -439,9 +440,9 @@ static void aram_copy(u32 type, u32 mram, u32 aram_addr, u32 length)
             if (ps3_aram_written != NULL) {
                 ps3_aram_written(at, n);
             }
-            memcpy(aram + at, m, n);
+            ps3_copy(aram + at, m, n);
         } else {
-            memcpy(m, aram + at, n);
+            ps3_copy(m, aram + at, n);
             ps3_mem_written(m, n);
         }
         m += n;

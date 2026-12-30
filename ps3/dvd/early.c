@@ -2,7 +2,6 @@
 // the same scenes again, until its place in ARAM is written to or the memory is wanted for a newer file.
 #include "early.h"
 
-#include <altivec.h>
 #include <malloc.h>
 #include <stdbool.h>
 #include <string.h>
@@ -10,6 +9,7 @@
 #include <ps3_thread.h>
 
 #include "../audio/aram.h"
+#include "../os/copy.h"
 #include "../os/load_time.h"
 #include "../os/sync.h"
 #include "../os/udplog.h"
@@ -21,11 +21,12 @@
 #define SLICE 0x2000
 #define PRIORITY (PS_PRIORITY_GAME + 100)
 
-enum { FREE, ASKED, BUSY, READY }; // BUSY: unpacked, or copied for the game
+enum { FREE, ASKED, BUSY, READY, KEPT }; // BUSY: unpacked, or copied for the game; KEPT: the file at disc is one that stays unpacked
 typedef struct File {
     const uint8_t* from; // the packed file
     bool kept; // at is its place on the disc, not in ARAM
     uint32_t at, size, unpacked;
+    uint32_t disc;
     uint32_t number; // the order they came in
     uint8_t* data;
     int state;
@@ -146,7 +147,20 @@ static void work(void* arg)
     }
 }
 
-static void add(uint32_t at, const uint8_t* p, uint32_t size, bool kept)
+// The unpacked file of the disc that stays, or NULL. With the mutex.
+static File* kept_file(uint32_t disc, uint32_t size)
+{
+    int i;
+
+    for (i = 0; i < FILES; i++) {
+        if (files[i].kept && files[i].state >= BUSY && files[i].at == disc && files[i].size == ((size + 31) & ~31u)) {
+            return &files[i];
+        }
+    }
+    return NULL;
+}
+
+static void add(uint32_t at, const uint8_t* p, uint32_t size, bool kept, uint32_t disc)
 {
     uint32_t packed, unpacked;
     File* f;
@@ -163,7 +177,7 @@ static void add(uint32_t at, const uint8_t* p, uint32_t size, bool kept)
         runs = ps_thread_start(work, NULL, "early") == 0;
     }
     f = oldest(FREE);
-    if (f == NULL && (f = oldest(READY)) != NULL) {
+    if (f == NULL && ((f = oldest(KEPT)) != NULL || (f = oldest(READY)) != NULL)) {
         drop(f);
     }
     if (runs && f != NULL) {
@@ -173,48 +187,37 @@ static void add(uint32_t at, const uint8_t* p, uint32_t size, bool kept)
         f->size = size;
         f->unpacked = unpacked;
         f->number = ++numbers;
-        f->state = ASKED;
+        f->disc = disc;
+        f->state = !kept && kept_file(disc, size) != NULL ? KEPT : ASKED;
         ps_cond_signal(&asked);
     }
     ps_mutex_unlock(&mutex);
 }
 
-void ps3_early_file(uint32_t at, uint32_t size)
+void ps3_early_file(uint32_t at, uint32_t size, uint32_t disc)
 {
     at &= PS3_ARAM_SIZE - 1;
     if (size >= 32 && size <= PS3_ARAM_SIZE - at) {
-        add(at, ps3_aram() + at, size, false);
+        add(at, ps3_aram() + at, size, false, disc);
     }
 }
 
 void ps3_early_keep(uint32_t disc, const uint8_t* file, uint32_t size)
 {
     // Read in whole 32 bytes, as the game loads one into ARAM.
-    add(disc, file, (size + 31) & ~31u, true);
+    add(disc, file, (size + 31) & ~31u, true, disc);
 }
 
-// Whole 16-byte pieces by AltiVec, and each line of dst that is written whole is not read first.
 static void copy(uint8_t* dst, const uint8_t* src, uint32_t n)
 {
-    uint32_t i, k;
+    uint32_t part;
 
-    // The thread's memory is 128-byte aligned, the game's 32.
-    if (((uintptr_t) dst & 15) == 0) {
-        for (; n >= 256 && ((uintptr_t) dst & 127) != 0; dst += 16, src += 16, n -= 16) {
-            vec_st(vec_ld(0, src), 0, dst);
-        }
-        for (i = 0; n >= 128; n -= 128, dst += 128, src += 128) {
-            __asm__ volatile("dcbt 0,%0\n\tdcbz 0,%1" ::"r"(src + 1024), "r"(dst) : "memory");
-            for (k = 0; k < 128; k += 16) {
-                vec_st(vec_ld(k, src), k, dst);
-            }
-            // For the music's decoder.
-            if ((++i & 511) == 0) {
-                ps3_thread_handover();
-            }
-        }
+    for (; n != 0; n -= part, dst += part, src += part) {
+        part = n < 0x10000 ? n : 0x10000;
+        ps3_copy(dst, src, part);
+        // For the music's decoder.
+        ps3_thread_handover();
     }
-    memcpy(dst, src, n);
 }
 
 static uint32_t take(uint32_t at, uint32_t size, uint8_t* dst, bool kept)
@@ -229,6 +232,13 @@ static uint32_t take(uint32_t at, uint32_t size, uint8_t* dst, bool kept)
 
         if (f->state == FREE || f->stale || f->kept != kept || f->at != at || f->size != size) {
             continue;
+        }
+        if (f->state == KEPT) {
+            // Neither is ever dropped nor written to, so this file is still there.
+            f = kept_file(f->disc, size);
+            if (f == NULL) {
+                break;
+            }
         }
         if (f->state == ASKED) {
             // The caller is as quick.

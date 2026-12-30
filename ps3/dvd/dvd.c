@@ -467,7 +467,7 @@ static const char* const resident_paths[] = { "snd/normal_se/", "init/", "vehicl
     "bmp_e/bmp_gra.tpl.lz", "bmp_e/bmp_res", "bmp_e/carname/", "bmp_e/stg/", "stage/selst", "fze.sel.rel", "bmp_e/bmp_cha" };
 // Those that a scene unpacks as it opens are unpacked here too.
 static const char* const unpacked_paths[] = { "bmp_e/bmp_rac.tpl.lz", "bmp_e/bmp_view.tpl.lz", "bmp_e/bmp_advgc.tpl.lz",
-    "bmp_e/bmp_sel1", "bmp_e/bmp_sel4p.tpl.lz", "bmp_e/bmp_selfa.tpl.lz", "bmp_e/bmp_selta.tpl.lz", "bmp_e/bmp_res.tpl.lz", "bmp_e/bmp_resgc.tpl.lz" };
+    "bmp_e/bmp_sel.tpl.lz", "bmp_e/bmp_selgf.tpl.lz", "bmp_e/bmp_sel1", "bmp_e/bmp_sel4p.tpl.lz", "bmp_e/bmp_selfa.tpl.lz", "bmp_e/bmp_selta.tpl.lz", "bmp_e/bmp_res.tpl.lz", "bmp_e/bmp_resgc.tpl.lz" };
 
 // Not in the tests without early.c.
 void ps3_early_keep(uint32_t disc, const uint8_t* file, uint32_t size) __attribute__((weak));

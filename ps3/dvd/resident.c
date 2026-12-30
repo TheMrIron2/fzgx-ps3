@@ -4,6 +4,7 @@
 #include <malloc.h>
 #include <string.h>
 
+#include "../os/copy.h"
 #include "../os/sync.h"
 
 #define RANGES 256
@@ -180,7 +181,7 @@ bool ps3_resident_read(uint32_t at, void* dst, uint32_t size)
     uint32_t i;
 
     if (from != NULL) {
-        memcpy(dst, from, size);
+        ps3_copy(dst, from, size);
         return true;
     }
     ps_mutex_lock(&mutex);
@@ -189,7 +190,7 @@ bool ps3_resident_read(uint32_t at, void* dst, uint32_t size)
 
         if (at >= r->at && at - r->at < r->have && size <= r->have - (at - r->at)) {
             from = r->data + (at - r->at);
-            memcpy(dst, from, size);
+            ps3_copy(dst, from, size);
         }
     }
     ps_mutex_unlock(&mutex);

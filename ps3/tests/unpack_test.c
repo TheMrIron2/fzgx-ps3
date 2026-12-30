@@ -9,6 +9,7 @@
 
 #include "../audio/aram.h"
 #include "../dvd/early.h"
+#include "../os/copy.h"
 #include "../os/load_time.h"
 #include "../dvd/unpack.h"
 
@@ -109,7 +110,7 @@ static void load(uint32_t at, const uint8_t* file, uint32_t size)
         ps3_aram_written(at, size);
     }
     memcpy(aram + at, file, size);
-    ps3_early_file(at, size);
+    ps3_early_file(at, size, 0);
 }
 
 // The file as preloaded and opened: at once, soon or much later; again; and after another one took its place.
@@ -168,6 +169,19 @@ static void check_kept(const char* name, const uint8_t* file, uint32_t size, uin
         n = ps3_early_take_kept(disc, size, got);
         if (n != made || memcmp(got, want, made) != 0 || ps3_early_take(disc, (size + 31) & ~31u, got) != 0) {
             printf("%s: kept: %u bytes, not %u, or others\n", name, n, made);
+            errors++;
+        }
+    }
+    // Read into ARAM, it is there at once, until something else is written there.
+    if (size <= 4 << 20) {
+        ps3_aram_written(64, size);
+        memcpy((uint8_t*) ps3_aram() + 64, file, size);
+        ps3_early_file(64, size, disc);
+        memset(got, 0xA5, made);
+        n = ps3_early_take(64, size, got);
+        ps3_aram_written(64, 32);
+        if (n != made || memcmp(got, want, made) != 0 || ps3_early_take(64, size, got) != 0) {
+            printf("%s: kept and in ARAM: %u bytes, not %u, or others\n", name, n, made);
             errors++;
         }
     }
@@ -281,11 +295,36 @@ static void check_disc(const char* path)
     free(fst);
 }
 
+static void check_copy(void)
+{
+    static uint8_t from[5000], to[5000 + 256] __attribute__((aligned(128)));
+    uint32_t i, k;
+
+    for (i = 0; i < sizeof(from); i++) {
+        from[i] = (uint8_t) rnd();
+    }
+    for (i = 0; i < 20000; i++) {
+        const uint32_t s = rnd() % 200, d = rnd() % 200, n = rnd() % (sizeof(from) - 200);
+
+        memset(to, 0x5A, sizeof(to));
+        ps3_copy(to + d, from + s, n);
+        for (k = 0; k < d && to[k] == 0x5A; k++) {
+        }
+        for (k += k == d ? n : 0; k >= d + n && k < sizeof(to) && to[k] == 0x5A; k++) {
+        }
+        if (k != sizeof(to) || memcmp(to + d, from + s, n) != 0) {
+            printf("copy of %u bytes from %u to %u is wrong\n", n, s, d);
+            errors++;
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     static uint8_t data[60000];
     int i;
 
+    check_copy();
     for (i = 0; i < 300; i++) {
         uint32_t n = rnd() % (i < 100 ? 60 : sizeof(data)), k, few = rnd() % 4;
 

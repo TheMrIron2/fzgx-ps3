@@ -332,7 +332,8 @@ void fn_1_451E4(void) {
             break;
         }
 #ifdef TARGET_PS3 /* unpacked before the game opens it */
-        ps3_early_file(lbl_1_bss_3DD34.slot->addr, lbl_1_bss_3DD34.slot->size);
+        ps3_early_file(lbl_1_bss_3DD34.slot->addr, lbl_1_bss_3DD34.slot->size,
+                       lbl_1_bss_3DD34.file.kind == 0 ? lbl_1_bss_3DD34.file.info.startAddr : 0);
 #endif
         switch (lbl_1_bss_3DD24) {
         case 0:
