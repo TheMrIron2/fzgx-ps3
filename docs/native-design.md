@@ -207,6 +207,27 @@ The game draws its button symbols as characters of its font (0x839F to 0x83B5), 
 - Behind the list of the controller options is a DualShock 3, a CC0 drawing by Grumbel (`ps3/pad/ds3/LICENSE.txt`), in place of the GameCube pad. The controls of the chosen row light up in it as they do in the game's. `tools/pad_picture.py` draws it with a browser and packs it in the build; a pixel of it is a pixel at 1920x1080. The list says "Left Stick", "Right Stick" and "D-Pad".
 - Open: a real GameCube adapter.
 
+## The PPU: AltiVec and stalls
+
+Counted in the program of `fzgx-aa54.pkg`, and estimated with `tools/ppeprof` over the start of Big Blue and Fire Field: a model
+of the PPU, not a measurement on one.
+
+- **Little is vector code.** 456 of 1,050,067 instructions calculate with vectors: cut quads (`cut_write`) by hand, the rest GCC's
+  copies and clears. The game's code is built with `-mno-altivec`. Eleven of its busiest files built with AltiVec have 166 vector
+  loads and stores more and no vector arithmetic: GCC finds nothing in them to calculate four at a time.
+- **The game's matrix code stays scalar.** Products, inverses and points through a matrix are 4 to 5% of the game thread. They must
+  give the GameCube's bits, or replays and ghosts drift. Values also go between the scalar and vector registers only through
+  memory, which stalls.
+- **What the time goes to** on the game thread: waiting for a result just calculated 26%, the L2 cache 15%, instruction fetch 12%, loads
+  just after a store to the same place 7 to 8%. On the graphics thread the last is 4%.
+- **Registers are safe.** lv2 keeps the vector registers of each thread. The port's inline assembly touches none. Functions save
+  v20 to v31 where they use them. `ps3/os/setjmp.S` does not save them, but nothing in the program calls it.
+- **Mended:** the fog's line was calculated again for each program key (three divisions, and registers through memory), the scissor
+  took four divisions a draw, a texture's size two. Together some 4% of the graphics thread. The log's own clock for the game's
+  tasks took 1.8% of the game thread and now takes 0.3%.
+- **Left:** `rsqrt` in `ps3/math/mathutil.c`, 4 to 6% of the game thread. A third of that is stalls between the integer and float
+  sides, which the exact bits of the Gekko's estimate need. That thread has time to spare.
+
 ## The order of the work
 
 1. **Time the RSX by group of draws** on the console: course, machines, haze, shimmer, 2D. It decides which effects need a native form.

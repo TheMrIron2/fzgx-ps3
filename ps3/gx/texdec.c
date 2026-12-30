@@ -13,8 +13,9 @@ u32 tex_size(u32 fmt, u32 width, u32 height)
     if (tex_tile_w[fmt] == 0) {
         return 0;
     }
-    tw = (width + tex_tile_w[fmt] - 1) / tex_tile_w[fmt];
-    th = (height + tex_tile_h[fmt] - 1) / tex_tile_h[fmt];
+    // Sides of 4 and 8 only: the PPU takes some 40 cycles for a division, and 11 for a shift by a variable.
+    tw = tex_tile_w[fmt] == 8 ? (width + 7) >> 3 : (width + 3) >> 2;
+    th = tex_tile_h[fmt] == 8 ? (height + 7) >> 3 : (height + 3) >> 2;
     return tw * th * tex_tile_bytes[fmt];
 }
 

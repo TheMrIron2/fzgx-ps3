@@ -46,7 +46,7 @@ static volatile u32 wake_sum, wake_most, wake_count; // microseconds from the re
 volatile unsigned long long ps3_retrace_raised, ps3_retrace_handled, ps3_retrace_woken;
 
 static Task tasks[TASKS];
-static u32 task_count, task_last, task_depth;
+static u32 task_count, task_depth;
 static uint64_t task_ticks; // of the outermost ones
 
 static u32 to_us(uint64_t ticks)
@@ -93,30 +93,27 @@ unsigned long long ps3_late_task_begin(void)
 
 void ps3_late_task_end(const char* name, unsigned long long began)
 {
+    // Where each name was last: a thousand of these end in a picture. A name's place may hold another's.
+    static u8 places[256];
     uint64_t took = ps3_prof_now() - began;
-    u32 i, k;
+    u32 at = ((u32) (uintptr_t) name ^ (u32) (uintptr_t) name >> 8) & 255, i = places[at], k;
 
     if (--task_depth == 0) {
         task_ticks += took;
     }
-    // They run in nearly the same order in every picture.
-    for (k = 0, i = task_last + 1; k < task_count; k++, i++) {
-        if (i >= task_count) {
-            i = 0;
+    if (i >= task_count || tasks[i].name != name) {
+        for (k = 0; k < task_count && tasks[k].name != name; k++) {
         }
-        if (tasks[i].name == name) {
-            break;
+        if (k == task_count) {
+            if (task_count == TASKS) {
+                return;
+            }
+            tasks[task_count++].name = name;
         }
-    }
-    if (k == task_count) {
-        if (task_count == TASKS) {
-            return;
-        }
-        i = task_count++;
-        tasks[i].name = name;
+        i = k;
+        places[at] = (u8) i;
     }
     tasks[i].ticks += took;
-    task_last = i;
 }
 
 static void end_tasks(Picture* p)

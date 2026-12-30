@@ -1054,14 +1054,13 @@ static void fog_xf(const GpState* s, u32 x[FOG_XF])
 // The GameCube takes the fog from the depth: a / (b - zs * c) - d, with the 24-bit zs = far + range * z / w and z = p * -w + q
 // of a perspective projection. That is (r[0] * w + r[1]) / (r[2] * w + r[3]) with w, the eye depth: both sides are lines
 // that the vertex program can give, and the pixel only divides. False for an orthographic view, and for a texture's depth.
-static bool fog_ratio(const GpState* s, float r[4])
+static bool fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
 {
     float param[4], color[4];
-    u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3;
+    u32 zop = (s->bp[0xF5] >> 2) & 3;
     double k, l;
     bool ortho;
 
-    fog_xf(s, x);
     if ((x[4] & 1) || zop == ZT_ADD || zop == ZT_REPLACE) {
         return false;
     }
@@ -1081,6 +1080,36 @@ static bool fog_ratio(const GpState* s, float r[4])
     r[2] = (float) (k / l);
     r[3] = 1.0f;
     return true;
+}
+
+// Every program key asks, and the fog seldom changes: the last answer. The registers go through memory from the integer to the
+// float side, which stalls the PPU, and there are three divisions.
+static bool fog_ratio(const GpState* s, float r[4])
+{
+    static struct {
+        u32 bp[5], xf[FOG_XF], zop;
+        float r[4];
+        bool holds, is;
+    } last;
+    u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3, differ;
+    int i;
+
+    fog_xf(s, x);
+    differ = !last.holds | (last.zop ^ zop);
+    for (i = 0; i < 5; i++) {
+        differ |= (last.bp[i] ^ s->bp[0xEE + i]) | (last.xf[i] ^ x[i]);
+    }
+    if (differ) {
+        memcpy(last.bp, &s->bp[0xEE], sizeof(last.bp));
+        memcpy(last.xf, x, sizeof(x));
+        last.zop = zop;
+        last.is = fog_ratio_of(s, x, last.r);
+        last.holds = true;
+    }
+    if (last.is) {
+        memcpy(r, last.r, sizeof(last.r));
+    }
+    return last.is;
 }
 
 static u32 tex_reg(const GpState* s, int unit, int k);
@@ -2006,10 +2035,29 @@ static bool apply_state(const GpState* s)
     if (x1 <= x0 || y1 <= y0 || glow.drop) {
         return false;
     }
-    x0 = (int) efb_column((u32) x0);
-    x1 = (int) efb_column((u32) x1);
-    y0 = (int) efb_line((u32) y0);
-    y1 = (int) efb_line((u32) y1);
+    {
+        // Four divisions; nearly all draws have the scissor of the one before.
+        static struct {
+            const EfbSize* efb;
+            int from[4], to[4];
+        } last;
+
+        if (((last.from[0] ^ x0) | (last.from[1] ^ y0) | (last.from[2] ^ x1) | (last.from[3] ^ y1)) || last.efb != efb) {
+            last.efb = efb;
+            last.from[0] = x0;
+            last.from[1] = y0;
+            last.from[2] = x1;
+            last.from[3] = y1;
+            last.to[0] = (int) efb_column((u32) x0);
+            last.to[1] = (int) efb_line((u32) y0);
+            last.to[2] = (int) efb_column((u32) x1);
+            last.to[3] = (int) efb_line((u32) y1);
+        }
+        x0 = last.to[0];
+        y0 = last.to[1];
+        x1 = last.to[2];
+        y1 = last.to[3];
+    }
     if (veil.on) {
         const int n = (int) veil.step;
 
