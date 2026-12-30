@@ -147,6 +147,7 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                  ps3_prof.xf_reloads - last_reloads, rs->vp_loads - last_vp,
                  rs->texture_uploads - last_uploads, (u32) ((ps3_prof.upload_bytes - last_bytes) >> 10));
         // OSReport keeps 511 characters: the caches get their own line.
+        OSReport("heartbeat %u: GP per mille, of the vertices: finding lists %u, cut quads %u\n", n, pm[PROF_VTX_FIND], pm[PROF_VTX_CUT]);
         OSReport("heartbeat %u: per second: display lists: %u drawn from the vertex cache, %u converted, %u run as "
                  "commands, %u evicted; textures: %u hashes, %u evicted, %u waits, %u not found; %u indirect TEVs, "
                  "%u alpha passes, %u draws without one; "

@@ -30,9 +30,9 @@ int cut_quad(const u16 cells[CUT_CELLS], const u8 wrap[2], const float s[2], con
 #define CUT_MESH_VERTS 256
 #define CUT_MESH_IDX (3 * CUT_MESH_VERTS)
 typedef struct CutMesh {
+    float at[CUT_MESH_VERTS][2] __attribute__((aligned(128)));
+    u16 idx[CUT_MESH_IDX] __attribute__((aligned(128)));
     u32 nverts, nidx;
-    float at[CUT_MESH_VERTS][2];
-    u16 idx[CUT_MESH_IDX];
 } CutMesh;
 // joined: where two rectangles touch each has the other's corners too, so that no gap shows between them at any angle; a
 // quad along the screen's axes has none without. False when the mesh is too large.

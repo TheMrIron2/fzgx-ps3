@@ -2,6 +2,7 @@
 // VertexManager. Runs on the GP thread only.
 #include "backend.h"
 
+#include <altivec.h>
 #include <malloc.h>
 #include <math.h>
 #include <stdio.h>
@@ -3366,14 +3367,20 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
     send(indexed, prim, at, count);
 }
 
-// memcpy into the ring, where no line is in the cache: the whole lines are cleared there first, not read from memory.
-static void ring_copy(u8* dst, const void* src, u32 size)
+// Before a write of all of these bytes of the ring, which are not in the cache: the whole lines are cleared there, not read
+// from memory.
+static void ring_clear(u8* dst, u32 size)
 {
     uintptr_t line = ((uintptr_t) dst + 127) & ~(uintptr_t) 127;
 
     for (; line + 128 <= (uintptr_t) dst + size; line += 128) {
         __asm__ volatile("dcbz 0,%0" : : "b"((u64) line) : "memory");
     }
+}
+
+static void ring_copy(u8* dst, const void* src, u32 size)
+{
+    ring_clear(dst, size);
     memcpy(dst, src, size);
 }
 
@@ -3406,19 +3413,20 @@ static void batch_flush(void)
 #define CUT_COUNT 16
 // The words of a normal and two colours.
 #define CUT_MORE 5
-#define CUT_VERTS (CUT_COUNT / 4 * CUT_MESH_VERTS)
+#define CUT_QUADS (CUT_COUNT / 4)
+#define CUT_VERTS (CUT_QUADS * CUT_MESH_VERTS)
 static struct {
     bool on;
-    const VtxLayout *from, *to; // of the GX draw's vertices, and of those of cut_put
+    const VtxLayout *from, *to; // of the GX draw's vertices, and of those of cut_write
     const TexEntry* e;
     u8 wrap[2];
     float scale[2], add[2]; // the vertices' texcoords to those of the texture
     bool square;            // x and y stay along the screen's, and one z is one depth
     float at[3][4];         // the vertices' positions to the pixels of the EFB, times w, and w
-    u32 nverts, nidx;       // of cut_verts and cut_idx
+    // What cut_plan found: the parts of each quad, NULL: it stays whole.
+    const struct CutMesh* parts[CUT_QUADS];
+    u32 nverts, nidx;
 } cut;
-static float cut_verts[CUT_VERTS * (5 + CUT_MORE)];
-static u16 cut_idx[CUT_COUNT / 4 * CUT_MESH_IDX];
 
 // The corners of a quad, one after the other around it, as its vertices have them.
 typedef struct CutQuad {
@@ -3429,7 +3437,7 @@ typedef struct CutQuad {
     u8 axis[2];
 } CutQuad;
 
-// The attributes that cut_put leaves as they are.
+// The attributes that cut_write leaves as they are.
 static const u8 cut_more[3] = { VA_NRM, VA_COL0, VA_COL1 };
 
 static u32 cut_more_size(const VtxLayout* l, u32 slot)
@@ -3439,7 +3447,8 @@ static u32 cut_more_size(const VtxLayout* l, u32 slot)
     return !((l->attrs >> slot) & 1) ? 0 : l->attr[slot].type == VTX_F32 ? 4 * count : l->attr[slot].type == VTX_S16 ? 2 * count : 4;
 }
 
-// The vertices of cut_put for a draw with those of l: the position and the first texcoord as floats, then the others.
+// The vertices of cut_write for a draw with those of l: the position and the first texcoord as floats, then the others. Each
+// begins on a 16-byte line.
 static const VtxLayout* cut_layout(const VtxLayout* from)
 {
     static int next;
@@ -3463,6 +3472,7 @@ static const VtxLayout* cut_layout(const VtxLayout* from)
             l.out_size = (u16) (l.out_size + ((size + 3) & ~3u));
         }
     }
+    l.out_size = (l.out_size + 15) & ~15;
     for (i = LAYOUTS; i < LAYOUTS + 4; i++) {
         if (memcmp(&layouts[i], &l, sizeof(l)) == 0) {
             return &layouts[i];
@@ -3562,6 +3572,7 @@ typedef struct CutKey {
 typedef struct CutKept {
     CutKey key;
     float saved; // the part of the quad left out
+    u16 nverts, nidx; // of its mesh
     u32 used;    // a count that goes up with each quad, 0: free
 } CutKept;
 static CutKept cut_kept[CUT_KEPT] __attribute__((aligned(128)));
@@ -3673,67 +3684,129 @@ static const CutMesh* cut_parts(const CutQuad* q)
         }
         kept->key = key;
         n = cut_quad(key.cells, key.wrap, map[0], map[1], ldexpf(1.0f, key.size - 1), r, &share);
-        kept->saved = n < 0 || !cut_mesh(r, n, key.joined, &cut_meshes[kept - cut_kept]) ? 0.0f : 1.0f - share;
+        m = &cut_meshes[kept - cut_kept];
+        kept->saved = n < 0 || !cut_mesh(r, n, key.joined, (CutMesh*) m) ? 0.0f : 1.0f - share;
+        kept->nverts = (u16) m->nverts;
+        kept->nidx = (u16) m->nidx;
         stats.cut_made++;
     }
     kept->used = ++cut_count;
+    if (!(area * kept->saved * 512.0f > picture && area * kept->saved > (float) kept->nverts * CUT_VERTEX)) {
+        return NULL;
+    }
+    // Not in the cache, most often: cut_write needs all of it soon.
     m = &cut_meshes[kept - cut_kept];
-    // The first: without a look at the mesh, which is not in the cache.
-    return area * kept->saved * 512.0f > picture && area * kept->saved > (float) m->nverts * CUT_VERTEX ? m : NULL;
+    for (i = 0; i < kept->nverts; i += 16) {
+        __builtin_prefetch(m->at[i]);
+    }
+    for (i = 0; i < kept->nidx; i += 64) {
+        __builtin_prefetch(&m->idx[i]);
+    }
+    cut.nverts += kept->nverts;
+    cut.nidx += kept->nidx;
+    return m;
 }
 
-// The place (a, b) on a quad, a from corner 0 to 1 and b from 0 to 3: exact at the corners, and alike wherever a value does not
-// change along one of them.
-static void cut_place(const float v[4], float a, float b, float* out)
+// The parts of n quads: how many of them are better without their clear ones.
+static u32 cut_plan(const CutQuad* q, u32 n)
 {
-    const float from = a == 1.0f ? v[1] : v[0], to = a == 1.0f ? v[2] : v[3];
+    u32 i, parts = 0;
 
-    if (b == 1.0f) {
-        *out = a == 1.0f ? v[2] : a == 0.0f ? v[3] : v[3] + a * (v[2] - v[3]);
-    } else {
-        const float p = b == 0.0f ? from : from + b * (to - from);
-
-        *out = a == 0.0f || a == 1.0f ? p : p + a * (v[1] - v[0]);
+    cut.nverts = cut.nidx = 0;
+    // No more quads than cut_kept has ways: none takes the place of another.
+    _Static_assert(CUT_QUADS <= CUT_WAYS, "the ways");
+    for (i = 0; i < n; i++) {
+        cut.parts[i] = cut_parts(&q[i]);
+        if (cut.parts[i] != NULL) {
+            parts++;
+        } else {
+            cut.nverts += 4;
+            cut.nidx += 6;
+        }
     }
+    return parts;
 }
 
-// Adds the quad to cut_verts and cut_idx, without its clear parts where that pays: whether it did.
-static bool cut_put(const CutQuad* q)
+typedef __vector float VecF;
+
+// One half of a quad's vertices at the places (a, b), a from corner 0 to 1 and b from 0 to 3: exact at the corners, and alike
+// wherever a value does not change along one of them.
+static inline VecF cut_place(const VecF v[4], VecF a, VecF b)
 {
-    static const CutMesh all = { 4, 6, { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } }, { 0, 1, 2, 0, 2, 3 } };
-    const CutMesh* parts = cut_parts(q);
-    const CutMesh* use = parts != NULL ? parts : &all;
-    const u32 words = cut.to->out_size / 4;
-    // The mesh is laid along s and t; where s changes from corner 0 to 3 its triangles turn the other way.
-    const bool turned = parts != NULL && q->axis[0];
-    float* to = cut_verts + cut.nverts * words;
-    u16* idx = cut_idx + cut.nidx;
-    u32 i, k;
+    const VecF one = (VecF) vec_ctf(vec_splat_u32(1), 0);
+    const __vector unsigned a_end = (__vector unsigned) vec_cmpeq(a, one), b_end = (__vector unsigned) vec_cmpeq(b, one);
+    const VecF from = vec_sel(vec_madd(b, vec_sub(v[3], v[0]), v[0]), v[3], b_end);
+    const VecF to = vec_sel(vec_madd(b, vec_sub(v[2], v[1]), v[1]), v[2], b_end);
+    const VecF along = vec_sel(vec_sub(v[1], v[0]), vec_sub(v[2], v[3]), b_end);
 
-    for (i = 0; i < use->nverts; i++) {
-        const float a = use->at[i][turned], b = use->at[i][!turned];
+    return vec_sel(vec_madd(a, along, from), to, a_end);
+}
 
-        for (k = 0; k < 3; k++) {
-            const float v[4] = { q->pos[0][k], q->pos[1][k], q->pos[2][k], q->pos[3][k] };
+// Writes the quads of the last cut_plan, all its vertices and indices: out begins on a 16-byte line, and the first vertex there is number
+// first of the draw.
+static void cut_write(const CutQuad* q, u32 n, u8* out, u16* idx, u32 first)
+{
+    const u32 step = cut.to->out_size;
+    const __vector unsigned moves = { 0xFFFFFFFF, 0, 0, 0 };
+    u32 i, j, k;
 
-            cut_place(v, a, b, to++);
+    for (j = 0; j < n; j++, q++) {
+        const CutMesh* m = cut.parts[j];
+        float corner[4][12] __attribute__((aligned(16)));
+        VecF v[3][4];
+
+        for (i = 0; i < 4; i++) {
+            float* to = corner[i];
+
+            to[0] = q->pos[i][0];
+            to[1] = q->pos[i][1];
+            to[2] = q->pos[i][2];
+            to[3] = q->st[i][0];
+            to[4] = q->st[i][1];
+            memcpy(to + 5, q->more[i], sizeof(q->more[i]));
+            to[10] = to[11] = 0.0f;
         }
-        for (k = 0; k < 2; k++) {
-            const float v[4] = { q->st[0][k], q->st[1][k], q->st[2][k], q->st[3][k] };
-
-            cut_place(v, a, b, to++);
+        for (i = 0; i < 4; i++) {
+            for (k = 0; k < 3; k++) {
+                v[k][i] = vec_ld(0, corner[i] + 4 * k);
+            }
         }
-        memcpy(to, q->more[parts != NULL ? 0 : i], (words - 5) * 4);
-        to += words - 5;
+        if (m == NULL) {
+            static const u8 order[6] = { 0, 1, 2, 0, 2, 3 };
+
+            for (i = 0; i < 4; i++, out += step) {
+                for (k = 0; k < step / 16; k++) {
+                    vec_st(v[k][i], 0, (float*) out + 4 * k);
+                }
+            }
+            for (i = 0; i < 6; i++) {
+                *idx++ = (u16) (first + order[i]);
+            }
+            first += 4;
+        } else {
+            // The mesh is laid along s and t; where s changes from corner 0 to 3 its triangles turn the other way.
+            const bool turned = q->axis[0];
+            const u32 second = turned ? 2 : 1, third = turned ? 1 : 2;
+
+            for (i = 0; i < m->nverts; i++, out += step) {
+                const VecF two = vec_ld(0, m->at[i & ~1u]), at = i & 1 ? vec_mergel(two, two) : vec_mergeh(two, two);
+                const VecF x = vec_mergeh(at, at), y = vec_mergel(at, at);
+
+                vec_st(cut_place(v[0], turned ? y : x, turned ? x : y), 0, (float*) out);
+                // The rest is one value all over the quad, but for t.
+                vec_st(vec_sel(v[1][0], cut_place(v[1], turned ? y : x, turned ? x : y), moves), 16, (float*) out);
+                if (step > 32) {
+                    vec_st(v[2][0], 32, (float*) out);
+                }
+            }
+            for (i = 0; i < m->nidx; i += 3, idx += 3) {
+                idx[0] = (u16) (first + m->idx[i]);
+                idx[1] = (u16) (first + m->idx[i + second]);
+                idx[2] = (u16) (first + m->idx[i + third]);
+            }
+            first += m->nverts;
+        }
     }
-    for (i = 0; i < use->nidx; i += 3) {
-        idx[i] = (u16) (cut.nverts + use->idx[i]);
-        idx[i + 1] = (u16) (cut.nverts + use->idx[i + (turned ? 2 : 1)]);
-        idx[i + 2] = (u16) (cut.nverts + use->idx[i + (turned ? 1 : 2)]);
-    }
-    cut.nverts += use->nverts;
-    cut.nidx += use->nidx;
-    return parts != NULL;
 }
 
 static bool batch_open(const GpState* s, const VtxLayout* l, int vat, u32 count, u32 family, u32 nidx)
@@ -3754,20 +3827,17 @@ static bool batch_open(const GpState* s, const VtxLayout* l, int vat, u32 count,
     return true;
 }
 
-// Adds what cut_put made to the open batch. False when it does not fit.
-static bool batch_put(u32 first)
+// Adds the quads of the last cut_plan to the open batch. False when they do not fit.
+static bool batch_put(const CutQuad* q, u32 n, u32 first)
 {
     const u32 size = batch.l->out_size, verts = first + cut.nverts, total = batch.nidx + cut.nidx;
-    u32 i;
 
-    if (verts > BATCH_VERTICES || total > BATCH_INDICES || ((verts * size + 15) & ~15u) + total * 2 > batch.avail) {
+    if (verts > BATCH_VERTICES || total > BATCH_INDICES || verts * size + total * 2 > batch.avail) {
         return false;
     }
     if (cut.nidx != 0) {
-        memcpy(batch.base + first * size, cut_verts, cut.nverts * size);
-        for (i = 0; i < cut.nidx; i++) {
-            batch_idx[batch.nidx + i] = (u16) (first + cut_idx[i]);
-        }
+        ring_clear(batch.base + first * size, cut.nverts * size);
+        cut_write(q, n, batch.base + first * size, batch_idx + batch.nidx, first);
         batch.verts = verts;
         batch.nidx = total;
     }
@@ -3783,19 +3853,22 @@ static bool batch_add(const GpState* s, int prim, u32 count, const u8* data, u32
 
     if (cut.on) {
         static u8 in[CUT_COUNT * 64];
-        CutQuad q;
+        CutQuad q[CUT_QUADS];
         u32 i;
 
         if (!vtx_convert(cut.from, s, data, count, in)) {
             stats.dropped_draws++;
             return true;
         }
-        cut.nverts = cut.nidx = 0;
         for (i = 0; i < count; i += 4) {
-            cut_quad_get(cut.from, prim, in + i * cut.from->out_size, &q);
-            stats.cut_quads += cut_put(&q);
+            cut_quad_get(cut.from, prim, in + i * cut.from->out_size, &q[i / 4]);
         }
-        return batch_put(first);
+        i = cut_plan(q, count / 4);
+        if (!batch_put(q, count / 4, first)) {
+            return false;
+        }
+        stats.cut_quads += i;
+        return true;
     }
     if (verts > BATCH_VERTICES || total > BATCH_INDICES ||
         ((verts * batch.l->out_size + 15) & ~15u) + total * 2 > batch.avail) {
@@ -4082,6 +4155,15 @@ static bool adds_some(const FpEntry* f)
            !f->depth && f->cfg.st[f->cfg.nstages - 1].col.clamp;
 }
 
+// Vertex work, of which part: PROF_VTX_*.
+static inline void draw_lap_vtx(int part, uint64_t* t)
+{
+    const uint64_t began = *t;
+
+    draw_lap(PROF_DRAW_VTX, t);
+    ps3_prof.ticks[part] += (*t - began) * DRAW_SAMPLE;
+}
+
 static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
 {
     VtxLayout* l;
@@ -4284,7 +4366,7 @@ static bool alpha_zero_drops(void)
     }
 }
 
-// The quads of l's draws in the state set up now: whether they can go without the parts where a texture is clear (cut_put).
+// The quads of l's draws in the state set up now: whether they can go without the parts where a texture is clear (cut_write).
 // The alpha must be 0 where that texture's is, and the test drop such pixels.
 static void cut_setup(const GpState* s, const VtxLayout* l)
 {
@@ -4434,6 +4516,9 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
     } else if (!batch_open(s, l, vat, count, family, nidx) || !batch_add(s, prim, count, data, nidx)) {
         stats.dropped_draws++;
     }
+    if (cut.on) {
+        draw_lap_vtx(PROF_VTX_CUT, &t);
+    }
     draw_lap(PROF_DRAW_VTX, &t);
     ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
 }
@@ -4483,7 +4568,7 @@ typedef struct VcEntry {
 _Static_assert(offsetof(VcEntry, read_at) == 128 && sizeof(VcEntry) == 256, "a cached draw reads one line of these");
 
 static VcEntry vc_entries[VC_ENTRIES];
-// The quads of a list with one or two of them, for cut_put. Read only where VcEntry.quads says so: each draw that looked
+// The quads of a list with one or two of them, for cut_write. Read only where VcEntry.quads says so: each draw that looked
 // here would wait for memory.
 static CutQuad vc_quads[VC_ENTRIES][2];
 // What vc_find compares of each entry, apart, so a chain walk reads a few lines. The VAT words and default matrix
@@ -5196,13 +5281,9 @@ static void watch_draw(const GpState* s, VcEntry* e, bool drawn)
 // Draws a list's quads without their clear parts. False when they are better as they are.
 static bool vc_draw_cut(const GpState* s, const VcEntry* e)
 {
-    const u32 n = e->quads;
-    u32 i, parts = 0;
+    const CutQuad* q = vc_quads[e - vc_entries];
+    const u32 parts = cut_plan(q, e->quads);
 
-    cut.nverts = cut.nidx = 0;
-    for (i = 0; i < n; i++) {
-        parts += cut_put(&vc_quads[e - vc_entries][i]);
-    }
     if (parts == 0) {
         return false;
     }
@@ -5210,7 +5291,7 @@ static bool vc_draw_cut(const GpState* s, const VcEntry* e)
         if (!batch_open(s, cut.to, e->vat, 0, e->family, 0)) {
             return false;
         }
-        batch_put(0);
+        batch_put(q, e->quads, 0);
         batch_flush();
     }
     stats.cut_quads += parts;
@@ -5254,7 +5335,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     ps3_diag.gp_draw = stats.draws;
     ps3_prof.list_hits++;
     // The lookup and any conversion count as vertex work.
-    draw_lap(PROF_DRAW_VTX, &t);
+    draw_lap_vtx(PROF_VTX_FIND, &t);
     draw_col_one = e->col_one;
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
     watch_draw(s, e, l != NULL);
@@ -5271,10 +5352,11 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
         cut_setup(s, l);
         if (cut.on && vc_draw_cut(s, e)) {
             e->frame = frame;
-            draw_lap(PROF_DRAW_VTX, &t);
+            draw_lap_vtx(PROF_VTX_CUT, &t);
             ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
             return true;
         }
+        draw_lap_vtx(PROF_VTX_CUT, &t);
     }
     bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
     issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);

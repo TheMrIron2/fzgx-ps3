@@ -16,6 +16,8 @@ enum {
     PROF_DRAW_VTX,   // vertex conversion into the ring
     PROF_DRAW_CONST, // vertex program constants
     PROF_DRAW_TEX,   // texture lookup, decode and upload
+    PROF_VTX_FIND,   // of PROF_DRAW_VTX: the lookup of display lists, with the draws sent before them
+    PROF_VTX_CUT,    // of PROF_DRAW_VTX: quads without their clear parts
     PROF_COPY,       // EFB copies
     PROF_PRESENT,    // presents, with their flip waits
     PROF_MAIN_SLEEP, // main thread in OSSleepThread (retraces, draw done)
