@@ -8,6 +8,7 @@
 #include "rel/main_rel/globals.h"
 #include "font.h"
 #include "font_color.h"
+#include "ps3_popup.h"
 #include "game/pad.h"
 #include "version.h"
 
@@ -661,6 +662,14 @@ void fn_1_15DFD4(int index, int flags) {
         break;
     }
     case 3:
+#ifdef TARGET_PS3
+        if (fn_1_58C4() == 1) { /* the finishing time or place, at two pixels a unit */
+            POPUP_BEGIN()
+            fn_1_15C6C0(lbl_1_bss_50EC[index], index);
+            POPUP_END()
+            break;
+        }
+#endif
         fn_1_15C6C0(lbl_1_bss_50EC[index], index);
         break;
     case 4: {

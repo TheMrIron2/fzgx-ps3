@@ -179,6 +179,7 @@ extern f32 get_aspect_ratio(void);
 extern void frustum_set_camera(void *arg0, void *arg1, f32 arg2, f32 arg3, f32 arg4, f32 arg5);
 extern void set_perspective(f32 arg0, f32 arg1, f32 arg2, f32 arg3);
 
+#include "ps3_popup.h"
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern void fn_80007AB4(Ps3Color);
@@ -93530,7 +93531,9 @@ void fn_17_1798(void) {
     if (lbl_17_bss_5C >= 4 && lbl_17_bss_5C <= 5) {
         fn_1_154F1C();
         fn_17_1DA4();
+        POPUP_BEGIN()
         fn_17_2414();
+        POPUP_END()
 #if VERSION == VERSION_JPN
         fn_1_154F74(80, 385);
 #else
@@ -93625,7 +93628,9 @@ void fn_17_1798(void) {
 #endif
         fn_1_495B0(1U << 31);
         fn_1_49590(0.5f);
+        POPUP_AT_BEGIN(320, 372)
         fn_1_154FD8();
+        POPUP_AT_END()
     }
     if (lbl_17_bss_5C == 7) {
         lbl_17_bss_20 = 0;
@@ -94113,7 +94118,9 @@ void InterviewCalc(void) {
             fn_1_49590(0.5f);
         }
 #endif
+        POPUP_AT_BEGIN(320, 412)
         fn_1_154FD8();
+        POPUP_AT_END()
     }
 }
 
@@ -96330,7 +96337,9 @@ void fn_17_802C(void) {
         if (ticket != 0) {
             lbl_17_bss_110 = IV_CLAMP(lbl_17_bss_110 - 0.04f, 0.0f, 1.0f);
         }
+        POPUP_BEGIN()
         fn_17_8870(lbl_17_bss_110);
+        POPUP_END()
     }
     if (lbl_17_bss_20 >= IV_UNPACK(lbl_17_data_63058.unk_38) && lbl_17_bss_FA != 0 && lbl_17_bss_F9 == 0) {
         ticket = interview_ticket_shown();
@@ -96342,7 +96351,9 @@ void fn_17_802C(void) {
         if (ticket != 0) {
             lbl_17_bss_114 = IV_CLAMP(lbl_17_bss_114 - 0.04f, 0.0f, 1.0f);
         }
+        POPUP_BEGIN()
         fn_17_8B44(lbl_17_bss_114);
+        POPUP_END()
     }
 }
 
@@ -96376,7 +96387,9 @@ void fn_17_849C(f32 value) {
     params.image = 0x8c04;
     params.flags = 10;
     params.alpha = value;
+    POPUP_BEGIN()
     fn_1_4F734(&params);
+    POPUP_END()
 
     params.z = 10.0f;
     params.image = 0x8c06;
@@ -96432,7 +96445,9 @@ void fn_17_87C0(f32 value) {
         params.z = 3.0f;
         params.alpha = value;
         params.flags = 5;
+        POPUP_AT_BEGIN(640, 424)
         fn_1_4F734(&params);
+        POPUP_AT_END()
     }
 }
 
@@ -96447,6 +96462,7 @@ void fn_17_8870(f32 alpha) {
     offset = lbl_17_bss_FA ? -22.0f : 0.0f;
     fn_1_520A0();
     fn_1_52070(320);
+    POPUP_GROUP()
     packet = lbl_1_rodata_26F8;
     packet.image = 0xA105;
     packet.x = 320.0f;
@@ -96601,6 +96617,7 @@ void fn_17_8D28(void) {
     loc_8 = lbl_1_rodata_26F8;
     loc_8.image = (0x10000 - 29689);
     fn_1_51914(&loc_8);
+    POPUP_AT_BEGIN(0, 24)
     loc_8 = lbl_1_rodata_26F8;
     loc_8.image = (0x10000 - 29694);
     loc_8.x = 0.0f;
@@ -96617,6 +96634,7 @@ void fn_17_8D28(void) {
     loc_8.flags = 5;
     fn_1_4F734(&loc_8);
     fn_17_8E68(28, 64);
+    POPUP_AT_END()
 }
 
 extern void OSTicksToCalendarTime(OSTime, OSCalendarTime *);
@@ -96679,7 +96697,9 @@ void fn_17_8F84(void) {
     fn_1_495FC();
     fn_1_496FC(24.0f, 415.0f);
     fn_1_49590(0.3f);
+    POPUP_AT_BEGIN(0, 428)
     fn_1_4A0D8("F-ZERO REPORTER");
+    POPUP_AT_END()
     fn_1_49410();
     fn_1_494DC(42);
     fn_1_495B0(1U << 31);
@@ -96688,7 +96708,9 @@ void fn_17_8F84(void) {
     fn_1_496FC(391.0f, 418.0f);
     fn_1_4955C(1.2f, 1.2f);
     fn_1_49590(0.3f);
+    POPUP_AT_BEGIN(391, 428)
     fn_1_4A0D8("Mr. ZERO");
+    POPUP_AT_END()
 
 #if VERSION == VERSION_PAL
     if (lbl_17_bss_54 == 5) {
@@ -96766,7 +96788,8 @@ void fn_17_9314(const char *text) {
     fn_1_495B0(0x80000000);
     width = fn_1_4B068(text);
     scroll = lbl_801A66A0 % (s32)width;
-    fn_1_49778(-0x20, 0x1C2, 0x2A0, 0x14);
+    POPUP_AT_BEGIN(0, 460)
+    fn_1_49778(-0x20, 0x1C2, POPUP_ACROSS(0x2A0), 0x14);
     fn_1_49768(1);
     x = 0.0f;
     fn_1_496FC(x - scroll, 450.0f);
@@ -96774,6 +96797,7 @@ void fn_17_9314(const char *text) {
     fn_1_496FC(x + width - scroll, 450.0f);
     fn_1_4A0D8(text);
     fn_1_49768(0);
+    POPUP_AT_END()
     if (fn_1_A5DC4()) {
         static const GXColor k_iv_shadow_black = {0, 0, 0, 0xFF};
 

@@ -332,6 +332,7 @@ extern void StaffRollMain(void);
 extern void StaffRollInit(u32, u32, f32);
 extern void StaffRollDisp(void);
 extern void fn_1_22E8C(WinCar *, MachineParameterRecord *);
+#include "ps3_popup.h"
 #ifdef TARGET_PS3 /* the definition takes the structure itself */
 #include <ps3_call.h>
 extern void fn_80007AB4(Ps3Color);
@@ -1013,7 +1014,9 @@ void fn_15_11DC(void) {
         camera_set_entry_field_0xa8(0, 2);
     }
     if (lbl_15_bss_14 & 0x78) {
+        POPUP_BEGIN()
         fn_15_4578();
+        POPUP_END()
     }
     if (lbl_15_bss_14 & 0x10000000) {
         return;
@@ -1163,7 +1166,9 @@ void fn_15_11DC(void) {
             packet.image = 0x8C04;
             packet.flags = 0xA;
             packet.alpha = fade;
+            POPUP_BEGIN()
             fn_1_4F734(&packet);
+            POPUP_END()
 
             packet.image = 0x8C06;
             packet.z = 10.0f;
@@ -1219,7 +1224,9 @@ void fn_15_11DC(void) {
             if (skip) {
                 lbl_15_bss_44 = winning_clamp(lbl_15_bss_44 - 0.04f, 0.0f, 1.0f);
             }
+            POPUP_BEGIN()
             fn_15_5460(lbl_15_bss_44);
+            POPUP_END()
         }
         if (lbl_15_bss_18 >= lbl_15_data_90.results_end && lbl_15_bss_35 && !lbl_15_bss_34) {
             skip = lbl_1_bss_5138.active;
@@ -1231,7 +1238,9 @@ void fn_15_11DC(void) {
             if (skip) {
                 lbl_15_bss_48 = winning_clamp(lbl_15_bss_48 - 0.04f, 0.0f, 1.0f);
             }
+            POPUP_BEGIN()
             fn_15_5730(lbl_15_bss_48);
+            POPUP_END()
         }
         if (lbl_15_bss_18 == lbl_15_data_90.exit_at) {
             lbl_15_bss_40 = 4;
@@ -2609,6 +2618,7 @@ void fn_15_4578(void) {
         }
         fn_1_520A0();
         fn_1_52070(320);
+        POPUP_GROUP()
         packet = lbl_1_rodata_26F8;
         packet.image = image;
         packet.x = 320.0f;
@@ -2647,7 +2657,7 @@ void fn_15_4578(void) {
         packet.flags = 10;
         packet.image = 2;
         packet.alpha = alpha;
-        fn_1_50A90(&packet, 18, 45, 940, 234);
+        fn_1_50A90(&packet, 18, 45, POPUP_ACROSS(940), 234);
     }
     fn_1_49410();
     fn_1_49590(0.5f);
@@ -2687,7 +2697,14 @@ void fn_15_4578(void) {
             }
         }
     }
-    width = 940.0f;
+    width = POPUP_ACROSS(940.0f);
+#ifdef TARGET_PS3 /* the rows come in from beyond the edge of the screen, which is further away in the box's units */
+    if (lbl_15_bss_18 == lbl_15_data_1DEC[lbl_15_bss_154]) {
+        for (i = 0; i < count; i++) {
+            lbl_15_bss_158[i].anim.x = 320.0f + POPUP_ACROSS(lbl_15_bss_158[i].anim.x - 320.0f);
+        }
+    }
+#endif
     for (i = 0; i < count; i++) {
         anim = &lbl_15_bss_158[i].anim;
         if (lbl_15_bss_18 < fade_start) {
@@ -2842,6 +2859,7 @@ void fn_15_4578(void) {
                 }
                 fn_1_520A0();
                 fn_1_52070(320);
+                POPUP_GROUP()
                 packet = lbl_1_rodata_26F8;
                 packet.image = portrait;
                 packet.x = 320.0f;
@@ -2900,6 +2918,7 @@ void fn_15_5460(f32 alpha) {
     }
     fn_1_520A0();
     fn_1_52070(320);
+    POPUP_GROUP()
     packet = lbl_1_rodata_26F8;
     packet.image = 0xA105;
     packet.x = 320.0f;
