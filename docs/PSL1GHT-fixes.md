@@ -30,22 +30,21 @@ Checked against: PSL1GHT `4c139d963` (2026-12-22), ps3toolchain `nightly-2026-12
 
 A maintainer objected in [gcc-PS3 #2](https://github.com/ps3dev/gcc-PS3/pull/2): options that change the size of basic types are
 doubtful, changes across `rs6000.cc` are a burden to keep, and what GCC 14 has should come with a newer GCC, not as a backport. The
-three patches were taken out of the pull request on 2026-12-28; only the `-Os` fix (entry 12) is left in it. This port must not depend on them
-either. It still does: `ps3/Makefile` compiles the game with all three. Until that ends:
+three patches were taken out of the pull request on 2026-12-28; only the `-Os` fix (entry 12) is left in it. This port does not depend on them
+either since 2026-12-31: `ps3/Makefile` uses a plugin, and `docker/ps3` has the compilers of ps3dev's release as they are. What was found on the way:
 
-- Nothing new may need them, and the patches are not extended.
 - **GCC's own `-m32` does not work here** (tested 2026-12-31). Its objects link into a 64-bit program with `-Wa,-a64`, but the code expects
   a CPU in 32-bit mode, and lv2 runs programs in 64-bit mode. In QEMU `p[-1]` with a variable index leaves the address space, a 64-bit sum loses
   its carry, and `0xFFFFFFFF + 1 == 0` is false. The game's 497 files have about 8,600 indexed loads and stores, 1,000 instructions that
   take a carry in and 8,500 that compare their result with 0, so glue at the calls cannot repair it.
 - **`__attribute__((mode(SI)))` on a pointer type does work**, in GCC 7.2 and 13.2 without the patches. PSL1GHT uses it already
   (`ATTRIBUTE_PRXPTR`). By hand it would be needed at every pointer in a structure, array or static variable of the game.
-- **On trial: a GCC plugin**, [ptr4.cc](../tools/ptr4/ptr4.cc), gives it to all pointers, makes `long` 4 bytes, and fuses products within an
-  expression as `-ffp-contract=on` should. `make PTR4=1` in `ps3/` uses it. It needs `g++` and a GCC that can load plugins, as ps3dev's release for
+- **What the port uses: a GCC plugin**, [ptr4.cc](../tools/ptr4/ptr4.cc), gives it to all pointers, makes `long` 4 bytes, and fuses products within an
+  expression as `-ffp-contract=on` should. It needs `g++` and a GCC that can load plugins, as ps3dev's release for
   Linux can. With the unpatched compiler of that release (13.2, nightly 2026-12-17), on 2026-12-31: the whole game compiles and links, all variables are at
   their original places, no shared structure differs in 553 objects (`tools/abicheck.py`), the host tests pass, 10 pictures of four
   courses are equal to the present build's to the pixel, and RPCS3 runs it into a race. The code is 1.5% larger.
-  It can replace the patches as the default once a full benchmark on a PS3 passes.
+  A full benchmark on a PS3 (20 courses, 20 minutes) has the times of the patched compiler, to 0.5%.
 - **Two faults of the plugin's first version**, found on the PS3 on 2026-12-31 and corrected. Inside GCC `size_t`, `unsigned long` and the
   64-bit integers of functions such as `__atomic_load_8` are one type, and the plugin made all of them 4 bytes to get a 4-byte
   `size_t`. So 64-bit atomics lost their upper half: the game froze after 17 minutes, as its command stream passed 4 GB. And only

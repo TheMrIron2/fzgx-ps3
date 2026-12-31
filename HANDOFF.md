@@ -26,7 +26,7 @@ On the PS3, only the graphics test and the compiler tests have run. The text bel
 | Melee PS3 port | <https://github.com/Mayo1970/melee-ps3>, port code in `ps3/`. On the original PC: `D:\Repos\Misc\melee` | `401e6a2ac` plus uncommitted local changes |
 | This handoff and the board | `D:\Repos\fzero-gx-ps3` | |
 | PS3 compiler | Docker image `ps3dev-latest:latest` | `ppu-gcc` 7.2.0 |
-| Host test tools | Docker image `ppc64-qemu-test:6` (`docker/host`) | GCC 13.3, QEMU 8.2.2, and ps3dev's GCC 13.2 |
+| Host test tools | Docker image `ppc64-qemu-test:7` (`docker/host`) | GCC 13.3, QEMU 8.2.2, and ps3dev's GCC 13.2 |
 
 If you do not have the two source repositories, get them with these commands:
 
@@ -96,7 +96,7 @@ The main rule comes from Melee: **replace the GameCube hardware, not the game.**
 1. **64-bit pointers.** A GameCube pointer uses 4 bytes. A pointer in this PS3 toolchain uses 8 bytes. GX loads models
    and courses, then writes pointers over 4-byte values in the loaded file. With 8-byte pointers the layout breaks.
    - Start with `fn_80078DA8` in `src/dol/av/avdisp.c` and the `OFFSET_TO_PTR` code in `src/rel/main_rel/stcoli.c`.
-   - **Done on 2026-12-22:** the whole game is compiled with 4-byte pointers (`-mptr32`), so no field needs a mark.
+   - **Done on 2026-12-22:** the whole game is compiled with 4-byte pointers (since 2026-12-31 by a GCC plugin, `tools/ptr4`), so no field needs a mark.
    - First proposal, not used: mark those fields with `__attribute__((mode(SI)))`, which gives a 4-byte pointer. A small test struct
      kept its GameCube size with `ppu-gcc`. It is not tested on game structs yet.
    - PS3 user addresses are below 4 GB, so a pointer survives a cast through `u32`. It does not survive a cast through
@@ -134,15 +134,15 @@ your own disk.
 The largest gain is the **fast loop**. Most mistakes show up on the PC in minutes. The PS3 is then only for the
 questions that need a real PS3.
 
-> **Update, 2026-12-21:** use `fzgx-ps3dev:4` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
-> PSL1GHT `4c139d963`. Build both images with `docker build -t fzgx-ps3dev:4 --build-context upstream=upstream docker/ps3` and
-> `docker build -t ppc64-qemu-test:6 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
+> **Update, 2026-12-21:** use `fzgx-ps3dev:5` instead of `ps3dev-latest`, which is about 3 months old. It has GCC 13.2 and
+> PSL1GHT `4c139d963`. Build both images with `docker build -t fzgx-ps3dev:5 docker/ps3` and
+> `docker build -t ppc64-qemu-test:7 docker/host`, in that order. `ps3/Makefile` starts with the commands to compile the
 > layer, compile the game's files and run the host tests. ps3dev's GCC compiles the game's files for the host tests too,
-> because only it has 4-byte pointers (`-mptr32`, from `upstream/ps3toolchain/`). The start of `ps3/Makefile` says which
+> because only it has 4-byte pointers (by the plugin `tools/ptr4`). The start of `ps3/Makefile` says which
 > files have them; `make abicheck` checks what the two kinds share. `make eboot` links the game for the PS3, and
 > `make TOOLCHAIN=linux game_host` for the PC: `qemu-ppc64 -R 0x100000000 game_host <disc image>`, with the settings in
 > `ps3/tests/sys_host.c`.
-> `python3 tools/callcheck.py`, in `fzgx-ps3dev:4`, lists the calls that only work on the GameCube (GXP-49).
+> `python3 tools/callcheck.py`, in `fzgx-ps3dev:5`, lists the calls that only work on the GameCube (GXP-49).
 
 ### The two images
 

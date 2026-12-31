@@ -1,12 +1,12 @@
-# The PS3 port. In docker/ps3 (fzgx-ps3dev:4): "make -j check spu" compiles the platform layer and its SPU programs;
+# The PS3 port. In docker/ps3 (fzgx-ps3dev:5): "make -j check spu" compiles the platform layer and its SPU programs;
 # "make -j -k game" compiles each file of the decompilation, and "make -j eboot" links the whole game.
-# In docker/host (ppc64-qemu-test:6): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, and
+# In docker/host (ppc64-qemu-test:7): "make -j TOOLCHAIN=linux test [DISC=<image>]" builds and runs the host tests, and
 # "make -j TOOLCHAIN=linux game_host" links the whole game for the PC, as
 # big-endian PowerPC programs with a 4 GB guest space, as the PS3's user addresses.
 #
 # The game's structures need 4-byte pointers, and the system's libraries have 8-byte ones. So there are two kinds of
 # files, and no structure or variable with a pointer or a long may pass between them; tools/abicheck.py checks that:
-# - the game's files and all of the layer that shares its structures: ps3dev's GCC with -mptr32 (docker/ps3), or PTR4=1
+# - the game's files and all of the layer that shares its structures: ps3dev's GCC with the plugin tools/ptr4
 # - WIDE_SRCS, which use structures of PSL1GHT or of the host: 8-byte pointers. On the host, the host's compiler.
 TOOLCHAIN ?= ppu
 ROOT := ..
@@ -30,15 +30,7 @@ BUILD ?= $(ROOT)/build/ppu
 SYS_INCS := -I$(PS3DEV)/ppu/include
 endif
 
-# 4-byte pointers and long, and products fused within an expression. The options are of patches that GCC does not want
-# (docs/PSL1GHT-fixes.md, "Withdrawn"). With PTR4=1, on trial, a plugin does the same with ps3dev's compiler as it is.
-ifeq ($(PTR4),)
-PTR32 := -mptr32
-LONG32 := -mlong32
-LAYER_PTR32 := $(PTR32)
-FUSE := -ffp-contract=on
-NO_FUSE := -ffp-contract=off
-else
+# 4-byte pointers and long, and products fused within an expression: a plugin for ps3dev's compiler as it is.
 PTR4_SO := $(BUILD)/ptr4.so
 PTR32 = -fplugin=$(PTR4_SO)
 LONG32 := -fplugin-arg-ptr4-long
@@ -50,7 +42,6 @@ NO_FUSE := -fplugin-arg-ptr4-fuse=off
 $(PTR4_SO): $(ROOT)/tools/ptr4/ptr4.cc
 	@mkdir -p $(@D)
 	g++ -O1 -fPIC -shared -fno-rtti -I$(shell $(PPU_CC) -print-file-name=plugin)/include $< -o $@
-endif
 
 DEFINES := -DTARGET_PS3 -DVERSION_GFZE01 -DBUILD_VERSION=0 -Iinclude -I$(DECOMP)/include -I$(BUILD)/include
 # An undeclared function returns int, which cuts a pointer to 32 bits and extends its sign: an error, not a warning.

@@ -51,7 +51,7 @@ HARMLESS = {
     "PPCHalt": "does not return",
     "GXInitTexObj": "kept in a variable that nothing reads (boot_picture.c)",
 }
-FLAGS = ["-std=gnu11", "-O0", "-mptr32", "-mlong32", "-DTARGET_PS3", "-DVERSION_GFZE01", "-DBUILD_VERSION=0"]
+FLAGS = ["-std=gnu11", "-O0", "-DTARGET_PS3", "-DVERSION_GFZE01", "-DBUILD_VERSION=0"]
 
 
 def split(args):
@@ -197,6 +197,12 @@ def main():
     srcs += ["../../ps3/math/mathutil.c"]  # the C versions of the assembly functions
     found = collections.defaultdict(lambda: collections.defaultdict(set))
     with tempfile.TemporaryDirectory() as tmp:
+        # 4-byte pointers and long, as ps3/Makefile has them.
+        plugin = os.path.join(tmp, "ptr4.so")
+        headers = subprocess.run(["ppu-gcc", "-print-file-name=plugin"], capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run(["g++", "-O1", "-fPIC", "-shared", "-fno-rtti", "-I" + headers + "/include",
+                        os.path.join(ROOT, "tools", "ptr4", "ptr4.cc"), "-o", plugin], check=True)
+        FLAGS.extend(["-fplugin=" + plugin, "-fplugin-arg-ptr4-long"])
         with open(os.path.join(DECOMP, "config/GFZE01/ldscript.tpl")) as f, \
                 open(os.path.join(tmp, "sdk_addresses.h"), "w") as out:
             for m in re.finditer(r"^\s*(\w+)\s*=\s*(0x[0-9A-Fa-f]+)\s*;", f.read(), re.M):

@@ -4,7 +4,7 @@
 //   -fplugin-arg-ptr4-fuse          a product and a sum within one expression are fused, but not across statements: what
 //                                   -ffp-contract=on means. GCC 13 takes that for "off", which is the option to give here.
 //                                   A later -fplugin-arg-ptr4-fuse=off undoes it
-// "make PTR4=1" in ps3/ builds and uses it; test.c is its test. It needs g++ and a GCC that can load plugins.
+// ps3/Makefile builds and uses it; test.c is its test. It needs g++ and a GCC that can load plugins.
 // The code is right for lv2, which runs programs in the CPU's 64-bit mode. That of -m32 is not (docs/PSL1GHT-fixes.md).
 #include "gcc-plugin.h"
 #include "plugin-version.h"
