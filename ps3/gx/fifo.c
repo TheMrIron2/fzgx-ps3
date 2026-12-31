@@ -19,6 +19,11 @@
 
 // The producer publishes at least this often, so the GP works while the game still writes.
 #define PUBLISH_CHUNK 0x4000
+// Where the stream's positions begin, a multiple of the ring's size. A check build sets it a little below 4 GB, which the
+// game's stream passes after a quarter of an hour.
+#ifndef GP_FIFO_START
+#define GP_FIFO_START 0
+#endif
 // A command of up to SLACK bytes may run past the ring end; the next slow path moves it to the ring start.
 #define SLACK GX_PIPE_CMD_MAX
 // Larger reads are assembled piecewise in the scratch buffer, so a block can exceed the free space.
@@ -107,7 +112,9 @@ void gp_fifo_init(u32 size)
     gp_fifo_rp = cons_ring;
     gp_fifo_avail = cons_ring;
     gp_fifo_released = cons_ring;
+    prod_base = cons_base = published = consumed = GP_FIFO_START;
 #ifdef GX_PIPE_HASH
+    hash_pos = GP_FIFO_START;
     atexit(hash_report);
 #endif
 }

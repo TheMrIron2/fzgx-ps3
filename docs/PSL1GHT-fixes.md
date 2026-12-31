@@ -44,8 +44,14 @@ either. It still does: `ps3/Makefile` compiles the game with all three. Until th
   expression as `-ffp-contract=on` should. `make PTR4=1` in `ps3/` uses it. It needs `g++` and a GCC that can load plugins, as ps3dev's release for
   Linux can. With the unpatched compiler of that release (13.2, nightly 2026-12-17), on 2026-12-31: the whole game compiles and links, all variables are at
   their original places, no shared structure differs in 553 objects (`tools/abicheck.py`), the host tests pass, 10 pictures of four
-  courses are equal to the present build's to the pixel, and RPCS3 runs it into a race. The code is 1.5% larger. Not yet run on a PS3, so its speed is not known.
-  Then it can replace the patches as the default.
+  courses are equal to the present build's to the pixel, and RPCS3 runs it into a race. The code is 1.5% larger.
+  It can replace the patches as the default once a full benchmark on a PS3 passes.
+- **Two faults of the plugin's first version**, found on the PS3 on 2026-12-31 and corrected. Inside GCC `size_t`, `unsigned long` and the
+  64-bit integers of functions such as `__atomic_load_8` are one type, and the plugin made all of them 4 bytes to get a 4-byte
+  `size_t`. So 64-bit atomics lost their upper half: the game froze after 17 minutes, as its command stream passed 4 GB. And only
+  `__builtin_memcpy` was changed, not `memcpy`, which GCC then took for an unknown function: each copy of 4 bytes was a call, and the
+  GP thread took 9% longer. The plugin now goes by the names in GCC's own table (`builtins.def`). `tools/ptr4/test.c` has both cases, and
+  `-DGP_FIFO_START=0xFF000000ull` makes a build of the game that passes 4 GB within a minute.
 - With 4-byte pointers GCC 13.2 has no way of its own to load a variable's address into one ("unrecognizable insn"); the plugin
   loads all 8 bytes and keeps the low ones. `-Os` still needs entry 12.
 - Known fault of `-mptr32`, for the record only: every AltiVec load or store by address but `vec_ld` and `vec_st` (`vec_lvsl`, `vec_lde`,

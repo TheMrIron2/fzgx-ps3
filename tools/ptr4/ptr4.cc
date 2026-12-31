@@ -50,29 +50,63 @@ static void narrow(tree type)
     }
 }
 
-// size_t as unsigned int, for files that keep the 8-byte long: also in what GCC knows of memcpy and the like, or it would
-// not take the headers' functions for those. __SIZE_TYPE__ is for the command line, as GCC defines it after this.
-static void narrow_size_t()
+// The names of the types of GCC's own functions. The types cannot tell: size_t, unsigned long and the 64-bit integers of
+// the atomic functions are all one node.
+static const struct { int fn; const char* type; } fn_types[] = {
+#undef DEF_BUILTIN
+#define DEF_BUILTIN(ENUM, NAME, CLASS, TYPE, LIBTYPE, BOTH_P, FALLBACK_P, NONANSI_P, ATTRS, IMPLICIT, COND) {(int) ENUM, #TYPE},
+#include "builtins.def"
+#undef DEF_BUILTIN
+};
+
+static bool has_unsigned_long(tree type)
 {
-    size_type_node = unsigned_type_node;
-    for (int i = 0; i < (int) END_BUILTINS; i++) {
-        tree fn = builtin_info[i].decl;
-        if (!fn || TREE_CODE(TREE_TYPE(fn)) != FUNCTION_TYPE) continue;
-        tree old = TREE_TYPE(fn), args = NULL_TREE, end = NULL_TREE;
-        bool changed = TREE_TYPE(old) == long_unsigned_type_node;
-        for (tree a = TYPE_ARG_TYPES(old); a; a = TREE_CHAIN(a)) {
-            if (a == void_list_node) {  // no more arguments: this very node says so
-                end = a;
-                break;
-            }
-            bool size = TREE_VALUE(a) == long_unsigned_type_node;
-            changed |= size;
-            args = tree_cons(TREE_PURPOSE(a), size ? unsigned_type_node : TREE_VALUE(a), args);
+    if (TREE_TYPE(type) == long_unsigned_type_node) return true;
+    for (tree a = TYPE_ARG_TYPES(type); a; a = TREE_CHAIN(a))
+        if (TREE_VALUE(a) == long_unsigned_type_node) return true;
+    return false;
+}
+
+// Puts a type for unsigned long in the result and parameters of a function type.
+static void retype(tree type, tree to)
+{
+    if (TREE_TYPE(type) == long_unsigned_type_node) TREE_TYPE(type) = to;
+    for (tree a = TYPE_ARG_TYPES(type); a; a = TREE_CHAIN(a))
+        if (TREE_VALUE(a) == long_unsigned_type_node) TREE_VALUE(a) = to;
+}
+
+// The same type for this function alone.
+static tree own_type(tree fn)
+{
+    tree type = build_distinct_type_copy(TREE_TYPE(fn)), args = NULL_TREE, end = NULL_TREE;
+    for (tree a = TYPE_ARG_TYPES(type); a; a = TREE_CHAIN(a)) {
+        if (a == void_list_node) {  // no more arguments: this very node says so
+            end = a;
+            break;
         }
-        if (!changed) continue;
-        args = args ? chainon(nreverse(args), end) : end;
-        tree ret = TREE_TYPE(old) == long_unsigned_type_node ? unsigned_type_node : TREE_TYPE(old);
-        TREE_TYPE(fn) = build_type_attribute_variant(build_function_type(ret, args), TYPE_ATTRIBUTES(old));
+        args = tree_cons(TREE_PURPOSE(a), TREE_VALUE(a), args);
+    }
+    TYPE_ARG_TYPES(type) = args ? chainon(nreverse(args), end) : end;
+    return TREE_TYPE(fn) = type;
+}
+
+// Without the 4-byte long: size_t is unsigned int, also in what GCC knows of memcpy and the like, or it would not take the
+// headers' functions for those, and call them for 4 bytes. __SIZE_TYPE__ is for the command line, as GCC defines it after
+// this. With it: what has 64 bits by its name, as __atomic_load_8 and __builtin_bswap64, keeps them.
+static void retype_functions()
+{
+    // First those that keep an unsigned long, as they may share the type of one that does not.
+    for (const auto& f : fn_types) {
+        tree fn = builtin_info[f.fn].decl;
+        if (!fn || TREE_CODE(TREE_TYPE(fn)) != FUNCTION_TYPE || strstr(f.type, "_SIZE") || !has_unsigned_long(TREE_TYPE(fn))) continue;
+        tree type = own_type(fn);
+        if (long4 && (strstr(f.type, "_I8") || strstr(f.type, "_UINT64"))) retype(type, long_long_unsigned_type_node);
+    }
+    if (long4) return;
+    // In place: "memcpy" is a function besides "__builtin_memcpy", which a plugin cannot reach but by the type they share.
+    for (const auto& f : fn_types) {
+        tree fn = builtin_info[f.fn].decl;
+        if (fn && TREE_CODE(TREE_TYPE(fn)) == FUNCTION_TYPE && strstr(f.type, "_SIZE")) retype(TREE_TYPE(fn), unsigned_type_node);
     }
 }
 
@@ -86,11 +120,13 @@ static void start_unit(void*, void*)
     // Address arithmetic wraps at 4 GB, as the pointers do.
     narrow(sizetype);
     narrow(ssizetype);
+    retype_functions();
     if (long4) {
+        if (uint64_type_node == long_unsigned_type_node) uint64_type_node = long_long_unsigned_type_node;
         narrow(long_integer_type_node);
         narrow(long_unsigned_type_node);
     } else {
-        narrow_size_t();
+        size_type_node = unsigned_type_node;
     }
 }
 
