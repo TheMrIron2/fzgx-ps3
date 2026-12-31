@@ -101,7 +101,7 @@ typedef struct TexEntry {
     bool opaque; // every texel of every level has an alpha of 1
     bool main;   // in main memory (dev_texture_alloc)
     bool cut;    // cells has some that are clear; not known while pending
-    s8 leaves;   // of leaves_texture: 1 yes, -1 no, 0 not known
+    bool keep;   // an EFB copy that the game makes once and shows much later: it stays until copies_over
     s16 pending; // parts that the SPUs still convert
     u16 cells[CUT_CELLS]; // cut.h
     u32 frame;
@@ -605,8 +605,7 @@ static struct {
     // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), or whether one
     // pass is to do all the same (GX_RSX_COVER); and which blend of one pass the RSX has.
     bool dst_one, dst_cover;
-    s16 dst_drop;    // the RSX's alpha test drops this alpha and less for a draw of dst_cover (issue); -1: it has memo.alpha
-    bool dst_leaves; // a draw of leaves (leaves_drawn)
+    bool dst_drop; // the RSX's alpha test is on for a draw of dst_cover (issue), and not memo.alpha
     // With dst_one: dst_f has the constant as its alpha (put_alpha), so no blend has to write it.
     bool dst_put;
     enum { ONE_NONE, ONE_ALPHA, ONE_SOLID, ONE_COVER } dst_one_set;
@@ -1817,7 +1816,7 @@ static void set_alpha_test(bool on, u32 func, u8 ref)
     memo.alpha.on = on;
     memo.alpha.func = func;
     memo.alpha.ref = ref;
-    memo.dst_drop = -1;
+    memo.dst_drop = false;
     dev_alpha_test(on, func, ref);
 }
 
@@ -2703,7 +2702,6 @@ static void tex_compare(const TexEntry* e)
 static void tex_settled(TexEntry* e)
 {
     e->cut = e->pending == 0 && !e->opaque && cut_any(e->cells);
-    e->leaves = 0;
 #ifdef TEX_CHECK
     if (e->pending == 0) {
         tex_compare(e);
@@ -3357,94 +3355,6 @@ static bool cover_drops(void)
            memo.blend_src == DEV_SRC_ALPHA && (ways & GX_RSX_SOLID);
 }
 
-// Leaves under load -------------------------------------------------------------------------------------------------
-// Green Plant's forest covers the screen 1.3 times where the title demo looks through the track, and blending it was what kept
-// the RSX over its time with two samples. While the load is high there, Auto leaves out the faint edges of leaves, which come
-// and go over some pictures.
-#define LEAVES_BUSY 13500 // us, of 16,683
-#define LEAVES_FREE 11500 // about what is saved less than LEAVES_BUSY, and some more
-#define LEAVES_CALM 60    // pictures in a row with that much time
-#define LEAVES_MOST 176   // of 255: no pixel with an alpha up to this is drawn
-#define LEAVES_LESS 22    // a picture, on the way there
-#define LEAVES_BACK 4
-#define LEAVES_TEXELS 0x8000 // smaller textures are signs and marks, which cover little of the screen
-static struct {
-    s16 alpha;
-    bool on;
-    u32 busy, calm; // pictures in a row
-    u32 changes, thin, pictures;
-} leaves;
-
-// Once a picture. us: the RSX's time on one, or 0 when none is known since the last call.
-static void leaves_step(u32 us)
-{
-    const bool may = multi.adapt && multi.samples == 2;
-
-    if (us != 0) {
-        leaves.calm = us < LEAVES_FREE ? leaves.calm + 1 : 0;
-        // One alone may be the time of two pictures.
-        leaves.busy = us > LEAVES_BUSY ? leaves.busy + 1 : 0;
-    }
-    if (may && !leaves.on && leaves.busy >= 2) {
-        leaves.on = true;
-        leaves.changes++;
-    } else if (!may || leaves.calm >= LEAVES_CALM) {
-        leaves.on = false;
-    }
-    if (leaves.on) {
-        leaves.alpha = leaves.alpha + LEAVES_LESS < LEAVES_MOST ? leaves.alpha + LEAVES_LESS : LEAVES_MOST;
-    } else {
-        leaves.alpha = leaves.alpha > LEAVES_BACK ? leaves.alpha - LEAVES_BACK : 0;
-    }
-#ifdef GX_LEAVES
-    leaves.alpha = GX_LEAVES;
-#endif
-    leaves.thin += leaves.alpha != 0;
-    if (++leaves.pictures % 1800 == 0) {
-        ps3_log("backend: leaves by load: %u changes, %u of %u pictures with fewer\n", leaves.changes, leaves.thin, leaves.pictures);
-    }
-}
-
-// Whether the texture is of leaves or the like: it has clear parts, and of the rest most is about as solid as it gets. Smoke, light
-// and glass are faint in more places. Of Green Plant's trees 18 and 29 texels of 100 that are not clear are below LEAVES_MOST, and
-// their solid parts have an alpha of 218.
-static bool leaves_texture(TexEntry* e)
-{
-    if (e->leaves == 0) {
-        const u8* src = OSPhysicalToCached(e->addr);
-        const u32 n = e->width * e->height, step = (n / 256) | 1;
-        u32 i, faint = 0, solid = 0;
-
-        for (i = 0; i < 256; i++) {
-            const u8 top = src[i * step % n * 2]; // of a texel: 1 and a colour without alpha, or 0 and three bits of alpha
-            const u32 a = top & 0x80 ? 7 : top >> 4;
-
-            faint += a != 0 && a * 255 / 7 <= LEAVES_MOST;
-            solid += a * 255 / 7 > LEAVES_MOST;
-        }
-        e->leaves = faint * 2 < solid ? 1 : -1;
-    }
-    return e->leaves > 0;
-}
-
-// Whether the draw is of leaves in the scene.
-static bool leaves_drawn(const GpState* s)
-{
-    u32 left;
-
-    if (s->xf_regs[0x26] & 1) {
-        return false;
-    }
-    for (left = memo.f->units; left != 0; left &= left - 1) {
-        TexEntry* e = tex_memo[__builtin_ctz(left)].e;
-
-        if (e != NULL && !e->efb && e->fmt == TF_RGB5A3 && e->cut && e->width * e->height >= LEAVES_TEXELS && leaves_texture(e)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static void send(bool indexed, u32 prim, u32 at, u32 count)
 {
     if (indexed) {
@@ -3472,14 +3382,13 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         int set = !memo.dst_one ? ONE_COVER : memo.dst_put ||
                   (memo.blend_over && (memo.dst_word & 0xFF) == 255 && (ways & GX_RSX_SOLID)) ? ONE_SOLID : ONE_ALPHA;
 
-        const int drop = set != ONE_COVER || !cover_drops() ? -1 : memo.dst_leaves ? leaves.alpha : 0;
-
-        if (drop != memo.dst_drop) {
-            memo.dst_drop = (s16) drop;
-            dev_alpha_test(drop >= 0 || memo.alpha.on, drop >= 0 ? DEV_FUNC_NEVER + 4 : memo.alpha.func,
-                           drop >= 0 ? (u8) drop : memo.alpha.ref);
-        }
         if (memo.dst_one_set != set) {
+            const bool drop = set == ONE_COVER && cover_drops();
+
+            if (drop != memo.dst_drop) {
+                memo.dst_drop = drop;
+                dev_alpha_test(drop || memo.alpha.on, drop ? DEV_FUNC_NEVER + 4 : memo.alpha.func, drop ? 0 : memo.alpha.ref);
+            }
             memo.dst_one_set = set;
             if (set == ONE_SOLID) {
                 dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
@@ -3493,7 +3402,7 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         stats.solid_draws += set == ONE_SOLID;
     } else if (memo.dst_mode == DST_TWO_PASSES) {
         memo.dst_one_set = ONE_NONE;
-        memo.dst_drop = -1;
+        memo.dst_drop = false;
         use_fp(memo.dst_f);
         dst_test(memo.dst_word);
         dev_depth(memo.depth_test, memo.depth_func, false);
@@ -4458,7 +4367,6 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     memo.dst_f = f;
     memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
     memo.dst_cover = memo.dst_mode == DST_TWO_PASSES && !memo.dst_one && memo.blend_over && (ways & GX_RSX_COVER);
-    memo.dst_leaves = memo.dst_cover && leaves.alpha != 0 && leaves_drawn(s);
     memo.dst_put = memo.dst_one && put_alpha();
     some = adds_some(f);
     if (some || still == CALM_TWICE || (memo.dst_mode != DST_OFF && (memo.dst_put || !memo.dst_one) && !memo.dst_cover)) {
@@ -6170,7 +6078,6 @@ static void efb_change(void)
     const bool multi_new = samples != multi.samples || (resized && samples > 1) || adapt != multi.adapt;
 
     jets_step(us, multi.samples, efb->width * efb_line(448) / 1000);
-    leaves_step(us);
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;
