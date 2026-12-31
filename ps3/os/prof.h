@@ -17,6 +17,9 @@ enum {
     PROF_DRAW_CONST, // vertex program constants
     PROF_DRAW_TEX,   // texture lookup, decode and upload
     PROF_VTX_FIND,   // of PROF_DRAW_VTX: the lookup of display lists, with the draws sent before them
+    PROF_VTX_ALPHA,  // of PROF_DRAW_VTX: whether the draw's program gives an alpha of 1
+    PROF_VTX_PROG,   // of PROF_DRAW_VTX: both programs, after that
+    PROF_VTX_BIND,   // of PROF_DRAW_VTX: where a list's vertices are
     PROF_VTX_CUT,    // of PROF_DRAW_VTX: quads without their clear parts
     PROF_COPY,       // EFB copies
     PROF_PRESENT,    // presents, with their flip waits
@@ -34,6 +37,8 @@ typedef struct Ps3Prof {
     volatile uint64_t ticks[PROF_COUNT];
     // Draws with no CP, XF or BP write since the draw before, with the same VAT: one RSX draw could take both.
     volatile uint32_t batchable;
+    // Answers for PROF_VTX_ALPHA that were worked out, not kept.
+    volatile uint32_t alphas;
     // Draws that converted the changed XF constants.
     volatile uint32_t xf_reloads;
     // GX draws added to the open batch (backend.c), with no state work.

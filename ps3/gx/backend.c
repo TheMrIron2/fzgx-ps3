@@ -4139,6 +4139,7 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
         return fp_alpha[f - fp_cache].known;
     }
 #endif
+    ps3_prof.alphas++;
     alpha_inputs(s, cfg, konst, reg, ras);
     one = tev_alpha_one(cfg, konst, reg, ras, memo.tex_opaque);
 #ifdef GX_ALPHA_CHECK
@@ -4394,6 +4395,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     use_vp(v);
     memo.dst_f = f;
     memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
+    draw_lap_vtx(PROF_VTX_ALPHA, t);
     memo.dst_cover = memo.dst_mode == DST_TWO_PASSES && !memo.dst_one && memo.blend_over && (ways & GX_RSX_COVER);
     memo.dst_put = memo.dst_one && put_alpha();
     some = adds_some(f);
@@ -4423,6 +4425,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         ps3_log("backend: draw %u prim %d vat %d count %u attrs %#x size %u vp %u fp %u\n", stats.draws, prim,
                 vat, count, l->attrs, l->out_size, v->n, f->offset);
     }
+    draw_lap_vtx(PROF_VTX_PROG, t);
     return l;
 }
 
@@ -5421,6 +5424,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
         draw_lap_vtx(PROF_VTX_CUT, &t);
     }
     bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
+    draw_lap_vtx(PROF_VTX_BIND, &t);
     issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
     e->frame = frame;
     after_rsx_draw(true);
