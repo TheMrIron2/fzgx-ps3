@@ -34,8 +34,16 @@ three patches were taken out of the pull request on 2026-12-28; only the `-Os` f
 either. It still does: `ps3/Makefile` compiles the game with all three. Until that ends:
 
 - Nothing new may need them, and the patches are not extended.
-- The way out to try first is GCC's own `-m32`, with `-Wa,-a64 -fno-asynchronous-unwind-tables` for 64-bit objects. All 497 game files compile so;
-  they are not linked or run yet. The 32-bit calls differ from the PS3's, so calls to and from PSL1GHT need glue.
+- **GCC's own `-m32` does not work here** (tested 2026-12-31). Its objects link into a 64-bit program with `-Wa,-a64`, but the code expects
+  a CPU in 32-bit mode, and lv2 runs programs in 64-bit mode. In QEMU `p[-1]` with a variable index leaves the address space, a 64-bit sum loses
+  its carry, and `0xFFFFFFFF + 1 == 0` is false. The game's 497 files have about 8,600 indexed loads and stores, 1,000 instructions that
+  take a carry in and 8,500 that compare their result with 0, so glue at the calls cannot repair it.
+- **`__attribute__((mode(SI)))` on a pointer type does work**, in GCC 7.2 and 13.2 without the patches. PSL1GHT uses it already
+  (`ATTRIBUTE_PRXPTR`). By hand it would be needed at every pointer in a structure, array or static variable of the game.
+- A GCC plugin can give it to all pointers, and `long` 4 bytes, without a change to GCC. A prototype of about 80 lines, run with the
+  options of the patches off, compiles 494 of the 497 game files, and passes a small test in QEMU at every optimisation level. Of 56 files compared, the
+  41 with more than a few structures have the layout that they have now. Open: compiler errors in `scanf.c`, `strtold.c` and
+  `story_mode_b.c`, what replaces `-ffp-contract=on`, a link of the whole game, its speed, and a compiler built without the patches.
 - Known fault of `-mptr32`, for the record only: every AltiVec load or store by address but `vec_ld` and `vec_st` (`vec_lvsl`, `vec_lde`,
   `vec_ste`, `vec_dst`, `vec_lvlx` and others) stops the compiler, "in copy_to_mode_reg, at explow.cc:657". Tested 2026-12-30. `ps3/os/copy.c`
   uses only the two that work, with any GCC.
