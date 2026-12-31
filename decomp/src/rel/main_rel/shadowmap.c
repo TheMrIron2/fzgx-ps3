@@ -150,11 +150,19 @@ void shadowmap_draw_quad(ShadowQuad *quad);
 
 static const ShadowColor lbl_1_rodata_28B0 = {0, 0, 0, 0};
 
+#ifdef TARGET_PS3
+extern void ps3_gx_copies_over(void); /* GXFrameBuf.c */
+#endif
+
 void shadowmap_init(ShadowMap *maps, int count) {
     void *size;
     int i;
     ShadowMap *map;
 
+#ifdef TARGET_PS3
+    /* Those of the machines before. The new ones are drawn once and serve for a whole cup. */
+    ps3_gx_copies_over();
+#endif
     map = maps;
     i = 0;
     while (i < count) {

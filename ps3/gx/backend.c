@@ -2507,7 +2507,8 @@ static void free_unused(u32 age)
 }
 
 // An EFB copy cannot be made again from memory. One goes when nothing has read it for long and the game has put other data in
-// its place, as when a scene is over; and when there is no other way (all), one that nothing has read for a minute.
+// its place, as when a scene is over; and when there is no other way (all), one that nothing has read for 15 seconds (four frames
+// here are a picture). Never one to keep: the machines' shadows are made once for a whole cup.
 static void free_old_copies(bool all)
 {
     u32 n = 0;
@@ -2516,7 +2517,7 @@ static void free_old_copies(bool all)
     for (i = 0; i < tex_top; i++) {
         TexEntry* e = &tex_cache[i];
 
-        if (e->used && e->efb && !tex_in_use(e) &&
+        if (e->used && e->efb && !e->keep && !tex_in_use(e) &&
             ((all && frame - e->frame > 3600) || (frame - e->frame > 120 && ps3_mem_written_since(e->addr, e->bytes, e->stamp)))) {
             tex_free(e);
             n++;
@@ -6360,6 +6361,16 @@ static void tex_log(void)
             copies >> 10, old >> 10);
 }
 
+// The game is done with the copies to keep: from here on they go as the others do.
+static void copies_over(void)
+{
+    int i;
+
+    for (i = 0; i < tex_top; i++) {
+        tex_cache[i].keep = false;
+    }
+}
+
 static void efb_copy(GpState* s)
 {
     u32 v = s->bp[BP_EFB_COPY], tl = s->bp[0x49], wh = s->bp[0x4A];
@@ -6367,6 +6378,10 @@ static void efb_copy(GpState* s)
     u32 addr = (s->bp[0x4B] & 0xFFFFFF) << 5;
     uint64_t t = ps3_prof_now();
 
+    if ((v >> 21) & 1) { // no copy at all: ps3_gx_copies_over in GXFrameBuf.c
+        copies_over();
+        return;
+    }
     batch_flush();
     stats.efb_copies++;
     if (trace_left != 0) {
@@ -6457,8 +6472,8 @@ static void efb_copy(GpState* s)
         u32 tpf = (v >> 3) & 0xF, fmt = tpf / 2 + (tpf & 1) * 8;
         bool intensity = (v >> 15) & 1, half = (v >> 9) & 1;
         u32 dw = half ? (sw + 1) / 2 : sw, dh = half ? (sh + 1) / 2 : sh;
-        // Bit 22: the RSX's texture has all pixels (ps3_gx_copy_whole in GXFrameBuf.c).
-        const bool less = half && !((v >> 22) & 1);
+        // Bit 22: the RSX's texture has all pixels, and stays (ps3_gx_copy_whole in GXFrameBuf.c).
+        const bool whole = (v >> 22) & 1, less = half && !whole;
         u32 cw = less ? (rw + 1) / 2 : rw, ch = less ? (rh + 1) / 2 : rh;
         float colmat[28];
         TexEntry* e;
@@ -6503,6 +6518,7 @@ static void efb_copy(GpState* s)
                 DevTarget t = { e->offset, e->pitch, 0, 0, (u16) cw, (u16) ch };
 
                 e->frame = frame;
+                e->keep = whole;
                 // At least the texture data's size: 4 bits a texel.
                 e->bytes = dw * dh / 2;
                 e->stamp = ps3_mem_stamp();

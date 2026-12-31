@@ -458,8 +458,13 @@ void GXCopyTex(void *dest, GXBool doClear);
 #ifdef TARGET_PS3
 /* While set, GXCopyTex only clears (ps3/gx/backend.c, efb_copy). */
 int ps3_gx_clear_only;
-/* While set, a texture of half the size keeps all the pixels it is made from. */
+/* While set, a texture of half the size keeps all the pixels it is made from. It also stays in the RSX's memory, however long
+ * nothing shows it, until ps3_gx_copies_over: the game does not make it again. */
 int ps3_gx_copy_whole;
+void ps3_gx_copies_over(void) {
+    GX_WRITE_RAS_REG(0x52u << 24 | 1u << 21);
+    gx->bpSentNot = 0;
+}
 #endif
 
 void GXCopyTex(void* dest, GXBool clear) {
