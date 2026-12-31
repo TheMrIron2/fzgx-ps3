@@ -96,7 +96,7 @@ static void xf_case(int n)
         }
     }
     if ((key.tev_consts & XF_TEV_FOG) && (n & 2)) {
-        key.tev_consts |= XF_FOG_RATIO;
+        key.tev_consts |= XF_FOG_RATIO | (n & 4 ? XF_FOG_UNIT : 0);
     }
     for (i = 0; i < C_COUNT; i++) {
         for (k = 0; k < 4; k++) {
@@ -178,10 +178,12 @@ static void xf_case(int n)
     xf_ref(&key, (const float(*)[4]) c, &in, &ref);
     for (k = 0; k < 4; k++) {
         bool ok = close(out[0][k], ref.pos[k], 1e-4f) && close(out[1][k], ref.col[0][k], 1e-3f) &&
-                  close(out[2][k], ref.col[1][k], 1e-3f);
+                  close(out[2][k], ref.col[1][k], 1e-3f) &&
+                  // The quotient of random numbers can be of any size.
+                  (!(key.tev_consts & XF_FOG_UNIT) || close(out[5][0], ref.fog, 1e-3f + fabsf(ref.fog) * 1e-2f));
 
         for (i = 0, slot = 0; i < 8; i++) {
-            bool used = i < key.numtexgens || (i >= key.tev_first && i < key.tev_first + nconst);
+            bool used = i < key.numtexgens || (i >= key.tev_first && i < key.tev_first + nconst - ((key.tev_consts & XF_FOG_UNIT) != 0));
 
             if (used && !close(out[7 + i][k], ref.tc[i][k], 1e-3f)) {
                 ok = false;
@@ -311,7 +313,7 @@ static void tev_case(int n)
         cfg.fog_pin = cfg.fog_cin = -1;
         if (!cfg.fog_ortho && slot < 7 && rnd() % 3 == 0) {
             // The vertex program's fog, from the depth below.
-            cfg.fog_ratio = 1;
+            cfg.fog_ratio = FOG_RATIO;
             cfg.fog_pin = (s8) (FIN_TC0 + slot++);
         } else if ((rnd() & 1) && slot < 7) {
             cfg.fog_pin = (s8) (FIN_TC0 + slot);
@@ -341,6 +343,17 @@ static void tev_case(int n)
 
         in[cfg.fog_pin][0] = (cfg.fog_param[0] - cfg.fog_param[3] * div) / 1e7f;
         in[cfg.fog_pin][1] = div / 1e7f;
+        if ((rnd() & 1) && (cfg.fog == FOG_LINEAR || cfg.fog == FOG_EXP || cfg.fog == FOG_EXP2)) {
+            // The same from the fog unit.
+            float f = in[cfg.fog_pin][0] / in[cfg.fog_pin][1];
+
+            f = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+            cfg.fog_ratio = FOG_UNIT;
+            in[cfg.fog_pin][0] = in[cfg.fog_pin][1] = 0.0f;
+            cfg.fog_pin = FIN_FOGC;
+            in[FIN_FOGC][0] = f;
+            in[FIN_FOGC][1] = cfg.fog == FOG_LINEAR ? f : exp2f(-8.0f * (cfg.fog == FOG_EXP ? f : f * f));
+        }
         in[FIN_WPOS][2] = 0.0f;
     }
     if (cfg.dst_on && rnd() & 1) {

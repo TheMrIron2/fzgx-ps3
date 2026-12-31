@@ -782,7 +782,9 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
     if (!cfg->fog_ratio) {
         fp_op(p, FOP_MUL, RT_F, 1, false, depth, fp_c(fp_const(p, 16777216.0f, 0.0f, 0.0f, 0.0f), "x"), z);
     }
-    if (cfg->fog_ratio) {
+    if (cfg->fog_ratio == FOG_UNIT) {
+        fp_op(p, FOP_MOV, RT_F, 1, false, fp_in(FIN_FOGC, "yyyy"), z, z);
+    } else if (cfg->fog_ratio) {
         fp_op(p, FOP_RCP, RT_F, 1, false, fp_in(cfg->fog_pin, "yyyy"), z, z);
         fp_op(p, FOP_MUL, RT_F, 1, true, f, fp_in(cfg->fog_pin, "xxxx"), z);
     } else if (cfg->fog_ortho) {
@@ -793,7 +795,7 @@ static void gen_fog(const TevConfig* cfg, FpProg* p, FpSrc depth)
         fp_op(p, FOP_RCP, RT_F, 2, false, fp_t(RT_F, "y"), z, z);
         fp_op(p, FOP_MAD, RT_F, 1, true, fp_t(RT_F, "y"), replicated(prm, 0), fp_neg(replicated(prm, 3)));
     }
-    if (cfg->fog != FOG_LINEAR) {
+    if (cfg->fog != FOG_LINEAR && cfg->fog_ratio != FOG_UNIT) {
         if (rev) {
             fp_op(p, FOP_ADD, RT_F, 1, false, fp_neg(f), fp_c(fp_const(p, 1.0f, 0.0f, 0.0f, 0.0f), "x"), z);
         }

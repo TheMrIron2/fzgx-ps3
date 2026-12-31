@@ -18,6 +18,8 @@ enum { CA_APREV, CA_A0, CA_A1, CA_A2, CA_TEXA, CA_RASA, CA_KONST, CA_ZERO };
 enum { TB_ZERO, TB_ADDHALF, TB_SUBHALF };
 enum { TS_1, TS_2, TS_4, TS_HALF };
 enum { RAS_COL0, RAS_COL1, RAS_ZERO };
+enum { FOG_NO, FOG_RATIO, FOG_UNIT }; // fog_ratio
+
 // GX fog types (BP fog param 3 fsel).
 enum { FOG_NONE = 0, FOG_LINEAR = 2, FOG_EXP = 4, FOG_EXP2 = 5, FOG_REV_EXP = 6, FOG_REV_EXP2 = 7 };
 // Z texture op and type (BP 0xF5).
@@ -72,7 +74,8 @@ typedef struct TevConfig {
     s8 rin[4];    // FP input of the start value of PREV, REG0, REG1, REG2
     s8 fog_pin;   // FP input of (A * 2^24, B magnitude, 2^-B shift, C), or of (A / 2^24, 0, 0, C) when orthographic
     s8 fog_cin;   // FP input of the fog colour
-    u8 fog_ratio; // fog_pin is (n, d) from the vertex program, n / d the fog before its curve: no use of the depth
+    u8 fog_ratio; // FOG_RATIO: fog_pin is (n, d) from the vertex program, n / d the fog before its curve: no use of the depth.
+                  // FOG_UNIT: fog_pin is FIN_FOGC, whose y has the curve
     s8 min[3][2]; // FP input of the rows of each indirect matrix, in texels
     u8 ztex_op;   // ZT_*
     u8 ztex_type; // ZTT_*

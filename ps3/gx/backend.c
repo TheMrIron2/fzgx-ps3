@@ -505,7 +505,7 @@ static u32 multi_tries;
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448][0];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448][0];
 static volatile bool wide_wanted;
-#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT | GX_RSX_FRESH | GX_RSX_SOME)
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT | GX_RSX_FRESH | GX_RSX_SOME | GX_RSX_FOG)
 static unsigned ways = WAYS_ALL;
 static volatile unsigned ways_wanted = WAYS_ALL;
 static int aniso = 1; // gx_rsx_set_aniso, in effect
@@ -955,6 +955,9 @@ static void use_fp(const FpEntry* f)
             dev_barrier();
         }
         dev_fragment_program(f->offset, f->regs, f->texcoords, f->texcoords4, f->depth, f->half, f->kill);
+        if (f->cfg.fog_ratio == FOG_UNIT) {
+            dev_fog(f->cfg.fog, fp_current == NULL);
+        }
         fp_current = f;
     }
 }
@@ -1057,8 +1060,13 @@ static void fog_xf(const GpState* s, u32 x[FOG_XF])
 
 // The GameCube takes the fog from the depth: a / (b - zs * c) - d, with the 24-bit zs = far + range * z / w and z = p * -w + q
 // of a perspective projection. That is (r[0] * w + r[1]) / (r[2] * w + r[3]) with w, the eye depth: both sides are lines
-// that the vertex program can give, and the pixel only divides. False for an orthographic view, and for a texture's depth.
-static bool fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
+// that the vertex program can give, and the pixel only divides. FOG_NO for an orthographic view, and for a texture's depth.
+// FOG_UNIT: the vertex program divides too, and the RSX's fog unit makes the curve of it (dev_fog), so the pixel only mixes the
+// colours. The registers mean k = 0, which makes the divisor the same everywhere, but they hold it rounded to 24 bits: with the
+// game's far plane at 90000 it grows from 1 to 4. Between two vertices the quotient is then not quite a line; it bends so little
+// that no triangle of the game shows it. The unit takes what is below 0 as 0, but for the squared curve, which it would mirror:
+// that one only where no pixel can be below.
+static u8 fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
 {
     float param[4], color[4];
     u32 zop = (s->bp[0xF5] >> 2) & 3;
@@ -1066,36 +1074,48 @@ static bool fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
     bool ortho;
 
     if ((x[4] & 1) || zop == ZT_ADD || zop == ZT_REPLACE) {
-        return false;
+        return FOG_NO;
     }
     fog_values(s, param, color, &ortho);
     if (ortho) {
-        return false;
+        return FOG_NO;
     }
     // a * w / (k * w + l) - d
     k = (double) param[1] - (double) param[2] * ((double) u2f(x[1]) - (double) u2f(x[0]) * (double) u2f(x[2]));
     l = -(double) param[2] * (double) u2f(x[0]) * (double) u2f(x[3]);
     if (!(l > 0.0)) {
-        return false;
+        return FOG_NO;
     }
     // Over l: near 1, so that no size of the registers' floats is lost.
     r[0] = (float) (((double) param[0] - (double) param[3] * k) / l);
     r[1] = -param[3];
     r[2] = (float) (k / l);
     r[3] = 1.0f;
-    return true;
+    if (!(ways & GX_RSX_FOG)) {
+        return FOG_RATIO;
+    }
+    switch ((s->bp[0xF1] >> 21) & 7) {
+    case FOG_LINEAR:
+    case FOG_EXP:
+        return r[2] >= 0.0f ? FOG_UNIT : FOG_RATIO;
+    case FOG_EXP2:
+        return r[0] >= 0.0f && r[1] >= 0.0f && r[2] >= 0.0f ? FOG_UNIT : FOG_RATIO;
+    default:
+        return FOG_RATIO;
+    }
 }
 
 // Every program key asks, and the fog seldom changes: the last answer. The registers go through memory from the integer to the
 // float side, which stalls the PPU, and there are three divisions.
-static bool fog_ratio(const GpState* s, float r[4])
+static u8 fog_ratio(const GpState* s, float r[4])
 {
     static struct {
         u32 bp[5], xf[FOG_XF], zop;
         float r[4];
-        bool holds, is;
+        bool holds;
+        u8 is;
     } last;
-    u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3, differ;
+    u32 x[FOG_XF], zop = ((s->bp[0xF5] >> 2) & 3) | (ways & GX_RSX_FOG), differ;
     int i;
 
     fog_xf(s, x);
@@ -1110,7 +1130,7 @@ static bool fog_ratio(const GpState* s, float r[4])
         last.is = fog_ratio_of(s, x, last.r);
         last.holds = true;
     }
-    if (last.is) {
+    if (last.is != FOG_NO) {
         memcpy(r, last.r, sizeof(last.r));
     }
     return last.is;
@@ -1363,8 +1383,11 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
     if (cfg->fog != FOG_NONE) {
         fog_values(s, fog_param, fog_color, &ortho);
         cfg->fog_ortho = ortho;
-        if (slot < 8 && fog_ratio(s, vals[8])) {
-            cfg->fog_ratio = true;
+        cfg->fog_ratio = fog_ratio(s, vals[8]);
+        if (cfg->fog_ratio == FOG_UNIT) {
+            cfg->fog_pin = FIN_FOGC;
+            *mask |= XF_TEV_FOG | XF_FOG_RATIO | XF_FOG_UNIT;
+        } else if (slot < 8 && cfg->fog_ratio != FOG_NO) {
             cfg->fog_pin = (s8) (FIN_TC0 + slot++);
             *mask |= XF_TEV_FOG | XF_FOG_RATIO;
         } else if (slot < 8) {
@@ -1372,6 +1395,7 @@ static u16 build_tev(const GpState* s, int numtexgens, u32 tco, TevConfig* cfg, 
             memcpy(vals[8], fog_param, 16);
             *mask |= XF_TEV_FOG;
         } else {
+            cfg->fog_ratio = FOG_NO;
             memcpy(cfg->fog_param, fog_param, 16);
             code |= 1u << 8;
         }
@@ -1601,6 +1625,9 @@ static void tev_check(const GpState* s, u32 numtexgens, u32 tco)
                 int pin = i < 4 ? cfg.kin[i] : i < 8 ? cfg.rin[i - 4] : i == 8 ? cfg.fog_pin : i == 9 ? cfg.fog_cin :
                           cfg.min[(i - 10) / 2][(i - 10) & 1];
 
+                if (i == 8 && (mask & XF_FOG_UNIT)) {
+                    continue;
+                }
                 if (pin != slot++ && errors++ < 20) {
                     ps3_log("tev check: setup %u has row %d in input %d (mask %#x)\n", checks, i, pin, mask);
                 }
@@ -6124,6 +6151,9 @@ static void efb_change(void)
         textures_bound = false;
         main_full = false;
         ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
+    }
+    if ((ways ^ w) & GX_RSX_FOG) {
+        memo.tev_ok = false;
     }
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);

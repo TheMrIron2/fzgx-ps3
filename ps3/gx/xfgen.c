@@ -395,7 +395,12 @@ int xf_gen(const XfKey* key, VpProg* p)
         gen_texgen(p, key, i, (keep >> i) & 1);
     }
     for (i = 0, slot = key->tev_first; i < XF_TEV_CONSTS; i++) {
-        if ((key->tev_consts & XF_FOG_RATIO) && i == 8) {
+        if ((key->tev_consts & XF_FOG_UNIT) && i == 8) {
+            // The other parts of this output are clip distances.
+            vp_op(p, VOP_MAD, T_COL0, 3, false, vp_t(T_CLIP, "wwww"), vp_c(C_TEV + 8, "xzxz"), vp_c(C_TEV + 8, "ywyw"));
+            vp_op(p, VOP_RCP, T_COL0, 2, false, vp_t(T_COL0, "y"), z, z);
+            vp_op(p, VOP_MUL, VP_OUT(VO_FOGC), 1, false, vp_t(T_COL0, "xxxx"), vp_t(T_COL0, "yyyy"), z);
+        } else if ((key->tev_consts & XF_FOG_RATIO) && i == 8) {
             vp_op(p, VOP_MAD, VP_OUT(VO_TC0 + slot), 0xF, false, vp_t(T_CLIP, "wwww"), vp_c(C_TEV + 8, "xzxz"),
                   vp_c(C_TEV + 8, "ywyw"));
             slot++;
@@ -868,7 +873,9 @@ void xf_ref(const XfKey* key, const float c[C_COUNT][4], const XfIn* in, XfOut* 
         out->tc[i][3] = proj ? tc[2] : 1.0f;
     }
     for (i = 0, slot = key->tev_first; i < XF_TEV_CONSTS; i++) {
-        if ((key->tev_consts >> i) & 1) {
+        if (i == 8 && (key->tev_consts & XF_FOG_UNIT)) {
+            out->fog = (out->pos[3] * c[C_TEV + 8][0] + c[C_TEV + 8][1]) / (out->pos[3] * c[C_TEV + 8][2] + c[C_TEV + 8][3]);
+        } else if ((key->tev_consts >> i) & 1) {
             memcpy(out->tc[slot], c[C_TEV + i], sizeof(float) * 4);
             if ((key->tev_consts & XF_FOG_RATIO) && i == 8) {
                 out->tc[slot][0] = out->tc[slot][2] = out->pos[3] * c[C_TEV + 8][0] + c[C_TEV + 8][1];

@@ -1362,6 +1362,19 @@ void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, b
     cmd_end(cmd_fragment_program(p, offset, regs, texcoords, texcoords4, depth, half, kill));
 }
 
+void dev_fog(u32 curve, bool again)
+{
+    static u32 now;
+
+    if (curve == now && !again) {
+        return;
+    }
+    now = curve;
+    // The unit's own: f * p1 + p0 - 1, exp(11.084 * (f * p1 + p0 - 1.5)), and exp(-(4.709 * (f * p1 + p0 - 1.5))^2).
+    rsxSetFogMode(ctx, curve == 2 ? GCM_FOG_MODE_LINEAR : curve == 4 ? GCM_FOG_MODE_EXP : GCM_FOG_MODE_EXP2);
+    rsxSetFogParams(ctx, curve == 2 ? 1.0f : 1.5f, curve == 2 ? 1.0f : curve == 4 ? -0.5f : 0.5f);
+}
+
 void dev_texture(int unit, const DevTexture* t)
 {
     // The format, and where each channel comes from. B8 has its byte in B, G8B8 its alpha in G.

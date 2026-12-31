@@ -724,6 +724,13 @@ void dev_vp_constants(u32 first, u32 count, const float* v)
     memcpy(vconst[first], v, 16u * count);
 }
 
+static u32 fog_curve;
+void dev_fog(u32 curve, bool again)
+{
+    (void) again;
+    fog_curve = curve;
+}
+
 void dev_fragment_program(u32 offset, u32 regs, u16 texcoords, u16 texcoords4, bool depth, bool half, bool kill)
 {
     fp_offset = offset;
@@ -832,6 +839,7 @@ uint32_t dev_debug_raster(void* out, uint32_t size)
     RASTER(cull_cw)
     RASTER(cull_ccw)
     RASTER(point_size)
+    RASTER(fog_curve)
 #undef RASTER
     return n;
 }
@@ -1031,7 +1039,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
     iw = b0 * v0->iw + b1 * v1->iw + b2 * v2->iw;
     memset(in, 0, sizeof(in));
     for (k = 0; k < 16; k++) {
-        int o = k == 1 ? 1 : k == 2 ? 2 : k >= 4 && k < 12 ? 7 + (k - 4) : -1;
+        int o = k == 1 ? 1 : k == 2 ? 2 : k == 3 ? 5 : k >= 4 && k < 12 ? 7 + (k - 4) : -1;
 
         if (o < 0) {
             continue;
@@ -1043,6 +1051,11 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
             for (i = 0; i < 4; i++) {
                 in[k][i] = clamp01(in[k][i]);
             }
+        }
+        if (k == 3) {
+            const float f = in[k][0], e = fog_curve == 4 ? -8.0f * f : -8.0f * f * f;
+
+            in[k][1] = clamp01(fog_curve == 2 ? f : e < -100.0f ? 0.0f : exp2f(e));
         }
     }
     if (sprite_x >= 0.0f) {

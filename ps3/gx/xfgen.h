@@ -40,6 +40,8 @@ enum {
 #define XF_TEV_FOG_COLOR 0x200
 // In the mask of the rows, with the fog's parameters (a, b, c, d): (a * w + b, c * w + d) goes out, w the eye depth (clip w).
 #define XF_FOG_RATIO 0x10000u
+// With it: the quotient of the two goes to the RSX's fog unit, and no texcoord is taken.
+#define XF_FOG_UNIT 0x20000u
 
 typedef struct XfKey {
     u16 attrs; // bit n: RSX attribute n present
@@ -74,7 +76,7 @@ typedef struct XfIn {
     float a[16][4];
 } XfIn;
 typedef struct XfOut {
-    float pos[4], col[2][4], tc[8][4];
+    float pos[4], col[2][4], tc[8][4], fog;
 } XfOut;
 void xf_ref(const XfKey* key, const float c[C_COUNT][4], const XfIn* in, XfOut* out);
 

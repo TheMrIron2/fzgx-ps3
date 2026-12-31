@@ -23,6 +23,7 @@ enum {
     OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_SORT,          // far parts last (fe_sort.h). To be judged on the PS3, and then to go
     OPT_FRESH,         // GX_RSX_FRESH; not in the menu
+    OPT_FOG,           // GX_RSX_FOG. To be judged on the PS3, and then to go
     OPT_PERFORMANCE,   // the times in a corner of the screen
     OPT_COUNT
 };

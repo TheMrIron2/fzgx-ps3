@@ -62,6 +62,8 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                        { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
     [OPT_FRESH] = { "fresh", "Race clear",
                     { "A test: On clears each picture of a race", "in one go. The look is the same." }, off_on, 2, 1 },
+    [OPT_FOG] = { "fog", "RSX fog unit",
+                  { "A test: On has the RSX's own fog in place", "of a program's. The look is the same." }, off_on, 2, 1 },
     [OPT_SORT] = { "sort", "Far parts last",
                    { "A test: an SPE has near things drawn first,", "to save the RSX hidden pixels." }, off_on, 2, 0 },
     [OPT_PERFORMANCE] = { "performance", "Performance",
@@ -246,6 +248,7 @@ void ps3_options_apply(void)
                     // Haze and glass twice, for the GameCube's exact result, is much of the RSX's time at 1920x1080.
                     (ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? GX_RSX_COVER : 0) | (ps3_option(OPT_FRAME_OVERLAP) ? GX_RSX_AHEAD : 0) |
                     (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) | (ps3_option(OPT_FRESH) ? GX_RSX_FRESH : 0) | GX_RSX_SOME |
+                    (ps3_option(OPT_FOG) ? GX_RSX_FOG : 0) |
                     (heavy() ? GX_RSX_FAINT | GX_RSX_CALM : 0) |
                     (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
                     smoothing());
