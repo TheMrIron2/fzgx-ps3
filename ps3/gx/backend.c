@@ -395,6 +395,7 @@ static struct {
 static FpProg fp_scratch;
 static u32 fp_words[FP_MAXI * 8];
 static const FpEntry* fp_current;
+static u8 fog_curve; // the one that the RSX's fog unit has; FOG_NONE: not known
 
 // The fragment program of each TEV key (tev_key): the register words a TEV config is made from, less the values,
 // then those of indirect texturing (ind_words) and of the values in the program's code, if any (tev_key_code).
@@ -955,8 +956,9 @@ static void use_fp(const FpEntry* f)
             dev_barrier();
         }
         dev_fragment_program(f->offset, f->regs, f->texcoords, f->texcoords4, f->depth, f->half, f->kill);
-        if (f->cfg.fog_ratio == FOG_UNIT) {
-            dev_fog(f->cfg.fog, fp_current == NULL);
+        if (f->cfg.fog_ratio == FOG_UNIT && f->cfg.fog != fog_curve) {
+            fog_curve = f->cfg.fog;
+            dev_fog(fog_curve);
         }
         fp_current = f;
     }
@@ -6960,6 +6962,7 @@ void gx_rsx_present(u32 xfb)
             // off). The present can come mid-frame, so every binding goes; A/B: the old way, which drew those black.
             efb_bound = false;
             fp_current = NULL;
+            fog_curve = FOG_NONE;
             vp_current = NULL;
             bound_layout = NULL;
             if (ps3_diag.gx_ab & 16777216) {

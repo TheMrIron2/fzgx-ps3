@@ -167,8 +167,8 @@ void dev_vp_constants(uint32_t first, uint32_t count, const float* v);
 void dev_fragment_program(uint32_t offset, uint32_t regs, uint16_t texcoords, uint16_t texcoords4, bool depth, bool half,
                           bool kill);
 // What a program finds in the y of its fog input, f being the x that the vertex program gave: with the GameCube's curve FOG_LINEAR
-// (tevgen.h) f, FOG_EXP 2^(-8 f), FOG_EXP2 2^(-8 f * f), from 0 to 1. again: also when it is the curve of the last call.
-void dev_fog(uint32_t curve, bool again);
+// (tevgen.h) f, FOG_EXP 2^(-8 f), FOG_EXP2 2^(-8 f * f), from 0 to 1. A present ends it.
+void dev_fog(uint32_t curve);
 // NULL disables the unit.
 void dev_texture(int unit, const DevTexture* t);
 // An attribute at offset (IO, or local with DEV_LOCAL); count 0 disables it.

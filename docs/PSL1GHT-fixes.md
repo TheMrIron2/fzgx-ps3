@@ -309,7 +309,8 @@ Melee's `ps3/gx/rsxdev_cell.c` says that draws are dropped after a flip unless t
 bound again. This may be how the RSX works. If so, the documentation should say it.
 
 **Test, in RPCS3:** after `gcmSetFlip`, a draw is lost unless the surface with its viewport and the vertex attributes are both
-set again. The programs, their constants and the other state survive. If a PS3 does the same, a sentence at `gcmSetFlip` in
+set again. The programs, their constants and the other state survive. On a PS3 more seems to go: in F-Zero GX the
+fog unit's curve (`rsxSetFogMode`, `rsxSetFogParams`) was wrong where it was not sent again after a flip, and right in RPCS3. If a PS3 does the same, a sentence at `gcmSetFlip` in
 the headers is the fix.
 
 **PR draft: Document RSX state to rebind after a flip**

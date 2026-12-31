@@ -725,9 +725,8 @@ void dev_vp_constants(u32 first, u32 count, const float* v)
 }
 
 static u32 fog_curve;
-void dev_fog(u32 curve, bool again)
+void dev_fog(u32 curve)
 {
-    (void) again;
     fog_curve = curve;
 }
 
@@ -1055,7 +1054,7 @@ static u32 shade(const Vert* v0, const Vert* v1, const Vert* v2, float b0, float
         if (k == 3) {
             const float f = in[k][0], e = fog_curve == 4 ? -8.0f * f : -8.0f * f * f;
 
-            in[k][1] = clamp01(fog_curve == 2 ? f : e < -100.0f ? 0.0f : exp2f(e));
+            in[k][1] = clamp01(fog_curve == 0 ? 0.0f : fog_curve == 2 ? f : e < -100.0f ? 0.0f : exp2f(e));
         }
     }
     if (sprite_x >= 0.0f) {
@@ -1606,6 +1605,8 @@ void dev_present(u32 src_offset, u32 src_pitch, u32 w, u32 h, bool wide, const D
         own_report();
     }
     presents++;
+    // The console's flip resets the RSX's state: from then on a program finds 0 as its fog.
+    fog_curve = 0;
     soft_width = w;
     soft_height = h;
     if (soft_fill && nfills != 0) {
