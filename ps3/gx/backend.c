@@ -604,6 +604,7 @@ static struct {
     // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), or whether one
     // pass is to do all the same (GX_RSX_COVER); and which blend of one pass the RSX has.
     bool dst_one, dst_cover;
+    bool dst_drop; // the RSX's alpha test is on for a draw of dst_cover (issue), and not memo.alpha
     // With dst_one: dst_f has the constant as its alpha (put_alpha), so no blend has to write it.
     bool dst_put;
     enum { ONE_NONE, ONE_ALPHA, ONE_SOLID, ONE_COVER } dst_one_set;
@@ -1814,6 +1815,7 @@ static void set_alpha_test(bool on, u32 func, u8 ref)
     memo.alpha.on = on;
     memo.alpha.func = func;
     memo.alpha.ref = ref;
+    memo.dst_drop = false;
     dev_alpha_test(on, func, ref);
 }
 
@@ -2171,6 +2173,7 @@ static void state_check(const GpState* s)
         // The last draw's one pass (issue) follows its program, not the registers.
         dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
         dev_color_mask(true, false);
+        dev_alpha_test(memo.alpha.on, memo.alpha.func, memo.alpha.ref);
     }
     if (memo.blend_off) {
         // So does solid_blend's.
@@ -3343,6 +3346,14 @@ static int draw_kind(void)
            memo.blend_dst == DEV_ONE && memo.blend_eq == DEV_EQ_ADD && !memo.depth_write ? DEV_KIND_LIGHT : DEV_KIND_CLEAR;
 }
 
+// Whether issue turns on the alpha test that drops the pixels of an alpha of 0, in place of one that the game set. As apply_state has
+// it for a blend without a constant alpha: they change nothing here either, as that alpha mixes the constant in too.
+static bool cover_drops(void)
+{
+    return memo.dst_mode == DST_TWO_PASSES && memo.dst_cover && !memo.alpha.on && !memo.depth_write &&
+           memo.blend_src == DEV_SRC_ALPHA && (ways & GX_RSX_SOLID);
+}
+
 static void send(bool indexed, u32 prim, u32 at, u32 count)
 {
     if (indexed) {
@@ -3371,6 +3382,12 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
                   (memo.blend_over && (memo.dst_word & 0xFF) == 255 && (ways & GX_RSX_SOLID)) ? ONE_SOLID : ONE_ALPHA;
 
         if (memo.dst_one_set != set) {
+            const bool drop = set == ONE_COVER && cover_drops();
+
+            if (drop != memo.dst_drop) {
+                memo.dst_drop = drop;
+                dev_alpha_test(drop || memo.alpha.on, drop ? DEV_FUNC_NEVER + 4 : memo.alpha.func, drop ? 0 : memo.alpha.ref);
+            }
             memo.dst_one_set = set;
             if (set == ONE_SOLID) {
                 dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
@@ -3384,6 +3401,7 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         stats.solid_draws += set == ONE_SOLID;
     } else if (memo.dst_mode == DST_TWO_PASSES) {
         memo.dst_one_set = ONE_NONE;
+        memo.dst_drop = false;
         use_fp(memo.dst_f);
         dst_test(memo.dst_word);
         dev_depth(memo.depth_test, memo.depth_func, false);
