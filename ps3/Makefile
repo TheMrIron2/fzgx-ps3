@@ -6,7 +6,7 @@
 #
 # The game's structures need 4-byte pointers, and the system's libraries have 8-byte ones. So there are two kinds of
 # files, and no structure or variable with a pointer or a long may pass between them; tools/abicheck.py checks that:
-# - the game's files and all of the layer that shares its structures: ps3dev's GCC with -mptr32 (docker/ps3)
+# - the game's files and all of the layer that shares its structures: ps3dev's GCC with -mptr32 (docker/ps3), or PTR4=1
 # - WIDE_SRCS, which use structures of PSL1GHT or of the host: 8-byte pointers. On the host, the host's compiler.
 TOOLCHAIN ?= ppu
 ROOT := ..
@@ -30,13 +30,35 @@ BUILD ?= $(ROOT)/build/ppu
 SYS_INCS := -I$(PS3DEV)/ppu/include
 endif
 
+# 4-byte pointers and long, and products fused within an expression. The options are of patches that GCC does not want
+# (docs/PSL1GHT-fixes.md, "Withdrawn"). With PTR4=1, on trial, a plugin does the same with ps3dev's compiler as it is.
+ifeq ($(PTR4),)
+PTR32 := -mptr32
+LONG32 := -mlong32
+LAYER_PTR32 := $(PTR32)
+FUSE := -ffp-contract=on
+NO_FUSE := -ffp-contract=off
+else
+PTR4_SO := $(BUILD)/ptr4.so
+PTR32 = -fplugin=$(PTR4_SO)
+LONG32 := -fplugin-arg-ptr4-long
+# The layer keeps the system's 8-byte long, so its size_t is another type.
+LAYER_PTR32 = $(PTR32) $(foreach t,SIZE UINTPTR,-U__$(t)_TYPE__ '-D__$(t)_TYPE__=unsigned int') \
+              $(foreach t,PTRDIFF INTPTR,-U__$(t)_TYPE__ -D__$(t)_TYPE__=int)
+FUSE := -ffp-contract=off -fplugin-arg-ptr4-fuse
+NO_FUSE := -fplugin-arg-ptr4-fuse=off
+$(PTR4_SO): $(ROOT)/tools/ptr4/ptr4.cc
+	@mkdir -p $(@D)
+	g++ -O1 -fPIC -shared -fno-rtti -I$(shell $(PPU_CC) -print-file-name=plugin)/include $< -o $@
+endif
+
 DEFINES := -DTARGET_PS3 -DVERSION_GFZE01 -DBUILD_VERSION=0 -Iinclude -I$(DECOMP)/include -I$(BUILD)/include
 # An undeclared function returns int, which cuts a pointer to 32 bits and extends its sign: an error, not a warning.
 CFLAGS := -std=gnu11 -O2 -mcpu=cell -ffunction-sections -fdata-sections -fno-strict-aliasing \
           -Wall -Wno-unused -Wno-parentheses -Werror=implicit-function-declaration -Werror=int-conversion \
           $(DEFINES) $(SYS_INCS) $(EXTRA_CFLAGS)
 WIDE_SRCS := %_cell.c %_host.c gx_eboot.c tests/rsxdev_soft.c tests/rsx_interp.c
-layer_cc = $(if $(filter tests/rsxcmd_test.c,$(1)),$(PPU_CC) -mhard-float $(HOST_INCS),$(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float -mptr32 $(HOST_INCS) -include include/ptr32_libc.h))
+layer_cc = $(if $(filter tests/rsxcmd_test.c,$(1)),$(PPU_CC) -mhard-float $(HOST_INCS),$(if $(filter $(WIDE_SRCS),$(1)),$(CC),$(PPU_CC) -mhard-float $(LAYER_PTR32) $(HOST_INCS) -include include/ptr32_libc.h))
 # The game's files. As with the original's compiler: pointers and long have 4 bytes, char is signed, signed integers
 # wrap, code may read past the end of a declared array, and a multiply and an add are fused within one expression.
 # Each variable has a section of its own, for tools/layout.py to put it back at its original place. That place can have
@@ -48,9 +70,9 @@ layer_cc = $(if $(filter tests/rsxcmd_test.c,$(1)),$(PPU_CC) -mhard-float $(HOST
 GAME_WARNINGS := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-builtin-declaration-mismatch \
                  -Wno-discarded-qualifiers -Wno-multichar -Wno-overflow -Werror=return-local-addr \
                  -Werror=implicit-function-declaration -Werror=implicit-int
-GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float -mptr32 -mlong32 -mminimal-toc -fno-strict-aliasing -fno-common -fsigned-char \
+GAME_CFLAGS := -std=gnu11 -O2 -mcpu=cell -mhard-float $(PTR32) $(LONG32) -mminimal-toc -fno-strict-aliasing -fno-common -fsigned-char \
                -fwrapv -fno-delete-null-pointer-checks -fno-aggressive-loop-optimizations -fno-math-errno \
-               -ffp-contract=on -fdata-sections -fno-merge-constants -fno-ipa-icf-variables -mno-altivec \
+               $(FUSE) -fdata-sections -fno-merge-constants -fno-ipa-icf-variables -mno-altivec \
                -fno-toplevel-reorder -fno-ipa-reference -fno-ipa-reference-addressable \
                $(addprefix -fno-builtin-,sin cos sinf cosf floor malloc) $(GAME_WARNINGS) $(DEFINES) $(EXTRA_CFLAGS)
 
@@ -92,7 +114,7 @@ LAYER_OBJS := $(LAYER_SRCS:%.c=$(BUILD)/ps3/%.o) $(LAYER_GAME_SRCS:%.c=$(BUILD)/
 UNITS := $(DECOMP)/config/GFZE01/units.json
 units_with = $(shell python3 -c "import json; [print('$(BUILD)/decomp/src/' + u['source'][:-2] + '.o') for u in \
              json.load(open('$(UNITS)')) if '$(1)' in ' '.join(u.get('extra_cflags') or [])]")
-$(call units_with,-fp_contract off): GAME_CFLAGS += -ffp-contract=off
+$(call units_with,-fp_contract off): GAME_CFLAGS += $(NO_FUSE)
 $(call units_with,-char unsigned): GAME_CFLAGS += -funsigned-char
 
 # Fuses only what the original does (math/mathutil.c).
@@ -103,10 +125,10 @@ $(BUILD)/ps3/math/%.o $(BUILD)/ps3/tests/mathutil_test.o $(BUILD)/ps3/tests/kern
 check: $(LAYER_OBJS)
 	@echo "$(words $^) objects compiled"
 
-$(BUILD)/ps3/%.o: %.c Makefile $(SDK_ADDRESSES)
+$(BUILD)/ps3/%.o: %.c Makefile $(SDK_ADDRESSES) $(PTR4_SO)
 	@mkdir -p $(dir $@)
 	$(call layer_cc,$<) $(CFLAGS) $(if $(filter $(WIDE_SRCS) tests/%,$<),,$(profile_flags)) -MMD -MP -c $< -o $@
-$(BUILD)/decomp/%.o: $(DECOMP)/%.c Makefile $(SDK_ADDRESSES)
+$(BUILD)/decomp/%.o: $(DECOMP)/%.c Makefile $(SDK_ADDRESSES) $(PTR4_SO)
 	@mkdir -p $(dir $@)
 	$(PPU_CC) $(GAME_CFLAGS) $(profile_flags) -MMD -MP -c $< -o $@
 

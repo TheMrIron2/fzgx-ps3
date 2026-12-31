@@ -40,10 +40,14 @@ either. It still does: `ps3/Makefile` compiles the game with all three. Until th
   take a carry in and 8,500 that compare their result with 0, so glue at the calls cannot repair it.
 - **`__attribute__((mode(SI)))` on a pointer type does work**, in GCC 7.2 and 13.2 without the patches. PSL1GHT uses it already
   (`ATTRIBUTE_PRXPTR`). By hand it would be needed at every pointer in a structure, array or static variable of the game.
-- A GCC plugin can give it to all pointers, and `long` 4 bytes, without a change to GCC. A prototype of about 80 lines, run with the
-  options of the patches off, compiles 494 of the 497 game files, and passes a small test in QEMU at every optimisation level. Of 56 files compared, the
-  41 with more than a few structures have the layout that they have now. Open: compiler errors in `scanf.c`, `strtold.c` and
-  `story_mode_b.c`, what replaces `-ffp-contract=on`, a link of the whole game, its speed, and a compiler built without the patches.
+- **On trial: a GCC plugin**, [ptr4.cc](../tools/ptr4/ptr4.cc), gives it to all pointers, makes `long` 4 bytes, and fuses products within an
+  expression as `-ffp-contract=on` should. `make PTR4=1` in `ps3/` uses it. It needs `g++` and a GCC that can load plugins, as ps3dev's release for
+  Linux can. With the unpatched compiler of that release (13.2, nightly 2026-12-17), on 2026-12-31: the whole game compiles and links, all variables are at
+  their original places, no shared structure differs in 553 objects (`tools/abicheck.py`), the host tests pass, 10 pictures of four
+  courses are equal to the present build's to the pixel, and RPCS3 runs it into a race. The code is 1.5% larger. Not yet run on a PS3, so its speed is not known.
+  Then it can replace the patches as the default.
+- With 4-byte pointers GCC 13.2 has no way of its own to load a variable's address into one ("unrecognizable insn"); the plugin
+  loads all 8 bytes and keeps the low ones. `-Os` still needs entry 12.
 - Known fault of `-mptr32`, for the record only: every AltiVec load or store by address but `vec_ld` and `vec_st` (`vec_lvsl`, `vec_lde`,
   `vec_ste`, `vec_dst`, `vec_lvlx` and others) stops the compiler, "in copy_to_mode_reg, at explow.cc:657". Tested 2026-12-30. `ps3/os/copy.c`
   uses only the two that work, with any GCC.
