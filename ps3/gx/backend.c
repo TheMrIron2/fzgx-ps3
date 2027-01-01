@@ -506,7 +506,7 @@ static u32 multi_tries;
 static const EfbSize* volatile efb = &efb_sizes[GX_RSX_640X448][0];
 static const EfbSize* volatile efb_wanted = &efb_sizes[GX_RSX_640X448][0];
 static volatile bool wide_wanted;
-#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT | GX_RSX_FRESH | GX_RSX_SOME | GX_RSX_FOG)
+#define WAYS_ALL (GX_RSX_SHORT_PROGRAMS | GX_RSX_TILED | GX_RSX_ZCULL | GX_RSX_SOLID | GX_RSX_COVER | GX_RSX_VEILS | GX_RSX_CUT | GX_RSX_FRESH | GX_RSX_SOME)
 static unsigned ways = WAYS_ALL;
 static volatile unsigned ways_wanted = WAYS_ALL;
 static int aniso = 1; // gx_rsx_set_aniso, in effect
@@ -1174,9 +1174,6 @@ static u8 fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
     r[1] = -param[3];
     r[2] = (float) (k / l);
     r[3] = 1.0f;
-    if (!(ways & GX_RSX_FOG)) {
-        return FOG_RATIO;
-    }
     switch ((s->bp[0xF1] >> 21) & 7) {
     case FOG_LINEAR:
     case FOG_EXP:
@@ -1198,7 +1195,7 @@ static u8 fog_ratio(const GpState* s, float r[4])
         bool holds;
         u8 is;
     } last;
-    u32 x[FOG_XF], zop = ((s->bp[0xF5] >> 2) & 3) | (ways & GX_RSX_FOG), differ;
+    u32 x[FOG_XF], zop = (s->bp[0xF5] >> 2) & 3, differ;
     int i;
 
     fog_xf(s, x);
@@ -6668,9 +6665,6 @@ static void efb_change(void)
         textures_bound = false;
         main_full = false;
         ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
-    }
-    if ((ways ^ w) & GX_RSX_FOG) {
-        memo.tev_ok = false;
     }
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);

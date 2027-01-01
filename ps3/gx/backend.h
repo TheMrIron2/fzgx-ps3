@@ -45,7 +45,6 @@ enum {
     GX_RSX_SOME = 1024,        // with several samples: no pixel of a layer of light where it adds nothing (adds_some)
     GX_RSX_FAINT = 65536,      // changes the look, by less than can be seen: with GX_RSX_SOME, nor where it adds nearly nothing
     GX_RSX_CALM = 32768,       // changes the look: of two like layers of rippling light, one with the light of both (calm)
-    GX_RSX_FOG = 131072,       // the RSX's fog unit makes the fog's curve, not each pixel's program (fog_ratio_of)
     GX_RSX_FRESH = 8192,       // a clear of the whole EFB stays one, whatever is drawn in a corner first (wipes_due)
 };
 void gx_rsx_set_ways(unsigned ways);
