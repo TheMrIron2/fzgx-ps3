@@ -64,7 +64,7 @@ static void on_invalidate(GpState* s) { event(s, 3); }
 static void on_finish(GpState* s) { event(s, 4); }
 static void on_present(GpState* s, u32 xfb) {}
 static void on_mem(GpState* s, u32 paddr, u32 size) { event(s, 5 + paddr + size); }
-static void on_veil(GpState* s, bool on) { event(s, 0x20000 + on); }
+static void on_veil(GpState* s, u32 what) { event(s, 0x20000 + what); }
 
 static void on_glow(GpState* s, u32 step, const float bounds[6])
 {
