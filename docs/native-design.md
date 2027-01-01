@@ -273,8 +273,9 @@ of the PPU, not a measurement on one.
   three courses, 7,557 pictures with 30 machines, had every machine at the same place to the last bit. `vec_madd`, `vec_add` and
   `vec_sub` round as the scalar instructions do. The order matters: the same product summed from the other end had machines 40 units away
   after 15 seconds. So would estimates (`vec_re`, `vec_rsqrte`). The vector unit's usual mode also takes denormals (below 1.2e-38)
-  as 0, which showed only in random numbers, never in a race. All this was on the PC, in QEMU and RPCS3. What it gains is not known:
-  the PC cannot time it, and `fzgx-vector-test.pkg` will on the PS3.
+  as 0, which showed only in random numbers, never in a race. All this was on the PC, in QEMU and RPCS3. The PS3
+  gave the same bits. What it gains is not known: the first times there, slower than scalar, were of a fault of GCC's `vec_splat`
+  (docs/PSL1GHT-fixes.md, entry 26). `fzgx-vector-test2.pkg` goes round it.
 - **What the time goes to** on the game thread: waiting for a result just calculated 26%, the L2 cache 15%, instruction fetch 12%, loads
   just after a store to the same place 7 to 8%. On the graphics thread the last is 4%.
 - **Registers are safe.** lv2 keeps the vector registers of each thread. The port's inline assembly touches none. Functions save
