@@ -192,7 +192,7 @@ static void efb_cleared(u32 x, u32 y, u32 w, u32 h, u32 argb, bool all)
 }
 static const TexEntry* bound[8];
 // The anisotropy that each unit has, 0 with no texture.
-static u8 bound_aniso[8];
+static u8 bound_aniso[8]; // and LEAN_SHIFT: quarters of a level that its smaller levels begin sooner
 
 // Clears of the EFB that wait: the colour's and the depth's. The game clears the same pixels two or three times before it
 // draws on them (a copy's clear, then a wipe), and clears some that it never draws on; the RSX writes its memory each
@@ -3163,9 +3163,64 @@ static TexEntry* tex_lookup(const GpState* s, int unit, const u32* regs, DevText
     return e;
 }
 
+// What one sees through reads smaller levels of its textures while the RSX is busy and Auto has already taken samples away: Green
+// Plant's leaves. On the PS3 a whole level took a heavy view there from 12.9 ms to 12.2. It comes and goes by a quarter of a level
+// a picture, so nothing jumps.
+#define LEAN_SHIFT 5 // above an anisotropy of up to 16
+#define LEAN_MOST 4
+#define LEAN_BUSY 14500 // us, as jets.c
+#define LEAN_FREE 12300
+#define LEAN_CALM 60 // pictures in a row with that much time
+static u32 lean;
+
+static bool seen_through(const GpState* s);
+
+static u32 lean_for(const GpState* s)
+{
+    return lean != 0 && multi.adapt && multi.samples == 2 && seen_through(s) ? lean : 0;
+}
+
+// Once a picture. us: the RSX's time on the last one that is known, or 0.
+static void lean_step(u32 us)
+{
+    static u32 calm, pictures, leaned;
+
+    if (!multi.adapt || multi.samples != 2) {
+        lean = calm = 0;
+    } else if (us > LEAN_BUSY) {
+        lean += lean < LEAN_MOST;
+        calm = 0;
+    } else if (us != 0) {
+        calm = us < LEAN_FREE ? calm + 1 : 0;
+        lean -= calm > LEAN_CALM && lean != 0;
+    }
+    leaned += lean != 0;
+    if (++pictures % 1800 == 0) {
+        ps3_log("backend: smaller levels by load: %u of %u pictures\n", leaned, pictures);
+    }
+}
+
+// The RSX's texture unit: d with the anisotropy and the levels of samples (bound_aniso).
+static void texture_as(int unit, const DevTexture* d, u8 samples)
+{
+    const u8 most = samples & ((1 << LEAN_SHIFT) - 1);
+    const int sooner = samples >> LEAN_SHIFT;
+
+    if (d != NULL && (d->aniso != most || sooner != 0)) {
+        DevTexture other = *d;
+
+        other.aniso = most;
+        other.lod_bias = (s16) (other.lod_bias + sooner * 64); // 256 are a level
+        dev_texture(unit, &other);
+    } else {
+        dev_texture(unit, d);
+    }
+}
+
 // most: the anisotropy goes no higher, unless the game's own does. bent: units that get the game's own.
 static void bind_textures(const GpState* s, u32 units, u32 bent, int most)
 {
+    const u32 sooner = lean_for(s);
     u32 frees = tex_frees, restarts = 0, left;
 
     for (left = units; left != 0;) {
@@ -3203,13 +3258,13 @@ static void bind_textures(const GpState* s, u32 units, u32 bent, int most)
         {
             const TexEntry* e = tex_memo[i].e;
             const DevTexture* d = e != NULL ? &tex_memo[i].d : NULL;
-            DevTexture more;
             u8 samples = d != NULL ? d->aniso : 0;
 
             if (d != NULL && d->levels > 1) {
                 const int wanted = (bent >> i) & 1 ? 1 : aniso < most ? aniso : most;
 
                 samples = aniso == 0 ? 1 : samples < wanted ? (u8) wanted : samples;
+                samples |= (u8) (sooner << LEAN_SHIFT);
             }
             if (same && textures_bound && bound[i] == e && bound_aniso[i] == samples) {
                 continue;
@@ -3226,12 +3281,7 @@ static void bind_textures(const GpState* s, u32 units, u32 bent, int most)
 #ifdef GX_TCACHE_CHECK
             tex_binds++;
 #endif
-            if (d != NULL && d->aniso != samples) {
-                more = *d;
-                more.aniso = samples;
-                d = &more;
-            }
-            dev_texture(i, d);
+            texture_as(i, d, samples);
             tex_bind(i, e);
         }
     }
@@ -4519,6 +4569,7 @@ static bool setup_replay(GpState* s, Setup* e, const VtxLayout* l)
 {
     const u32 sizes = memo.state_ok ? memo.state_src[2] : ~0u;
     const bool all = !textures_bound;
+    const u32 sooner = lean_for(s);
     u32 i;
 
     if (!setup_textures_hold(s, e)) {
@@ -4550,25 +4601,19 @@ static bool setup_replay(GpState* s, Setup* e, const VtxLayout* l)
         const int unit = e->tex[i].unit;
         TexEntry* const te = e->tex[i].e;
         const DevTexture* const d = &e->tex[i].d;
+        const u8 samples = (u8) ((e->tex[i].samples & ((1 << LEAN_SHIFT) - 1)) | (d->levels > 1 ? sooner << LEAN_SHIFT : 0));
 
         te->frame = frame;
-        if (!all && bound[unit] == te && bound_aniso[unit] == e->tex[i].samples && tex_memo[unit].e == te && tex_same(&tex_memo[unit].d, d)) {
+        if (!all && bound[unit] == te && bound_aniso[unit] == samples && tex_memo[unit].e == te && tex_same(&tex_memo[unit].d, d)) {
             continue;
         }
         if (te->efb && copies_unread) {
             dev_barrier();
             copies_unread = false;
         }
-        if (d->aniso != e->tex[i].samples) {
-            DevTexture more = *d;
-
-            more.aniso = e->tex[i].samples;
-            dev_texture(unit, &more);
-        } else {
-            dev_texture(unit, d);
-        }
+        texture_as(unit, d, samples);
         tex_bind(unit, te);
-        bound_aniso[unit] = e->tex[i].samples;
+        bound_aniso[unit] = samples;
         tex_memo[unit].d = *d;
         tex_memo[unit].e = te;
         tex_memo[unit].tlut_loads = tlut_loads;
@@ -4840,7 +4885,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     // Layers that only add light, as Fire Field's falls of lava: soft, often many deep and seen from the side, where 16X
     // costs the RSX the most and shows the least.
     soft = aniso > SOFT_ANISO && (adds_light(s) || (multi.adapt && multi.samples == 2 && seen_through(s)));
-    tex_ab |= soft ? 1u << 31 : 0;
+    tex_ab |= (soft ? 1u << 31 : 0) | lean_for(s) << 24;
     tex_hit = memo.tex_ok && textures_bound && memo.tex_stamp == stamp && memo.tex_tluts == tlut_loads &&
               memo.tex_ab == tex_ab && (memo.tex_gen == s->tex_gen || tex_regs_same(s));
 #ifdef GX_TCACHE_CHECK
@@ -5862,6 +5907,119 @@ static bool vc_draw_cut(const GpState* s, const VcEntry* e)
     return true;
 }
 
+// Big Blue: Ordeal draws the ripples on its water twice: over the whole picture before anything else, without writing depths, and
+// once more, moved on and stronger, after the track and the buildings. Most of the first layer is then covered: up to a screen
+// of a program of 19 instructions and 5 textures. So that one waits for the second, where the depths of what covers it are
+// known, and the RSX leaves out the hidden pixels. Both are one list with one program and the same textures; what differs is in the
+// vertex program's constants, which are kept. Not the same: what the game blends over the water between the two, as glows, now
+// has both layers over it in place of one. The first layer waits only where the picture before had the second.
+#define WAITING 4
+#define SECONDS 16 // other bent materials that write depths are among them
+static struct {
+    struct {
+        const VcEntry* e; // NULL: drawn
+        const VpEntry* v;
+        const FpEntry* f;
+        const TexEntry* tex[8];
+        u32 dst_word;
+        float vc[C_COUNT][4];
+    } first[WAITING];
+    const VcEntry* second[2][SECONDS]; // in the picture before, and in this one
+    const VcEntry* never[8]; // lists whose two draws were not alike after all
+    u32 n, nsecond[2], nnever, frame;
+} waiting;
+
+// Sends the rows in which a and b differ, as a has them.
+static void send_rows(const float a[C_COUNT][4], const float b[C_COUNT][4])
+{
+    u32 r, from;
+
+    for (r = 0; r < C_COUNT; r++) {
+        if (memcmp(a[r], b[r], 16) != 0) {
+            for (from = r++; r < C_COUNT && memcmp(a[r], b[r], 16) != 0; r++) {
+            }
+            dev_vp_constants(from, r - from, a[from]);
+        }
+    }
+}
+
+// Whether two programs of the cache are one. What made them can differ where the program does not show it.
+static bool same_program(const FpEntry* a, const FpEntry* b)
+{
+    return a == b || (a->units == b->units && a->words == b->words && a->sum == b->sum);
+}
+
+// After draw_setup, with the list's vertices bound. True: this is a first layer, which is not drawn now. Draws the one that
+// waited for this list.
+static bool layer_waits(const VcEntry* e, u32 at)
+{
+    u32 i;
+
+    if (memo.nind == 0 || !memo.blend_on || !memo.blend_over || memo.blend_off || !memo.depth_test ||
+        memo.depth_func != DEV_FUNC_NEVER + 3 || veil.on || bare.on) {
+        return false;
+    }
+    for (i = 0; i < 8; i++) {
+        if (waiting.never[i] == e) {
+            return false;
+        }
+    }
+    if (waiting.frame != gx_frame) {
+        waiting.frame = gx_frame;
+        for (i = 0; i < waiting.n; i++) {
+            // The second did not come.
+            ps3_prof.layers_lost += waiting.first[i].e != NULL;
+        }
+        memcpy(waiting.second[0], waiting.second[1], sizeof(waiting.second[0]));
+        waiting.nsecond[0] = waiting.nsecond[1];
+        waiting.n = waiting.nsecond[1] = 0;
+    }
+    if (!memo.depth_write) {
+        for (i = 0; i < waiting.nsecond[0] && waiting.second[0][i] != e; i++) {
+        }
+        if (i == waiting.nsecond[0] || waiting.n == WAITING) {
+            return false;
+        }
+        i = waiting.n++;
+        waiting.first[i].e = e;
+        waiting.first[i].v = memo.v;
+        waiting.first[i].f = memo.f;
+        waiting.first[i].dst_word = memo.dst_mode == DST_OFF ? ~0u : memo.dst_word;
+        memcpy(waiting.first[i].tex, bound, sizeof(bound));
+        memcpy(waiting.first[i].vc, vc, sizeof(vc));
+        ps3_prof.layers_waited++;
+        return true;
+    }
+    if (waiting.nsecond[1] < SECONDS) {
+        waiting.second[1][waiting.nsecond[1]++] = e;
+    }
+    for (i = 0; i < waiting.n; i++) {
+        if (waiting.first[i].e == e) {
+            u32 left;
+            bool same = waiting.first[i].v == memo.v && same_program(waiting.first[i].f, memo.f) &&
+                        waiting.first[i].dst_word == (memo.dst_mode == DST_OFF ? ~0u : memo.dst_word);
+
+            for (left = memo.f->units; left != 0; left &= left - 1) {
+                same &= waiting.first[i].tex[__builtin_ctz(left)] == bound[__builtin_ctz(left)];
+            }
+            waiting.first[i].e = NULL;
+            if (!same) {
+                // It is missing in this picture, and drawn in its place from the next on.
+                waiting.never[waiting.nnever++ % 8] = e;
+                ps3_prof.layers_lost++;
+                ps3_log("backend: two layers of a list of %u are not alike: program %d, of the vertices %d, alpha %x and %x\n", e->nverts,
+                        same_program(waiting.first[i].f, memo.f), waiting.first[i].v == memo.v, waiting.first[i].dst_word, memo.dst_word);
+                break;
+            }
+            send_rows(waiting.first[i].vc, vc);
+            issue(true, e->family, at, e->nidx);
+            send_rows(vc, waiting.first[i].vc);
+            break;
+        }
+    }
+    return false;
+}
+
 static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draws, u32* vertices)
 {
     const VtxLayout* l;
@@ -5935,6 +6093,10 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     }
     bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
     draw_lap_vtx(PROF_VTX_BIND, &t);
+    if (layer_waits(e, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL)) {
+        e->frame = frame;
+        return true;
+    }
     issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
     e->frame = frame;
     after_rsx_draw(true);
@@ -6620,6 +6782,7 @@ static void efb_change(void)
     const bool multi_new = samples != multi.samples || (resized && samples > 1) || adapt != multi.adapt;
 
     jets_step(us, multi.samples, efb->width * efb_line(448) / 1000);
+    lean_step(us);
     if (aniso != aniso_wanted) {
         aniso = aniso_wanted;
         textures_bound = false;

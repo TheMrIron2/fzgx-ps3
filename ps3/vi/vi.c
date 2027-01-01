@@ -156,9 +156,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                      (u32) ((list_times.waited - last_times.waited) * 1000000 / ps3_sys_timebase_freq()));
         }
         last_times = list_times;
-        OSReport("heartbeat %u: GP per mille, of the vertices: finding lists %u, alphas %u (%u a second worked out), programs %u, places %u, cut quads %u; setups a second: %u known, %u kept\n", n,
+        OSReport("heartbeat %u: GP per mille, of the vertices: finding lists %u, alphas %u (%u a second worked out), programs %u, places %u, cut quads %u; setups a second: %u known, %u kept; layers that waited so far %u, lost %u\n", n,
                  pm[PROF_VTX_FIND], pm[PROF_VTX_ALPHA], ps3_prof.alphas - last_alphas, pm[PROF_VTX_PROG], pm[PROF_VTX_BIND], pm[PROF_VTX_CUT],
-                 ps3_prof.setups_known - last_known, ps3_prof.setups_kept - last_kept);
+                 ps3_prof.setups_known - last_known, ps3_prof.setups_kept - last_kept, ps3_prof.layers_waited, ps3_prof.layers_lost);
         OSReport("heartbeat %u: per second: display lists: %u drawn from the vertex cache, %u converted, %u run as "
                  "commands, %u evicted; textures: %u hashes, %u evicted, %u waits, %u not found; %u indirect TEVs, "
                  "%u alpha passes, %u draws without one; "

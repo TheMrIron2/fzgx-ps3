@@ -47,6 +47,8 @@ typedef struct Ps3Prof {
     volatile uint32_t state_reuses;
     // Draws set up as an earlier one with the same registers (backend.c, setup_replay), and setups kept for that.
     volatile uint32_t setups_known, setups_kept;
+    // Layers that waited for a second one (backend.c, layer_waits), and those left out as it did not come.
+    volatile uint32_t layers_waited, layers_lost;
     // Display lists drawn from the vertex cache, converted into it, and run as commands; entries evicted.
     volatile uint32_t list_hits, list_builds, list_runs, list_evictions;
     // Texture lookups that hashed the data: new, or written since the last hash.
