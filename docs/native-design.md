@@ -274,8 +274,11 @@ of the PPU, not a measurement on one.
   `vec_sub` round as the scalar instructions do. The order matters: the same product summed from the other end had machines 40 units away
   after 15 seconds. So would estimates (`vec_re`, `vec_rsqrte`). The vector unit's usual mode also takes denormals (below 1.2e-38)
   as 0, which showed only in random numbers, never in a race. All this was on the PC, in QEMU and RPCS3. The PS3
-  gave the same bits. What it gains is not known: the first times there, slower than scalar, were of a fault of GCC's `vec_splat`
-  (docs/PSL1GHT-fixes.md, entry 26). `fzgx-vector-test2.pkg` goes round it.
+  gave the same bits.
+- **It gains nothing either.** On the PS3 a product takes 57 ns scalar and 62 in AltiVec, a point 31 and 29, a push and pop 46 and 77.
+  In races the game's thread took 7.1 ms instead of 6.5 at Big Blue: Drift Highway and 6.8 instead of 6.7 at Sand Ocean: Surface Slide. GCC
+  already fills the scalar pipeline with the product's independent rows. (GCC's `vec_splat` had made it four times slower still:
+  docs/PSL1GHT-fixes.md, entry 26.) So these kernels stay scalar.
 - **What the time goes to** on the game thread: waiting for a result just calculated 26%, the L2 cache 15%, instruction fetch 12%, loads
   just after a store to the same place 7 to 8%. On the graphics thread the last is 4%.
 - **Registers are safe.** lv2 keeps the vector registers of each thread. The port's inline assembly touches none. Functions save

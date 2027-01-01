@@ -99,7 +99,7 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 22 | librsx | A scaled blit with a source of 2160 lines stops the RSX | Tested on PS3 | Yes | To do |
 | 23 | rsx-cgc | `-help` prints 84 false errors; a comparison made a number takes three instructions for one | Tested | n/a | To do |
 | 24 | PSL1GHT `rsx/gcm_sys.h`, `rsx/nv40.h` | Wrong comment on `GCM_REPLACE`; the stencil registers have front and back swapped | Read | n/a | To do |
-| 26 | GCC | `vec_splat` goes through memory instead of one instruction, on any CPU without VSX | Tested; slow code timed on a PS3 | No | To do |
+| 26 | GCC | `vec_splat` goes through memory instead of one instruction, on any CPU without VSX; since GCC 9, still in trunk | Tested | Timed on a PS3, 2027-01-01 | To do |
 
 ## Details
 
@@ -594,7 +594,8 @@ and no VSX should be affected.
 
 `vec_splat(v, 1)` should be one instruction, `vspltw`. GCC stores the vector on the stack, loads the element into an integer
 register, stores it again and loads that (`stvx`, `lwz`, `stw`, `lvewx`, `vspltw`). On the PPU each of the two loads waits for the store just
-before it. In `fzgx-vector-test.pkg` a product of two matrices, with nine of them, took 273 ns on the PS3.
+before it. In `fzgx-vector-test.pkg` a product of two matrices, with nine of them, took 273 ns on the PS3, and
+62 with `vspltw` in their place.
 
 Cause, read in `gcc/config/rs6000/rs6000-builtin.cc`: `rs6000_gimple_fold_builtin` turns `vec_splat` into "take the element out, build a
 vector of it". With VSX that becomes one instruction again; without it, it goes through memory.
@@ -602,8 +603,10 @@ vector of it". With VSX that becomes one instruction again; without it, it goes 
 **Workaround:** `vec_perm(v, v, mask)` with a constant mask, which GCC does make a `vspltw`, or `vspltw` as inline assembly. The port has
 no `vec_splat`.
 
-**Fix to propose:** in that function, leave `RS6000_BIF_VSPLTB`, `VSPLTH` and `VSPLTW` alone if `!TARGET_VSX`. To check first whether
-GCC's own newer versions still do it, as it belongs there rather than in gcc-PS3. **Hardware test to write:** time both forms and compare
+**Fix to propose:** in that function, leave `RS6000_BIF_VSPLTB`, `VSPLTH` and `VSPLTW` alone if `!TARGET_VSX`. It belongs in GCC itself, and
+gcc-PS3 could carry it until then. Compiled on Compiler Explorer on 2027-01-01: GCC 8 makes the one instruction; GCC 9, 16.2 and trunk
+(17.0.0) go through memory, for `cell` and `970` alike. So it is a regression since GCC 9, when this folding came in. A search of GCC's
+Bugzilla found no open report of it. **Hardware test to write:** time both forms and compare
 their results.
 
 **Submission:** Proposal. No patch yet.
