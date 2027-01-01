@@ -439,7 +439,7 @@ static void run_copy(u32 dst_paddr, u32 size, const void* src)
 
 static bool reader_on, reader_failed;
 bool gp_list_unseen;
-u32 gp_list_ask;
+u32 gp_list_ask, gp_list_setup[2];
 
 // Between two commands, with the game waiting (gp_use_reader).
 static void run_reader(bool on)
@@ -644,7 +644,7 @@ static bool run_command(Src* s, bool in_list)
         if (!in_list) {
             run_list(addr, size);
             gp_list_unseen = false;
-            gp_list_ask = 0;
+            gp_list_ask = gp_list_setup[0] = gp_list_setup[1] = 0;
         }
         break;
     }
@@ -667,6 +667,13 @@ static bool run_command(Src* s, bool in_list)
             return false;
         }
         gp_list_ask = be32(p);
+        break;
+    case OP_PS3_SETUP:
+        if ((p = take(s, 8)) == NULL) {
+            return false;
+        }
+        gp_list_setup[0] = be32(p);
+        gp_list_setup[1] = be32(p + 4);
         break;
     case OP_PS3_UNSEEN:
         gp_list_unseen = true;

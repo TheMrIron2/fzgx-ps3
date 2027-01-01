@@ -691,6 +691,22 @@ void dev_cull(bool cw, bool ccw)
     cull_ccw = ccw;
 }
 
+void dev_raster(const DevRaster* r)
+{
+    dev_viewport(r->scale, r->offset);
+    dev_scissor(r->box[0], r->box[1], r->box[2], r->box[3]);
+    dev_depth(r->depth_test, r->depth_func, r->depth_write);
+    if (r->blend == DEV_BLEND_ALPHA || r->blend == DEV_BLEND_OVER) {
+        dev_blend_alpha(r->src, r->dst, r->eq, r->alpha, r->blend == DEV_BLEND_OVER);
+    } else {
+        dev_blend(r->blend == DEV_BLEND_ON, r->src, r->dst, r->eq);
+    }
+    dev_alpha_test(r->test, r->test_func, r->test_ref);
+    dev_color_mask(r->mask_rgb, r->mask_alpha);
+    dev_cull(r->cull_cw, r->cull_ccw);
+    dev_alpha_cover(r->cover);
+}
+
 void dev_point_size(float size)
 {
     point_size = size < 1.0f ? 1.0f : size;
@@ -792,7 +808,7 @@ bool dev_debug_drawing(void)
     return !dropping();
 }
 
-#if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK)
+#if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK) || defined(GX_SETUP_CHECK)
 void dev_debug_attribs(u32 format[16], u32 offset[16])
 {
     memcpy(format, reg_format, sizeof(reg_format));

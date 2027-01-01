@@ -154,6 +154,17 @@ void dev_alpha_cover(bool on);
 void dev_color_mask(bool rgb, bool alpha);
 // cull_cw: cull the primitives that are clockwise on the screen; cull_ccw the others.
 void dev_cull(bool cull_cw, bool cull_ccw);
+// All of the raster state at once, but for the sizes of points and lines: what the calls above would be given.
+enum { DEV_BLEND_OFF, DEV_BLEND_ON, DEV_BLEND_ALPHA, DEV_BLEND_OVER }; // the last two: dev_blend_alpha, without and with over
+typedef struct DevRaster {
+    float scale[4], offset[4];
+    uint16_t box[4]; // dev_scissor
+    uint32_t depth_func, test_func;
+    uint16_t src, dst, eq;
+    uint8_t alpha, blend;
+    uint8_t depth_test, depth_write, test, test_ref, cover, mask_rgb, mask_alpha, cull_cw, cull_ccw;
+} DevRaster;
+void dev_raster(const DevRaster* r);
 void dev_point_size(float size);
 // Points as sprites: texcoord 9 is the coordinate across the point, (0, 0) at the upper left.
 void dev_point_sprite(bool on);
@@ -319,7 +330,7 @@ void dev_debug_dump(const char* name, uint32_t n, const void* mem, uint32_t pitc
 bool dev_debug_drawing(void);
 #endif
 
-#if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK)
+#if defined(GX_ATTRIB_CHECK) || defined(GX_STATE_CHECK) || defined(GX_SETUP_CHECK)
 // Host check builds (tests/rsxdev_soft.c): the attribute format and offset registers as the commands left them
 // (the base added, location in bit 31, 1 main memory), and the raster state as bytes (at most size; returns the length).
 void dev_debug_attribs(uint32_t format[16], uint32_t offset[16]);

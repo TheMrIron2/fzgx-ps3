@@ -115,7 +115,7 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     static ListTimes last_times;
     static uint64_t last_now, last[PROF_COUNT], last_bytes;
     static u32 last_draws, last_batchable, last_reuses, last_reloads, last_vp, last_uploads, last_presents;
-    static u32 last_batched, last_rsx, last_alpha, last_hits, last_builds, last_runs, last_evictions, last_tex_hashes, last_alphas;
+    static u32 last_batched, last_rsx, last_alpha, last_hits, last_builds, last_runs, last_evictions, last_tex_hashes, last_alphas, last_known, last_kept;
     static u32 last_tex_evictions, last_tex_waits, last_tex_failures, last_indirect, last_tev_setups, last_tev_builds;
     static u32 last_spu_jobs, last_spu_ppe, last_spu_waits;
     static u32 last_dst_one;
@@ -156,8 +156,9 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
                      (u32) ((list_times.waited - last_times.waited) * 1000000 / ps3_sys_timebase_freq()));
         }
         last_times = list_times;
-        OSReport("heartbeat %u: GP per mille, of the vertices: finding lists %u, alphas %u (%u a second worked out), programs %u, places %u, cut quads %u\n", n,
-                 pm[PROF_VTX_FIND], pm[PROF_VTX_ALPHA], ps3_prof.alphas - last_alphas, pm[PROF_VTX_PROG], pm[PROF_VTX_BIND], pm[PROF_VTX_CUT]);
+        OSReport("heartbeat %u: GP per mille, of the vertices: finding lists %u, alphas %u (%u a second worked out), programs %u, places %u, cut quads %u; setups a second: %u known, %u kept\n", n,
+                 pm[PROF_VTX_FIND], pm[PROF_VTX_ALPHA], ps3_prof.alphas - last_alphas, pm[PROF_VTX_PROG], pm[PROF_VTX_BIND], pm[PROF_VTX_CUT],
+                 ps3_prof.setups_known - last_known, ps3_prof.setups_kept - last_kept);
         OSReport("heartbeat %u: per second: display lists: %u drawn from the vertex cache, %u converted, %u run as "
                  "commands, %u evicted; textures: %u hashes, %u evicted, %u waits, %u not found; %u indirect TEVs, "
                  "%u alpha passes, %u draws without one; "
@@ -231,6 +232,8 @@ static void log_profile(u32 n, const GpStats* gs, const GxRsxStats* rs)
     last_hits = ps3_prof.list_hits;
     last_builds = ps3_prof.list_builds;
     last_alphas = ps3_prof.alphas;
+    last_known = ps3_prof.setups_known;
+    last_kept = ps3_prof.setups_kept;
     last_runs = ps3_prof.list_runs;
     last_evictions = ps3_prof.list_evictions;
     last_now = now;

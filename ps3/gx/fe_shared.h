@@ -13,6 +13,9 @@
 // draws (ps3_gx_veil, ps3_gx_glow).
 // Only from the reader, before a list, with a word: whether the list is solid is to go to fe_tell with that word.
 #define OP_PS3_ASK 0x76
+// Only from the reader, before a list, with two words: a hash of the registers that say how it is drawn, but for the matrices,
+// the lights and the TEV's colours (fespu.c, setup_word). Equal words, equal registers.
+#define OP_PS3_SETUP 0x75
 // ps3_gx_scene_end
 #define OP_PS3_SCENE_END 0x77
 // ps3_gx_wipe

@@ -245,6 +245,58 @@ static inline void set_bit(uint32_t* map, uint32_t i)
     map[i >> 5] |= 0x80000000u >> (i & 31);
 }
 
+// A hash of the registers as the GP thread has them: the sum of one number for each register's value, so that a write costs the same
+// whatever the others hold. 0 for what does not say how a draw is set up (backend.c, draw_setup).
+static uint64_t setup_sum;
+
+static uint64_t setup_word(uint32_t i, uint32_t v)
+{
+    uint32_t a = (v ^ i * 0x9E3779B9u) * 0x85EBCA6Bu, b = (v + i * 0x27D4EB2Fu) * 0x165667B1u;
+
+    a = (a ^ a >> 13) * 0xC2B2AE35u;
+    b = (b ^ b >> 15) * 0xCC9E2D51u;
+    return (uint64_t) (a ^ a >> 16) << 32 | (b ^ b >> 14);
+}
+
+// The register classes of gp.c (bp_class): TEV, raster state, textures. Without the sizes of lines and points and the indirect
+// matrices: a draw that reads those has no use for the hash. And without the TEV's own colours (256 on), which the game fades and
+// moves in every picture: the GP thread reads those.
+static inline uint32_t setup_bp(uint32_t i)
+{
+    static const uint32_t counts[8] = { 0x8000FFFF, 0xC0FF0000, 0xF0000040, 0, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x0003FFFC };
+
+    return i < 256 && ((counts[i >> 5] << (i & 31)) >> 31) != 0;
+}
+
+// Of the CP: the vertex descriptor and formats. They choose the vertex program's inputs.
+static inline uint32_t setup_cp(uint32_t i)
+{
+    return i - CP_VCD_LO < 0x50;
+}
+
+// Of the XF's registers all but the matrix indices and the width and height of the view, which a camera changes in every picture:
+// gp.c's xf_gen, and the projection's depths, for the fog.
+static inline uint32_t setup_xf(uint32_t i)
+{
+    return i >= XF_MEM_SIZE && i - (XF_MEM_SIZE + 0x18) >= 2 && i - (XF_MEM_SIZE + 0x20) >= 4;
+}
+
+static void setup_start(void)
+{
+    uint32_t i;
+
+    setup_sum = 0;
+    for (i = 0; i < BP_SLOTS; i++) {
+        setup_sum += setup_bp(i) ? setup_word(i, bp_sent[i]) : 0;
+    }
+    for (i = 0; i < 256; i++) {
+        setup_sum += setup_cp(i) ? setup_word(0x400 + i, cp_sent[i]) : 0;
+    }
+    for (i = XF_MEM_SIZE; i < XF_WORDS; i++) {
+        setup_sum += setup_xf(i) ? setup_word(0x800 + i, xf_sent[i]) : 0;
+    }
+}
+
 static void send_cp(void)
 {
     uint32_t w;
@@ -259,6 +311,9 @@ static void send_cp(void)
             bits &= ~(0x80000000u >> b);
             if (cp_sent[i] != v) {
                 put8((uint64_t) (OP_LOAD_CP << 8 | i) << 48 | (uint64_t) v << 16, 6);
+                if (setup_cp(i)) {
+                    setup_sum += setup_word(0x400 + i, v) - setup_word(0x400 + i, cp_sent[i]);
+                }
                 cp_sent[i] = v;
                 spu.kept++;
             }
@@ -273,6 +328,15 @@ static void send_xf_run(uint32_t first, uint32_t n)
 
     put8((uint64_t) OP_LOAD_XF << 56 | (uint64_t) count << 40 | (uint64_t) addr << 24, 5);
     put(&xf_want[first], 4 * n);
+    if (first >= XF_MEM_SIZE) {
+        uint32_t i;
+
+        for (i = first; i < first + n; i++) {
+            if (setup_xf(i) && xf_want[i] != xf_sent[i]) {
+                setup_sum += setup_word(0x800 + i, xf_want[i]) - setup_word(0x800 + i, xf_sent[i]);
+            }
+        }
+    }
     memcpy(&xf_sent[first], &xf_want[first], 4 * n);
     spu.kept++;
 }
@@ -334,6 +398,9 @@ static void send_bp(void)
             bits &= ~(0x80000000u >> b);
             if (bp_want[i] != bp_sent[i]) {
                 send_bp_value(i < 256 ? i : BP_TEV_REGISTER + (i & 7), bp_want[i]);
+                if (setup_bp(i)) {
+                    setup_sum += setup_word(i, bp_want[i]) - setup_word(i, bp_sent[i]);
+                }
                 bp_sent[i] = bp_want[i];
             }
         }
@@ -393,6 +460,12 @@ static void put_list(const uint8_t* command, uint32_t ask)
         uint8_t c[5] = { OP_PS3_ASK, ask >> 24, ask >> 16, ask >> 8, ask };
 
         put(c, 5);
+    }
+    {
+        const uint64_t sum = setup_sum != 0 ? setup_sum : 1;
+
+        put8((uint64_t) OP_PS3_SETUP << 56 | sum >> 8, 8);
+        put8(sum << 56, 1);
     }
     put(command, 9);
 }
@@ -751,6 +824,7 @@ static void turn(Src* s)
         memcpy(xf_want, given.xf, sizeof(xf_want));
         memcpy(xf_sent, given.xf, sizeof(xf_sent));
         bp_mask = given.bp_mask;
+        setup_start();
         vtx_known = format_known = view_known = 0;
         copy_open = 0;
         s->pos = s->start = s->end = ppu.in_head;
