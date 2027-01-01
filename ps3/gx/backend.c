@@ -151,31 +151,6 @@ static struct {
 #define VEIL_HEIGHT ((EFB_MAX_HEIGHT + 3) / 4)
 #define VEIL_PITCH 2048
 static FpEntry plain; // the texel as it is
-// The sky (ps3_gx_sky). Its lists are kept with the registers they came with, and drawn before the first draw that needs what
-// is behind it. By then most of the picture is solid, and the sky gets only the pixels that nothing covers: its depths are pressed
-// together at the far plane, behind all else and still in their own order.
-#define SKY_LISTS 8
-#define SKY_THIN 16.0f
-static struct {
-    bool open;     // its draws come now
-    bool under;    // something solid came since
-    bool drawing;
-    u32 n;
-    struct {
-        u32 paddr, size;
-        const u8* list;
-        GpState s;
-    } at[SKY_LISTS];
-} sky;
-static void sky_draw(void);
-
-// Before a draw, or whatever else the sky cannot wait for.
-static void sky_due(void)
-{
-    if (sky.n != 0 && !sky.drawing) {
-        sky_draw();
-    }
-}
 // Copies made since the last barrier: the first draw that reads one waits for them.
 static bool copies_unread;
 // What the EFB may hold besides efb_base, the colour it was last cleared to: left, top, right, bottom.
@@ -246,12 +221,6 @@ static struct {
     u8 across, down;
     u32 pictures, left; // for the log
 } bare;
-
-// Drawn where it is as near as what is there, or nearer.
-static bool sky_can_wait(const GpState* s)
-{
-    return (s->bp[0x40] & 15) == 7 && !veil.on && !bare.on;
-}
 static void bare_enter(void);
 static void bare_leave(void);
 
@@ -2074,10 +2043,6 @@ static bool apply_state(const GpState* s)
         offset[1] = (u2f(x[0x1E]) - (float) oy) * efb->y - 1.0f / 12.0f;
         offset[2] = (u2f(x[0x1F]) - (memo.vp_olddepth ? u2f(x[0x1C]) : 0.0f)) / 16777215.0f;
         offset[3] = 0.0f;
-        if (sky.drawing) {
-            scale[2] /= SKY_THIN;
-            offset[2] = 1.0f - (1.0f - offset[2]) / SKY_THIN;
-        }
         if (veil.on) {
             for (i = 0; i < 2; i++) {
                 scale[i] /= (float) veil.step;
@@ -4264,12 +4229,11 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
 // without depths, then in front of it with depths. With four samples that is up to 4 ms of the RSX's time. The first is left out
 // where the picture before had the second, a draw of as many vertices, and that has twice its light (DST_TWICE) if one was.
 #define RIPPLES 8
-typedef struct Ripples {
+static struct {
     u16 count[2][RIPPLES]; // vertices of the second draws, in the picture before and in this one
     u16 out[RIPPLES]; // and of the first ones left out in this one
     u32 n[2], nout, frame;
-} Ripples;
-static Ripples ripples;
+} ripples;
 enum { CALM_NO, CALM_OUT, CALM_TWICE };
 
 static int calm(u32 count)
@@ -4639,23 +4603,9 @@ static void cut_setup(const GpState* s, const VtxLayout* l)
     }
 }
 
-// After draw_setup. Whether the sky can wait on: the draw covers what it is drawn over, where it is nearer, and leaves its depth.
-static bool sky_under(void)
-{
-    const bool solid = !memo.blend_on || memo.blend_off || (memo.dst_mode == DST_TWO_PASSES && memo.dst_one && memo.blend_over);
-
-    if (!solid || !memo.color_write || !memo.depth_test || !memo.depth_write || veil.on || bare.on ||
-        (memo.depth_func != DEV_FUNC_NEVER + 1 && memo.depth_func != DEV_FUNC_NEVER + 3)) {
-        return false;
-    }
-    sky.under = true;
-    return true;
-}
-
 static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
 {
     const VtxLayout* l;
-    Ripples was;
     u32 family = prim_family(prim), nidx = list_index_count(prim, count);
     uint64_t t0 = draw_timed(), t = t0;
 
@@ -4684,13 +4634,7 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
     }
     batch_flush();
     draw_col_one = 0;
-    was = ripples;
     l = draw_setup(s, prim, vat, count, &t);
-    if (sky.n != 0 && l != NULL && !sky_under()) {
-        sky_due();
-        ripples = was;
-        l = draw_setup(s, prim, vat, count, &t);
-    }
     if (l == NULL) {
         not_drawn(1);
         return;
@@ -5583,35 +5527,11 @@ static bool layer_waits(const VcEntry* e, u32 at)
     return false;
 }
 
-// Whether layer_waits keeps this list for later, by the picture before.
-static bool layer_expected(const GpState* s, const VcEntry* e)
-{
-    const int last = waiting.frame == gx_frame ? 0 : 1;
-    u32 i;
-
-    if (s->bp[0x40] & 16) {
-        return false;
-    }
-    for (i = 0; i < 8; i++) {
-        if (waiting.never[i] == e) {
-            return false;
-        }
-    }
-    for (i = 0; i < waiting.nsecond[last]; i++) {
-        if (waiting.second[last][i] == e) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draws, u32* vertices)
 {
     const VtxLayout* l;
     VcEntry* e;
     uint64_t t0, t;
-    Ripples was;
-    bool under;
 
     if (vc_mem == NULL || (ps3_diag.gx_ab & (1 | 1024))) {
         return false;
@@ -5621,24 +5541,6 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     if (e != NULL && !vc_current(e)) {
         vc_drop(e);
         e = NULL;
-    }
-    // Layers that come next and leave no depth are as the sky: whatever solid is drawn later covers them.
-    if (sky.open || (sky.n != 0 && !sky.drawing && !sky.under && !(s->bp[0x40] & 16) && sky_can_wait(s) && !(e != NULL && layer_expected(s, e)))) {
-        if (e != NULL && e->cached && sky.n < SKY_LISTS && sky_can_wait(s)) {
-            sky.at[sky.n].paddr = paddr;
-            sky.at[sky.n].size = size;
-            sky.at[sky.n].list = list;
-            sky.at[sky.n++].s = *s;
-            if (gp_list_ask != 0) {
-                fe_tell(gp_list_ask, false);
-            }
-            return true;
-        }
-        // Not known yet: this sky is drawn now.
-        sky.open = false;
-        batch_flush();
-        sky_due();
-        return call_list(s, paddr, list, size, draws, vertices);
     }
     if (e == NULL) {
         // A heap eviction may wait for the RSX: the open batch goes first.
@@ -5664,19 +5566,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     // The lookup and any conversion count as vertex work.
     draw_lap_vtx(PROF_VTX_FIND, &t);
     draw_col_one = e->col_one;
-    was = ripples;
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
-    under = sky.n == 0 || l == NULL || sky_under();
-    if (!under && !layer_expected(s, e)) {
-        ripples = was;
-        stats.draws -= e->ndraws;
-        stats.vertices -= e->nverts;
-        *draws -= e->ndraws;
-        *vertices -= e->nverts;
-        sky_due();
-        // It may have changed the cache.
-        return call_list(s, paddr, list, size, draws, vertices);
-    }
     watch_draw(s, e, l != NULL);
     if (gp_list_ask != 0) {
         fe_tell(gp_list_ask, l != NULL && (!memo.blend_on || memo.blend_off ||
@@ -5703,43 +5593,12 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
         e->frame = frame;
         return true;
     }
-    if (!under) {
-        // layer_expected was wrong. Not seen; without this the sky would lie over the layer.
-        sky_due();
-        draw_setup(s, e->prim, e->vat, e->nverts, &t);
-        bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
-    }
     issue(true, e->family, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL, e->nidx);
     e->frame = frame;
     after_rsx_draw(true);
     draw_lap(PROF_DRAW_VTX, &t);
     ps3_prof.ticks[PROF_DRAW] += (t - t0) * DRAW_SAMPLE;
     return true;
-}
-
-// The batch is closed.
-static void sky_draw(void)
-{
-    const u32 n = sky.n, ask = gp_list_ask;
-    const bool unseen = gp_list_unseen;
-    u32 i, draws = 0, vertices = 0;
-
-    sky.n = 0;
-    sky.under = false;
-    sky.drawing = true;
-    gp_list_ask = 0;
-    gp_list_unseen = false;
-    memo.state_ok = false;
-    for (i = 0; i < n; i++) {
-        // Which constants differ is known only from one draw to the next one in the stream.
-        vc_valid = false;
-        call_list(&sky.at[i].s, sky.at[i].paddr, sky.at[i].list, sky.at[i].size, &draws, &vertices);
-    }
-    vc_valid = false;
-    memo.state_ok = false;
-    gp_list_ask = ask;
-    gp_list_unseen = unseen;
-    sky.drawing = false;
 }
 
 // EFB copies
@@ -6176,7 +6035,6 @@ static void scene_end(GpState* s)
 
     (void) s;
     batch_flush();
-    sky_due();
     if (!(ways & GX_RSX_SMOOTH)) {
         dev_smooth_end();
     }
@@ -6676,7 +6534,6 @@ static void wipe(GpState* s, u32 argb)
     int off[2], box[4], i;
 
     batch_flush();
-    sky_due();
     scissor_offset(s, &off[0], &off[1]);
     for (i = 0; i < 4; i++) {
         const u32 corner = s->bp[0x20 + i / 2];
@@ -6738,7 +6595,6 @@ static void efb_copy(GpState* s)
         return;
     }
     batch_flush();
-    sky_due();
     stats.efb_copies++;
     if (trace_left != 0) {
         trace_left--;
@@ -6921,10 +6777,6 @@ static void tlut_load(GpState* s)
     if (src == NULL || off >= sizeof(tmem_tlut)) {
         return;
     }
-    if (sky.n != 0) {
-        batch_flush();
-        sky_due();
-    }
     if (off + bytes > sizeof(tmem_tlut)) {
         bytes = sizeof(tmem_tlut) - off;
     }
@@ -6946,7 +6798,6 @@ static void mem_changed(GpState* s, u32 addr, u32 size)
 
     (void) s;
     batch_flush();
-    sky_due();
     for (i = 0; i < tex_top; i++) {
         TexEntry* e = &tex_cache[i];
 
@@ -7030,18 +6881,12 @@ static void veil_lay(const int box[4], u16 src, u32 func, float z)
     }
 }
 
-static void veil_set(GpState* s, u32 what)
+static void veil_set(GpState* s, bool on)
 {
     const int all[4] = { 0, 0, efb->width, efb->height };
-    const bool on = what == GP_VEIL_ON;
 
     (void) s;
     batch_flush();
-    if (what == GP_SKY_ON || what == GP_SKY_OFF) {
-        sky.open = what == GP_SKY_ON && !veil.on;
-        return;
-    }
-    sky_due();
     if (on == veil.on || (on && (veil.to.color_pitch == 0 || !(ways & GX_RSX_VEILS)))) {
         return;
     }
@@ -7103,7 +6948,6 @@ static void glow_step(GpState* s, u32 step, const float bounds[6])
     int box[4], i;
 
     batch_flush();
-    sky_due();
     glow.drop = false;
     if (step == GLOW_JOIN) {
         glow.joined = glow_joins(s, bounds);
@@ -7145,7 +6989,6 @@ static void finish(GpState* s)
 
     (void) s;
     batch_flush();
-    sky_due();
     // The game may write to its lists again.
     list_drain();
     if (trace_left != 0) {

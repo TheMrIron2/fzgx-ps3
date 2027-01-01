@@ -50,8 +50,6 @@ typedef struct GpState {
     bool xf_mem_any;
 } GpState;
 
-enum { GP_VEIL_OFF, GP_VEIL_ON, GP_SKY_OFF, GP_SKY_ON };
-
 typedef struct GpBackend {
     // data holds count vertices of gp_vertex_size(s, vat) bytes each, as the FIFO or display list had them.
     void (*draw)(GpState* s, int prim, int vat, u32 count, const u8* data);
@@ -71,8 +69,8 @@ typedef struct GpBackend {
     bool (*call_list)(GpState* s, u32 paddr, const u8* list, u32 size, u32* draws, u32* vertices);
     // After the last finish, before the program ends. May be NULL.
     void (*stop)(void);
-    // ps3_gx_veil and ps3_gx_sky: one of GP_VEIL_OFF and the others. May be NULL.
-    void (*veil)(GpState* s, u32 what);
+    // The draws from here on, up to the call with false, are one veil (ps3_gx_veil). May be NULL.
+    void (*veil)(GpState* s, bool on);
     // ps3_gx_glow. May be NULL.
     void (*glow)(GpState* s, u32 step, const float bounds[6]);
     // ps3_gx_wipe.
@@ -106,9 +104,6 @@ void gp_post_mem_changed(const void* p, u32 size);
 // depth, and each blends as 1 - (1 - picture) * (1 - draw), so their order does not count: Sand Ocean's clouds of dust.
 // Their textures are far larger on the screen than in memory, so the backend may join them at a smaller size first.
 void ps3_gx_veil(int on);
-// The game thread only, not in a display list. What is drawn between the two calls is behind all else in the picture, and comes
-// first in it. The backend may draw it later, and only where nothing solid came over it.
-void ps3_gx_sky(int on);
 // The game thread only, not in a display list: a rectangle of one colour at the far plane over the whole viewport, as far as
 // the scissor goes, written as the colour and depth modes say but whatever the depth test. Without a draw.
 void ps3_gx_wipe(u32 argb);

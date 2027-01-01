@@ -1901,7 +1901,6 @@ extern s32 fn_1_15578(void *, fn_1_11544_LiveCamVec *, void *, void *, u32, void
  * shown, the second over the first: the same dome twice. It is drawn first here, once, and the first sky's dome only where
  * it is nearer. The rest of the two skies, which blends, is drawn as before. */
 extern u32 ps3_av_skip;
-extern void ps3_gx_sky(int on); /* ps3/gx/gp.h */
 #define SKY_DOME 2 /* the bit of the dome's material */
 
 static void *sky_under(const fn_1_9AF80_Obj *obj, u32 mask) {
@@ -2225,11 +2224,6 @@ void fn_1_9BBE4(void *arg0, u32 arg1, u32 arg2, Fn183D28Vec3 *arg3) {
                     ps3_av_skip = SKY_DOME;
                     under_drawn = FALSE;
                 }
-                if (v15 <= 1 && ps3_av_skip == 0 && arg3 == 0 && lbl_1_data_2A7E0.unk_0 == 4) {
-                    ps3_gx_sky(TRUE);
-                    fn_1_556B8((void *)v31);
-                    ps3_gx_sky(FALSE);
-                } else
 #endif
                 fn_1_556B8((void *)v31);
 #ifdef TARGET_PS3

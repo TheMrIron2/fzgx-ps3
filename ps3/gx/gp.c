@@ -692,7 +692,7 @@ static bool run_command(Src* s, bool in_list)
         }
         if (backend->veil != NULL) {
             ps3_diag_at.gp_site = "veil";
-            backend->veil(&state, p[0]);
+            backend->veil(&state, p[0] != 0);
         }
         break;
     case OP_PS3_GLOW:
@@ -843,13 +843,7 @@ void ps3_gx_wipe(u32 argb)
 void ps3_gx_veil(int on)
 {
     __GXPipe_u8(OP_PS3_VEIL);
-    __GXPipe_u8(on ? GP_VEIL_ON : GP_VEIL_OFF);
-}
-
-void ps3_gx_sky(int on)
-{
-    __GXPipe_u8(OP_PS3_VEIL);
-    __GXPipe_u8(on ? GP_SKY_ON : GP_SKY_OFF);
+    __GXPipe_u8((u8) on);
 }
 
 void ps3_gx_glow(int step, const f32* bounds)
