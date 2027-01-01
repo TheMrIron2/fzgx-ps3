@@ -399,7 +399,9 @@ int xf_gen(const XfKey* key, VpProg* p)
             // The other parts of this output are clip distances.
             vp_op(p, VOP_MAD, T_COL0, 3, false, vp_t(T_CLIP, "wwww"), vp_c(C_TEV + 8, "xzxz"), vp_c(C_TEV + 8, "ywyw"));
             vp_op(p, VOP_RCP, T_COL0, 2, false, vp_t(T_COL0, "y"), z, z);
-            vp_op(p, VOP_MUL, VP_OUT(VO_FOGC), 1, false, vp_t(T_COL0, "xxxx"), vp_t(T_COL0, "yyyy"), z);
+            vp_op(p, VOP_MUL, T_COL0, 1, false, vp_t(T_COL0, "xxxx"), vp_t(T_COL0, "yyyy"), z);
+            // The unit would mirror the squared curve below 0.
+            vp_op(p, VOP_MAX, VP_OUT(VO_FOGC), 1, false, vp_t(T_COL0, "xxxx"), zero(), z);
         } else if ((key->tev_consts & XF_FOG_RATIO) && i == 8) {
             vp_op(p, VOP_MAD, VP_OUT(VO_TC0 + slot), 0xF, false, vp_t(T_CLIP, "wwww"), vp_c(C_TEV + 8, "xzxz"),
                   vp_c(C_TEV + 8, "ywyw"));
@@ -875,6 +877,7 @@ void xf_ref(const XfKey* key, const float c[C_COUNT][4], const XfIn* in, XfOut* 
     for (i = 0, slot = key->tev_first; i < XF_TEV_CONSTS; i++) {
         if (i == 8 && (key->tev_consts & XF_FOG_UNIT)) {
             out->fog = (out->pos[3] * c[C_TEV + 8][0] + c[C_TEV + 8][1]) / (out->pos[3] * c[C_TEV + 8][2] + c[C_TEV + 8][3]);
+            out->fog = out->fog > 0.0f ? out->fog : 0.0f;
         } else if ((key->tev_consts >> i) & 1) {
             memcpy(out->tc[slot], c[C_TEV + i], sizeof(float) * 4);
             if ((key->tev_consts & XF_FOG_RATIO) && i == 8) {

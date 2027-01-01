@@ -1068,8 +1068,8 @@ static void fog_xf(const GpState* s, u32 x[FOG_XF])
 // FOG_UNIT: the vertex program divides too, and the RSX's fog unit makes the curve of it (dev_fog), so the pixel only mixes the
 // colours. The registers mean k = 0, which makes the divisor the same everywhere, but they hold it rounded to 24 bits: with the
 // game's far plane at 90000 it grows from 1 to 4. Between two vertices the quotient is then not quite a line; it bends so little
-// that no triangle of the game shows it. The unit takes what is below 0 as 0, but for the squared curve, which it would mirror:
-// that one only where no pixel can be below.
+// that no triangle of the game shows it. The unit takes what is below 0 as 0, but for the squared curve, which it would mirror. So
+// the vertex program stops at 0: where a triangle crosses the fog's start, the fog begins a little nearer.
 static u8 fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
 {
     float param[4], color[4];
@@ -1098,9 +1098,8 @@ static u8 fog_ratio_of(const GpState* s, const u32 x[FOG_XF], float r[4])
     switch ((s->bp[0xF1] >> 21) & 7) {
     case FOG_LINEAR:
     case FOG_EXP:
-        return r[2] >= 0.0f ? FOG_UNIT : FOG_RATIO;
     case FOG_EXP2:
-        return r[0] >= 0.0f && r[1] >= 0.0f && r[2] >= 0.0f ? FOG_UNIT : FOG_RATIO;
+        return r[2] >= 0.0f ? FOG_UNIT : FOG_RATIO;
     default:
         return FOG_RATIO;
     }
