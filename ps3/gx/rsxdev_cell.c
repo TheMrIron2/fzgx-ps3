@@ -599,14 +599,24 @@ void* dev_texture_alloc(u32 size, u32* offset)
     u32 at;
 
     if (!tried) {
-        void* mem = memalign(1 << 20, DEV_TEXTURE_POOL);
-        s32 r = mem != NULL ? gcmMapMainMemory(mem, DEV_TEXTURE_POOL, &texture_pool_off) : -1;
+        // The files that stay in memory may have left less: then what there is, but for some that others may want.
+        const u32 mb = ps3_sys_free_mb(), spare = 8;
+        u32 size = mb > spare ? (mb - spare) << 20 : 0;
+        void* mem = NULL;
+        s32 r = -1;
 
         tried = true;
-        ps3_log("rsxdev: %u MB of main memory for textures at %p, IO offset %08x (%d)\n", DEV_TEXTURE_POOL >> 20, mem,
-                texture_pool_off, r);
+        size = size < DEV_TEXTURE_POOL ? size : DEV_TEXTURE_POOL;
+        // memalign takes up to its alignment more.
+        for (; size >= 4u << 20 && (mem = memalign(1 << 20, size)) == NULL; size -= 2u << 20) {
+        }
+        if (mem != NULL) {
+            r = gcmMapMainMemory(mem, size, &texture_pool_off);
+        }
+        ps3_log("rsxdev: %u MB of main memory for textures at %p, IO offset %08x (%d); %u MB were free\n",
+                mem != NULL ? size >> 20 : 0, mem, texture_pool_off, r, mb);
         if (r == 0) {
-            pool_init(&texture_pool, mem, DEV_TEXTURE_POOL);
+            pool_init(&texture_pool, mem, size);
         } else {
             free(mem);
         }

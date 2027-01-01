@@ -75,8 +75,8 @@ void dev_program_free(void* ptr);
 void dev_local_log(void);
 // The bytes of a block of dev_local_alloc or dev_local_alloc_top.
 uint32_t dev_local_size(const void* ptr);
-// Main memory that the RSX reads textures from, 128-byte aligned; its offset is for DevTexture with main. NULL when the
-// DEV_TEXTURE_POOL bytes, taken at the first call, are full or not to be had. The PPE writes it as any memory.
+// Main memory that the RSX reads textures from, 128-byte aligned; its offset is for DevTexture with main. NULL when it
+// is full: DEV_TEXTURE_POOL bytes, or as many as are free at the first call. The PPE writes it as any memory.
 #define DEV_TEXTURE_POOL (64u << 20)
 void* dev_texture_alloc(uint32_t size, uint32_t* offset);
 void dev_texture_free(void* ptr);
