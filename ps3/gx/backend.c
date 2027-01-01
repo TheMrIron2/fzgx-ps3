@@ -3080,6 +3080,15 @@ static TexEntry* tex_lookup(const GpState* s, int unit, const u32* regs, DevText
 #define LEAN_FREE 12300
 #define LEAN_CALM 60 // pictures in a row with that much time
 static u32 lean;
+// The game's word that the load is about to rise: a player is over the finish line, and the camera turns to all that follows. In
+// Fire Field: Cylinder Knot pictures were late from some 18 after that to 47. So the jets and the levels give way at once.
+#define RUSH 60 // pictures
+static volatile u32 rushes;
+static u32 rush;
+void gx_rsx_rush(void)
+{
+    rushes++;
+}
 
 static bool seen_through(const GpState* s);
 
@@ -3095,7 +3104,7 @@ static void lean_step(u32 us)
 
     if (!multi.adapt || multi.samples != 2) {
         lean = calm = 0;
-    } else if (us > LEAN_BUSY) {
+    } else if (us > LEAN_BUSY || rush != 0) {
         lean += lean < LEAN_MOST;
         calm = 0;
     } else if (us != 0) {
@@ -6261,6 +6270,7 @@ static bool multi_ready(void)
 // Between two pictures: a new size or other ways, with an EFB as gx_rsx_init leaves it.
 static void efb_change(void)
 {
+    static u32 rushes_seen;
     unsigned w = ways_wanted;
     const bool resized = efb != efb_wanted;
     const u32 us = load_new();
@@ -6268,6 +6278,14 @@ static void efb_change(void)
     const u32 samples = !(w & GX_RSX_MULTI) ? 1 : adapt && multi.adapt && !resized ? multi_adapt(us) : (w & GX_RSX_MULTI4) ? 4 : 2;
     const bool multi_new = samples != multi.samples || (resized && samples > 1) || adapt != multi.adapt;
 
+    rush -= rush != 0;
+    if (rushes_seen != rushes) {
+        rushes_seen = rushes;
+        if (multi.adapt && efb->width == 1920) {
+            rush = RUSH;
+            jets_halve();
+        }
+    }
     jets_step(us, multi.samples, efb->width * efb_line(448) / 1000);
     lean_step(us);
     if (aniso != aniso_wanted) {

@@ -5502,6 +5502,13 @@ static void game_goal_slot(struct Racer *racer)
         u8 mask = 1 << slot;
         if (!(lbl_1_bss_26B1E & mask)) {
             lbl_1_bss_26B1E |= mask;
+#ifdef TARGET_PS3
+            {
+                extern void gx_rsx_rush(void); /* ps3/gx/backend.c */
+
+                gx_rsx_rush();
+            }
+#endif
             game_keep_goal_record(racer);
             if (lbl_1_bss_3C30.unk_5 == 5) {
                 lbl_1_bss_50EC[racer->unk_475] = 180;
