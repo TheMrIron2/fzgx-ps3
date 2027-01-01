@@ -53,9 +53,10 @@ either since 2026-12-31: `ps3/Makefile` uses a plugin, and `docker/ps3` has the 
   `-DGP_FIFO_START=0xFF000000ull` makes a build of the game that passes 4 GB within a minute.
 - With 4-byte pointers GCC 13.2 has no way of its own to load a variable's address into one ("unrecognizable insn"); the plugin
   loads all 8 bytes and keeps the low ones. `-Os` still needs entry 12.
-- Known fault of `-mptr32`, for the record only: every AltiVec load or store by address but `vec_ld` and `vec_st` (`vec_lvsl`, `vec_lde`,
-  `vec_ste`, `vec_dst`, `vec_lvlx` and others) stops the compiler, "in copy_to_mode_reg, at explow.cc:657". Tested 2026-12-30. `ps3/os/copy.c`
-  uses only the two that work, with any GCC.
+- A fault of 4-byte pointers, with `-mptr32` and with the plugin alike: every AltiVec load or store by address but `vec_ld` and `vec_st` (`vec_lvsl`, `vec_lde`,
+  `vec_ste`, `vec_dst`, `vec_lvlx` and others) stops the compiler, "in copy_to_mode_reg, at explow.cc:657". Tested 2026-12-30, and with the plugin
+  2027-01-01. `ps3/os/copy.c` uses only the two that work. The others work as inline assembly with the address in a register. The
+  plugin could make these built-in functions' addresses 8 bytes; not done, as nothing needs it yet.
 
 ## How to submit the GCC patches
 
