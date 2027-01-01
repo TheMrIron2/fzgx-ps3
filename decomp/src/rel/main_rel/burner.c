@@ -882,9 +882,10 @@ static inline f32 fn_1_98F28_clamp(f32 v, f32 lo, f32 hi) {
 }
 
 #ifdef TARGET_PS3
-/* ps3/gx/jets.h: 0 while the RSX has time for all of a jet's sprites, 1 when half of them must do, and a fade in between. */
-extern f32 ps3_jets_thin(void);
-extern void ps3_jets_area(f32 screens);
+/* ps3/gx/jets.h, for a jet so far away: 0 while the RSX has time for all of its sprites, 1 when half of them must do, and a fade
+ * in between. */
+extern f32 ps3_jets_thin(f32 away);
+extern void ps3_jets_area(f32 screens, f32 away);
 extern void lbl_8006E1D8(void *, f32, f32, f32);
 
 #define JET_MOST 21
@@ -972,9 +973,13 @@ static s32 jet_thin(s32 n, fn_1_98F28_Sprite *list, f32 thin) {
 }
 
 static void jet_draw(s32 n, fn_1_98F28_Sprite *list) {
-    const f32 thin = ps3_jets_thin();
+    f32 at[3] = { 0.0f, 0.0f, 0.0f }, thin;
 
-    ps3_jets_area(jet_area(n, list));
+    if (n > 0) {
+        lbl_8006E1D8(at, list->pos.x, list->pos.y, list->pos.z);
+    }
+    thin = ps3_jets_thin(-at[2]);
+    ps3_jets_area(jet_area(n, list), -at[2]);
     if (thin <= 0.0f || n > JET_MOST) {
         bg_draw_sprite_list(n, list);
         return;
