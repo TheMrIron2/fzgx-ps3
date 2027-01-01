@@ -5772,8 +5772,8 @@ static void pass_quad(const DevTarget* dst, const DevTexture* src, float u0, flo
 
 // Draws the src rectangle (the RSX's pixels) of the EFB's colour, or of its depth buffer, into all of dst (dw x dh). Two
 // samples of a pixel are two texels side by side, four are 2x2: the middle of the pixel is between them, and the filter gives
-// their mean. The RSX reads the samples a quarter faster when the rectangle comes in bands: 2.39 ms and not 3.12 for a
-// 1920x1080 picture with four, alike from 16 lines a band to 64.
+// their mean. The RSX reads four samples a quarter faster when the rectangle comes in bands: 2.39 ms and not 3.12 for a
+// 1920x1080 picture, alike from 16 lines a band to 64. With two samples bands are slower, by 0.1 to 0.2 ms.
 #define BAND 32
 static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, const FpEntry* fp, bool linear,
                       bool depth)
@@ -5806,7 +5806,7 @@ static void copy_pass(const DevTarget* dst, u32 sx, u32 sy, u32 sw, u32 sh, cons
     }
     dev_blend(false, DEV_ONE, DEV_ZERO, DEV_EQ_ADD);
     pass_bands(dst, &t, left / efb->width, top / efb->height, (left + (float) sw) / efb->width,
-               (top + (float) sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f, multi.on ? BAND : dst->height);
+               (top + (float) sh) / efb->height, fp, 0, 0, dst->width, dst->height, 7, 0.5f, multi.samples == 4 ? BAND : dst->height);
     efb_bound = false;
     copies_unread = true;
 }
@@ -6152,10 +6152,9 @@ static u32 load_ahead(u32 us)
 static u32 multi_adapt(u32 us)
 {
     static u32 calm, changes, low_pictures, pictures, scenes_seen;
-    // The mean of four samples and of two, us: by the pixels of the picture. Bands took 700 off the first. Theirs of two is not
-    // measured: 300 of the 700 are kept here for it.
+    // The mean of four samples and of two, us: by the pixels of the picture.
     const u32 kpixels = efb->width * efb_line(448) / 1000;
-    const u32 mean4 = 3700 * kpixels / 2073, mean2 = 1900 * kpixels / 2073;
+    const u32 mean4 = 3450 * kpixels / 2073, mean2 = 1900 * kpixels / 2073;
     u32 four;
 
     pictures++;
