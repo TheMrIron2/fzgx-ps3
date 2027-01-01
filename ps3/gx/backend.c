@@ -558,6 +558,7 @@ enum { DST_OFF, DST_ONE_PASS, DST_BLENDED, DST_TWO_PASSES };
 #define DST_FAINT (1u << 26) // the same for a colour that is nearly 0
 #define FAINT 4
 #define DST_TWICE (1u << 27)
+#define DST_OVER (1u << 25) // the alpha of the draw over itself: 1 - (1 - a)^2 (layer_over)
 #define DST_OWN (1u << 28)
 
 // The programs of the constant destination alpha by the program they stand in for.
@@ -601,6 +602,7 @@ static struct {
     int dst_mode;
     u32 dst_word;
     const FpEntry* dst_f;
+    const FpEntry* main_f; // f, or its form for layer_over
     AlphaTest alpha;
     bool depth_test, color_write;
     // For DST_TWO_PASSES: whether the program's alpha is 1 at every pixel, so one pass will do (issue), or whether one
@@ -1773,6 +1775,19 @@ static const FpEntry* dst_program(const FpEntry* f, u32 word, bool first)
     if (word & DST_TWICE) {
         // TS_1 to TS_2, TS_2 to TS_4.
         cfg.st[cfg.nstages - 1].col.scale++;
+    }
+    if (word & DST_OVER) {
+        // One more stage: the colour stays, the alpha is (1 - a) * a + a.
+        TevStage* st = &cfg.st[cfg.nstages++];
+
+        memset(st, 0, sizeof(*st));
+        st->tex = -1;
+        st->ras = RAS_ZERO;
+        st->col.a = st->col.b = st->col.c = CC_ZERO;
+        st->col.d = CC_CPREV;
+        st->alp.a = st->alp.c = st->alp.d = CA_APREV;
+        st->alp.b = CA_ZERO;
+        st->col.clamp = st->alp.clamp = 1;
     }
     cfg.dst_func = (u8) func;
     cfg.dst_ref = (u8) (word >> 16);
@@ -3489,7 +3504,7 @@ static void issue(bool indexed, u32 prim, u32 at, u32 count)
         dev_color_mask(false, true);
         send(indexed, prim, at, count);
         stats.dst_alpha_draws++;
-        use_fp(memo.f);
+        use_fp(memo.main_f);
         dev_alpha_test(memo.alpha.on, memo.alpha.func, memo.alpha.ref);
         dev_depth(memo.depth_test, memo.depth_func, memo.depth_write);
         dev_blend(true, memo.blend_src, memo.blend_dst, memo.blend_eq);
@@ -4296,6 +4311,9 @@ static inline void draw_lap_vtx(int part, uint64_t* t)
     ps3_prof.ticks[part] += (*t - began) * DRAW_SAMPLE;
 }
 
+// The list being drawn is one over itself (layer_waits): this draw stands for both.
+static bool layer_over;
+
 static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
 {
     VtxLayout* l;
@@ -4305,8 +4323,8 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     bool some;
     int still;
     u32 numtexgens = s->xf_regs[0x3F] & 0xF, stamp, tex_ab, tco;
-    bool tev_hit, tex_hit, reused = true, nospec, olddepth, soft;
-    int i;
+    bool tev_hit, tex_hit, reused = true, nospec, olddepth, soft, wet;
+    int i, most;
 
     draw_ab = ps3_diag.gx_ab;
     draw_hidden = false;
@@ -4401,7 +4419,10 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     // Layers that only add light, as Fire Field's falls of lava: soft, often many deep and seen from the side, where 16X
     // costs the RSX the most and shows the least.
     soft = aniso > SOFT_ANISO && (adds_light(s) || (multi.adapt && multi.samples == 2 && seen_through(s)));
-    tex_ab |= (soft ? 1u << 31 : 0) | lean_for(s) << 24;
+    // And water: all its textures get the game's own, as the bent ones do. It is large and seen from the side.
+    wet = memo.nind != 0 && (s->bp[0x41] & 1) && aniso > 1;
+    most = wet ? 1 : soft ? SOFT_ANISO : 16;
+    tex_ab |= (soft ? 1u << 31 : 0) | (wet ? 1u << 30 : 0) | lean_for(s) << 24;
     tex_hit = memo.tex_ok && textures_bound && memo.tex_stamp == stamp && memo.tex_tluts == tlut_loads &&
               memo.tex_ab == tex_ab && (memo.tex_gen == s->tex_gen || tex_regs_same(s));
 #ifdef GX_TCACHE_CHECK
@@ -4412,7 +4433,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 binds = tex_binds;
 
         memcpy(was, bound, sizeof(was));
-        bind_textures(s, f->units, f->bent, soft ? SOFT_ANISO : 16);
+        bind_textures(s, f->units, f->bent, most);
         memo.tex_used = f->units;
         if (tex_hit && (tex_binds != binds || memcmp(was, bound, sizeof(was)) != 0) && errors++ < 20) {
             ps3_log("tcache check: kept bindings %u changed\n", kept);
@@ -4427,7 +4448,7 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
         u32 left;
 
 #ifndef GX_TCACHE_CHECK
-        bind_textures(s, f->units, f->bent, soft ? SOFT_ANISO : 16);
+        bind_textures(s, f->units, f->bent, most);
         memo.tex_used = f->units;
 #endif
         memo.tex_opaque = 0;
@@ -4444,6 +4465,26 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     memo.tex_gen = s->tex_gen;
     draw_lap(PROF_DRAW_TEX, t);
     use_vp(v);
+    if (layer_over) {
+        const TevStage* st = &f->cfg.st[f->cfg.nstages - 1];
+        const FpEntry* over = NULL;
+
+        if (memo.nind != 0 && f->cfg.nstages < 16 && st->col.dest == 0 && st->alp.dest == 0 && !memo.alpha.on) {
+            over = dst_program(f, DST_OWN | 7 << 8 | DST_OVER, false);
+            if (memo.f == NULL) {
+                // The program cache started again.
+                tev_setup(s, numtexgens, tco);
+                f = memo.f;
+                over = NULL;
+                if (f == NULL) {
+                    return NULL;
+                }
+            }
+        }
+        layer_over = over != NULL;
+        f = over != NULL ? over : f;
+    }
+    memo.main_f = f;
     memo.dst_f = f;
     memo.dst_one = memo.dst_mode == DST_TWO_PASSES && program_alpha_one(s, f);
     draw_lap_vtx(PROF_VTX_ALPHA, t);
@@ -4634,6 +4675,7 @@ static void draw(GpState* s, int prim, int vat, u32 count, const u8* data)
     }
     batch_flush();
     draw_col_one = 0;
+    layer_over = false;
     l = draw_setup(s, prim, vat, count, &t);
     if (l == NULL) {
         not_drawn(1);
@@ -5456,6 +5498,22 @@ static bool same_program(const FpEntry* a, const FpEntry* b)
     return a == b || (a->units == b->units && a->words == b->words && a->sum == b->sum);
 }
 
+// Before draw_setup: whether this is a second layer whose first one waits. Both blend by their alpha, which is that of the
+// vertices, and have nearly the same colour: the game moved and lit the second anew. So one draw with the alpha of both does.
+// At Big Blue: Ordeal that is 0.8, which twice is 0.96: the first layer is a sixth of what one sees.
+static bool layer_stands(const GpState* s, const VcEntry* e)
+{
+    u32 i;
+
+    if (waiting.n == 0 || waiting.frame != gx_frame || !(s->bp[0x40] & 16)) {
+        return false;
+    }
+    for (i = 0; i < waiting.n && waiting.first[i].e != e; i++) {
+    }
+    return i < waiting.n && blend_factor((s->bp[0x41] >> 8) & 7, false, true) == DEV_SRC_ALPHA &&
+           blend_factor((s->bp[0x41] >> 5) & 7, true, true) == DEV_ONE_MINUS_SRC_ALPHA;
+}
+
 // After draw_setup, with the list's vertices bound. True: this is a first layer, which is not drawn now. Draws the one that
 // waited for this list.
 static bool layer_waits(const VcEntry* e, u32 at)
@@ -5518,9 +5576,11 @@ static bool layer_waits(const VcEntry* e, u32 at)
                         same_program(waiting.first[i].f, memo.f), waiting.first[i].v == memo.v, waiting.first[i].dst_word, memo.dst_word);
                 break;
             }
-            send_rows(waiting.first[i].vc, vc);
-            issue(true, e->family, at, e->nidx);
-            send_rows(vc, waiting.first[i].vc);
+            if (!layer_over) {
+                send_rows(waiting.first[i].vc, vc);
+                issue(true, e->family, at, e->nidx);
+                send_rows(vc, waiting.first[i].vc);
+            }
             break;
         }
     }
@@ -5532,6 +5592,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     const VtxLayout* l;
     VcEntry* e;
     uint64_t t0, t;
+    bool waits;
 
     if (vc_mem == NULL || (ps3_diag.gx_ab & (1 | 1024))) {
         return false;
@@ -5566,6 +5627,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     // The lookup and any conversion count as vertex work.
     draw_lap_vtx(PROF_VTX_FIND, &t);
     draw_col_one = e->col_one;
+    layer_over = layer_stands(s, e);
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
     watch_draw(s, e, l != NULL);
     if (gp_list_ask != 0) {
@@ -5589,7 +5651,9 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     }
     bind_attribs(l, (vc_mem_off + e->off) | DEV_LOCAL);
     draw_lap_vtx(PROF_VTX_BIND, &t);
-    if (layer_waits(e, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL)) {
+    waits = layer_waits(e, (vc_mem_off + e->off + e->idx_at) | DEV_LOCAL);
+    layer_over = false;
+    if (waits) {
         e->frame = frame;
         return true;
     }
