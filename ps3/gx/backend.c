@@ -620,83 +620,6 @@ static struct {
     u32 tex_gen, tex_stamp, tex_tluts, tex_ab, tex_opaque, tex_used;
 } memo;
 
-// The raster state of the draw set up now, as the RSX gets it: for setup_keep.
-static DevRaster ras;
-
-// The part of the EFB that it lets draws touch: efb_touch.
-static int state_box[4];
-
-static void ras_viewport(const float scale[4], const float offset[4])
-{
-    memcpy(ras.scale, scale, sizeof(ras.scale));
-    memcpy(ras.offset, offset, sizeof(ras.offset));
-    dev_viewport(scale, offset);
-}
-
-static void ras_scissor(u32 x, u32 y, u32 w, u32 h)
-{
-    ras.box[0] = (u16) x;
-    ras.box[1] = (u16) y;
-    ras.box[2] = (u16) w;
-    ras.box[3] = (u16) h;
-    dev_scissor(x, y, w, h);
-}
-
-static void ras_depth(bool test, u32 func, bool write)
-{
-    ras.depth_test = test;
-    ras.depth_func = func;
-    ras.depth_write = write;
-    dev_depth(test, func, write);
-}
-
-static void ras_blend(bool on, u16 src, u16 dst, u16 eq)
-{
-    ras.blend = on ? DEV_BLEND_ON : DEV_BLEND_OFF;
-    ras.src = src;
-    ras.dst = dst;
-    ras.eq = eq;
-    dev_blend(on, src, dst, eq);
-}
-
-static void ras_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha, bool over)
-{
-    ras.blend = over ? DEV_BLEND_OVER : DEV_BLEND_ALPHA;
-    ras.src = src;
-    ras.dst = dst;
-    ras.eq = eq;
-    ras.alpha = alpha;
-    dev_blend_alpha(src, dst, eq, alpha, over);
-}
-
-static void ras_alpha_test(bool on, u32 func, u8 ref)
-{
-    ras.test = on;
-    ras.test_func = func;
-    ras.test_ref = ref;
-    dev_alpha_test(on, func, ref);
-}
-
-static void ras_alpha_cover(bool on)
-{
-    ras.cover = on;
-    dev_alpha_cover(on);
-}
-
-static void ras_color_mask(bool rgb, bool alpha)
-{
-    ras.mask_rgb = rgb;
-    ras.mask_alpha = alpha;
-    dev_color_mask(rgb, alpha);
-}
-
-static void ras_cull(bool cw, bool ccw)
-{
-    ras.cull_cw = cw;
-    ras.cull_ccw = ccw;
-    dev_cull(cw, ccw);
-}
-
 // The A/B bits for one draw setup, read once, so the memos and the work they guard see the same modes.
 static unsigned draw_ab;
 
@@ -749,14 +672,10 @@ static void* local_copy(const void* src, u32 bytes, u32* offset)
     return mem;
 }
 
-// Counts the times that programs went: what setup_keep has of them is then gone.
-static u32 setup_epoch = 1;
-
 static void clear_fp_cache(void)
 {
     int i;
 
-    setup_epoch++;
     dev_finish();
     for (i = 0; i < FP_CACHE; i++) {
         if (fp_cache[i].used) {
@@ -1877,9 +1796,9 @@ static void dst_test(u32 word)
     bool on = ((word >> 8) & 7) != 7;
 
     if ((word & 0xFF) != 0) {
-        ras_alpha_test(on, on ? DEV_FUNC_NEVER + 4 : 0, 0);
+        dev_alpha_test(on, on ? DEV_FUNC_NEVER + 4 : 0, 0);
     } else {
-        ras_alpha_test(on, on ? DEV_FUNC_NEVER + 1 : 0, on ? 255 : 0);
+        dev_alpha_test(on, on ? DEV_FUNC_NEVER + 1 : 0, on ? 255 : 0);
     }
 }
 
@@ -1924,7 +1843,7 @@ static void set_alpha_test(bool on, u32 func, u8 ref)
     memo.alpha.func = func;
     memo.alpha.ref = ref;
     memo.dst_drop = false;
-    ras_alpha_test(on, func, ref);
+    dev_alpha_test(on, func, ref);
 }
 
 // The single-compare forms of the GX alpha test. False when no pixel can pass.
@@ -2005,7 +1924,7 @@ static void set_blend(bool on, u16 src, u16 dst, u16 eq)
     memo.blend_over = on && (src == DEV_SRC_ALPHA || src == DEV_ONE) && dst == DEV_ONE_MINUS_SRC_ALPHA &&
                       eq == DEV_EQ_ADD;
     memo.blend_off = false;
-    ras_blend(on, src, dst, eq);
+    dev_blend(on, src, dst, eq);
 }
 
 // The game draws solid things, the track and the walls too, with the blend of clear ones and an alpha of 1. The GameCube
@@ -2019,7 +1938,7 @@ static bool solid_blend(const GpState* s, const FpEntry* f)
 
     if (off != memo.blend_off) {
         memo.blend_off = off;
-        ras_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
+        dev_blend(!off, memo.blend_src, memo.blend_dst, memo.blend_eq);
     }
     return off;
 }
@@ -2036,13 +1955,13 @@ static void set_depth(bool test, u32 func, bool write)
     memo.depth_test = test;
     memo.depth_func = func;
     memo.depth_write = write;
-    ras_depth(test, func, write);
+    dev_depth(test, func, write);
 }
 
 // The blend of DST_BLENDED: the program has the source factor in its colour, and its alpha goes in as it is.
 static void dst_blended(void)
 {
-    ras_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255, false);
+    dev_blend_alpha(DEV_ONE, memo.blend_dst, memo.blend_eq, 255, false);
     dst_test(memo.dst_word);
 }
 
@@ -2071,7 +1990,7 @@ static void apply_dst_alpha(const GpState* s)
     if (blended && memo.color_write) {
         memo.dst_mode = DST_TWO_PASSES;
         memo.dst_one_set = ONE_NONE;
-        ras_color_mask(true, false);
+        dev_color_mask(true, false);
         // The first pass has changed the alpha by then.
         if (!(cm0 & (1u << 11)) && (((cm0 >> 8) & 7) >= 6 || ((cm0 >> 5) & 7) >= 6)) {
             unsupported(U_DST_ALPHA, "a blend by the alpha a constant replaces");
@@ -2130,7 +2049,7 @@ static bool apply_state(const GpState* s)
                 offset[i] /= (float) veil.step;
             }
         }
-        ras_viewport(scale, offset);
+        dev_viewport(scale, offset);
     }
     if (!memo.state_ok || m[2] != s->bp[0x22]) {
         dev_line_width((float) (s->bp[0x22] & 0xFF) / 6.0f * efb->line);
@@ -2185,14 +2104,10 @@ static bool apply_state(const GpState* s)
         x1 = x1 > veil.to.width ? veil.to.width : x1;
         y1 = y1 > veil.to.height ? veil.to.height : y1;
     } else {
-        state_box[0] = x0;
-        state_box[1] = y0;
-        state_box[2] = x1;
-        state_box[3] = y1;
         efb_touch(x0, y0, x1, y1);
         wipes_due(x0, y0, x1, y1);
     }
-    ras_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
+    dev_scissor((u32) x0, (u32) y0, (u32) (x1 - x0), (u32) (y1 - y0));
     if ((zmode & 1) && !veil.on && !bare.on) {
         set_depth(true, DEV_FUNC_NEVER + ((zmode >> 1) & 7), (zmode >> 4) & 1);
     } else {
@@ -2211,9 +2126,9 @@ static bool apply_state(const GpState* s)
         unsupported(U_LOGIC_OP, "a logic op");
     }
     memo.color_write = (cm0 >> 3) & 1;
-    ras_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
+    dev_color_mask((cm0 >> 3) & 1, ((cm0 >> 4) & 1) && efb_alpha);
     // Hardware cull values: 1 culls back faces, 2 front faces. GX front faces are clockwise on the screen.
-    ras_cull(cull == 2 || cull == 3, cull == 1 || cull == 3);
+    dev_cull(cull == 2 || cull == 3, cull == 1 || cull == 3);
     if (!apply_alpha_test(s)) {
         return false;
     }
@@ -2231,7 +2146,7 @@ static bool apply_state(const GpState* s)
     if (cover) {
         set_alpha_test(true, DEV_FUNC_NEVER + 4, 0);
     }
-    ras_alpha_cover(cover);
+    dev_alpha_cover(cover);
     return true;
 }
 
@@ -2775,8 +2690,6 @@ static u32 tex_levels_size(u32 image0, u32 levels)
     return known[k].size;
 }
 
-static bool main_full;
-
 #ifdef TEX_CHECK
 // Check build (host): the PPU makes each texture too.
 static void tex_compare(const TexEntry* e)
@@ -2834,7 +2747,7 @@ static void tex_part_done(u32 tag, const ListDone* done)
     }
 }
 
-// Has a texture converted to a form the RSX reads, in local memory or in main (GX_RSX_MAIN_TEXTURES).
+// Has a texture converted to a form the RSX reads, in local memory, or in main once that is full.
 static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entries)
 {
     static TexPlan plan;
@@ -2848,17 +2761,12 @@ static bool tex_upload(TexEntry* e, const u8* src, const u8* tlut, u32 tlut_entr
     // Only these have an alpha of 8 bits.
     cells = e->kind == TEX_ARGB8 || e->kind == TEX_I8 || e->kind == TEX_AI8;
     memset(e->cells, 0, sizeof(e->cells));
-    e->mem = (ways & GX_RSX_MAIN_TEXTURES) || local_full ? dev_texture_alloc(size, &e->offset) : NULL;
+    e->mem = local_full ? dev_texture_alloc(size, &e->offset) : NULL;
     e->main = e->mem != NULL;
     if (!e->main) {
         e->mem = tex_alloc(size, &e->offset, false);
         if (e->mem == NULL) {
             return false;
-        }
-        if ((ways & GX_RSX_MAIN_TEXTURES) && !main_full) {
-            main_full = true;
-            ps3_log("backend: the main memory for textures is full at %u KB; the rest go to the RSX's\n",
-                    dev_texture_used() >> 10);
         }
     }
     stats.texture_uploads++;
@@ -4233,9 +4141,6 @@ static void alpha_inputs(const GpState* s, const TevConfig* cfg, float konst[4][
 }
 
 // Whether the draw's program gives an alpha of 1 at every pixel. The colour channels count only without lights.
-// Whether this draw_setup asked program_alpha_one.
-static bool alpha_asked;
-
 static bool program_alpha_one(const GpState* s, const FpEntry* f)
 {
     const u32* x = s->xf_regs;
@@ -4245,7 +4150,6 @@ static bool program_alpha_one(const GpState* s, const FpEntry* f)
     bool one;
     int i;
 
-    alpha_asked = true;
     if (need == 0) {
         need = alpha_need(cfg);
         fp_alpha[f - fp_cache].need = need;
@@ -4383,376 +4287,8 @@ static inline void draw_lap_vtx(int part, uint64_t* t)
     ps3_prof.ticks[part] += (*t - began) * DRAW_SAMPLE;
 }
 
-// Setups that were seen before. The command reader's SPU adds up a hash of all registers that a draw's programs, values, textures
-// and raster state come from (fespu.c, OP_PS3_SETUP), and sends it before each display list. Nineteen lists in twenty have the
-// registers of an earlier one: what draw_setup made of them is here, and goes to the RSX without reading them. Matrices and lights
-// are not in the hash; update_constants sends those. Nor are the TEV's colours, which change too often: setup_replay reads them.
-#define SETUP_SETS 2048 // of two
-#define MEMO_DRAW_AT __builtin_offsetof(__typeof__(memo), dst_mode)
-#define MEMO_DRAW_WORDS ((__builtin_offsetof(__typeof__(memo), tex_gen) - MEMO_DRAW_AT) / 4)
-#define MEMO_DRAW ((u32*) ((u8*) &memo + MEMO_DRAW_AT))
-
-// What else a setup depends on.
-typedef struct SetupMode {
-    const EfbSize* efb;
-    u32 ways, rest, ab, epoch;
-} SetupMode;
-
-typedef struct Setup {
-    u32 key[2]; // 0: none
-    const VtxLayout* l;
-    u32 col_one;
-    SetupMode mode;
-    const FpEntry *f, *use;
-    VpEntry* v;
-    u32 mask, opaque;
-    u32 tex_gen, tluts; // what the textures were found with
-    int most; // bind_textures
-    int box[4]; // of the EFB, for efb_touch
-    bool even, solid;
-    bool one_known, one; // program_alpha_one was asked, and its answer
-    u8 ntex;
-    DevRaster ras;
-    u32 draw[MEMO_DRAW_WORDS];
-    u32 fog_xf[FOG_XF];
-    float fog[2][4]; // the rows 8 and 9 of the TEV's values
-    struct {
-        TexEntry* e;
-        DevTexture d;
-        u8 unit, samples;
-    } tex[8];
-} __attribute__((aligned(128))) Setup;
-
-static Setup setups[SETUP_SETS][2];
-// The hash's first words, apart: a look at both of a set is one at one line.
-static u32 setup_tags[SETUP_SETS][2];
-static u8 setup_old[SETUP_SETS]; // which one goes next
-static void setup_mode(SetupMode* m)
-{
-    m->efb = efb;
-    m->ways = ways;
-    m->rest = (u32) aniso | (u32) multi.on << 8 | (u32) multi.adapt << 9 | (u32) multi.samples << 12 | (u32) multi.across << 16 |
-              (u32) multi.down << 20;
-    m->ab = draw_ab;
-    m->epoch = setup_epoch;
-}
-
-static inline bool setup_mode_same(const SetupMode* a, const SetupMode* b)
-{
-    return a->efb == b->efb && ((a->ways ^ b->ways) | (a->rest ^ b->rest) | (a->ab ^ b->ab) | (a->epoch ^ b->epoch)) == 0;
-}
-
-// Where it is, or is to be.
-static inline Setup* setup_at(const u32 key[2])
-{
-    const u32 set = key[1] % SETUP_SETS;
-
-    return &setups[set][setup_tags[set][0] == key[0] ? 0 : setup_tags[set][1] == key[0] ? 1 : setup_old[set]];
-}
-
-// Whether a program has some of the TEV's colours in its code: then they say which program it is.
-static bool setup_colors_inside(const TevConfig* cfg)
-{
-    const u32 konst = tev_konst_read(cfg), regs = tev_regs_read(cfg);
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        if ((((konst >> i) & 1) && cfg->kin[i] < 0) || (((regs >> i) & 1) && cfg->rin[i] < 0)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static inline bool tex_same(const DevTexture* a, const DevTexture* b)
-{
-    const u32 *p = (const u32*) a, *q = (const u32*) b;
-    u32 i, differs = 0;
-
-    _Static_assert(sizeof(DevTexture) % 4 == 0, "whole words");
-    for (i = 0; i < sizeof(DevTexture) / 4; i++) {
-        differs |= p[i] ^ q[i];
-    }
-    return differs == 0;
-}
-
-static void setup_textures(Setup* e)
-{
-    u32 left;
-
-    e->ntex = 0;
-    for (left = e->f->units; left != 0; left &= left - 1) {
-        const int i = __builtin_ctz(left);
-
-        e->tex[e->ntex].e = tex_memo[i].e;
-        e->tex[e->ntex].d = tex_memo[i].d;
-        e->tex[e->ntex].unit = (u8) i;
-        e->tex[e->ntex].samples = bound_aniso[i];
-        e->ntex++;
-    }
-    e->tex_gen = tex_gen_now;
-    e->tluts = tlut_loads;
-}
-
-// After a whole draw_setup, before the draw.
-static void setup_keep(const GpState* s, const u32 key[2], const SetupMode* mode, const VtxLayout* l, const FpEntry* use, int most)
-{
-    const u32 set = key[1] % SETUP_SETS;
-    Setup* e = setup_at(key);
-    u32 left;
-
-    // Indirect texturing counts its draws (calm), and its registers are not in the hash.
-    if (memo.nind != 0 || !textures_bound || mode->epoch != setup_epoch || setup_colors_inside(&memo.f->cfg)) {
-        return;
-    }
-    for (left = memo.f->units; left != 0; left &= left - 1) {
-        if (tex_memo[__builtin_ctz(left)].e == NULL) {
-            return;
-        }
-    }
-    e->l = l;
-    e->col_one = draw_col_one;
-    e->mode = *mode;
-    e->f = memo.f;
-    e->use = use;
-    e->v = memo.v;
-    e->mask = memo.tev_mask;
-    e->opaque = memo.tex_opaque;
-    e->most = most;
-    memcpy(e->box, state_box, sizeof(e->box));
-    e->even = !(s->bp[0x40] & 1) || (s->bp[0x40] & 0x1E) == 7 << 1;
-    e->solid = memo.blend_off;
-    e->ras = ras;
-    memcpy(e->draw, MEMO_DRAW, sizeof(e->draw));
-    memcpy(e->fog_xf, memo.fog_xf, sizeof(e->fog_xf));
-    memcpy(e->fog, memo.tev[8], sizeof(e->fog));
-    e->one_known = alpha_asked;
-    e->one = alpha_asked && fp_alpha[memo.f - fp_cache].known;
-    setup_textures(e);
-    setup_tags[set][e - setups[set]] = key[0];
-    setup_old[set] = (u8) (e == &setups[set][0]);
-    e->key[0] = key[0];
-    e->key[1] = key[1];
-    ps3_prof.setups_kept++;
-}
-
-// Whether the textures of e are still those of its registers, after another look where something may have changed.
-static bool setup_textures_hold(const GpState* s, Setup* e)
-{
-    bool hold = e->tex_gen == tex_gen_now && e->tluts == tlut_loads;
-    u32 opaque = 0, i;
-
-    for (i = 0; i < e->ntex && hold; i++) {
-        hold = tex_current(e->tex[i].e);
-    }
-    if (!hold) {
-        bind_textures(s, e->f->units, e->f->bent, e->most);
-        memo.tex_ok = false;
-        if (!textures_bound || e->mode.epoch != setup_epoch) {
-            return false;
-        }
-        for (i = 0; i < e->ntex; i++) {
-            if (tex_memo[e->tex[i].unit].e == NULL) {
-                return false;
-            }
-        }
-        setup_textures(e);
-    }
-    for (i = 0; i < e->ntex; i++) {
-        opaque |= (u32) e->tex[i].e->opaque << e->tex[i].unit;
-    }
-    return opaque == e->opaque;
-}
-
-// The draw's setup from e. False: nothing but textures was done, and draw_setup has to do it all.
-static bool setup_replay(GpState* s, Setup* e, const VtxLayout* l)
-{
-    const u32 sizes = memo.state_ok ? memo.state_src[2] : ~0u;
-    const bool all = !textures_bound;
-    const u32 sooner = lean_for(s);
-    u32 i;
-
-    if (!setup_textures_hold(s, e)) {
-        return false;
-    }
-    // The TEV's values: the fog's from before, the colours from the registers.
-    if (memo.tev_mask != e->mask) {
-        memset(memo.tev, 0, sizeof(memo.tev));
-        memo.tev_mask = e->mask;
-        memo.tev_raw_ok = 0;
-        memo.tev_new = (u16) e->mask;
-    }
-    if (e->mask & 0x300) {
-        memcpy(memo.tev[8], e->fog, sizeof(e->fog));
-        memcpy(memo.fog_raw, &s->bp[0xEE], sizeof(memo.fog_raw));
-        memo.tev_raw_ok |= 0x100;
-        memo.tev_new |= e->mask & 0x300;
-    }
-    memcpy(memo.fog_xf, e->fog_xf, sizeof(memo.fog_xf));
-    tev_values(s, e->mask);
-    memo.consts_ok = false;
-    memo.tex_opaque = e->opaque;
-    if (e->one_known && (fp_alpha[e->f - fp_cache].need & 0xFFFFF) != 0 && program_alpha_one(s, e->f) != e->one) {
-        memo.tev_ok = memo.tex_ok = false;
-        return false;
-    }
-    // The textures.
-    for (i = 0; i < e->ntex; i++) {
-        const int unit = e->tex[i].unit;
-        TexEntry* const te = e->tex[i].e;
-        const DevTexture* const d = &e->tex[i].d;
-        const u8 samples = (u8) ((e->tex[i].samples & ((1 << LEAN_SHIFT) - 1)) | (d->levels > 1 ? sooner << LEAN_SHIFT : 0));
-
-        te->frame = frame;
-        if (!all && bound[unit] == te && bound_aniso[unit] == samples && tex_memo[unit].e == te && tex_same(&tex_memo[unit].d, d)) {
-            continue;
-        }
-        if (te->efb && copies_unread) {
-            dev_barrier();
-            copies_unread = false;
-        }
-        texture_as(unit, d, samples);
-        tex_bind(unit, te);
-        bound_aniso[unit] = samples;
-        tex_memo[unit].d = *d;
-        tex_memo[unit].e = te;
-        tex_memo[unit].tlut_loads = tlut_loads;
-        {
-            int k;
-
-            for (k = 0; k < 5; k++) {
-                tex_memo[unit].regs[k] = tex_reg(s, unit, k);
-            }
-        }
-    }
-    textures_bound = true;
-    memo.tex_used = e->f->units;
-    memo.tex_ok = false;
-    memo.f = e->f;
-    memo.nind = 0;
-    memo.tev_gen = s->tev_gen;
-    memo.tev_tco = 0;
-    memo.tev_ok = true;
-    memo.v = e->v;
-    memo.vp_ok = true;
-    memo.vp_xf = s->xf_gen;
-    memo.vp_attrs = l->attrs;
-    memo.vp_pos3 = l->pos3;
-    memo.vp_tev = e->mask;
-    memo.vp_nospec = (draw_ab & 2048) != 0;
-    memo.vp_olddepth = (draw_ab & 4194304) != 0;
-    // The raster state, as apply_state has it.
-    bare.deep |= !e->even;
-    if (!efb_bound) {
-        dev_target(&efb_target);
-        efb_bound = true;
-    }
-    efb_touch(e->box[0], e->box[1], e->box[2], e->box[3]);
-    wipes_due(e->box[0], e->box[1], e->box[2], e->box[3]);
-    dev_raster(&e->ras);
-    ras = e->ras;
-    for (i = 0; i < MEMO_DRAW_WORDS; i++) {
-        MEMO_DRAW[i] = e->draw[i];
-    }
-    state_save(s);
-    // The sizes of lines and points did not go out.
-    memo.state_src[2] = sizes;
-    memo.state_gen = s->raster_gen;
-    memo.state_pass = true;
-    memo.state_olddepth = memo.vp_olddepth;
-    memo.state_ok = sizes == s->bp[0x22];
-    return true;
-}
-
-#ifdef GX_SETUP_CHECK
-// Check build (host): after a setup from setup_replay, draw_setup does it all again, which must give the same.
-static struct {
-    bool on;
-    const FpEntry *f, *use;
-    const VpEntry* v;
-    u32 draw[MEMO_DRAW_WORDS], mask, opaque, used;
-    float tev[XF_TEV_CONSTS][4], vc[C_COUNT][4];
-    u8 raster[256];
-    const TexEntry* tex[8];
-    u8 samples[8];
-    DevTexture d[8];
-} seen;
-
-static void setup_check_take(void)
-{
-    u32 left;
-
-    seen.on = true;
-    seen.f = memo.f;
-    seen.use = fp_current;
-    seen.v = vp_current;
-    seen.mask = memo.tev_mask;
-    seen.opaque = memo.tex_opaque;
-    seen.used = memo.tex_used;
-    memcpy(seen.draw, MEMO_DRAW, sizeof(seen.draw));
-    memcpy(seen.tev, memo.tev, sizeof(seen.tev));
-    memcpy(seen.vc, vc, sizeof(seen.vc));
-    memset(seen.raster, 0, sizeof(seen.raster));
-    dev_debug_raster(seen.raster, sizeof(seen.raster));
-    for (left = memo.tex_used; left != 0; left &= left - 1) {
-        const int i = __builtin_ctz(left);
-
-        seen.tex[i] = bound[i];
-        seen.samples[i] = bound_aniso[i];
-        seen.d[i] = tex_memo[i].d;
-    }
-    memo.tev_ok = memo.vp_ok = memo.state_ok = memo.tex_ok = memo.consts_ok = textures_bound = false;
-    memo.tev_raw_ok = 0;
-}
-
-static void setup_check_same(void)
-{
-    static u32 checks, errors;
-    u8 raster[256] = { 0 };
-    u32 left, wrong = 0;
-
-    seen.on = false;
-    dev_debug_raster(raster, sizeof(raster));
-    wrong |= (u32) (seen.f != memo.f) | (u32) (seen.use != fp_current) << 1 | (u32) (seen.v != vp_current) << 2 |
-             (u32) (seen.mask != memo.tev_mask) << 3 | (u32) (seen.opaque != memo.tex_opaque) << 4 |
-             (u32) (seen.used != memo.tex_used) << 5 | (u32) (memcmp(seen.draw, MEMO_DRAW, sizeof(seen.draw)) != 0) << 6 |
-             (u32) (memcmp(seen.tev, memo.tev, sizeof(seen.tev)) != 0) << 7 | (u32) (memcmp(seen.vc, vc, sizeof(seen.vc)) != 0) << 8 |
-             (u32) (memcmp(seen.raster, raster, sizeof(raster)) != 0) << 9;
-    for (left = memo.tex_used; left != 0; left &= left - 1) {
-        const int i = __builtin_ctz(left);
-
-        wrong |= (u32) (seen.tex[i] != bound[i] || seen.samples[i] != bound_aniso[i] || !tex_same(&seen.d[i], &tex_memo[i].d)) << 10;
-    }
-    checks++;
-    if (wrong != 0 && errors++ < 40) {
-        u32 i;
-
-        ps3_log("setup check: draw %u differs: %#x\n", stats.draws, wrong);
-        for (i = 0; i < MEMO_DRAW_WORDS; i++) {
-            if (seen.draw[i] != MEMO_DRAW[i]) {
-                ps3_log("setup check:   word %u of the state: %08x against %08x\n", i, seen.draw[i], MEMO_DRAW[i]);
-            }
-        }
-        for (i = 0; i < sizeof(raster); i++) {
-            if (seen.raster[i] != raster[i]) {
-                ps3_log("setup check:   byte %u of the raster state: %02x against %02x\n", i, seen.raster[i], raster[i]);
-            }
-        }
-    }
-    if (checks % 20000 == 0) {
-        ps3_log("setup check: %u setups, %u differ; %u kept\n", checks, errors, ps3_prof.setups_kept);
-    }
-}
-#endif
-
-// The hash for the next draw_setup, 0: none (OP_PS3_SETUP).
-static u32 draw_key[2];
-
 static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uint64_t* t)
 {
-    const u32 known[2] = { draw_key[0], draw_key[1] };
-    bool keep = false;
-    SetupMode mode;
     VtxLayout* l;
     const FpEntry* f;
     VpEntry* v;
@@ -4774,35 +4310,6 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     if (((s->bp[0x00] >> 14) & 3) == 3 && prim <= 4) {
         draw_hidden = true;
         return NULL;
-    }
-    if ((known[0] | known[1]) != 0 && prim <= GP_TRIANGLE_FAN && !veil.on && !bare.on && !bare.may && !glow.drop) {
-        Setup* const e = setup_at(known);
-
-        setup_mode(&mode);
-        keep = true;
-        if (e->key[0] == known[0] && e->key[1] == known[1] && e->l == l && e->col_one == draw_col_one && setup_mode_same(&e->mode, &mode) &&
-            setup_replay(s, e, l)) {
-            ps3_prof.setups_known++;
-            draw_lap(PROF_DRAW_STATE, t);
-            ps3_diag_at.gp_site = "draw: constants";
-            update_constants(s, l, memo.tev, memo.tev_mask);
-            draw_lap(PROF_DRAW_CONST, t);
-            stats.solid_draws += e->solid;
-            use_vp(e->v);
-            use_fp(e->use);
-            dev_point_sprite(false);
-            draw_lap_vtx(PROF_VTX_PROG, t);
-#ifdef GX_SETUP_CHECK
-            setup_check_take();
-            keep = false;
-#else
-            return l;
-#endif
-        } else {
-            // All of the raster state, for setup_keep.
-            memo.state_ok = false;
-            alpha_asked = false;
-        }
     }
     numtexgens = numtexgens > 8 ? 8 : numtexgens;
     ps3_diag_at.gp_site = "draw: TEV";
@@ -4953,17 +4460,8 @@ static const VtxLayout* draw_setup(GpState* s, int prim, int vat, u32 count, uin
     if (memo.dst_mode == DST_OFF && memo.blend_over) {
         stats.solid_draws += solid_blend(s, f);
     }
-    f = memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED || memo.dst_put || some || still == CALM_TWICE ? memo.dst_f : f;
-    use_fp(f);
+    use_fp(memo.dst_mode == DST_ONE_PASS || memo.dst_mode == DST_BLENDED || memo.dst_put || some || still == CALM_TWICE ? memo.dst_f : f);
     dev_point_sprite(prim == GP_POINTS && (tco >> 16) == TCO_POINT);
-#ifdef GX_SETUP_CHECK
-    if (seen.on) {
-        setup_check_same();
-    }
-#endif
-    if (keep) {
-        setup_keep(s, known, &mode, l, f, soft ? SOFT_ANISO : 16);
-    }
     if (trace_left != 0) {
         trace_left--;
         ps3_log("backend: draw %u prim %d vat %d count %u attrs %#x size %u vp %u fp %u\n", stats.draws, prim,
@@ -6030,14 +5528,6 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
         return false;
     }
     t0 = t = draw_timed();
-    if ((gp_list_setup[0] | gp_list_setup[1]) != 0) {
-        const u8* at = (const u8*) setup_at(gp_list_setup);
-        u32 i;
-
-        for (i = 0; i < sizeof(Setup) / 128; i++) {
-            __builtin_prefetch(at + 128 * i);
-        }
-    }
     e = vc_find(s, paddr, size);
     if (e != NULL && !vc_current(e)) {
         vc_drop(e);
@@ -6067,10 +5557,7 @@ static bool call_list(GpState* s, u32 paddr, const u8* list, u32 size, u32* draw
     // The lookup and any conversion count as vertex work.
     draw_lap_vtx(PROF_VTX_FIND, &t);
     draw_col_one = e->col_one;
-    draw_key[0] = gp_list_setup[0];
-    draw_key[1] = gp_list_setup[1];
     l = draw_setup(s, e->prim, e->vat, e->nverts, &t);
-    draw_key[0] = draw_key[1] = 0;
     watch_draw(s, e, l != NULL);
     if (gp_list_ask != 0) {
         fe_tell(gp_list_ask, l != NULL && (!memo.blend_on || memo.blend_off ||
@@ -6821,13 +6308,6 @@ static void efb_change(void)
         fp_set_peephole(on);
         fp_set_compaction(on);
         clear_fp_cache();
-    }
-    if ((ways ^ w) & GX_RSX_MAIN_TEXTURES) {
-        // Each goes to the other memory when it is next drawn with.
-        free_textures(true);
-        textures_bound = false;
-        main_full = false;
-        ps3_log("backend: textures go to %s memory\n", (w & GX_RSX_MAIN_TEXTURES) ? "main" : "the RSX's");
     }
     ways = w;
     dev_memory_modes((w & GX_RSX_TILED) != 0, (w & GX_RSX_ZCULL) != 0);

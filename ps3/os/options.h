@@ -20,7 +20,6 @@ enum {
     OPT_ANISO,         // gx_rsx_set_aniso; not in the menu
     OPT_SMOOTH,        // antialiasing: SMOOTH_*
     OPT_BUTTONS,       // whose buttons the prompts show: ps3_button_texture in pad/pad.c
-    OPT_TEXTURES,      // GX_RSX_MAIN_TEXTURES: as fast, and frees RSX memory; not in the menu
     OPT_SORT,          // far parts last (fe_sort.h). To be judged on the PS3, and then to go
     OPT_FRESH,         // GX_RSX_FRESH; not in the menu
     OPT_PERFORMANCE,   // the times in a corner of the screen

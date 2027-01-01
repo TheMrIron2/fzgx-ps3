@@ -129,8 +129,6 @@ void gp_wait_copy(u32 n);
 extern bool gp_list_unseen;
 // OP_PS3_ASK's word for the next list; 0: none.
 extern u32 gp_list_ask;
-// OP_PS3_SETUP's words for the next list; both 0: none.
-extern u32 gp_list_setup[2];
 // The registers, for tests and logs: read them only while the GP thread is idle (after gp_fifo_sync).
 GpState* gp_get_state(void);
 

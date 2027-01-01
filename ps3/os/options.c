@@ -16,7 +16,6 @@
 
 static const char* const resolutions[] = { "480p", "720p", "1080p" };
 static const char* const aspects[] = { "4:3", "16:9" };
-static const char* const memories[] = { "RSX memory", "Main memory" };
 static const char* const unseen[] = { "Drawn", "Dropped", "Marked" };
 static const char* const hud_sizes[] = { "Original", "2x smooth", "2x sharp" };
 static const char* const anisotropies[] = { "None", "Original", "2x", "4x", "8x", "16x" };
@@ -58,8 +57,6 @@ const Ps3Option ps3_options[OPT_COUNT] = {
                      { "Auto: MSAA 4x, or 2x while the RSX is busy.", "MLAA: by the SPEs, the 3D a picture later." }, smooth_ways, 5, SMOOTH_AUTO },
     [OPT_BUTTONS] = { "buttons", "Buttons",
                       { "The buttons that the game's texts show.", "Auto: those of the pad used last." }, button_sets, 3, 0 },
-    [OPT_TEXTURES] = { "main_textures", "TEXTURES IN",
-                       { "THE SAME PICTURE, AS FAST.", "" }, memories, 2, 0 },
     [OPT_FRESH] = { "fresh", "Race clear",
                     { "A test: On clears each picture of a race", "in one go. The look is the same." }, off_on, 2, 1 },
     [OPT_SORT] = { "sort", "Far parts last",
@@ -247,7 +244,7 @@ void ps3_options_apply(void)
                     (ps3_option(OPT_RESOLUTION) == GX_RSX_1920X1080 ? GX_RSX_COVER : 0) | (ps3_option(OPT_FRAME_OVERLAP) ? GX_RSX_AHEAD : 0) |
                     (ps3_option(OPT_CUT) ? GX_RSX_CUT : 0) | (ps3_option(OPT_FRESH) ? GX_RSX_FRESH : 0) | GX_RSX_SOME |
                     (heavy() ? GX_RSX_FAINT | GX_RSX_CALM : 0) |
-                    (ps3_option(OPT_TEXTURES) ? GX_RSX_MAIN_TEXTURES : 0) | (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
+                    (ps3_option(OPT_VEILS) ? GX_RSX_VEILS : 0) |
                     smoothing());
     gx_rsx_set_aniso((1 << ps3_option(OPT_ANISO)) / 2);
     // Not an option: an SPU always reads the commands first, unless it does not answer.

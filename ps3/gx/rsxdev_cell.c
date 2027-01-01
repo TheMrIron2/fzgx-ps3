@@ -636,11 +636,6 @@ void dev_texture_free(void* ptr)
     pool_give(&texture_pool, (u32) ((u8*) ptr - texture_pool.mem));
 }
 
-u32 dev_texture_used(void)
-{
-    return texture_pool.used;
-}
-
 // ---- Tiled memory, ZCull and the texture cache. The ways they are set up are those of Dusklight PS3, which runs with them
 // on the console.
 
@@ -1228,28 +1223,22 @@ void dev_blend(bool enable, u16 src, u16 dst, u16 eq)
     cmd_end(p);
 }
 
-// 8 words at most.
-static inline CmdPtr blend_alpha(CmdPtr p, u32 src, u32 dst, u32 eq, u32 alpha, bool over)
+void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha, bool over)
 {
     // The two ends need no blend colour, so no rounding of theirs.
     u32 factor = alpha == 255 ? GCM_ONE : alpha == 0 ? GCM_ZERO : GCM_CONSTANT_ALPHA;
+    CmdPtr p = cmd_begin(11);
 
+    if (p == NULL) {
+        return;
+    }
+    p = cmd_1(p, NV40TCL_BLEND_ENABLE, GCM_TRUE);
     p = cmd_blend_func(p, src, dst, factor, over ? GCM_ONE_MINUS_SRC_ALPHA : GCM_ZERO);
     p = cmd_blend_equation(p, eq, GCM_FUNC_ADD);
     if (factor == GCM_CONSTANT_ALPHA) {
         p = cmd_blend_color(p, alpha * 0x01010101u, 0);
     }
-    return p;
-}
-
-void dev_blend_alpha(u16 src, u16 dst, u16 eq, u8 alpha, bool over)
-{
-    CmdPtr p = cmd_begin(11);
-
-    if (p != NULL) {
-        p = cmd_1(p, NV40TCL_BLEND_ENABLE, GCM_TRUE);
-        cmd_end(blend_alpha(p, src, dst, eq, alpha, over));
-    }
+    cmd_end(p);
 }
 
 void dev_alpha_test(bool enable, u32 func, u8 ref)
@@ -1274,19 +1263,15 @@ void dev_alpha_cover(bool on)
     }
 }
 
-static inline u32 color_mask(bool rgb, bool alpha)
-{
-    return (rgb ? GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B : 0) | (alpha ? GCM_COLOR_MASK_A : 0);
-}
-
 void dev_color_mask(bool rgb, bool alpha)
 {
+    u32 mask = (rgb ? GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B : 0) | (alpha ? GCM_COLOR_MASK_A : 0);
     CmdPtr p = cmd_begin(2);
 
     if (p == NULL) {
         return;
     }
-    cmd_end(cmd_1(p, NV40TCL_COLOR_MASK, color_mask(rgb, alpha)));
+    cmd_end(cmd_1(p, NV40TCL_COLOR_MASK, mask));
 }
 
 void dev_cull(bool cw, bool ccw)
@@ -1303,49 +1288,6 @@ void dev_cull(bool cw, bool ccw)
     rsxSetFrontFace(ctx, SCREEN_CW_FRONTFACE);
     rsxSetCullFace(ctx, cw && ccw ? GCM_CULL_ALL : cw ? GCM_CULL_FRONT : GCM_CULL_BACK);
     rsxSetCullFaceEnable(ctx, GCM_TRUE);
-}
-
-void dev_raster(const DevRaster* r)
-{
-    const u32 w = target_w, h = target_h;
-    CmdPtr p = cmd_begin(24 + 3 + CMD_DEPTH_WORDS + 11 + 5 + 2);
-    u32 i, n;
-
-    d_test = r->depth_test;
-    d_func = r->depth_func;
-    d_write = r->depth_write;
-    if (p == NULL) {
-        return;
-    }
-    // As rsxSetViewport, which sends the last part twice.
-    p = cmd_2(p, NV40TCL_VIEWPORT_HORIZ, w << 16, h << 16);
-    p = cmd_2(p, NV40TCL_DEPTH_RANGE, 0, 0x3F800000);
-    for (n = 0; n < 2; n++) {
-        const u32 *scale = (const u32*) r->scale, *offset = (const u32*) r->offset;
-
-        p[0] = CMD_METHOD(NV40TCL_VIEWPORT_OFFSET, 8);
-        for (i = 0; i < 4; i++) {
-            p[1 + i] = offset[i];
-            p[5 + i] = scale[i];
-        }
-        p += 9;
-    }
-    p = cmd_scissor(p, r->box[0], r->box[1], r->box[2], r->box[3]);
-    p = cmd_depth(p, r->depth_test, r->depth_func, r->depth_write);
-    p = cmd_1(p, NV40TCL_BLEND_ENABLE, r->blend != DEV_BLEND_OFF);
-    if (r->blend == DEV_BLEND_ON) {
-        p = cmd_blend_func(p, r->src, r->dst, r->src, r->dst);
-        p = cmd_blend_equation(p, r->eq, r->eq);
-    } else if (r->blend != DEV_BLEND_OFF) {
-        p = blend_alpha(p, r->src, r->dst, r->eq, r->alpha, r->blend == DEV_BLEND_OVER);
-    }
-    p = cmd_1(p, NV40TCL_ALPHA_TEST_ENABLE, r->test);
-    if (r->test) {
-        p = cmd_2(p, NV40TCL_ALPHA_TEST_FUNC, r->test_func, r->test_ref);
-    }
-    cmd_end(cmd_1(p, NV40TCL_COLOR_MASK, color_mask(r->mask_rgb, r->mask_alpha)));
-    dev_cull(r->cull_cw, r->cull_ccw);
-    dev_alpha_cover(r->cover);
 }
 
 void dev_point_size(float size)
