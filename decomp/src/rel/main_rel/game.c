@@ -3234,6 +3234,7 @@ void disp_ticket_message(TicketMessage *box) {
         alpha = 0.0f;
     }
 
+    POPUP_BEGIN()
     fn_1_49410();
     fn_1_495FC();
     fn_1_4954C(0.0006f);
@@ -3260,6 +3261,7 @@ void disp_ticket_message(TicketMessage *box) {
     text.alpha = box->open;
     text.image = 2;
     fn_1_50A90(&text, F32_TO_U32(18.0f * fade), F32_TO_U32(45.0f * fade), w, h);
+    POPUP_END()
 }
 /* fzgx:end disp_ticket_message */
 
