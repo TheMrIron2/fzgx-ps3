@@ -99,7 +99,7 @@ The state of each entry is also in the Patches tab of [board.html](../plan/board
 | 22 | librsx | A scaled blit with a source of 2160 lines stops the RSX | Tested on PS3 | Yes | To do |
 | 23 | rsx-cgc | `-help` prints 84 false errors; a comparison made a number takes three instructions for one | Tested | n/a | To do |
 | 24 | PSL1GHT `rsx/gcm_sys.h`, `rsx/nv40.h` | Wrong comment on `GCM_REPLACE`; the stencil registers have front and back swapped | Read | n/a | To do |
-| 26 | GCC | `vec_splat` goes through memory instead of one instruction, on any CPU without VSX; since GCC 9, still in trunk | Tested | Timed on a PS3, 2027-01-01 | To do |
+| 26 | GCC | `vec_splat` goes through memory instead of one instruction, on any CPU without VSX; since GCC 9, still in trunk | Tested | Timed on a PS3, 2027-01-01 | sagemono will submit it to GCC |
 
 ## Details
 
@@ -609,7 +609,8 @@ gcc-PS3 could carry it until then. Compiled on Compiler Explorer on 2027-01-01: 
 Bugzilla found no open report of it. **Hardware test to write:** time both forms and compare
 their results.
 
-**Submission:** Proposal. No patch yet.
+**Submission:** sagemono will report it to GCC with other AltiVec fixes, once their Bugzilla account is approved (2027-01-01). Nothing
+to send from here.
 
 ## Not shortcomings
 
